@@ -1,0 +1,39 @@
+# Poimen runtime-snapshot inventory — the machine-readable contract for what
+# gets copied (verbatim, after template-token rendering) into the target
+# repository's `.<namespace>/` runtime directory at materialization time.
+#
+# This is the COMPACT runtime snapshot generated workflows read on
+# invocation — not the full reusable framework source. Never includes: CLI
+# source, tests, node_modules, package files, unselected adapters, unselected
+# provider integrations, or dev-only conformance material.
+#
+# `manifest.yaml` itself is generated (not copied) — see src/config/manifest.ts.
+# Entries ending in "/**" mean every file recursively under that framework
+# directory; exact entries mean that one file (skipped silently if absent).
+# Technology-profile content is NOT listed here: `profiles/<id>/**` is copied
+# dynamically only for profiles enabled in {{paths.project}}/project.yaml.
+
+runtime_inventory_version: 1
+
+include:
+  - poimen.yaml
+  - governance/**
+  - guardrails/**
+  - workflows/**
+  - roles/**
+  - onboarding/**
+  - validation/catalog-membership.yaml
+  - validation/catalog-membership.md
+  - validation/README.md
+  - schemas/**
+  - templates/requirements.md
+  - templates/analysis.md
+  - templates/clarification.md
+  - templates/plan.md
+  - templates/implementation.md
+  - templates/testing.md
+  - templates/review.md
+  - templates/task-manifest.yaml
+  - templates/task-runtime.yaml
+  - templates/context-envelope.yaml
+  - profiles/catalog.yaml

@@ -1,0 +1,377 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://poimen.dev/schemas/task-manifest.schema.json",
+  "title": "Poimen task manifest ({{paths.project}}/tasks/<task-id>/manifest.yaml)",
+  "description": "Schema for the committed task manifest. Template: {{paths.runtime}}/templates/task-manifest.yaml. Committed and provider-neutral: the model block carries capability profiles only; concrete provider/model executions live in the machine-local runtime record ({{paths.local}}/tasks/<task-id>/runtime.yaml). Approvals are structured human decision records with conditional auditability rules: a decided record (approved/rejected/superseded) requires a non-null approver, ISO 8601 timestamp, and source reference; superseded additionally requires superseded_by; not-required requires a reason or documented conditions. Independent AI review is a phase result, never a human approval. Empty strings are permitted only for the not-yet-filled template state. Unknown fields are rejected at every level this schema defines. This schema validates shape and conditional structure (layer 2 of {{paths.runtime}}/validation/README.md); JSON Schema validity alone does not prove Poimen conformance. This schema is a specification; no runtime validator ships yet.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "task",
+    "source",
+    "repositories",
+    "contracts",
+    "risk",
+    "lifecycle",
+    "phases",
+    "model",
+    "context",
+    "capabilities",
+    "repository_knowledge_impact",
+    "approvals"
+  ],
+  "properties": {
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title"],
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "traceability_status", "traceability_warning_raised"],
+      "properties": {
+        "type": { "enum": ["", "issue-tracker", "local-request", "other"] },
+        "provider": { "type": ["string", "null"] },
+        "external_id": { "type": ["string", "null"] },
+        "version_marker": { "type": ["string", "null"] },
+        "traceability_status": { "enum": ["", "complete", "partial", "missing"] },
+        "traceability_warning_raised": { "type": "boolean" }
+      }
+    },
+    "repositories": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["primary", "affected"],
+      "properties": {
+        "primary": { "type": "string" },
+        "affected": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "role", "access", "change_expected"],
+            "properties": {
+              "name": { "type": "string" },
+              "role": {
+                "enum": ["current-owner", "consumer", "provider", "schema-owner", "integration", "other"]
+              },
+              "access": { "enum": ["read-only-analysis", "read-write"] },
+              "change_expected": { "enum": ["true", "false", "unknown", true, false] }
+            }
+          }
+        }
+      }
+    },
+    "contracts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "impact"],
+        "properties": {
+          "type": { "enum": ["http", "database", "event", "queue", "file", "other"] },
+          "owner": { "type": "string" },
+          "consumer": { "type": "string" },
+          "provider": { "type": "string" },
+          "impact": { "enum": ["none", "compatible", "breaking", "unknown"] }
+        }
+      }
+    },
+    "risk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["classification", "reasons"],
+      "properties": {
+        "classification": { "enum": ["", "low", "medium", "high", "critical"] },
+        "reasons": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "lifecycle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["current_phase"],
+      "properties": {
+        "current_phase": {
+          "enum": [
+            "",
+            "requirements",
+            "analysis",
+            "clarification",
+            "plan",
+            "implementation",
+            "testing",
+            "review",
+            "human-review",
+            "done"
+          ]
+        }
+      }
+    },
+    "phases": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requirements",
+        "analysis",
+        "clarification",
+        "plan",
+        "readiness_validation",
+        "implementation",
+        "testing",
+        "ai_review",
+        "human_review"
+      ],
+      "properties": {
+        "requirements": { "$ref": "#/$defs/phaseStatus" },
+        "analysis": { "$ref": "#/$defs/phaseStatus" },
+        "clarification": { "$ref": "#/$defs/phaseStatus" },
+        "plan": { "$ref": "#/$defs/phaseStatus" },
+        "readiness_validation": { "$ref": "#/$defs/phaseStatus" },
+        "implementation": { "$ref": "#/$defs/phaseStatus" },
+        "testing": { "$ref": "#/$defs/phaseStatus" },
+        "ai_review": { "$ref": "#/$defs/phaseStatus" },
+        "human_review": { "$ref": "#/$defs/phaseStatus" }
+      }
+    },
+    "model": {
+      "type": "object",
+      "description": "Provider-neutral routing only. Concrete provider/model fields are prohibited here — they live in the machine-local runtime record.",
+      "additionalProperties": false,
+      "required": ["current_capability", "recommended_next_capability"],
+      "properties": {
+        "current_capability": { "$ref": "#/$defs/capabilityProfile" },
+        "recommended_next_capability": { "$ref": "#/$defs/capabilityProfile" }
+      }
+    },
+    "context": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["strategy", "loaded_documents"],
+      "properties": {
+        "strategy": { "enum": ["", "continue", "compact", "fresh-session"] },
+        "loaded_documents": { "type": "array", "items": { "type": "string" } },
+        "mode_at_phase_start": {
+          "enum": ["", "knowledge-aware", "cost-optimized"],
+          "description": "Optional audit snapshot: the context mode (project.yaml context.mode) in force when the current phase was explicitly invoked. A mode switch never mutates a running phase — it applies at the next explicit lifecycle execution, and this field records which mode actually governed."
+        }
+      }
+    },
+    "capabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["required", "used"],
+      "properties": {
+        "required": { "type": "array", "items": { "type": "string" } },
+        "used": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "repository_knowledge_impact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["required", "affected_documents", "reason"],
+      "properties": {
+        "required": { "type": "boolean" },
+        "affected_documents": { "type": "array", "items": { "type": "string" } },
+        "reason": { "type": "string" }
+      }
+    },
+    "approvals": {
+      "type": "object",
+      "description": "Structured human approval records. Independent AI review is a phase result (phases.ai_review), never listed here.",
+      "additionalProperties": false,
+      "required": ["requirements", "scope", "plan", "human_review"],
+      "properties": {
+        "requirements": { "$ref": "#/$defs/approvalRecord" },
+        "scope": { "$ref": "#/$defs/approvalRecord" },
+        "plan": { "$ref": "#/$defs/approvalRecord" },
+        "human_review": { "$ref": "#/$defs/approvalRecord" }
+      }
+    },
+    "guardrails": {
+      "type": "object",
+      "description": "Task Guardrail References (optional block; see guardrails/selection.md). References only — canonical rule bodies live in the categorized catalog, profile guardrail files, and the project guardrails file, and are NEVER copied here. Runtime expansion is machine-local ({{paths.local}}/tasks/<task-id>/effective-guardrails.yaml, see guardrails/injection.md).",
+      "additionalProperties": false,
+      "required": ["catalog_version", "catalog_hash", "selected_categories", "selected_rules"],
+      "properties": {
+        "catalog_version": { "type": "integer", "minimum": 2 },
+        "catalog_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Tool-computed SHA-256 over the catalog index plus every category file in index order — identifies the exact catalog the selection was made from."
+        },
+        "selected_categories": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,63}$" },
+          "description": "Selected canonical category ids. Must include \"core\" — the kernel is unconditional."
+        },
+        "selected_rules": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "pattern": "^[A-Z]{2,4}-[0-9]{1,3}$" },
+          "description": "Selected rule ids: canonical (PG-###), profile (e.g. CDK-#), and project (e.g. PRJ-###) rules."
+        },
+        "selection_reasons": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["subject", "reason"],
+            "properties": {
+              "subject": { "type": "string", "minLength": 1, "description": "The category or rule id the reason applies to." },
+              "reason": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "conflicts": {
+          "type": "array",
+          "description": "Detected conflicts between guardrail layers. Conflicts are reported to the human, never resolved silently.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["rules", "description", "resolution"],
+            "properties": {
+              "rules": { "type": "array", "minItems": 2, "items": { "type": "string" } },
+              "description": { "type": "string", "minLength": 1 },
+              "resolution": { "enum": ["reported"] }
+            }
+          }
+        },
+        "exceptions": {
+          "type": "array",
+          "description": "Human-granted, per-task exceptions (see guardrails/core.md \"Exceptions\"). The grantor is never an AI. Exceptions never apply to human-review finality, evidence integrity, secret exposure, or production access.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["rule_id", "approved_by", "approved_at", "scope", "reason"],
+            "properties": {
+              "rule_id": { "type": "string", "pattern": "^[A-Z]{2,4}-[0-9]{1,3}$" },
+              "approved_by": { "type": "string", "minLength": 1 },
+              "approved_at": { "$ref": "#/$defs/iso8601Timestamp" },
+              "scope": { "type": "string", "minLength": 1 },
+              "expiry": { "type": ["string", "null"] },
+              "reason": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "phaseStatus": {
+      "enum": ["pending", "passed", "failed", "conditionally-passed", "waived-by-human"]
+    },
+    "capabilityProfile": {
+      "description": "Poimen capability profile; empty only in the unfilled template.",
+      "enum": [
+        "",
+        "frontier-long-horizon",
+        "deep-reasoning",
+        "balanced-engineering",
+        "fast-bounded-worker"
+      ]
+    },
+    "iso8601Timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$",
+      "description": "ISO 8601 timestamp with timezone — asserted by pattern, not only by format."
+    },
+    "decidedApprovalConstraints": {
+      "description": "A decided record (approved/rejected/superseded) must be fully auditable: no null approver, timestamp, or source.",
+      "type": "object",
+      "required": ["decided_by", "decided_at", "source_reference"],
+      "properties": {
+        "decided_by": { "type": "string", "minLength": 1 },
+        "decided_at": { "$ref": "#/$defs/iso8601Timestamp" },
+        "source_reference": { "type": "string", "minLength": 1 }
+      }
+    },
+    "approvalRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "decided_by", "decided_at", "conditions", "source_reference", "reason", "history"],
+      "properties": {
+        "status": {
+          "enum": ["pending", "approved", "rejected", "not-required", "superseded"]
+        },
+        "decided_by": {
+          "type": ["string", "null"],
+          "description": "The human approver — never an AI identity. Null only while pending (or not-required)."
+        },
+        "decided_at": {
+          "anyOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/iso8601Timestamp" }
+          ]
+        },
+        "conditions": { "type": "array", "items": { "type": "string" } },
+        "source_reference": {
+          "type": ["string", "null"],
+          "description": "Where the decision was recorded (conversation, PR, ticket). Null only while pending (or not-required with a reason)."
+        },
+        "reason": {
+          "type": ["string", "null"],
+          "description": "Justification — mandatory (non-empty, or a documented justification in conditions) when status is not-required."
+        },
+        "superseded_by": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Traceability to the decision that replaced this one — required when status is superseded."
+        },
+        "history": {
+          "type": "array",
+          "description": "Prior decisions for this gate, most recent first. Rejected and superseded records are appended, never deleted, and always retain status, decided_by, decided_at, and source_reference.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["status", "decided_by", "decided_at", "source_reference"],
+            "properties": {
+              "status": { "enum": ["approved", "rejected", "not-required", "superseded"] },
+              "decided_by": { "type": ["string", "null"] },
+              "decided_at": {
+                "anyOf": [
+                  { "type": "null" },
+                  { "$ref": "#/$defs/iso8601Timestamp" }
+                ]
+              },
+              "conditions": { "type": "array", "items": { "type": "string" } },
+              "source_reference": { "type": ["string", "null"] },
+              "superseded_by": { "type": "string" },
+              "superseded_reason": { "type": "string" }
+            },
+            "allOf": [
+              {
+                "if": { "properties": { "status": { "enum": ["approved", "rejected", "superseded"] } } },
+                "then": { "$ref": "#/$defs/decidedApprovalConstraints" }
+              }
+            ]
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "enum": ["approved", "rejected", "superseded"] } } },
+          "then": { "$ref": "#/$defs/decidedApprovalConstraints" }
+        },
+        {
+          "if": { "properties": { "status": { "const": "superseded" } } },
+          "then": { "required": ["superseded_by"] }
+        },
+        {
+          "if": { "properties": { "status": { "const": "not-required" } } },
+          "then": {
+            "anyOf": [
+              { "properties": { "reason": { "type": "string", "minLength": 1 } }, "required": ["reason"] },
+              { "properties": { "conditions": { "minItems": 1 } } }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

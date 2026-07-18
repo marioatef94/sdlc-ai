@@ -1,0 +1,41 @@
+# System overview: <project-name>
+
+<!-- Reusable framework template — defines the future generated file
+     {{paths.project}}/knowledge/system/overview.md (feature-oriented layout,
+     SYSTEM level). Generated (draft) by the init workflow; approved by a
+     human. The generated instance does not exist at the framework-source
+     stage.
+
+     Contains STABLE system facts only — never task details (PG-010).
+     Status: draft | approved | stale | contradicted (tracked in the root
+     index entry and mirrored in the Status line below). -->
+
+Status: draft
+
+## What this system is
+
+<!-- One or two paragraphs: the system's purpose, its users, and the business
+     capability it provides. Facts only, each grounded in evidence. -->
+
+## Services and domains
+
+<!-- One row per service/domain — must agree with the root index "Services"
+     section. -->
+
+| Service | Responsibility | Source location | Service index |
+|---|---|---|---|
+
+## How services relate
+
+<!-- The system's macro-structure: which services call, own, or subscribe to
+     which; shared data stores; shared infrastructure. -->
+
+## System-wide conventions
+
+<!-- Conventions every service follows (naming, deployment units, shared
+     libraries). Technology-profile standards live in profiles, not here. -->
+
+## Discovery findings
+
+<!-- Appended by init: facts classified CONFIRMED / INFERRED / UNKNOWN with
+     evidence paths. UNKNOWN facts are questions for a human, never guesses. -->

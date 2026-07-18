@@ -1,0 +1,251 @@
+adapter:
+  id: gemini-cli
+  product: Gemini CLI
+  provider: google
+  specification_status: draft
+  materializer_status: partial
+  runtime_validation_status: not-applicable-at-framework-source-stage
+  sources_reviewed_at: "2026-07-09"
+  official_sources:
+    - url: https://geminicli.com/docs/cli/gemini-md/
+      supports: [GEMINI.md, context files]
+    - url: https://geminicli.com/docs/cli/tutorials/skills-getting-started/
+      supports: [Agent Skills, .agents/skills]
+    - url: https://geminicli.com/docs/cli/settings/
+      supports: [.gemini/settings.json]
+    - url: https://geminicli.com/docs/cli/sandbox/
+      supports: [sandbox settings]
+    - url: https://geminicli.com/docs/core/subagents/
+      supports: [subagents]
+
+runtime:
+  command: gemini
+  verification: "gemini --version"
+
+skills:
+  path: .agents/skills/<skill-name>/SKILL.md
+  invocation: "/<skill-name>"
+  manual_invocation_enforcement: advisory
+  limitation: Gemini Agent Skills may also activate automatically; project commands are Poimen's authoritative phase entry point.
+
+workers:
+  native_custom_agents: true
+  worker_isolation: native
+
+generated_files:
+  - path: GEMINI.md
+    owner: adapter
+    renderer: .poimen/adapters/gemini-cli/rendering/settings-rendering.md
+    source_contract: .poimen/adapters/gemini-cli/templates/GEMINI.md
+    create_strategy: managed-section
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-managed-section
+    verification: [managed section references AGENTS.md]
+  - path: .gemini/settings.json
+    owner: adapter
+    renderer: .poimen/adapters/gemini-cli/rendering/settings-rendering.md
+    source_contract: .poimen/adapters/gemini-cli/templates/settings.json
+    create_strategy: deep-merge
+    reconcile_strategy: deep-merge
+    conflict_strategy: report-conflict
+    removal_strategy: remove-managed-section
+    verification: [valid JSON, no credentials]
+  - path: .gemini/commands/{{commands.skill_prefix}}-config.toml
+    owner: adapter
+    renderer: .poimen/adapters/gemini-cli/rendering/command-rendering.md
+    source_contract: .poimen/workflows/config.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification: [explicit command]
+  - path: .gemini/commands/{{commands.skill_prefix}}-init.toml
+    owner: adapter
+    renderer: .poimen/adapters/gemini-cli/rendering/command-rendering.md
+    source_contract: .poimen/workflows/init.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification: [explicit command]
+  - path: .gemini/commands/{{commands.skill_prefix}}-add-skill.toml
+    owner: adapter
+    renderer: .poimen/adapters/gemini-cli/rendering/command-rendering.md
+    source_contract: .poimen/workflows/add-skill.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification: [explicit command]
+  - path: .gemini/commands/{{commands.skill_prefix}}-add-guardrail.toml
+    owner: adapter
+    renderer: .poimen/adapters/gemini-cli/rendering/command-rendering.md
+    source_contract: .poimen/workflows/add-guardrail.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification: [explicit command]
+  - path: .gemini/commands/{{commands.skill_prefix}}-requirements.toml
+    owner: adapter
+    renderer: .poimen/adapters/gemini-cli/rendering/command-rendering.md
+    source_contract: .poimen/workflows/requirements.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification: [explicit command]
+  - path: .gemini/commands/{{commands.skill_prefix}}-analyze.toml
+    owner: adapter
+    renderer: .poimen/adapters/gemini-cli/rendering/command-rendering.md
+    source_contract: .poimen/workflows/analysis.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification: [explicit command]
+  - path: .gemini/commands/{{commands.skill_prefix}}-clarify.toml
+    owner: adapter
+    renderer: .poimen/adapters/gemini-cli/rendering/command-rendering.md
+    source_contract: .poimen/workflows/clarification.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification: [explicit command]
+  - path: .gemini/commands/{{commands.skill_prefix}}-plan.toml
+    owner: adapter
+    renderer: .poimen/adapters/gemini-cli/rendering/command-rendering.md
+    source_contract: .poimen/workflows/plan.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification: [explicit command]
+  - path: .gemini/commands/{{commands.skill_prefix}}-implement.toml
+    owner: adapter
+    renderer: .poimen/adapters/gemini-cli/rendering/command-rendering.md
+    source_contract: .poimen/workflows/implementation.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification: [explicit command]
+  - path: .gemini/commands/{{commands.skill_prefix}}-test.toml
+    owner: adapter
+    renderer: .poimen/adapters/gemini-cli/rendering/command-rendering.md
+    source_contract: .poimen/workflows/testing.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification: [explicit command]
+  - path: .gemini/commands/{{commands.skill_prefix}}-review.toml
+    owner: adapter
+    renderer: .poimen/adapters/gemini-cli/rendering/command-rendering.md
+    source_contract: .poimen/workflows/review.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification: [explicit command]
+  - path: .gemini/agents/context-validator.md
+    owner: adapter
+    renderer: .poimen/adapters/gemini-cli/rendering/worker-rendering.md
+    source_contract: .poimen/workers/context-validator.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification: [subagent mapped]
+  - path: .gemini/agents/readiness-validator.md
+    owner: adapter
+    renderer: .poimen/adapters/gemini-cli/rendering/worker-rendering.md
+    source_contract: .poimen/workers/readiness-validator.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification: [subagent mapped]
+  - path: .gemini/agents/evidence-runner.md
+    owner: adapter
+    renderer: .poimen/adapters/gemini-cli/rendering/worker-rendering.md
+    source_contract: .poimen/workers/evidence-runner.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification: [subagent mapped]
+  - path: .gemini/agents/independent-reviewer.md
+    owner: adapter
+    renderer: .poimen/adapters/gemini-cli/rendering/worker-rendering.md
+    source_contract: .poimen/workers/independent-reviewer.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification: [subagent mapped]
+  - path: .gemini/agents/external-repo-explorer.md
+    owner: adapter
+    renderer: .poimen/adapters/gemini-cli/rendering/worker-rendering.md
+    source_contract: .poimen/workers/external-repo-explorer.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification: [subagent mapped]
+  - path: .gemini/agents/cross-repo-impact-analyst.md
+    owner: adapter
+    renderer: .poimen/adapters/gemini-cli/rendering/worker-rendering.md
+    source_contract: .poimen/workers/cross-repo-impact-analyst.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification: [subagent mapped]
+  - path: .gemini/agents/atlassian-context-agent.md
+    owner: adapter
+    renderer: .poimen/adapters/gemini-cli/rendering/worker-rendering.md
+    source_contract: .poimen/workers/atlassian-context-agent.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification: [subagent mapped]
+  - path: .gemini/agents/github-repository-agent.md
+    owner: adapter
+    renderer: .poimen/adapters/gemini-cli/rendering/worker-rendering.md
+    source_contract: .poimen/workers/github-repository-agent.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification: [subagent mapped]
+  - path: .gemini/agents/aws-evidence-agent.md
+    owner: adapter
+    renderer: .poimen/adapters/gemini-cli/rendering/worker-rendering.md
+    source_contract: .poimen/workers/aws-evidence-agent.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification: [subagent mapped]
+  - path: .gemini/agents/figma-design-agent.md
+    owner: adapter
+    renderer: .poimen/adapters/gemini-cli/rendering/worker-rendering.md
+    source_contract: .poimen/workers/figma-design-agent.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification: [subagent mapped]
+  - path: .gemini/agents/playwright-test-agent.md
+    owner: adapter
+    renderer: .poimen/adapters/gemini-cli/rendering/worker-rendering.md
+    source_contract: .poimen/workers/playwright-test-agent.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification: [subagent mapped]

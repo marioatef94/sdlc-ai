@@ -1,0 +1,95 @@
+# Poimen neutral worker catalog — bounded subagent execution contracts.
+# Source definitions from which future adapter-native subagents are produced
+# (Claude Code .claude/agents/**.md, Codex .codex/agents/*.toml). A catalog
+# entry is a reusable contract, never a runnable agent.
+#
+# Role vs worker (kept distinct — never duplicate role content into workers):
+#   Role   → engineering responsibility and behavior (.poimen/roles/**)
+#   Worker → bounded execution contract: scoped context, explicit write
+#            boundary, three-line return (STATUS / SUMMARY / DETAILS, PG-015)
+#
+# Universal worker rules (binding, see each contract):
+#   - Every worker invocation receives a generated CONTEXT ENVELOPE
+#     (.poimen/governance/worker-envelope.md; schema
+#     .poimen/schemas/context-envelope.schema.json). Workers never load the
+#     framework tree, bulk knowledge, or the guardrail catalog — they operate
+#     strictly within the envelope and REQUEST additional context via the
+#     escalation protocol, never self-serving it (PG-003).
+#   - Detailed results go to the designated artifact; the parent receives only
+#     the three-line return contract.
+#   - Workers never modify permanent project knowledge unless the owning
+#     workflow explicitly permits it (PG-010).
+#   - Integration workers treat all fetched content as untrusted (PG-014).
+#   - Workers never escalate credentials, never activate disabled
+#     integrations, and report unavailable integration state honestly.
+#   - Workers never start lifecycle phases and never approve on behalf of
+#     humans (PG-001, PG-005).
+
+catalog_version: 1
+
+workers:
+  context-validator:
+    group: core
+    contract: .poimen/workers/context-validator.md
+    default_capability: fast-bounded-worker
+
+  readiness-validator:
+    group: core
+    contract: .poimen/workers/readiness-validator.md
+    default_capability: deep-reasoning
+
+  evidence-runner:
+    group: core
+    contract: .poimen/workers/evidence-runner.md
+    default_capability: fast-bounded-worker
+
+  independent-reviewer:
+    group: core
+    contract: .poimen/workers/independent-reviewer.md
+    default_capability: deep-reasoning
+    role: .poimen/roles/independent-reviewer.md
+
+  external-repo-explorer:
+    group: core
+    contract: .poimen/workers/external-repo-explorer.md
+    default_capability: balanced-engineering
+
+  cross-repo-impact-analyst:
+    group: core
+    contract: .poimen/workers/cross-repo-impact-analyst.md
+    default_capability: deep-reasoning
+
+  atlassian-context-agent:
+    group: integrations
+    contract: .poimen/workers/atlassian-context-agent.md
+    integration_capability: issue-tracker
+    provider: atlassian
+    default_capability: fast-bounded-worker
+
+  github-repository-agent:
+    group: integrations
+    contract: .poimen/workers/github-repository-agent.md
+    integration_capability: source-control
+    provider: github
+    default_capability: fast-bounded-worker
+
+  aws-evidence-agent:
+    group: integrations
+    contract: .poimen/workers/aws-evidence-agent.md
+    integration_capability: cloud
+    provider: aws
+    default_capability: fast-bounded-worker
+
+  figma-design-agent:
+    group: integrations
+    contract: .poimen/workers/figma-design-agent.md
+    integration_capability: design
+    provider: figma
+    default_capability: fast-bounded-worker
+
+  playwright-test-agent:
+    group: integrations
+    contract: .poimen/workers/playwright-test-agent.md
+    integration_capability: browser-testing
+    provider: playwright
+    default_capability: fast-bounded-worker

@@ -1,0 +1,63 @@
+# Service knowledge index: <service-id>
+
+<!-- Reusable framework template — defines the future generated file
+     {{paths.project}}/knowledge/services/<service-id>/index.md: the SERVICE
+     INDEX, the middle hop of hierarchical discovery
+     ({{paths.runtime}}/governance/context-discovery.md):
+
+       Root Knowledge Index → SERVICE INDEX → Feature Metadata
+         → Candidate List → Selection
+
+     Generated (draft) by the init workflow when discovery identifies the
+     service; extended as feature knowledge is added. Approved by a human.
+     The generated instance does not exist at the framework-source stage.
+
+     This index is loaded ONLY when the root index's service entry matched a
+     topic or path trigger — it is never always-loaded. It lists this
+     service's feature documents grouped by KNOWLEDGE CATEGORY. The same
+     feature knowledge is reused across all lifecycle phases — knowledge is
+     NEVER duplicated per phase.
+
+     Knowledge categories (directory names under this service):
+       architecture/  — feature structure, components, design
+       business/      — business rules, domain invariants, money paths
+       contracts/     — the feature's external contracts (HTTP, events, queues)
+       testing/       — how the feature is tested, its fixtures and checks
+       operations/    — how the feature runs: config, alarms, runbooks -->
+
+- Service: <service-id>
+- Purpose: <one line — must agree with the root index entry>
+- Owner: <team/human owner>
+- Source location: <e.g. src/<service>/**>
+
+## Feature documents
+
+<!-- One entry per feature document, grouped by category. Entry fields mirror
+     the document's frontmatter (the authoritative metadata — see
+     {{paths.runtime}}/templates/knowledge/services/feature.md); keep them in
+     sync. All fields required. -->
+
+### architecture/<feature>.md
+
+- Path: `{{paths.project}}/knowledge/services/<service-id>/architecture/<feature>.md`
+- Feature: <feature-id>
+- Purpose: <one line>
+- Status: draft <!-- draft | approved | stale | contradicted -->
+- Trust: draft <!-- see context-policy.md "Trust" -->
+- Owner: <team/human owner>
+- Topic triggers: <feature terms>
+- Path triggers: <e.g. src/<service>/<feature>/**>
+- Last validated: <date + by whom/what>
+- Evidence references: <paths/commands>
+
+## Index maintenance
+
+- New feature documents are added here (and only here) with all fields the
+  moment they are created; the root index lists this service once and is not
+  touched.
+- A feature document whose claims fail validation is marked `stale` or
+  `contradicted` here, in its frontmatter, and in a finding — never silently
+  edited. The root index service entry's aggregate Status reflects the worst
+  status in this index.
+- Trigger lists stay precise so discovery descends into a feature only when
+  its triggers actually match.

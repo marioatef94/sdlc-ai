@@ -1,0 +1,43 @@
+# Poimen guardrail category: requirements-and-scope (machine-readable)
+# Part of the categorized guardrail catalog — see catalog.yaml (index) and
+# core.md (precedence, enforcement taxonomy, selection semantics).
+#
+# Categories are reusable concerns, NOT lifecycle phases: a category is
+# selected into an Effective Guardrail Set whenever its concern applies
+# (see selection.md), regardless of which phase is running.
+#
+# Scope-related kernel protection lives in core.yaml (PG-003); this category
+# holds the non-kernel requirements/scope rules.
+#
+# Enforcement values: ADVISORY | PERMISSION_ENFORCED | HOOK_ENFORCED |
+#   CI_ENFORCED | PLATFORM_ENFORCED | HUMAN_GATED | DEFERRED
+# ACTUAL enforcement is never recorded here — see core.md.
+
+category_id: requirements-and-scope
+title: Requirements and Scope
+kernel: false
+description: >
+  Rules governing requirement fidelity and scope discipline beyond the
+  kernel-protected scope contract: requirements come from recorded sources,
+  gaps become questions, external identifiers are never fabricated.
+
+rules:
+  - id: PG-002
+    title: No invented requirements
+    category: requirements
+    scope: universal
+    risk: critical
+
+    rule: >
+      Requirements come from the requester or recorded sources. Gaps become
+      questions, never assumptions. External work-item identifiers are never
+      fabricated.
+
+    minimum_enforcement:
+      - ADVISORY
+
+    recommended_enforcement:
+      - HUMAN_GATED
+
+    status: active
+    owner_role: engineering-governance-owner

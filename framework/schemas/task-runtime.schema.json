@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://poimen.dev/schemas/task-runtime.schema.json",
+  "title": "Poimen task runtime record ({{paths.local}}/tasks/<task-id>/runtime.yaml)",
+  "description": "Schema for the future generated machine-local task runtime record. Template: {{paths.runtime}}/templates/task-runtime.yaml. Concrete provider/model execution history lives ONLY here — committed task artifacts stay capability-based and provider-neutral. This record is never lifecycle approval evidence and never contains credentials. Unknown fields are rejected at every level this schema defines. This schema validates SHAPE AND SYNTAX ONLY (layer 2 of {{paths.runtime}}/validation/README.md): agent_id catalog membership is enforced by semantic validation ({{paths.runtime}}/validation/catalog-membership.yaml, check: runtime-agent-membership). This schema is a specification; no runtime validator ships yet.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "task_id", "phase_executions"],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "task_id": {
+      "type": "string",
+      "description": "Matches {{paths.project}}/tasks/<task-id>/. Empty only in the template."
+    },
+    "phase_executions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["phase", "agent_id", "provider", "model"],
+        "properties": {
+          "phase": {
+            "description": "readiness-validation is the independent plan-stage validation (plan stage, never the plan author) — not a human approval and not the independent final review; only its concrete execution details live here.",
+            "enum": [
+              "requirements",
+              "analysis",
+              "clarification",
+              "plan",
+              "readiness-validation",
+              "implementation",
+              "testing",
+              "review"
+            ]
+          },
+          "agent_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$",
+            "description": "Agent id from .poimen/adapters/catalog.yaml."
+          },
+          "provider": {
+            "type": "string",
+            "description": "Concrete provider — machine-local only, never committed."
+          },
+          "model": {
+            "type": "string",
+            "description": "Concrete model id — machine-local only, never committed."
+          },
+          "started_at": { "$ref": "#/$defs/nullableTimestamp" },
+          "completed_at": { "$ref": "#/$defs/nullableTimestamp" },
+          "evidence_reference": {
+            "type": ["string", "null"],
+            "description": "Non-secret pointer to raw local evidence (e.g. {{paths.local}}/tasks/<task-id>/raw/...)."
+          },
+          "effective_guardrails_reference": {
+            "type": ["string", "null"],
+            "description": "Machine-local path of the expanded Effective Guardrail Set used by this execution (e.g. {{paths.local}}/tasks/<task-id>/effective-guardrails.yaml — see guardrails/injection.md). Null when no expansion was produced."
+          },
+          "catalog_hash_at_execution": {
+            "type": ["string", "null"],
+            "pattern": "^([0-9a-f]{64})?$",
+            "description": "Tool-computed guardrail catalog hash in force at execution time — auditable against the task manifest's guardrails.catalog_hash."
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "nullableTimestamp": {
+      "type": ["string", "null"],
+      "description": "ISO-8601 timestamp or null.",
+      "anyOf": [
+        { "type": "null" },
+        { "type": "string", "format": "date-time" }
+      ]
+    }
+  }
+}

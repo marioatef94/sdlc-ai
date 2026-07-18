@@ -1,0 +1,238 @@
+import { describe, expect, it, afterEach } from "vitest";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { parse as parseYaml } from "yaml";
+import { cleanup, makeDeps, makeFrameworkFixture, makeRepo, snapshot, snapshotsEqual } from "../helpers.js";
+import { loadAdapterDescriptor, loadFramework } from "../../src/config/framework-loader.js";
+import { SchemaValidator } from "../../src/validation/schema-validator.js";
+import {
+  validateAdapterReferences,
+  validateProjectMembership,
+  validateTaskGuardrailReferences,
+} from "../../src/validation/semantic-validator.js";
+import { runConfigCommand } from "../../src/commands/config-command.js";
+import { ValidationFailure } from "../../src/types/index.js";
+
+const dirs: string[] = [];
+afterEach(() => {
+  while (dirs.length) cleanup(dirs.pop()!);
+});
+
+function repo(): string {
+  const r = makeRepo();
+  dirs.push(r);
+  return r;
+}
+
+describe("schema validation (layer 2)", () => {
+  it("all four reusable templates validate against their schemas", () => {
+    const ctx = loadFramework();
+    const schemas = new SchemaValidator(ctx);
+    const pairs: Array<[string, string]> = [
+      ["templates/project.yaml", "project.schema.json"],
+      ["templates/local-config.yaml", "local-config.schema.json"],
+      ["templates/task-manifest.yaml", "task-manifest.schema.json"],
+      ["templates/task-runtime.yaml", "task-runtime.schema.json"],
+    ];
+    for (const [tpl, schema] of pairs) {
+      const doc = parseYaml(ctx.readText(tpl));
+      expect(schemas.isValid(schema, doc), `${tpl} vs ${schema}`).toBe(true);
+    }
+  });
+
+  it("an invalid pre-existing project config fails before any write", async () => {
+    const r = repo();
+    fs.mkdirSync(path.join(r, ".poimen-project"), { recursive: true });
+    // Schema-valid YAML shape but an invalid onboarding status.
+    fs.writeFileSync(
+      path.join(r, ".poimen-project", "project.yaml"),
+      [
+        "schema_version: 1",
+        'poimen: { framework_version: "0.1.0" }',
+        "onboarding: { status: half-configured, configured_at: null, initialized_at: null, knowledge_status: absent }",
+        "ai_agents: {}",
+        "capabilities: {}",
+        "profiles: { enabled: [] }",
+        "environment_policy: {}",
+      ].join("\n"),
+    );
+    const before = snapshot(r);
+    const { deps } = makeDeps();
+    await expect(runConfigCommand(r, { agent: "claude-code", dryRun: false, yes: true }, deps)).rejects.toThrow(
+      ValidationFailure,
+    );
+    expect(snapshotsEqual(before, snapshot(r))).toBe(true);
+  });
+});
+
+describe("semantic validation (layer 3)", () => {
+  it("guardrail catalog includes approved-change documentation sync", () => {
+    const ctx = loadFramework();
+    const guardrail = ctx.guardrailCatalog.rules.get("PG-018");
+    expect(guardrail).toMatchObject({
+      title: "Approved changes update project context",
+      category: "knowledge",
+      scope: "universal",
+      risk: "high",
+      status: "active",
+    });
+    expect(guardrail.rule).toContain("documentation and knowledge are reviewed and updated");
+  });
+
+  it("unknown agent, capability, provider, and profile all fail membership", () => {
+    const ctx = loadFramework();
+    expect(() => validateProjectMembership(ctx, { ai_agents: { cursor: { enabled: true } } })).toThrow(/unknown agent/);
+    expect(() => validateProjectMembership(ctx, { capabilities: { observability: { enabled: false } } })).toThrow(/unknown capability/);
+    expect(() =>
+      validateProjectMembership(ctx, { capabilities: { "issue-tracker": { enabled: true, provider: "linear" } } }),
+    ).toThrow(/unknown provider/);
+    expect(() => validateProjectMembership(ctx, { profiles: { enabled: ["python-django"] } })).toThrow(/unknown profile/);
+    // Valid ids pass.
+    expect(() =>
+      validateProjectMembership(ctx, {
+        ai_agents: {
+          "claude-code": { enabled: true },
+          codex: { enabled: true },
+          "gemini-cli": { enabled: true },
+          "antigravity-cli": { enabled: true },
+          "github-copilot": { enabled: true },
+        },
+        capabilities: { "issue-tracker": { enabled: false, provider: "atlassian" } },
+        profiles: { enabled: ["aws-typescript-cdk"] },
+      }),
+    ).not.toThrow();
+  });
+
+  it("a missing renderer fails reference validation before any write", async () => {
+    const r = repo();
+    const { packageRoot, ctx } = makeFrameworkFixture((dir) => {
+      fs.rmSync(path.join(dir, "framework/adapters/claude-code/rendering/worker-rendering.md"));
+    });
+    dirs.push(packageRoot);
+    const before = snapshot(r);
+    const { deps } = makeDeps();
+    await expect(runConfigCommand(r, { agent: "claude-code", dryRun: false, yes: true }, deps, ctx)).rejects.toThrow(
+      /adapter-renderer-resolution: missing/,
+    );
+    expect(snapshotsEqual(before, snapshot(r))).toBe(true);
+  });
+
+  it("a missing source contract fails reference validation before any write", async () => {
+    const r = repo();
+    const { packageRoot, ctx } = makeFrameworkFixture((dir) => {
+      fs.rmSync(path.join(dir, "framework/workflows/plan.md"));
+    });
+    dirs.push(packageRoot);
+    const before = snapshot(r);
+    const { deps } = makeDeps();
+    await expect(runConfigCommand(r, { agent: "claude-code", dryRun: false, yes: true }, deps, ctx)).rejects.toThrow(
+      /adapter-source-contract-resolution: missing/,
+    );
+    expect(snapshotsEqual(before, snapshot(r))).toBe(true);
+  });
+
+  it("core/adapter ownership overlap is rejected", () => {
+    const ctx = loadFramework();
+    const descriptor = loadAdapterDescriptor(ctx, "claude-code");
+    // Fabricate an overlap in-memory only.
+    descriptor.generated_files = [
+      { ...descriptor.generated_files[0]!, path: "AGENTS.md" },
+      ...descriptor.generated_files.slice(1),
+    ];
+    expect(() => validateAdapterReferences(ctx, descriptor)).toThrow(/ownership-overlap/);
+  });
+});
+
+describe("task guardrail references", () => {
+  const ctx = loadFramework();
+  const validGuardrailsBlock = () => ({
+    catalog_version: 2,
+    catalog_hash: ctx.guardrailCatalog.catalogHash,
+    selected_categories: ["core", "integrations-and-security"],
+    selected_rules: ["PG-001", "PG-005", "PG-009", "CDK-4"],
+    selection_reasons: [{ subject: "integrations-and-security", reason: "task touches the issue tracker" }],
+    conflicts: [],
+    exceptions: [],
+  });
+
+  it("a manifest with a valid guardrails block passes layer 2 and layer 3", () => {
+    const schemas = new SchemaValidator(ctx);
+    const manifest = parseYaml(ctx.readText("templates/task-manifest.yaml")) as any;
+    manifest.guardrails = validGuardrailsBlock();
+    schemas.assertValid("task-manifest.schema.json", manifest, "manifest with guardrails");
+    expect(() => validateTaskGuardrailReferences(ctx, manifest)).not.toThrow();
+  });
+
+  it("an absent guardrails block stays valid (backwards compatible)", () => {
+    const schemas = new SchemaValidator(ctx);
+    const manifest = parseYaml(ctx.readText("templates/task-manifest.yaml")) as any;
+    schemas.assertValid("task-manifest.schema.json", manifest, "manifest without guardrails");
+    expect(() => validateTaskGuardrailReferences(ctx, manifest)).not.toThrow();
+  });
+
+  it("copied rule bodies are rejected by shape (references only)", () => {
+    const schemas = new SchemaValidator(ctx);
+    const manifest = parseYaml(ctx.readText("templates/task-manifest.yaml")) as any;
+    manifest.guardrails = { ...validGuardrailsBlock(), rules: [{ id: "PG-001", rule: "copied body" }] };
+    expect(schemas.isValid("task-manifest.schema.json", manifest)).toBe(false);
+  });
+
+  it("unknown categories, missing kernel, and unknown canonical rules fail membership", () => {
+    expect(() =>
+      validateTaskGuardrailReferences(ctx, { guardrails: { ...validGuardrailsBlock(), selected_categories: ["core", "made-up"] } }),
+    ).toThrow(/unknown category "made-up"/);
+    expect(() =>
+      validateTaskGuardrailReferences(ctx, {
+        guardrails: { ...validGuardrailsBlock(), selected_categories: ["integrations-and-security"] },
+      }),
+    ).toThrow(/must include the kernel category "core"/);
+    expect(() =>
+      validateTaskGuardrailReferences(ctx, { guardrails: { ...validGuardrailsBlock(), selected_rules: ["PG-999"] } }),
+    ).toThrow(/unknown canonical rule "PG-999"/);
+  });
+
+  it("a stale catalog hash is reported for recomputation", () => {
+    expect(() =>
+      validateTaskGuardrailReferences(ctx, { guardrails: { ...validGuardrailsBlock(), catalog_hash: "a".repeat(64) } }),
+    ).toThrow(/catalog_hash does not match/);
+  });
+});
+
+describe("worker context envelope", () => {
+  const ctx = loadFramework();
+  const validEnvelope = () => ({
+    schema_version: 1,
+    worker: "context-validator",
+    objective: "Validate the knowledge claims loaded for task local-x analysis.",
+    task: { id: "local-x", phase: "analysis" },
+    allowed_scope: { description: "claims under check and their evidence paths", paths: ["src/**", ".poimen-project/knowledge/index.md"] },
+    prohibited_actions: ["editing any file", "fetching external systems"],
+    required_artifacts: ["tasks/local-x/analysis.md knowledge-validation section"],
+    selected_knowledge: [
+      { path: ".poimen-project/knowledge/system/architecture.md", status: "draft", trust: "draft", reason: "claims under validation" },
+    ],
+    selected_guardrails: {
+      catalog_version: 2,
+      catalog_hash: ctx.guardrailCatalog.catalogHash,
+      rules: [{ id: "PG-004", rule: ctx.guardrailCatalog.rules.get("PG-004")!.rule }],
+    },
+    integration_permissions: {},
+    write_boundaries: ["tasks/local-x/analysis.md knowledge-validation section"],
+    output_contract: { return_lines: 3, artifact_reference: "tasks/local-x/analysis.md" },
+    escalation: { protocol: "STATUS: BLOCKED with DETAILS naming the missing input; the invoking phase decides." },
+    provenance: { generated_by_phase: "analysis", generated_at: "2026-07-15T12:00:00Z", context_mode: "knowledge-aware" },
+  });
+
+  it("a well-formed envelope validates; knowledge bodies and unknown fields are rejected", () => {
+    const schemas = new SchemaValidator(ctx);
+    schemas.assertValid("context-envelope.schema.json", validEnvelope(), "envelope");
+    // Knowledge entries are references + metadata — a body field is unknown and rejected.
+    const withBody = validEnvelope();
+    (withBody.selected_knowledge[0] as any).content = "full document body";
+    expect(schemas.isValid("context-envelope.schema.json", withBody)).toBe(false);
+    // Return contract is fixed at three lines (PG-015).
+    const wrongReturn = validEnvelope();
+    wrongReturn.output_contract.return_lines = 5 as any;
+    expect(schemas.isValid("context-envelope.schema.json", wrongReturn)).toBe(false);
+  });
+});

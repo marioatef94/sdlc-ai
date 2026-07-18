@@ -1,0 +1,99 @@
+# Poimen neutral workflow catalog — the source definitions from which future
+# adapter-native skills are produced (Claude Code /poimen-* skills, Codex
+# $poimen-* skills, Gemini project commands, and shared portable skills). A
+# catalog entry is a reusable contract; materializers render it into each
+# selected agent's supported surfaces.
+#
+# Binding rules for every workflow (details per contract):
+#   - Human-invoked, always. One workflow per human invocation.
+#   - No workflow starts, schedules, or invokes another workflow (PG-001).
+#   - No workflow deploys (PG-012). No workflow merges (PG-013).
+#   - Every workflow defines a stop condition and stops there.
+#   - Human review remains final (PG-005).
+
+catalog_version: 1
+
+workflows:
+  config:
+    kind: adoption
+    contract: .poimen/workflows/config.md
+    neutral_command: "poimen config --agent <agent-id>"
+    claude_invocation: "/{{commands.skill_prefix}}-config"
+    codex_invocation: "${{commands.skill_prefix}}-config"
+
+  init:
+    kind: adoption
+    contract: .poimen/workflows/init.md
+    neutral_command: "poimen init --here"
+    claude_invocation: "/{{commands.skill_prefix}}-init"
+    codex_invocation: "${{commands.skill_prefix}}-init"
+
+  requirements:
+    kind: delivery
+    phase: 1
+    contract: .poimen/workflows/requirements.md
+    neutral_command: "poimen requirements"
+    claude_invocation: "/{{commands.skill_prefix}}-requirements"
+    codex_invocation: "${{commands.skill_prefix}}-requirements"
+
+  analysis:
+    kind: delivery
+    phase: 2
+    contract: .poimen/workflows/analysis.md
+    neutral_command: "poimen analyze"
+    claude_invocation: "/{{commands.skill_prefix}}-analyze"
+    codex_invocation: "${{commands.skill_prefix}}-analyze"
+
+  clarification:
+    kind: delivery
+    phase: 3
+    contract: .poimen/workflows/clarification.md
+    neutral_command: "poimen clarify"
+    claude_invocation: "/{{commands.skill_prefix}}-clarify"
+    codex_invocation: "${{commands.skill_prefix}}-clarify"
+
+  plan:
+    kind: delivery
+    phase: 4
+    contract: .poimen/workflows/plan.md
+    neutral_command: "poimen plan"
+    claude_invocation: "/{{commands.skill_prefix}}-plan"
+    codex_invocation: "${{commands.skill_prefix}}-plan"
+
+  implementation:
+    kind: delivery
+    phase: 5
+    contract: .poimen/workflows/implementation.md
+    neutral_command: "poimen implement"
+    claude_invocation: "/{{commands.skill_prefix}}-implement"
+    codex_invocation: "${{commands.skill_prefix}}-implement"
+
+  testing:
+    kind: delivery
+    phase: 6
+    contract: .poimen/workflows/testing.md
+    neutral_command: "poimen test"
+    claude_invocation: "/{{commands.skill_prefix}}-test"
+    codex_invocation: "${{commands.skill_prefix}}-test"
+
+  review:
+    kind: delivery
+    phase: 7
+    contract: .poimen/workflows/review.md
+    neutral_command: "poimen review"
+    claude_invocation: "/{{commands.skill_prefix}}-review"
+    codex_invocation: "${{commands.skill_prefix}}-review"
+
+  add-skill:
+    kind: maintenance
+    contract: .poimen/workflows/add-skill.md
+    neutral_command: "poimen add-skill"
+    claude_invocation: "/{{commands.skill_prefix}}-add-skill"
+    codex_invocation: "${{commands.skill_prefix}}-add-skill"
+
+  add-guardrail:
+    kind: maintenance
+    contract: .poimen/workflows/add-guardrail.md
+    neutral_command: "poimen add-guardrail"
+    claude_invocation: "/{{commands.skill_prefix}}-add-guardrail"
+    codex_invocation: "${{commands.skill_prefix}}-add-guardrail"

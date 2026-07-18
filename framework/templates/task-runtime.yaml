@@ -1,0 +1,52 @@
+# Poimen task runtime record template — reusable framework definition.
+# Defines the future generated file: {{paths.local}}/tasks/<task-id>/runtime.yaml
+# Written by: the AI coding agent adapter as phases execute on a machine.
+# The generated instance does not exist at the framework-source stage.
+#
+# Schema: {{paths.runtime}}/schemas/task-runtime.schema.json (JSON Schema Draft 2020-12).
+# Schema validation is a specification: no runtime validator ships yet.
+#
+# Tier: LOCAL (gitignored, machine-specific). This record holds the CONCRETE
+# provider/model execution history for a task. Model locality rule:
+#   - Committed task artifacts (manifest.yaml) carry capability profiles only
+#     (provider-neutral: {{paths.runtime}}/governance/model-routing.md).
+#   - Concrete provider and model identifiers live ONLY here.
+# This record is operational history, NEVER lifecycle approval evidence and
+# never a substitute for the committed evidence record (testing.md).
+# No credentials, tokens, or secret values, ever (PG-007).
+
+schema_version: 1
+
+task_id: ""                     # matches {{paths.project}}/tasks/<task-id>/
+
+# One entry per phase execution on this machine (re-runs append new entries).
+#
+# - phase: ""                   # requirements | analysis | clarification | plan |
+#                               # readiness-validation | implementation | testing |
+#                               # review
+#                               # readiness-validation: the independent plan-stage
+#                               # validation (never the plan author) — executed
+#                               # during the plan stage, NOT a human approval and
+#                               # NOT the independent final review. Its concrete
+#                               # provider/model details stay in this local record;
+#                               # its RESULT lives in the committed plan artifact
+#                               # and the manifest phases.readiness_validation status.
+#   agent_id: ""                # agent id from .poimen/adapters/catalog.yaml
+#   provider: ""                # concrete provider (local only)
+#   model: ""                   # concrete model id (local only)
+#   started_at: null            # ISO-8601 timestamp
+#   completed_at: null          # ISO-8601 timestamp
+#   evidence_reference: null    # non-secret pointer to raw local evidence
+#                               # (e.g. {{paths.local}}/tasks/<task-id>/raw/...)
+#   effective_guardrails_reference: null
+#                               # machine-local path of the expanded Effective
+#                               # Guardrail Set used by this execution, e.g.
+#                               # {{paths.local}}/tasks/<task-id>/effective-guardrails.yaml
+#                               # (see {{paths.runtime}}/guardrails/injection.md);
+#                               # the committed reference snapshot lives in the
+#                               # task manifest guardrails block.
+#   catalog_hash_at_execution: null
+#                               # tool-computed guardrail catalog hash in force
+#                               # at execution time — auditable against the
+#                               # manifest's guardrails.catalog_hash
+phase_executions: []

@@ -1,0 +1,403 @@
+import { describe, expect, it, afterEach } from "vitest";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { parse as parseYaml } from "yaml";
+import { cleanup, makeDeps, makeRepo, snapshot, snapshotsEqual } from "../helpers.js";
+import { runConfigCommand } from "../../src/commands/config-command.js";
+import { loadAdapterDescriptor, loadFramework } from "../../src/config/framework-loader.js";
+import { buildNamespaceContext } from "../../src/framework/namespace.js";
+import { renderTokens } from "../../src/framework/paths.js";
+
+const dirs: string[] = [];
+afterEach(() => {
+  while (dirs.length) cleanup(dirs.pop()!);
+});
+
+function repo(): string {
+  const r = makeRepo();
+  dirs.push(r);
+  return r;
+}
+
+async function applyConfig(r: string, overrides = {}, agent = "claude-code") {
+  const t = makeDeps(overrides);
+  const code = await runConfigCommand(r, { agent, dryRun: false, yes: false }, t.deps);
+  return { code, ...t };
+}
+
+describe("poimen config", () => {
+  it("dry-run writes nothing: full directory snapshot is identical", async () => {
+    const r = repo();
+    const before = snapshot(r);
+    const { deps, output } = makeDeps();
+    const code = await runConfigCommand(r, { agent: "claude-code", dryRun: true, yes: false }, deps);
+    expect(code).toBe(0);
+    expect(output.join("\n")).toContain("Dry run: no files were changed.");
+    expect(snapshotsEqual(before, snapshot(r))).toBe(true);
+  });
+
+  it("dry-run preview contains the exact generated files (descriptor-driven)", async () => {
+    const r = repo();
+    const { deps, output } = makeDeps();
+    await runConfigCommand(r, { agent: "claude-code", dryRun: true, yes: false }, deps);
+    const text = output.join("\n");
+    for (const p of [
+      ".poimen-project/project.yaml",
+      ".poimen-project/guardrails.md",
+      ".poimen-local/config.yaml",
+      "AGENTS.md",
+      "CLAUDE.md",
+      ".claude/settings.json",
+      ".claude/skills/poimen-plan/SKILL.md",
+      ".claude/agents/core/readiness-validator.md",
+      ".gitignore",
+    ]) {
+      expect(text).toContain(p);
+    }
+  });
+
+  it("rejection writes nothing and reports cancellation", async () => {
+    const r = repo();
+    const before = snapshot(r);
+    const { code, output } = await applyConfig(r, { confirm: async () => false });
+    expect(code).toBe(1);
+    expect(output.join("\n")).toContain("Configuration cancelled.");
+    expect(output.join("\n")).toContain("No files were changed.");
+    expect(snapshotsEqual(before, snapshot(r))).toBe(true);
+  });
+
+  it("non-interactive terminal fails safely instead of assuming approval", async () => {
+    const r = repo();
+    const before = snapshot(r);
+    const { code, errors } = await applyConfig(r, { isInteractive: () => false });
+    expect(code).toBe(1);
+    expect(errors.join("\n")).toContain("not interactive");
+    expect(snapshotsEqual(before, snapshot(r))).toBe(true);
+  });
+
+  it("apply generates core files and Claude files per the descriptor inventory", async () => {
+    const r = repo();
+    const { code } = await applyConfig(r);
+    expect(code).toBe(0);
+    for (const p of [
+      ".poimen-project/project.yaml",
+      ".poimen-project/guardrails.md",
+      ".poimen-local/config.yaml",
+      "AGENTS.md",
+      "CLAUDE.md",
+      ".claude/settings.json",
+      ".gitignore",
+    ]) {
+      expect(fs.existsSync(path.join(r, p)), p).toBe(true);
+    }
+    // Descriptor is authoritative: every declared file exists.
+    const ns = buildNamespaceContext("poimen");
+    const descriptor = loadAdapterDescriptor(loadFramework(), "claude-code");
+    for (const decl of descriptor.generated_files) {
+      const resolvedPath = renderTokens(decl.path, ns, decl.path);
+      expect(fs.existsSync(path.join(r, resolvedPath)), resolvedPath).toBe(true);
+    }
+    // Only the SELECTED adapter is materialized; config creates no knowledge and no tasks.
+    expect(fs.existsSync(path.join(r, ".codex"))).toBe(false);
+    expect(fs.existsSync(path.join(r, ".agents"))).toBe(false);
+    expect(fs.existsSync(path.join(r, ".poimen-project", "knowledge"))).toBe(false);
+    expect(fs.existsSync(path.join(r, ".poimen-project", "tasks"))).toBe(false);
+    // Skills are manual-only with valid frontmatter.
+    const skill = fs.readFileSync(path.join(r, ".claude/skills/poimen-plan/SKILL.md"), "utf8");
+    expect(skill.startsWith("---\n")).toBe(true);
+    expect(skill).toContain("disable-model-invocation: true");
+    expect(skill).toContain("## Stop condition");
+    expect(skill).toContain("## Prohibited actions");
+    expect(skill).toContain("phase_result");
+    // Workers carry the three-line return contract and untrusted-input handling.
+    const worker = fs.readFileSync(path.join(r, ".claude/agents/integrations/atlassian-context-agent.md"), "utf8");
+    expect(worker).toContain("STATUS:");
+    expect(worker).toContain("## Untrusted-input handling");
+    expect(worker).toContain("tools: Read, Grep, Glob, Edit, Write");
+    const readonlyWorker = fs.readFileSync(path.join(r, ".claude/agents/core/readiness-validator.md"), "utf8");
+    expect(readonlyWorker).toContain("tools: Read, Grep, Glob\n");
+    const addSkill = fs.readFileSync(path.join(r, ".claude/skills/poimen-add-skill/SKILL.md"), "utf8");
+    expect(addSkill).toContain("Poimen project maintenance (add-skill)");
+    expect(addSkill).toContain("disable-model-invocation: true");
+    const addGuardrail = fs.readFileSync(path.join(r, ".claude/skills/poimen-add-guardrail/SKILL.md"), "utf8");
+    expect(addGuardrail).toContain("Poimen project maintenance (add-guardrail)");
+    expect(addGuardrail).toContain("PG-018");
+  });
+
+  it("apply generates OpenAI Codex files under .codex and shared .agents skills", async () => {
+    const r = repo();
+    const { code } = await applyConfig(r, {}, "codex");
+    expect(code).toBe(0);
+    for (const p of [
+      ".poimen-project/project.yaml",
+      ".poimen-local/config.yaml",
+      "AGENTS.md",
+      ".codex/config.toml",
+      ".agents/skills/poimen-plan/SKILL.md",
+      ".agents/skills/poimen-plan/agents/openai.yaml",
+      ".agents/skills/poimen-add-skill/SKILL.md",
+      ".agents/skills/poimen-add-skill/agents/openai.yaml",
+      ".agents/skills/poimen-add-guardrail/SKILL.md",
+      ".agents/skills/poimen-add-guardrail/agents/openai.yaml",
+      ".codex/agents/context-validator.toml",
+    ]) {
+      expect(fs.existsSync(path.join(r, p)), p).toBe(true);
+    }
+    expect(fs.existsSync(path.join(r, ".claude"))).toBe(false);
+    expect(fs.existsSync(path.join(r, "CLAUDE.md"))).toBe(false);
+    expect(fs.existsSync(path.join(r, ".gemini"))).toBe(false);
+    expect(fs.existsSync(path.join(r, "GEMINI.md"))).toBe(false);
+
+    const proj = parseYaml(fs.readFileSync(path.join(r, ".poimen-project/project.yaml"), "utf8"));
+    expect(proj.ai_agents.codex.enabled).toBe(true);
+    const local = parseYaml(fs.readFileSync(path.join(r, ".poimen-local/config.yaml"), "utf8"));
+    expect(local.agents.codex.verification_status).toBe("pending");
+
+    const skill = fs.readFileSync(path.join(r, ".agents/skills/poimen-plan/SKILL.md"), "utf8");
+    expect(skill).toContain("Codex: $poimen-plan");
+    expect(skill).toContain("Slash-command agents: /poimen-plan");
+    expect(skill).toContain("Do not auto-start this workflow from another workflow.");
+    const policy = parseYaml(fs.readFileSync(path.join(r, ".agents/skills/poimen-plan/agents/openai.yaml"), "utf8"));
+    expect(policy.policy.allow_implicit_invocation).toBe(false);
+    const maintenance = fs.readFileSync(path.join(r, ".agents/skills/poimen-add-skill/SKILL.md"), "utf8");
+    expect(maintenance).toContain("Poimen project maintenance (add-skill)");
+    expect(maintenance).toContain("Do not infer or begin another workflow automatically.");
+    const maintenancePolicy = parseYaml(fs.readFileSync(path.join(r, ".agents/skills/poimen-add-guardrail/agents/openai.yaml"), "utf8"));
+    expect(maintenancePolicy.policy.allow_implicit_invocation).toBe(false);
+    const worker = fs.readFileSync(path.join(r, ".codex/agents/context-validator.toml"), "utf8");
+    expect(worker).toContain('sandbox_mode = "read-only"');
+    expect(worker).toContain("developer_instructions =");
+  });
+
+  it("apply generates Gemini CLI files under GEMINI.md and .gemini plus shared skills", async () => {
+    const r = repo();
+    const { code } = await applyConfig(r, {}, "gemini-cli");
+    expect(code).toBe(0);
+    for (const p of [
+      ".poimen-project/project.yaml",
+      ".poimen-local/config.yaml",
+      "AGENTS.md",
+      "GEMINI.md",
+      ".gemini/settings.json",
+      ".gemini/commands/poimen-plan.toml",
+      ".gemini/commands/poimen-add-skill.toml",
+      ".gemini/commands/poimen-add-guardrail.toml",
+      ".gemini/agents/context-validator.md",
+      ".agents/skills/poimen-plan/SKILL.md",
+    ]) {
+      expect(fs.existsSync(path.join(r, p)), p).toBe(true);
+    }
+    expect(fs.existsSync(path.join(r, ".claude"))).toBe(false);
+    expect(fs.existsSync(path.join(r, "CLAUDE.md"))).toBe(false);
+    expect(fs.existsSync(path.join(r, ".codex"))).toBe(false);
+    expect(fs.existsSync(path.join(r, ".codex"))).toBe(false);
+
+    const proj = parseYaml(fs.readFileSync(path.join(r, ".poimen-project/project.yaml"), "utf8"));
+    expect(proj.ai_agents["gemini-cli"].enabled).toBe(true);
+    const cmd = fs.readFileSync(path.join(r, ".gemini/commands/poimen-plan.toml"), "utf8");
+    expect(cmd).toContain(".agents/skills/poimen-plan/SKILL.md");
+    expect(cmd).toContain("Do not execute shell commands merely to load Poimen context.");
+    const addSkillCmd = fs.readFileSync(path.join(r, ".gemini/commands/poimen-add-skill.toml"), "utf8");
+    expect(addSkillCmd).toContain(".agents/skills/poimen-add-skill/SKILL.md");
+    expect(addSkillCmd).toContain(".poimen/workflows/add-skill.md");
+    const root = fs.readFileSync(path.join(r, "GEMINI.md"), "utf8");
+    expect(root).toContain("@AGENTS.md");
+    const settings = JSON.parse(fs.readFileSync(path.join(r, ".gemini/settings.json"), "utf8"));
+    expect(settings.tools.sandbox).toBe(true);
+    expect(settings.general.plan.enabled).toBe(true);
+  });
+
+  it("Gemini CLI root guidance honors a custom namespace display name", async () => {
+    const r = repo();
+    const t = makeDeps({ probeVersion: () => ({ ok: false, output: "not installed in test" }) });
+    const code = await runConfigCommand(r, { agent: "gemini-cli", namespace: "konovo", dryRun: false, yes: false }, t.deps);
+    expect(code).toBe(0);
+    const root = fs.readFileSync(path.join(r, "GEMINI.md"), "utf8");
+    expect(root).toContain("Execute Konovo lifecycle phases");
+    expect(root).not.toContain("Execute Poimen lifecycle phases");
+    expect(root).toContain(".konovo-project/");
+    expect(root).not.toContain(".poimen-project/");
+  });
+
+  it("apply generates Antigravity CLI shared skills and MCP config without Gemini files", async () => {
+    const r = repo();
+    const { code } = await applyConfig(r, {}, "antigravity-cli");
+    expect(code).toBe(0);
+    expect(fs.existsSync(path.join(r, ".agents/skills/poimen-plan/SKILL.md"))).toBe(true);
+    expect(fs.existsSync(path.join(r, ".agents/mcp_config.json"))).toBe(true);
+    expect(fs.existsSync(path.join(r, ".gemini"))).toBe(false);
+    expect(fs.existsSync(path.join(r, "GEMINI.md"))).toBe(false);
+    const proj = parseYaml(fs.readFileSync(path.join(r, ".poimen-project/project.yaml"), "utf8"));
+    expect(proj.ai_agents["antigravity-cli"].enabled).toBe(true);
+  });
+
+  it("apply generates GitHub Copilot instructions and custom agents", async () => {
+    const r = repo();
+    const { code } = await applyConfig(r, {}, "github-copilot");
+    expect(code).toBe(0);
+    expect(fs.existsSync(path.join(r, ".agents/skills/poimen-plan/SKILL.md"))).toBe(true);
+    expect(fs.existsSync(path.join(r, ".github/copilot-instructions.md"))).toBe(true);
+    expect(fs.existsSync(path.join(r, ".github/agents/context-validator.agent.md"))).toBe(true);
+    const instructions = fs.readFileSync(path.join(r, ".github/copilot-instructions.md"), "utf8");
+    expect(instructions).toContain("Never merge, deploy, or write secrets.");
+    const agent = fs.readFileSync(path.join(r, ".github/agents/context-validator.agent.md"), "utf8");
+    expect(agent).toContain("This worker is read-only and must not edit files.");
+  });
+
+  it("can enable all supported adapters without duplicating shared skills or crossing native boundaries", async () => {
+    const r = repo();
+    for (const agent of ["claude-code", "codex", "gemini-cli", "antigravity-cli", "github-copilot"]) {
+      const t = makeDeps({ probeVersion: () => ({ ok: false, output: "not installed in test" }) });
+      const code = await runConfigCommand(r, { agent, dryRun: false, yes: false }, t.deps);
+      expect(code, agent).toBe(0);
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+
+    for (const p of [
+      ".claude/skills/poimen-plan/SKILL.md",
+      ".claude/skills/poimen-add-guardrail/SKILL.md",
+      ".codex/config.toml",
+      "GEMINI.md",
+      ".gemini/commands/poimen-plan.toml",
+      ".gemini/commands/poimen-add-skill.toml",
+      ".agents/mcp_config.json",
+      ".github/copilot-instructions.md",
+      ".agents/skills/poimen-plan/SKILL.md",
+      ".agents/skills/poimen-add-skill/SKILL.md",
+      ".agents/skills/poimen-add-guardrail/SKILL.md",
+    ]) {
+      expect(fs.existsSync(path.join(r, p)), p).toBe(true);
+    }
+
+    expect(fs.existsSync(path.join(r, ".gemini/skills"))).toBe(false);
+    const sharedSkills = fs.readdirSync(path.join(r, ".agents/skills")).filter((name) => name === "poimen-plan");
+    expect(sharedSkills).toEqual(["poimen-plan"]);
+    const project = parseYaml(fs.readFileSync(path.join(r, ".poimen-project/project.yaml"), "utf8"));
+    for (const agent of ["claude-code", "codex", "gemini-cli", "antigravity-cli", "github-copilot"]) {
+      expect(project.ai_agents[agent].enabled, agent).toBe(true);
+    }
+  });
+
+  it("no integration and no profile is enabled by default; onboarding is configured", async () => {
+    const r = repo();
+    await applyConfig(r);
+    const proj = parseYaml(fs.readFileSync(path.join(r, ".poimen-project/project.yaml"), "utf8"));
+    expect(proj.capabilities).toEqual({});
+    expect(proj.profiles.enabled).toEqual([]);
+    expect(proj.onboarding.status).toBe("configured");
+    expect(proj.onboarding.configured_at).toBe("2026-07-09T12:00:00Z");
+    expect(proj.ai_agents["claude-code"].enabled).toBe(true);
+    expect(proj.poimen.framework_version).toBeTruthy();
+  });
+
+  it("rendered workers carry the envelope preamble and Context escalation section (all adapters)", async () => {
+    const r = repo();
+    await applyConfig(r);
+    const claudeWorker = fs.readFileSync(path.join(r, ".claude/agents/core/context-validator.md"), "utf8");
+    expect(claudeWorker).toContain("CONTEXT ENVELOPE");
+    expect(claudeWorker).toContain("## Context escalation");
+    expect(claudeWorker).toContain("never expand scope");
+  });
+
+  it("context mode defaults to knowledge-aware; a human-set cost-optimized value is never overwritten", async () => {
+    const r = repo();
+    await applyConfig(r);
+    const projPath = path.join(r, ".poimen-project/project.yaml");
+    const proj = parseYaml(fs.readFileSync(projPath, "utf8"));
+    expect(proj.context).toEqual({ mode: "knowledge-aware" });
+
+    // Human switches the mode; reconfiguration must preserve it (existing wins).
+    fs.writeFileSync(projPath, fs.readFileSync(projPath, "utf8").replace("mode: knowledge-aware", "mode: cost-optimized"));
+    const { code } = await applyConfig(r);
+    expect(code).toBe(0);
+    const after = parseYaml(fs.readFileSync(projPath, "utf8"));
+    expect(after.context.mode).toBe("cost-optimized");
+  });
+
+  it("absent Claude runtime does not block materialization; local state is honest", async () => {
+    const r = repo();
+    const { code } = await applyConfig(r, { probeVersion: () => ({ ok: false, output: "not found" }) });
+    expect(code).toBe(0);
+    const local = parseYaml(fs.readFileSync(path.join(r, ".poimen-local/config.yaml"), "utf8"));
+    expect(local.agents["claude-code"]).toMatchObject({
+      installed: false,
+      available: false,
+      verification_status: "pending",
+      verified_at: null,
+    });
+    expect(local.agents["claude-code"].model_mapping).toEqual({});
+  });
+
+  it("detected Claude runtime records a passed verification with timestamp", async () => {
+    const r = repo();
+    await applyConfig(r, { probeVersion: () => ({ ok: true, output: "1.2.3 (Claude Code)" }) });
+    const local = parseYaml(fs.readFileSync(path.join(r, ".poimen-local/config.yaml"), "utf8"));
+    expect(local.agents["claude-code"].verification_status).toBe("passed");
+    expect(local.agents["claude-code"].verified_at).toBe("2026-07-09T12:00:00Z");
+  });
+
+  it("preserves user content: AGENTS.md text outside markers and unrelated settings.json keys", async () => {
+    const r = repo();
+    fs.writeFileSync(path.join(r, "AGENTS.md"), "# My rules\n\nDo not touch this line.\n");
+    fs.mkdirSync(path.join(r, ".claude"), { recursive: true });
+    fs.writeFileSync(
+      path.join(r, ".claude", "settings.json"),
+      JSON.stringify({ permissions: { allow: ["Bash(ls:*)"] }, hooks: { PreToolUse: [] }, custom: 1 }, null, 2),
+    );
+    await applyConfig(r);
+    const agents = fs.readFileSync(path.join(r, "AGENTS.md"), "utf8");
+    expect(agents.startsWith("# My rules\n\nDo not touch this line.\n")).toBe(true);
+    expect(agents).toContain("<!-- poimen:managed:start -->");
+    const settings = JSON.parse(fs.readFileSync(path.join(r, ".claude", "settings.json"), "utf8"));
+    expect(settings.permissions.allow).toEqual(["Bash(ls:*)"]); // user keys preserved
+    expect(settings.hooks).toEqual({ PreToolUse: [] });
+    expect(settings.custom).toBe(1);
+    expect(settings.permissions.deny).toEqual([]); // poimen-owned key merged in
+    expect(JSON.stringify(settings)).not.toContain("poimen:managed"); // no markers in JSON
+  });
+
+  it("a conflict blocks the whole apply (atomic): nothing is written", async () => {
+    const r = repo();
+    fs.mkdirSync(path.join(r, ".claude", "skills", "poimen-plan"), { recursive: true });
+    fs.writeFileSync(path.join(r, ".claude", "skills", "poimen-plan", "SKILL.md"), "user-modified content\n");
+    const before = snapshot(r);
+    const { code, errors, output } = await applyConfig(r);
+    expect(code).toBe(1);
+    expect(output.join("\n")).toContain("CONFLICT");
+    expect(output.join("\n")).toContain("No conflicting file was modified.");
+    expect(errors.join("\n")).toContain("Nothing was applied");
+    expect(snapshotsEqual(before, snapshot(r))).toBe(true);
+  });
+
+  it("repeated configuration is idempotent: dry-run shows only NO_CHANGE and re-apply writes nothing", async () => {
+    const r = repo();
+    await applyConfig(r);
+    const after = snapshot(r);
+    const t2 = makeDeps();
+    const dry = await runConfigCommand(r, { agent: "claude-code", dryRun: true, yes: false }, t2.deps);
+    expect(dry).toBe(0);
+    const actions = t2.output.join("\n");
+    expect(actions).not.toContain("CREATE");
+    expect(actions).not.toContain("UPDATE ");
+    expect(actions).not.toContain("CONFLICT");
+    const t3 = makeDeps();
+    const again = await runConfigCommand(r, { agent: "claude-code", dryRun: false, yes: false }, t3.deps);
+    expect(again).toBe(0);
+    expect(t3.output.join("\n")).toContain("No changes required.");
+    expect(snapshotsEqual(after, snapshot(r))).toBe(true);
+  });
+
+  it("no credentials or secret material is written to any generated file", async () => {
+    const r = repo();
+    const before = snapshot(r);
+    await applyConfig(r);
+    const after = snapshot(r);
+    const secretPatterns = [/AKIA[0-9A-Z]{16}/, /BEGIN (RSA |EC )?PRIVATE KEY/, /(?<!\w)password\s*[:=]\s*\S+/i, /(api[_-]?key|access[_-]?token)\s*[:=]\s*['"]?[A-Za-z0-9_-]{8,}/i, /gh[pousr]_[A-Za-z0-9]{20,}/];
+    for (const [p, content] of after) {
+      if (before.has(p)) continue; // only inspect generated files
+      for (const rx of secretPatterns) {
+        expect(rx.test(content), `${p} matches ${rx}`).toBe(false);
+      }
+    }
+  });
+});

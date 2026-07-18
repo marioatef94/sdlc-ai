@@ -1,0 +1,81 @@
+# Poimen conformance catalog — required conformance tests for the
+# provider-independent CLI, the adapter materializers, and generated lifecycle
+# behavior. Cases are SPECIFICATIONS unless a suite document marks a case
+# implemented WITH executed evidence; nothing else may be reported as running.
+#
+# Case status vocabulary (per case, in each suite document):
+#   specified        the scenario is written down (all cases today)
+#   not-implemented  an implementation was started but does not run
+#   implemented      an executable test exists (requires evidence)
+# Suite status may additionally be partially-implemented: some cases are
+# implemented with executed evidence, the rest remain specified.
+#   verified         the test ran with captured evidence (requires evidence)
+# No case may be marked implemented or verified without evidence (PG-004).
+
+catalog_version: 1
+
+suites:
+  config:
+    id: config
+    suite: .poimen/conformance/config.md
+    subject: configuration workflow (poimen config --agent <agent-id>)
+    cases: 10
+    status: partially-implemented
+
+  init:
+    id: init
+    suite: .poimen/conformance/init.md
+    subject: initialization workflow (poimen init --here)
+    cases: 10
+    status: partially-implemented
+
+  adapters:
+    id: adapters
+    suite: .poimen/conformance/adapters.md
+    subject: adapter materialization and removal
+    cases: 10
+    status: partially-implemented
+
+  lifecycle:
+    id: lifecycle
+    suite: .poimen/conformance/lifecycle.md
+    subject: delivery lifecycle governance
+    cases: 9
+    status: specified
+
+  evidence:
+    id: evidence
+    suite: .poimen/conformance/evidence.md
+    subject: evidence integrity
+    cases: 6
+    status: specified
+
+  schema-and-static:
+    id: schema-and-static
+    suite: .poimen/conformance/schema-and-static.md
+    subject: three-layer validation model (syntax, JSON Schema incl. negative
+      cases, cross-document semantic validation — .poimen/validation/README.md)
+    cases: 32
+    status: partially-implemented
+
+  guardrails-selection:
+    id: guardrails-selection
+    suite: .poimen/conformance/guardrails-selection.md
+    subject: categorized guardrail catalog, Effective Guardrail Set, task
+      guardrail references, runtime injection
+    cases: 6
+    status: partially-implemented
+
+  context-envelope:
+    id: context-envelope
+    suite: .poimen/conformance/context-envelope.md
+    subject: per-invocation worker context envelopes
+    cases: 5
+    status: partially-implemented
+
+  knowledge-discovery:
+    id: knowledge-discovery
+    suite: .poimen/conformance/knowledge-discovery.md
+    subject: feature-oriented knowledge, hierarchical discovery, context modes
+    cases: 6
+    status: partially-implemented

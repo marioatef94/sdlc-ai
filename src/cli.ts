@@ -1,0 +1,77 @@
+#!/usr/bin/env node
+/**
+ * Poimen bootstrap CLI.
+ * Thin Commander entry point — all behavior lives in src/commands/**.
+ *
+ * VERSION SOURCE (single, documented): the CLI's own package.json. The
+ * framework's .poimen/poimen.yaml version is reported per-repository in
+ * command output, not by --version.
+ */
+import { Command } from "commander";
+import { createRequire } from "node:module";
+import { runConfigCommand } from "./commands/config-command.js";
+import { runInitCommand } from "./commands/init-command.js";
+import { CliError, Deps } from "./types/index.js";
+import { interactiveConfirm, stdinIsInteractive } from "./ui/confirmation.js";
+import { probeVersion } from "./utils/process-detection.js";
+import { isoNow } from "./utils/timestamps.js";
+
+const require = createRequire(import.meta.url);
+const pkg = require("../package.json") as { version: string };
+
+const deps: Deps = {
+  confirm: interactiveConfirm,
+  isInteractive: stdinIsInteractive,
+  now: isoNow,
+  probeVersion,
+  out: (l) => process.stdout.write(l + "\n"),
+  err: (l) => process.stderr.write(l + "\n"),
+};
+
+const program = new Command();
+program
+  .name("poimen")
+  .description(
+    "Agent-agnostic CLI for configuring and initializing the Poimen AI-assisted engineering delivery framework.\n" +
+      "Install Poimen once, then run it from any target repository.\n" +
+      "Version source: package.json.",
+  )
+  .version(pkg.version);
+
+program
+  .command("config")
+  .description("Select an AI coding agent and materialize its Poimen files (preview → human approval → apply).")
+  .requiredOption("--agent <agent-id>", "agent id: claude-code, codex, gemini-cli, antigravity-cli, github-copilot")
+  .option(
+    "--namespace <id>",
+    'project namespace (lower-case kebab-case); defaults to "poimen" on first configuration, locked thereafter',
+  )
+  .option("--dry-run", "full preview; writes nothing anywhere (no files, no timestamps)", false)
+  .option("--yes", "skip the interactive apply confirmation (documented automation flag; use with care)", false)
+  .action(async (opts: { agent: string; namespace?: string; dryRun: boolean; yes: boolean }) => {
+    process.exitCode = await runConfigCommand(process.cwd(), opts, deps);
+  });
+
+program
+  .command("init")
+  .description("Initialize an already-configured repository: deterministic discovery + draft knowledge (stops for human review).")
+  .option("--here", "operate on the current repository (required in this pilot)", false)
+  .option("--dry-run", "full preview; writes nothing anywhere", false)
+  .option("--refresh", "reconcile existing draft knowledge with current discovery", false)
+  .option("--yes", "skip the interactive apply confirmation (documented automation flag; use with care)", false)
+  .action(async (opts: { here: boolean; dryRun: boolean; refresh: boolean; yes: boolean }) => {
+    process.exitCode = await runInitCommand(process.cwd(), opts, deps);
+  });
+
+program.parseAsync(process.argv).catch((e: unknown) => {
+  if (e instanceof CliError) {
+    process.stderr.write(e.message + "\n");
+    process.exitCode = e.exitCode;
+  } else if (e instanceof Error && e.name === "ExitPromptError") {
+    process.stderr.write("Cancelled.\nNo files were changed.\n");
+    process.exitCode = 1;
+  } else {
+    process.stderr.write(`Unexpected error: ${String(e)}\n`);
+    process.exitCode = 1;
+  }
+});

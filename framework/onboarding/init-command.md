@@ -1,0 +1,76 @@
+---
+scope: framework
+status: draft
+owner_role: engineering-governance-owner
+version: 0.1.0
+load: skill
+---
+
+# `poimen init --here` - Neutral Contract
+
+Implementation status: **pilot-implemented** - the local multi-agent adoption pilot
+implements `poimen init --here` with deterministic local repository discovery and draft
+knowledge generation. Discovery is local-only: no AI coding agent, MCP, or network.
+
+`poimen init --here` is a framework adoption workflow, the second step of
+`config -> init`, not a repeatable task phase.
+
+It onboards the current repository into Poimen: detects state, verifies selected
+adapter materialization, reconciles configuration, and generates or reconciles draft
+project knowledge. It never creates a task and never starts the requirements phase.
+
+Initial agent selection and initial adapter materialization belong to
+`poimen config --agent <agent-id>`. Init never selects a new agent and never performs
+first-time materialization; it verifies and reconciles what configuration selected.
+
+Native invocation after materialization:
+
+| Agent | Entry point |
+|---|---|
+| Claude Code | `/{{commands.skill_prefix}}-init --here` |
+| OpenAI Codex | `${{commands.skill_prefix}}-init --here` |
+| Gemini CLI | `/{{commands.skill_prefix}}-init --here` |
+| Antigravity CLI | shared-skill guidance |
+| GitHub Copilot | shared-skill guidance |
+
+## Flags
+
+```text
+--here      # operate on the current repository
+--dry-run   # report everything init would create/change; write nothing
+--refresh   # re-run discovery on an initialized project; reconcile rather than regenerate
+```
+
+## Preconditions
+
+`poimen config --agent <agent-id>` must have selected at least one AI coding agent. If
+configuration is missing: BLOCKED - recommend `poimen config --agent <agent-id>` and
+stop.
+
+## Procedure
+
+1. Detect repository state and existing Poimen state: `.poimen/**`, adapter files,
+   `{{paths.local}}/config.yaml`, selected agents, and prior initialization.
+2. Discover progressively, locally and artifact-first:
+
+   ```text
+   metadata -> technology -> entry points -> infrastructure -> tests -> docs -> draft knowledge
+   ```
+
+3. Recommend profiles from `{{paths.runtime}}/profiles/`; the human confirms.
+4. Verify and reconcile selected adapter materialization per
+   `.poimen/adapters/<id>/adapter.yaml`, only for agents enabled in `project.yaml`.
+5. Reconcile configuration: `project.yaml`, `{{paths.local}}/config.yaml`, and
+   `.gitignore`.
+6. Generate or reconcile draft knowledge under `{{paths.project}}/knowledge/`.
+7. Validate paths.
+8. Report what was created, changed, skipped, and left pending, then stop for human
+   review.
+
+## Rules
+
+- Must not create a task or start requirements.
+- Must be idempotent.
+- `--dry-run` writes nothing anywhere, including `{{paths.local}}/`.
+- All generated knowledge is draft until a human approves it.
+- Existing-project runs follow `existing-project-migration.md`.

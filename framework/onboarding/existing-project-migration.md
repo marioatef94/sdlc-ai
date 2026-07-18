@@ -1,0 +1,85 @@
+---
+scope: framework
+status: draft
+owner_role: engineering-governance-owner
+version: 0.1.0
+load: skill
+---
+
+# Existing-Project Migration
+
+Generic rules for onboarding a repository that already has a working Poimen baseline.
+Migration is additive and idempotent. Project-specific migration records belong in the
+adopting repository's `{{paths.project}}/migrations/`, never in the reusable framework.
+
+## Preserve — never regenerate
+
+- **Project knowledge**: `{{paths.project}}/knowledge/**` (verified or human-reviewed
+  content is authoritative; reconcile, never overwrite).
+- **Task history**: `{{paths.project}}/tasks/**` and `{{paths.local}}/tasks/**`.
+- **Existing AI coding agent behavior**: any already-materialized adapter files for
+  enabled agents (native skills, subagents, settings).
+- **Guardrails**: `{{paths.runtime}}/guardrails/**`, `{{paths.project}}/guardrails.md`, profile
+  guardrails, and permission deny/allow rules.
+- **MCP restrictions** and scoped integration permissions.
+- **Existing lifecycle skills** — reconcile in place (e.g. add the lightweight
+  preflight); do not rewrite working content.
+
+## Add
+
+- Onboarding documents: `{{paths.runtime}}/onboarding/**`.
+- Adapter contract, catalog, and descriptors: `.poimen/adapters/**`.
+- Onboarding state and `ai_agents` selection in `{{paths.project}}/project.yaml`.
+- Local configuration: `{{paths.local}}/config.yaml` (gitignored, no credentials).
+- Reconciliation of native workflows for already-enabled agents, per each agent's
+  adapter descriptor. First-time materialization of a newly selected agent belongs to
+  `poimen config --agent <agent-id>`, never to migration/init; missing materialization
+  is reported and directed back to configuration.
+
+## Adding a second agent to an existing project
+
+An agent stays **disabled** (`project.yaml` `ai_agents.<id>.enabled: false`) unless a
+human explicitly selects it. Its descriptor may exist under `.poimen/adapters/<id>/`,
+but no native files are generated until then.
+
+Enabling an additional agent later (`poimen config --agent <agent-id>`) previews every
+native file and managed-section change the adapter descriptor declares, and applies
+them only after human approval.
+
+## Migrating flat knowledge to the feature-oriented layout
+
+Repositories initialized before feature-oriented knowledge use the flat layout
+(`knowledge/index.md` listing `architecture.md` / `domain.md` / `operations.md` /
+`testing.md` directly). The flat layout remains **fully supported**: init preserves a
+flat index verbatim and keeps reconciling the flat concern documents. Migration is a
+deliberate, human-approved act — never performed silently by init or any workflow:
+
+1. **Inventory** — list every flat document and its status; approved documents carry
+   human-reviewed content that must survive verbatim.
+2. **Establish structure** — a human names the services/domains (deterministic tooling
+   never invents service boundaries) and the root index gains its `Services` entries;
+   `knowledge/system/overview.md` and `system/architecture.md` take the system-wide
+   content of the flat `architecture.md`.
+3. **Redistribute by feature** — flat `domain.md` content moves into
+   `services/<service>/business/<feature>.md` documents; `operations.md` and
+   `testing.md` content moves into the matching `operations/` and `testing/` category
+   documents; every migrated document gets feature-metadata frontmatter (feature,
+   service, category, status, trust, owner, triggers, freshness, evidence). Statuses
+   carry over — migration never upgrades draft to approved and never downgrades
+   approved content.
+4. **Re-index** — the root index switches to `Layout: feature-oriented`, service
+   indexes list the migrated documents, and reference validation must pass (root →
+   service → feature chain resolves; frontmatter complete).
+5. **Retire the flat files** — only after a human confirms the migrated tree, the flat
+   documents are removed in the same reviewed change; the history preserves them.
+6. **Approve** — the migration lands as a reviewed change; `onboarding.knowledge_status`
+   reflects the post-migration state honestly.
+
+## Idempotency
+
+- Rerunning migration/init on a migrated project with no configuration change produces
+  **zero file changes**.
+- Reconciliation compares existing files against the descriptor and reports drift;
+  fixes are previewed, not silently applied.
+- Conflicts between repository state and framework expectations: preserve valid existing
+  behavior, record the conflict, make the smallest safe correction.

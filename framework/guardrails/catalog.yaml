@@ -1,0 +1,56 @@
+# Poimen universal guardrail catalog — INDEX of categorized guardrail files.
+#
+# catalog_version 1 was a single monolithic registry in this file.
+# catalog_version 2 splits the registry into a Core Guardrail Kernel plus
+# reusable category files; rule bodies live ONLY in the category files and
+# were moved there verbatim (ids, wording, and enforcement fields unchanged).
+#
+# Identifier scheme: PG-### — PG means "Poimen Guardrail".
+#
+# Categories are reusable CONCERNS, not lifecycle phases. A lifecycle
+# execution selects categories into an Effective Guardrail Set per
+# selection.md; the kernel (core.yaml) is ALWAYS included, unconditionally.
+#
+# The catalog hash referenced by task manifests (see selection.md and
+# task-manifest.yaml → guardrails.catalog_hash) is COMPUTED by tooling as the
+# SHA-256 over this index plus every category file, in the order listed below.
+# It is never stored here (a stored self-hash would be circular).
+#
+# Technology-profile guardrails remain inside profiles
+# (.poimen/profiles/<id>/guardrails.md); project guardrails remain inside the
+# project ({{paths.project}}/guardrails.md). Both tighten, never weaken —
+# precedence: most restrictive applicable guardrail wins (see core.md).
+#
+# ACTUAL enforcement is never recorded in the catalog — it lives in the AI
+# coding agent's configuration (permission rules, hooks), the project
+# guardrails file, and CI/platform configuration. See core.md.
+
+catalog_version: 2
+
+kernel: core.yaml
+
+categories:
+  - id: core
+    file: core.yaml
+    kernel: true
+    title: Core Guardrail Kernel
+  - id: requirements-and-scope
+    file: requirements-and-scope.yaml
+    kernel: false
+    title: Requirements and Scope
+  - id: architecture-and-planning
+    file: architecture-and-planning.yaml
+    kernel: false
+    title: Architecture and Planning
+  - id: implementation-and-operations
+    file: implementation-and-operations.yaml
+    kernel: false
+    title: Implementation and Operations
+  - id: testing-evidence-and-review
+    file: testing-evidence-and-review.yaml
+    kernel: false
+    title: Testing, Evidence, and Review
+  - id: integrations-and-security
+    file: integrations-and-security.yaml
+    kernel: false
+    title: Integrations and Security

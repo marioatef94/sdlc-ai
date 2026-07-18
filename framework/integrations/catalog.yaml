@@ -1,0 +1,58 @@
+# Poimen integration catalog — the available reusable integration capability
+# and provider definitions. A catalog entry means a framework definition
+# exists; it never implies the capability is enabled, connected,
+# authenticated, available, or verified in any repository — the future
+# configuration workflow records enablement (project.yaml) and machine state
+# lives in .poimen-local/config.yaml (see .poimen/onboarding/verification.md).
+#
+# No credentials and no machine-local connection state, ever (PG-007).
+# Transports name HOW a provider may be reached; the project/agent
+# configuration selects one — the catalog never records which is connected.
+
+catalog_version: 1
+
+capabilities:
+  issue-tracker:
+    id: issue-tracker
+    status: draft
+    capability_contract: .poimen/integrations/issue-tracker/capability.md
+    providers:
+      - id: atlassian
+        provider_contract: .poimen/integrations/issue-tracker/providers/atlassian.md
+        supported_transports: [native-integration, cli, mcp, api]
+
+  source-control:
+    id: source-control
+    status: draft
+    capability_contract: .poimen/integrations/source-control/capability.md
+    providers:
+      - id: github
+        provider_contract: .poimen/integrations/source-control/providers/github.md
+        supported_transports: [native-integration, cli, mcp, api]
+
+  cloud:
+    id: cloud
+    status: draft
+    capability_contract: .poimen/integrations/cloud/capability.md
+    providers:
+      - id: aws
+        provider_contract: .poimen/integrations/cloud/providers/aws.md
+        supported_transports: [cli, mcp, api]
+
+  design:
+    id: design
+    status: draft
+    capability_contract: .poimen/integrations/design/capability.md
+    providers:
+      - id: figma
+        provider_contract: .poimen/integrations/design/providers/figma.md
+        supported_transports: [mcp, api]
+
+  browser-testing:
+    id: browser-testing
+    status: draft
+    capability_contract: .poimen/integrations/browser-testing/capability.md
+    providers:
+      - id: playwright
+        provider_contract: .poimen/integrations/browser-testing/providers/playwright.md
+        supported_transports: [cli, mcp]

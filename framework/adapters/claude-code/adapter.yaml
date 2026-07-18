@@ -1,0 +1,417 @@
+# Claude Code agent adapter descriptor.
+# Contract: .poimen/adapters/adapter-contract.md · Terminology: {{paths.runtime}}/onboarding/terminology.md
+# No credentials in this file, ever.
+
+adapter:
+  id: claude-code
+  product: Claude Code
+  provider: anthropic
+  # Reusable descriptor statuses — never project or machine facts.
+  # Runtime validation occurs only after a user selects this agent in an
+  # adopting repository (poimen config --agent claude-code).
+  specification_status: draft            # draft | reviewed | verified
+  materializer_status: partial           # not-implemented | partial | implemented —
+                                         # local pilot CLI (poimen-cli-local) materializes
+                                         # all declared files; drift-reconciliation preview
+                                         # and removal are not implemented (2026-07-09)
+  runtime_validation_status: not-applicable-at-framework-source-stage
+  official_sources:
+    - https://code.claude.com/docs/en/overview
+    - https://code.claude.com/docs/en/memory
+    - https://code.claude.com/docs/en/skills
+    - https://code.claude.com/docs/en/sub-agents
+    - https://code.claude.com/docs/en/settings
+    - https://code.claude.com/docs/en/mcp
+    - https://code.claude.com/docs/en/hooks
+
+instructions:
+  native_root: CLAUDE.md           # Claude Code does not read AGENTS.md directly
+  neutral_root_via: "CLAUDE.md imports the neutral root with @AGENTS.md"
+  other_native_files:
+    - .claude/CLAUDE.md
+    - CLAUDE.local.md
+    - .claude/rules/**/*.md        # path-scoped rules load selectively
+  context_notes:
+    - Root and ancestor CLAUDE.md files load into context at startup.
+    - Imported files load at startup; imports organize content but do not reduce startup context — keep both roots concise.
+    - Nested CLAUDE.md files load when files in those directories are read.
+
+skills:
+  path: .claude/skills/<skill-name>/SKILL.md
+  invocation: "/<skill-name>"
+  manual_only_field: "disable-model-invocation: true"   # user can invoke; model cannot; description excluded from normal context; body loads on invocation
+  notes:
+    - allowed-tools grants without per-use approval; it does not restrict other tools — use disallowed-tools or permission settings for restrictions.
+
+subagents:
+  path: .claude/agents/**/*.md     # recursively discovered
+  format: yaml-frontmatter-markdown
+  tools_field: allowlist
+  mcp_reference: "mcpServers: named references share the parent connection; never inline credentials"
+  return_contract: "STATUS / SUMMARY / DETAILS (3 lines)"
+
+settings:
+  project: .claude/settings.json
+  local: .claude/settings.local.json
+  notes:
+    - Permission rules merge across managed/CLI/local/project/user scopes.
+    - Permissions are partial controls, not complete security isolation; hooks are stronger for deterministic enforcement.
+
+mcp:
+  project_config: .mcp.json
+  user_config: ~/.claude.json
+  verification:
+    - claude mcp list
+    - claude mcp get <server-name>
+    - /mcp
+  tool_search:
+    default: enabled               # MCP tool definitions deferred; discovered on demand
+    control: "ENABLE_TOOL_SEARCH — unset (on, with environment fallbacks) | true | auto | auto:N | false"
+    documentation_review:
+      # Claims below were verified against official Claude Code documentation.
+      official_sources:
+        - url: https://code.claude.com/docs/en/agent-sdk/tool-search
+          date_reviewed: "2026-07-09"
+        - url: https://code.claude.com/docs/en/mcp
+          date_reviewed: "2026-07-09"
+      verified_claims:
+        - Tool Search is supported on every Claude model except Haiku; it requires
+          a model that supports tool_reference blocks.
+        - It is disabled by default on Google Cloud's Agent Platform (supported there
+          only for Claude Sonnet 4.5+ and Claude Opus 4.5+), and disabled when
+          ANTHROPIC_BASE_URL points to a non-first-party host, since most proxies do
+          not forward tool_reference blocks.
+        - ENABLE_TOOL_SEARCH accepts unset (on by default with the environment
+          fallbacks above), true (always on; may fail on unsupported platforms/proxies),
+          auto (activates when tool definitions exceed 10% of the context window),
+          auto:N (custom percentage), and false (all tool definitions loaded upfront).
+        - alwaysLoad loads every tool of that server at session start regardless of
+          ENABLE_TOOL_SEARCH, consumes startup context per tool, and blocks startup
+          until that server connects (capped by the connect timeout); it requires
+          Claude Code v2.1.121 or later.
+      known_limitations:
+        - Behavior of ENABLE_TOOL_SEARCH depends on the supported Claude Code
+          environment (model, platform, base URL) — the flag alone does not guarantee
+          Tool Search is active.
+        - No dedicated Tool Search status command was found in the official
+          documentation reviewed on 2026-07-09; the documentation shows only a runtime
+          difference (ToolSearch vs WaitForMcpServers used for MCP waits). Runtime
+          observation is required.
+    policy:
+      - Keep Tool Search enabled for large MCP toolsets where the environment
+        supports it.
+      - alwaysLoad remains exceptional — eagerly loaded tools consume startup context;
+        never set large servers to alwaysLoad.
+      - Do not deny ToolSearch.
+      - Verify Tool Search availability at RUNTIME on each machine (unsupported model
+        such as Haiku, hosted/third-party platform, or non-first-party
+        ANTHROPIC_BASE_URL can disable it); never infer availability from this
+        descriptor or any adapter configuration.
+      - Record connection and invocation separately.
+      - Concrete model mappings stay machine-local ({{paths.local}}/config.yaml) — never
+        recorded here.
+
+hooks:
+  supported: true
+  location: .claude/settings.json
+  policy: Add only verified syntax when deterministic enforcement is needed.
+
+model:
+  neutral_field: required_capability          # capability profile, never a vendor model name
+  mapping_location: "{{paths.local}}/config.yaml" # agents.claude-code.model_mapping
+  policy:
+    - Concrete model mappings are machine-local configuration, created after the
+      agent is selected; the reusable framework never stores them.
+    - Availability is checked at runtime; never hardcode an unavailable model.
+
+# Future materialization outputs — produced only after this adapter is selected;
+# nothing exists or is generated at the framework-source stage.
+# Initial materialization: config workflow. Verification/reconciliation: init workflow.
+# Every entry is one exact physical file (no brace/glob pseudo-paths) with:
+#   path · owner (this adapter — core-owned shared files like AGENTS.md are
+#   declared in .poimen/materialization/core.yaml, never here) ·
+#   source_contract (must resolve to an existing template, workflow contract,
+#   worker contract, or materialization definition) ·
+#   renderer (the rendering contract that deterministically produces the native
+#   file — a materializer never invents native structure; contracts live under
+#   .poimen/adapters/<agent-id>/rendering/) ·
+#   create/reconcile/conflict/removal strategies (central vocabulary:
+#   .poimen/materialization/merge-policy.md "Strategy vocabulary") ·
+#   verification checks.
+# This adapter creates/reconciles Claude-native files ONLY. It never duplicates
+# project knowledge or task artifacts, and never writes AGENTS.md.
+generated_files:
+  - path: CLAUDE.md                # thin; imports @AGENTS.md via the managed section
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/settings-rendering.md
+    source_contract: .poimen/adapters/claude-code/templates/CLAUDE.md
+    create_strategy: managed-section
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-managed-section
+    verification:
+      - managed section present and imports @AGENTS.md
+      - user content outside markers byte-preserved
+  - path: .claude/settings.json
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/settings-rendering.md
+    source_contract: .poimen/adapters/claude-code/templates/settings.json
+    create_strategy: deep-merge
+    reconcile_strategy: deep-merge
+    conflict_strategy: report-conflict
+    removal_strategy: remove-managed-section
+    verification:
+      - valid JSON
+      - only Poimen-declared keys written; user keys preserved
+      - no credentials or machine-local state
+  - path: .claude/skills/{{commands.skill_prefix}}-config/SKILL.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/workflow-rendering.md
+    source_contract: .poimen/workflows/config.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification:
+      - 'frontmatter: disable-model-invocation: true'
+      - semantics match the neutral workflow contract
+  - path: .claude/skills/{{commands.skill_prefix}}-init/SKILL.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/workflow-rendering.md
+    source_contract: .poimen/workflows/init.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification:
+      - 'frontmatter: disable-model-invocation: true'
+      - semantics match the neutral workflow contract
+  - path: .claude/skills/{{commands.skill_prefix}}-add-skill/SKILL.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/workflow-rendering.md
+    source_contract: .poimen/workflows/add-skill.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification:
+      - 'frontmatter: disable-model-invocation: true'
+      - preserves manual-only project-maintenance semantics
+  - path: .claude/skills/{{commands.skill_prefix}}-add-guardrail/SKILL.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/workflow-rendering.md
+    source_contract: .poimen/workflows/add-guardrail.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification:
+      - 'frontmatter: disable-model-invocation: true'
+      - preserves manual-only project-maintenance semantics
+  - path: .claude/skills/{{commands.skill_prefix}}-requirements/SKILL.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/workflow-rendering.md
+    source_contract: .poimen/workflows/requirements.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification:
+      - 'frontmatter: disable-model-invocation: true'
+      - runs the lifecycle preflight; stops after its phase
+  - path: .claude/skills/{{commands.skill_prefix}}-analyze/SKILL.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/workflow-rendering.md
+    source_contract: .poimen/workflows/analysis.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification:
+      - 'frontmatter: disable-model-invocation: true'
+      - runs the lifecycle preflight; stops after its phase
+  - path: .claude/skills/{{commands.skill_prefix}}-clarify/SKILL.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/workflow-rendering.md
+    source_contract: .poimen/workflows/clarification.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification:
+      - 'frontmatter: disable-model-invocation: true'
+      - runs the lifecycle preflight; stops after its phase
+  - path: .claude/skills/{{commands.skill_prefix}}-plan/SKILL.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/workflow-rendering.md
+    source_contract: .poimen/workflows/plan.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification:
+      - 'frontmatter: disable-model-invocation: true'
+      - requires independent readiness validation before the approval ask
+  - path: .claude/skills/{{commands.skill_prefix}}-implement/SKILL.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/workflow-rendering.md
+    source_contract: .poimen/workflows/implementation.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification:
+      - 'frontmatter: disable-model-invocation: true'
+      - verifies readiness validation + human plan approval before any code change
+  - path: .claude/skills/{{commands.skill_prefix}}-test/SKILL.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/workflow-rendering.md
+    source_contract: .poimen/workflows/testing.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification:
+      - 'frontmatter: disable-model-invocation: true'
+      - uses the evidence-status vocabulary exactly
+  - path: .claude/skills/{{commands.skill_prefix}}-review/SKILL.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/workflow-rendering.md
+    source_contract: .poimen/workflows/review.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification:
+      - 'frontmatter: disable-model-invocation: true'
+      - requires independent context
+  - path: .claude/agents/core/context-validator.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
+    source_contract: .poimen/workers/context-validator.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification:
+      - read-only tools allowlist
+      - three-line return contract documented
+  - path: .claude/agents/core/readiness-validator.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
+    source_contract: .poimen/workers/readiness-validator.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification:
+      - read-only tools allowlist
+      - three-line return contract documented
+  - path: .claude/agents/core/evidence-runner.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
+    source_contract: .poimen/workers/evidence-runner.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification:
+      - non-destructive execution boundary documented
+      - three-line return contract documented
+  - path: .claude/agents/core/independent-reviewer.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
+    source_contract: .poimen/workers/independent-reviewer.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification:
+      - read-only tools allowlist
+      - three-line return contract documented
+  - path: .claude/agents/core/external-repo-explorer.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
+    source_contract: .poimen/workers/external-repo-explorer.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification:
+      - read-only tools allowlist
+      - three-line return contract documented
+  - path: .claude/agents/core/cross-repo-impact-analyst.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
+    source_contract: .poimen/workers/cross-repo-impact-analyst.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification:
+      - read-only tools allowlist
+      - three-line return contract documented
+  - path: .claude/agents/integrations/atlassian-context-agent.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
+    source_contract: .poimen/workers/atlassian-context-agent.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification:
+      - named MCP reference only; never inline credentials
+      - untrusted-input handling documented
+      - three-line return contract documented
+  - path: .claude/agents/integrations/github-repository-agent.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
+    source_contract: .poimen/workers/github-repository-agent.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification:
+      - named MCP reference only; never inline credentials
+      - untrusted-input handling documented
+      - three-line return contract documented
+  - path: .claude/agents/integrations/aws-evidence-agent.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
+    source_contract: .poimen/workers/aws-evidence-agent.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification:
+      - read-only operation boundary documented
+      - untrusted-input handling documented
+      - three-line return contract documented
+  - path: .claude/agents/integrations/figma-design-agent.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
+    source_contract: .poimen/workers/figma-design-agent.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification:
+      - named MCP reference only; never inline credentials
+      - untrusted-input handling documented
+      - three-line return contract documented
+  - path: .claude/agents/integrations/playwright-test-agent.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
+    source_contract: .poimen/workers/playwright-test-agent.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification:
+      - environment-policy boundary documented
+      - untrusted-input handling documented
+      - three-line return contract documented
+known_limitations:
+  - Does not read AGENTS.md natively; requires the @AGENTS.md import in CLAUDE.md.
+  - Permission rules are prefix-matched and bypassable; not a security boundary.
+  - Project-scoped MCP servers require approval/trust.

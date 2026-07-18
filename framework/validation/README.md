@@ -1,0 +1,68 @@
+---
+scope: framework
+status: draft
+owner_role: engineering-governance-owner
+version: 0.1.0
+load: skill
+---
+
+# Poimen Validation Model — three layers
+
+Poimen conformance is proven by three cumulative validation layers. Passing a lower
+layer never implies passing a higher one; **JSON Schema validity alone does not prove
+Poimen conformance.** No runtime validator ships with the framework yet — this model is
+the binding specification every future validator (CLI, conformance harness) implements.
+
+## Layer 1 — Syntax validation
+
+The document is well-formed:
+
+- YAML parses
+- JSON parses
+- Markdown frontmatter parses
+
+## Layer 2 — JSON Schema validation
+
+The document has the right shape (schemas: `{{paths.runtime}}/schemas/*.schema.json`,
+JSON Schema Draft 2020-12):
+
+- field types
+- required properties
+- allowed enum values
+- conditional approval rules (e.g. an approved record requires approver, timestamp,
+  and source reference)
+- template structure (each reusable template validates against its schema)
+
+Schema pattern checks on identifiers (e.g. `^[a-z][a-z0-9-]*$`) constrain **shape
+only** — they never prove an identifier exists in a catalog.
+
+## Layer 3 — Cross-document semantic validation
+
+The document is consistent with the rest of the framework:
+
+- catalog membership (`{{paths.runtime}}/validation/catalog-membership.yaml` — agents,
+  capabilities, providers, profiles, local keys, model-mapping keys, task guardrail
+  categories/rules against the categorized guardrail catalog)
+- cross-file references (workflow → worker references; adapter → source contracts;
+  guardrail catalog index → category files; hierarchical knowledge references —
+  root index → service indexes → feature documents with metadata frontmatter)
+- ownership conflicts (core vs adapter output ownership must not overlap improperly)
+- renderer/source resolution (every generated file's renderer and source contract
+  resolve to existing framework files)
+- tier boundaries (`.poimen/**` reusable only; no generated instances before
+  configuration; templates for generated files live under `.poimen/**`)
+- state locality (concrete provider/model details only in local templates; runtime
+  verification state never in reusable descriptors; no credentials anywhere)
+- workflow/worker references (every catalog entry resolves; every workflow stop
+  condition and worker return contract present)
+
+## Where each layer is specified
+
+| Layer | Specification | Conformance coverage |
+|---|---|---|
+| Syntax | this document | `.poimen/conformance/schema-and-static.md` |
+| JSON Schema | `{{paths.runtime}}/schemas/*.schema.json` | `.poimen/conformance/schema-and-static.md` (incl. negative cases) |
+| Semantic | `{{paths.runtime}}/validation/catalog-membership.md` + registry | `.poimen/conformance/schema-and-static.md` (membership/reference/integrity cases) |
+
+All conformance cases are **specified, not implemented** — no validation is claimed to
+run until a validator exists and produces evidence (PG-004).

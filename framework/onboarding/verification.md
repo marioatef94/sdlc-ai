@@ -1,0 +1,107 @@
+---
+scope: framework
+status: draft
+owner_role: engineering-governance-owner
+version: 0.1.0
+load: skill
+---
+
+# Poimen Verification and Activation States
+
+Configuration, connection, verification, and invocation are separate facts. Never
+collapse them into one flag, and never report one as another.
+
+## Integration states
+
+| State | Meaning |
+|---|---|
+| `configured` | Poimen has a definition/reference for it (tracked config exists) |
+| `enabled` | The project allows its use (`project.yaml`) |
+| `connected` | A transport (native integration, CLI, MCP, API) currently reaches it |
+| `authenticated` | The native credential store has working authentication |
+| `available` | Usable right now (connected + authenticated + not policy-blocked) |
+| `verified` | A verification pass confirmed availability, with a timestamp |
+| `required-by-current-phase` | The active lifecycle phase needs it for this task |
+| `invoked` | Actually used during the current phase |
+
+Tracked state lives in `{{paths.project}}/project.yaml`; runtime/verification state lives
+in `{{paths.local}}/config.yaml`. Credentials live only in native secure configuration.
+
+## Per-integration tracked configuration (one authoritative model)
+
+Every capability entry in `{{paths.project}}/project.yaml → capabilities` uses exactly
+this model (template: `.poimen/templates/project.yaml`; schema:
+`{{paths.runtime}}/schemas/project.schema.json` — `configured`, `enabled`, `activation`, and
+`required` are mandatory per entry):
+
+```yaml
+configured: false        # tracked configuration exists for the capability
+enabled: false           # project policy permits its use
+activation: disabled     # on-demand | manual-only | disabled
+required: false          # the project generally requires the capability
+provider: null           # selected provider id from the integration catalog, or null
+permissions: {}          # project policy per supported operation
+```
+
+- `on-demand`: the phase may activate it when the phase's activation policy allows.
+- `manual-only`: activation needs explicit per-task human approval (e.g. cloud evidence).
+- `disabled`: never activated, even if configured.
+
+Separation of facts (never collapsed): a **configured** integration is not necessarily
+enabled; an **enabled** integration is not necessarily connected; a **connected**
+integration is not necessarily verified. Runtime states (`connected`, `authenticated`,
+`available`, `verified`, `invoked`) are machine-local and live only in
+`{{paths.local}}/config.yaml`. `required-by-current-phase` is task runtime state for the
+active phase, never permanent project configuration.
+
+## Unavailability behavior
+
+| Situation | Result |
+|---|---|
+| Optional integration unavailable, fallback exists (e.g. pasted ticket content) | **WARN** — continue with the fallback, record it |
+| Required integration unavailable, no fallback | **BLOCKED** — stop, report, recommend the config workflow |
+
+## Default phase activation matrix
+
+Default behavior per lifecycle phase. Project policy (`project.yaml` per-capability
+`permissions`, e.g. `capabilities["issue-tracker"].permissions`) may be stricter; it
+may never be looser.
+
+| Phase | Issue tracker | Source control | Cloud | Design | Browser testing |
+|---|---|---|---|---|---|
+| Requirements | On demand | No | No | On demand | No |
+| Analysis | Rare | On demand | Normally no | On demand | No |
+| Clarification | On demand | Rare | No | On demand | No |
+| Plan | Normally no | On demand | Normally no | On demand | No |
+| Implementation | Normally no | On demand | No | On demand | Targeted |
+| Testing | Normally no | On demand | Approval-gated reads | On demand | On demand |
+| Review | Traceability | On demand | Evidence only | Evidence only | Evidence only |
+
+Do not verify every integration in every phase — verify only what the phase actually
+needs (`required-by-current-phase`).
+
+## Agent adapter verification
+
+| Check | PASS condition |
+|---|---|
+| Descriptor | `.poimen/adapters/<id>/adapter.yaml` exists and lists generated files |
+| Materialization | All generated files for enabled agents exist and match the descriptor |
+| Manual-only policy | Claude skills carry `disable-model-invocation: true`; Codex shared skills carry `agents/openai.yaml` with `allow_implicit_invocation: false`; Gemini CLI commands/shared skills and Antigravity/Copilot shared guidance state explicit-only invocation |
+| Runtime | The agent runtime is installed and can list the Poimen skills |
+
+If the runtime is not locally installed, runtime verification is **pending**, not PASS.
+Record verification results (status + timestamp) in `{{paths.local}}/config.yaml`.
+
+## Lifecycle preflight (lightweight)
+
+Every generated lifecycle skill must run this cheap check before its phase —
+configuration reads only, no integration verification:
+
+1. `{{paths.project}}/project.yaml` missing or has no enabled agent → **BLOCKED**;
+   recommend `poimen config --agent <agent-id>` (natively `/{{commands.skill_prefix}}-config`
+   on Claude Code/Gemini CLI, `${{commands.skill_prefix}}-config` on Codex, where
+   already materialized) and stop.
+2. Onboarding not initialized (`project.yaml` onboarding state) → **BLOCKED**; recommend
+   the init workflow and stop.
+3. Loaded project knowledge is draft → **WARN**; requirements and analysis may proceed,
+   but the human must be made aware before plan approval.

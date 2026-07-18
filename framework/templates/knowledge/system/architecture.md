@@ -1,0 +1,46 @@
+# System architecture: <project-name>
+
+<!-- Reusable framework template — defines the future generated file
+     {{paths.project}}/knowledge/system/architecture.md (feature-oriented
+     layout, SYSTEM level). Generated (draft) by the init workflow; approved
+     by a human. The generated instance does not exist at the framework-source
+     stage.
+
+     SYSTEM-level architecture only: cross-service structure, shared
+     components, inter-service contracts. Architecture internal to one
+     service's feature belongs in that feature's document
+     (knowledge/services/<service>/architecture/<feature>.md), never here.
+     Contains STABLE facts only — never task details (PG-010). -->
+
+Status: draft
+
+## Component map
+
+<!-- Major components/services and their source locations. -->
+
+| Component | Responsibility | Source location |
+|---|---|---|
+
+## Inter-service contracts
+
+<!-- Contracts BETWEEN services: HTTP APIs, events, queues, shared schemas.
+     Contracts internal to one feature live in that feature's contracts
+     document. -->
+
+| Contract | Type | Owner | Consumers | Evidence |
+|---|---|---|---|---|
+
+## Shared components and data
+
+<!-- Shared libraries, shared data stores, shared infrastructure — and which
+     services depend on them. -->
+
+## Architectural decisions and constraints
+
+<!-- System-wide decisions that bound every service (e.g. event-driven only,
+     no synchronous cross-service calls). Each with its reason and evidence. -->
+
+## Discovery findings
+
+<!-- Appended by init: facts classified CONFIRMED / INFERRED / UNKNOWN with
+     evidence paths. -->

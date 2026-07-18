@@ -1,0 +1,180 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://poimen.dev/schemas/project.schema.json",
+  "title": "Poimen project configuration ({{paths.project}}/project.yaml)",
+  "description": "Schema for the future generated tracked project configuration. Template: .poimen/templates/project.yaml. Tracked repository policy only — never local runtime state, never credentials. Unknown fields are rejected (additionalProperties: false) at every level this schema defines. This schema validates SHAPE AND SYNTAX ONLY (layer 2 of {{paths.runtime}}/validation/README.md): key patterns do NOT prove catalog membership — agent, capability, provider, and profile ids are enforced against their catalogs by cross-document semantic validation ({{paths.runtime}}/validation/catalog-membership.yaml). JSON Schema validity alone does not prove Poimen conformance. This schema is a specification; no runtime validator ships with the framework yet.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "poimen",
+    "namespace",
+    "onboarding",
+    "ai_agents",
+    "capabilities",
+    "profiles",
+    "environment_policy"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "poimen": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["framework_version"],
+      "properties": {
+        "framework_version": {
+          "type": "string",
+          "description": "Version of .poimen/** the project was configured against; empty only in the unconfigured template."
+        }
+      }
+    },
+    "namespace": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Project namespace identity, locked by the first successful `poimen config`. The runtime manifest (.<namespace-id>/manifest.yaml) is the bootstrap authority; this block mirrors it for tracked-policy visibility and must never diverge from it.",
+      "required": ["id", "display_name"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{1,31}$"
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "onboarding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "configured_at", "initialized_at", "knowledge_status"],
+      "properties": {
+        "status": {
+          "enum": ["not-configured", "configured", "initialized-draft", "initialized-approved"]
+        },
+        "configured_at": { "$ref": "#/$defs/nullableTimestamp" },
+        "initialized_at": { "$ref": "#/$defs/nullableTimestamp" },
+        "knowledge_status": {
+          "enum": ["absent", "draft", "approved", "stale"]
+        }
+      }
+    },
+    "ai_agents": {
+      "type": "object",
+      "description": "Keys are agent ids from .poimen/adapters/catalog.yaml — the key pattern checks shape only; catalog membership is enforced by semantic validation (check: project-agent-membership). Empty means no agent selected — the default.",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^[a-z][a-z0-9-]*$": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled"],
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "selected_at": { "$ref": "#/$defs/nullableTimestamp" }
+          }
+        }
+      }
+    },
+    "capabilities": {
+      "type": "object",
+      "description": "The one authoritative tracked integration configuration model. Keys are integration capability ids from .poimen/integrations/catalog.yaml — the key pattern checks shape only; membership is enforced by semantic validation (check: project-capability-membership). Runtime states (connected/authenticated/available/verified/invoked) are machine-local and never appear here; required-by-current-phase is task runtime state.",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^[a-z][a-z0-9-]*$": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["configured", "enabled", "activation", "required"],
+          "properties": {
+            "configured": {
+              "type": "boolean",
+              "description": "Tracked configuration exists for the capability. Configured does not imply enabled."
+            },
+            "enabled": {
+              "type": "boolean",
+              "description": "Project policy permits use. Enabled does not imply connected or verified."
+            },
+            "activation": {
+              "enum": ["on-demand", "manual-only", "disabled"]
+            },
+            "required": {
+              "type": "boolean",
+              "description": "The project generally requires this capability."
+            },
+            "provider": {
+              "type": ["string", "null"],
+              "description": "Selected provider id from the integration catalog, or null — membership enforced by semantic validation (check: project-provider-membership)."
+            },
+            "permissions": {
+              "type": "object",
+              "description": "Project policy per supported operation; may be stricter than {{paths.runtime}}/onboarding/verification.md defaults, never looser.",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^[a-z][a-z0-9-]*$": { "$ref": "#/$defs/permissionLevel" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "profiles": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled"],
+      "properties": {
+        "enabled": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$",
+            "description": "Technology-profile id from {{paths.runtime}}/profiles/catalog.yaml — pattern checks shape only; membership enforced by semantic validation (check: project-profile-membership)."
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "context": {
+      "type": "object",
+      "description": "Context-optimization policy (optional block; see governance/context-policy.md \"Context modes\"). Absent means knowledge-aware — the default. Mode changes affect the NEXT explicit lifecycle execution; a running phase is never mutated.",
+      "additionalProperties": false,
+      "required": ["mode"],
+      "properties": {
+        "mode": {
+          "enum": ["knowledge-aware", "cost-optimized"],
+          "description": "knowledge-aware (default): prioritize completeness > relevance > trustworthiness > freshness > context cost. cost-optimized: optional context may be reduced; human authority, safety, scope, evidence, and mandatory governance (the Core Guardrail Kernel) are never reduced."
+        }
+      }
+    },
+    "environment_policy": {
+      "type": "object",
+      "description": "Policy classes only — never account IDs, environment identifiers, endpoints, or credentials.",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^[a-z][a-z0-9-]*$": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "agent_access": {
+              "enum": ["prohibited", "read-only", "approval-gated"]
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "nullableTimestamp": {
+      "type": ["string", "null"],
+      "description": "ISO-8601 timestamp or null when the event has not occurred.",
+      "anyOf": [
+        { "type": "null" },
+        { "type": "string", "format": "date-time" }
+      ]
+    },
+    "permissionLevel": {
+      "enum": ["allowed", "approval-required", "prohibited"]
+    }
+  }
+}

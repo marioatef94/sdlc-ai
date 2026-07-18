@@ -1,0 +1,117 @@
+---
+scope: framework
+workflow: implementation
+kind: delivery
+phase: 5
+status: draft
+owner_role: engineering-governance-owner
+version: 0.1.0
+load: skill
+---
+
+# Workflow contract: implementation (phase 5)
+
+Neutral source contract for the future implementation skill (Claude Code
+`/{{commands.skill_prefix}}-implement`, Codex `${{commands.skill_prefix}}-implement`). Lifecycle authority:
+`{{paths.runtime}}/governance/lifecycle.md`.
+
+## Purpose
+
+Execute the approved plan's tasks one at a time with targeted checks after each,
+recording deviations honestly; update knowledge in-branch only when the plan requires it.
+
+## Invocation ownership
+
+Human-invoked only; one workflow per human invocation. Never started by another
+workflow; never starts one.
+
+## Preconditions
+
+Lifecycle preflight passed · **readiness validation passed** and **human plan approval
+recorded** (`approvals.plan` approved) — readiness validation is re-verified from
+`plan.md` before any code change; either missing → stop, do not implement. Works only
+on the current task.
+
+## Inputs
+
+`plan.md` + `manifest.yaml` (fresh session recommended after plan approval).
+
+## Required context
+
+Role `senior-engineer` · `lifecycle.md` · `templates/implementation.md` · applicable
+profile standards · context discovery per `governance/context-discovery.md` under the
+active context mode (`project.yaml → context.mode`): mandatory set always; knowledge
+candidates matched by the touched paths (path triggers), loaded only after selection.
+
+## Guardrail selection
+
+Compute the Effective Guardrail Set at invocation per `guardrails/selection.md`
+(kernel always; expect `implementation-and-operations`, `architecture-and-planning`
+for plan-deviation discipline, and profile categories for enabled profiles). Record
+references in the task manifest `guardrails` block; runtime expansion is
+machine-local per `guardrails/injection.md`.
+
+## Allowed reads
+
+Task artifacts · repository code · test output.
+
+## Allowed writes
+
+Repository code and tests **within the approved plan's scope** ·
+`{{paths.project}}/tasks/<task-id>/implementation.md` · manifest phase status ·
+`{{paths.project}}/knowledge/**` only when `repository_knowledge_impact.required` and
+only for the listed documents (stable facts, in-branch).
+
+## Prohibited actions
+
+Implement beyond locked scope (PG-003) · continue past a **material plan deviation**
+(PG-016 — stop, record, return to planning) · weaken/skip/delete tests to pass
+(evidence-policy) · claim untested work as verified (PG-004) · start testing phase ·
+deploy (PG-012) · merge (PG-013) · store secrets (PG-007).
+
+## Required role
+
+`senior-engineer` (`{{paths.runtime}}/roles/senior-engineer.md`).
+
+## Required workers
+
+Optional: `evidence-runner` for targeted checks in a bounded context;
+`fast-bounded-worker`-capability children for mechanical subtasks. No worker may write
+outside this workflow's write boundary.
+
+## Required integrations
+
+`source-control` on demand (branch work only; PR creation is approval-gated per
+PG-009/PG-013). `design` on demand for implementation reference.
+
+## Artifact ownership
+
+Owns `implementation.md` and the in-scope code changes; owns in-branch knowledge
+updates only when the approved plan requires them.
+
+## Approval gate
+
+None mid-phase — except deviations: a material deviation requires returning to
+planning; human-granted per-task exceptions follow `guardrails/core.md`.
+
+## Exit criteria
+
+All plan tasks done or explicitly deferred with reasons · targeted checks green after
+each task · deviations recorded (none material unresolved) · out-of-scope observations
+recorded, not fixed · required knowledge updates made in-branch.
+
+## Phase-transition output
+
+Structured `phase_result` block recommending `testing` with a capability profile.
+Recommendation only.
+
+## Stop condition
+
+Stops after recording task execution and the recommendation. Never begins the testing
+phase (its targeted checks are continuous implementation checks, not phase 6).
+
+## Failure behavior
+
+Material deviation → STOP, record in `implementation.md`, recommend return to plan.
+Failing targeted checks → fix within scope or record honestly; never suppressed.
+Blocked tasks reported as blocked, never as done.

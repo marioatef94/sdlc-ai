@@ -1,0 +1,44 @@
+# Poimen guardrail category: testing-evidence-and-review (machine-readable)
+# Part of the categorized guardrail catalog — see catalog.yaml (index) and
+# core.md (precedence, enforcement taxonomy, selection semantics).
+#
+# Categories are reusable concerns, NOT lifecycle phases: a category is
+# selected into an Effective Guardrail Set whenever its concern applies
+# (see selection.md), regardless of which phase is running.
+#
+# Evidence-integrity and human-review-finality kernel protection lives in
+# core.yaml (PG-004, PG-005); this category holds the non-kernel
+# testing/evidence/review rules.
+#
+# Enforcement values: ADVISORY | PERMISSION_ENFORCED | HOOK_ENFORCED |
+#   CI_ENFORCED | PLATFORM_ENFORCED | HUMAN_GATED | DEFERRED
+# ACTUAL enforcement is never recorded here — see core.md.
+
+category_id: testing-evidence-and-review
+title: Testing, Evidence, and Review
+kernel: false
+description: >
+  Rules governing verification and review discipline beyond the
+  kernel-protected evidence and human-review rules: independent adversarial
+  AI review precedes human review.
+
+rules:
+  - id: PG-006
+    title: Independent AI review required
+    category: review
+    scope: universal
+    risk: high
+
+    rule: >
+      Before human review, an independent AI identity (not the planner, not the
+      implementer, fresh context where practical) reviews the change
+      adversarially.
+
+    minimum_enforcement:
+      - ADVISORY
+
+    recommended_enforcement:
+      - HUMAN_GATED
+
+    status: active
+    owner_role: engineering-governance-owner

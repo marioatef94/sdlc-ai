@@ -1,0 +1,14 @@
+{
+  "$comment": "Reusable Gemini CLI workspace settings template. No credentials or billing settings.",
+  "general": {
+    "plan": {
+      "enabled": true
+    }
+  },
+  "tools": {
+    "sandbox": true
+  },
+  "context": {
+    "fileName": ["GEMINI.md", "AGENTS.md"]
+  }
+}

@@ -1,0 +1,80 @@
+# Poimen guardrail category: implementation-and-operations (machine-readable)
+# Part of the categorized guardrail catalog — see catalog.yaml (index) and
+# core.md (precedence, enforcement taxonomy, selection semantics).
+#
+# Categories are reusable concerns, NOT lifecycle phases: a category is
+# selected into an Effective Guardrail Set whenever its concern applies
+# (see selection.md), regardless of which phase is running.
+#
+# Enforcement values: ADVISORY | PERMISSION_ENFORCED | HOOK_ENFORCED |
+#   CI_ENFORCED | PLATFORM_ENFORCED | HUMAN_GATED | DEFERRED
+# ACTUAL enforcement is never recorded here — see core.md.
+
+category_id: implementation-and-operations
+title: Implementation and Operations
+kernel: false
+description: >
+  Rules governing day-to-day execution hygiene: knowledge/task separation,
+  concise subagent returns, and keeping durable project context synchronized
+  with approved changes.
+
+rules:
+  - id: PG-010
+    title: No task-specific details in permanent knowledge
+    category: knowledge
+    scope: universal
+    risk: medium
+
+    rule: >
+      Permanent project knowledge holds stable facts only. Task details live in
+      task artifacts. Subagents never edit permanent knowledge.
+
+    minimum_enforcement:
+      - ADVISORY
+
+    recommended_enforcement:
+      - ADVISORY
+
+    status: active
+    owner_role: engineering-governance-owner
+
+  - id: PG-015
+    title: Subagents return concise results
+    category: context
+    scope: universal
+    risk: low
+
+    rule: >
+      Subagents return at most three lines (STATUS/SUMMARY/DETAILS); detailed
+      findings go to task artifacts.
+
+    minimum_enforcement:
+      - ADVISORY
+
+    recommended_enforcement:
+      - ADVISORY
+
+    status: active
+    owner_role: engineering-governance-owner
+
+  - id: PG-018
+    title: Approved changes update project context
+    category: knowledge
+    scope: universal
+    risk: high
+
+    rule: >
+      After a change is implemented, validated, and approved, durable project
+      documentation and knowledge are reviewed and updated so future agent
+      context reflects the approved change. Only stable project facts belong in
+      permanent knowledge; task-specific details remain in task artifacts.
+
+    minimum_enforcement:
+      - ADVISORY
+
+    recommended_enforcement:
+      - HUMAN_GATED
+      - CI_ENFORCED
+
+    status: active
+    owner_role: engineering-governance-owner

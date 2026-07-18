@@ -1,0 +1,25 @@
+# Poimen technology-profile catalog — the available reusable profile
+# definitions. A catalog entry means a profile definition exists; it NEVER
+# enables the profile anywhere. Activation lives in
+# {{paths.project}}/project.yaml (profiles.enabled) and requires explicit human
+# confirmation:
+#   - the init workflow may RECOMMEND a profile from detection hints;
+#   - detection hints are recommendations only, never auto-activation;
+#   - a human confirms activation; only then is the profile enabled.
+
+catalog_version: 1
+
+profiles:
+  aws-typescript-cdk:
+    id: aws-typescript-cdk
+    status: draft
+    profile: "{{paths.runtime}}/profiles/aws-typescript-cdk/profile.md"
+    guardrails: "{{paths.runtime}}/profiles/aws-typescript-cdk/guardrails.md"
+    testing: "{{paths.runtime}}/profiles/aws-typescript-cdk/testing.md"
+    detection_hints:
+      # Recommendations only — matching hints prompt init to SUGGEST this
+      # profile; they never enable it.
+      - cdk.json present at the repository root
+      - aws-cdk-lib (or aws-cdk v1 packages) in package.json dependencies
+      - tsconfig.json present with CDK app/lib structure (bin/ + lib/)
+      - CloudFormation synth output directory (cdk.out) referenced or ignored

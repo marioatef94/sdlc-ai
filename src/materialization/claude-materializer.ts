@@ -1,0 +1,85 @@
+import * as path from "node:path";
+import { AdapterDescriptor, FrameworkContext, GeneratedFileDecl, PlanEntry, TargetRepositoryContext } from "../types/index.js";
+import { readTextIfExists } from "../utils/filesystem.js";
+import { appendSection, findSection, replaceSection } from "./managed-sections.js";
+import { deepMergeOwned, Json, jsonEquals, stableStringifyJson } from "./merge-engine.js";
+import { NamespaceContext } from "../framework/namespace.js";
+import { managedMarkers, renderTokens } from "../framework/paths.js";
+import { renderClaudeSkill } from "../rendering/claude-workflow-renderer.js";
+import { renderClaudeWorker } from "../rendering/claude-worker-renderer.js";
+import { ownedSettingsKeys, renderClaudeRootSection } from "../rendering/claude-settings-renderer.js";
+
+/**
+ * Claude Code adapter materialization. The descriptor's generated_files list
+ * is the AUTHORITATIVE inventory — every entry is planned by dispatching on
+ * its declared renderer; no second hardcoded file list exists. Declared
+ * paths may contain namespace tokens (e.g. skill paths use
+ * {{commands.skill_prefix}}) — resolved here via renderTokens() before use.
+ */
+export function planClaudeFiles(ctx: FrameworkContext, target: TargetRepositoryContext, ns: NamespaceContext, descriptor: AdapterDescriptor): PlanEntry[] {
+  return descriptor.generated_files.map((decl) => planClaudeFile(ctx, target, ns, decl));
+}
+
+function planClaudeFile(ctx: FrameworkContext, target: TargetRepositoryContext, ns: NamespaceContext, decl: GeneratedFileDecl): PlanEntry {
+  const resolvedPath = renderTokens(decl.path, ns, `adapter descriptor entry ${decl.path}`);
+  const base = { path: resolvedPath, owner: "claude-code" };
+  const existing = readTextIfExists(path.join(target.root, resolvedPath));
+  const rendererName = decl.renderer.split("/").pop() ?? decl.renderer;
+
+  if (rendererName === "workflow-rendering.md" || rendererName === "worker-rendering.md") {
+    const rendered =
+      rendererName === "workflow-rendering.md"
+        ? renderClaudeSkill(ctx, ns, decl.source_contract)
+        : renderClaudeWorker(ctx, ns, decl.source_contract);
+    if (existing === undefined) {
+      return { ...base, action: "CREATE", reason: `render ${decl.source_contract} via ${rendererName.replace(".md", "")}`, desiredContent: rendered };
+    }
+    if (existing === rendered) return { ...base, action: "NO_CHANGE", reason: "rendered content already matches" };
+    // Any difference from a fresh render is drift → report-conflict (rendering contract);
+    // never silently overwrite a possibly human-modified generated file.
+    return { ...base, action: "CONFLICT", reason: "existing file differs from the fresh render (drift); requires explicit human resolution" };
+  }
+
+  if (rendererName === "settings-rendering.md") {
+    if (decl.path === "CLAUDE.md") return planClaudeRoot(ctx, ns, decl, existing);
+    if (decl.path === ".claude/settings.json") return planSettingsJson(ctx, decl, existing);
+  }
+  return { ...base, action: "CONFLICT", reason: `no implemented renderer dispatch for ${decl.renderer}` };
+}
+
+function planClaudeRoot(ctx: FrameworkContext, ns: NamespaceContext, decl: GeneratedFileDecl, existing: string | undefined): PlanEntry {
+  const base = { path: decl.path, owner: "claude-code" };
+  const section = renderClaudeRootSection(ctx, ns, decl.source_contract);
+  const markers = managedMarkers(ns);
+  if (existing === undefined) {
+    return { ...base, action: "CREATE", reason: "thin CLAUDE.md managed section importing @AGENTS.md", desiredContent: section + "\n" };
+  }
+  const st = findSection(existing, markers);
+  if (st.kind === "malformed") return { ...base, action: "CONFLICT", reason: `managed markers malformed: ${st.reason}` };
+  if (st.kind === "present") {
+    if (st.section === section) return { ...base, action: "NO_CHANGE", reason: "managed section already matches" };
+    return { ...base, action: "UPDATE", reason: "replace only the Poimen-managed section", desiredContent: replaceSection(existing, markers, section) };
+  }
+  // Rendering contract: an equivalent @AGENTS.md import anywhere → emit nothing.
+  if (/^@AGENTS\.md\s*$/m.test(existing)) {
+    return { ...base, action: "PRESERVE", reason: "existing CLAUDE.md already imports @AGENTS.md; nothing emitted" };
+  }
+  return { ...base, action: "UPDATE", reason: "append Poimen-managed section; user content preserved byte-for-byte", desiredContent: appendSection(existing, section) };
+}
+
+function planSettingsJson(ctx: FrameworkContext, decl: GeneratedFileDecl, existing: string | undefined): PlanEntry {
+  const base = { path: decl.path, owner: "claude-code" };
+  const owned = ownedSettingsKeys(ctx, decl.source_contract) as Json;
+  if (existing === undefined) {
+    return { ...base, action: "CREATE", reason: "settings.json with only Poimen-declared keys", desiredContent: stableStringifyJson(owned) };
+  }
+  let parsed: Json;
+  try {
+    parsed = JSON.parse(existing) as Json;
+  } catch {
+    return { ...base, action: "CONFLICT", reason: "existing .claude/settings.json is not valid JSON; refusing to merge" };
+  }
+  const merged = deepMergeOwned(parsed, owned, { onlyIfMissing: true });
+  if (jsonEquals(merged, parsed)) return { ...base, action: "NO_CHANGE", reason: "Poimen-owned keys already present; user keys preserved" };
+  return { ...base, action: "UPDATE", reason: "JSON deep-merge: add Poimen-owned keys, preserve all user keys (no markers in JSON)", desiredContent: stableStringifyJson(merged) };
+}

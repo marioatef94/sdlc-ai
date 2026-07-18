@@ -1,0 +1,128 @@
+capability_matrix_version: 1
+reviewed_at: "2026-07-09"
+
+adapters:
+  claude-code:
+    skills:
+      supported: true
+      path: ".claude/skills"
+      explicit_invocation: "/<namespace>-<workflow>"
+      implicit_invocation_can_be_disabled: true
+    workers:
+      native_custom_agents: true
+      isolation: native
+    instructions:
+      root_files: ["CLAUDE.md", "AGENTS.md"]
+    settings:
+      project_file: ".claude/settings.json"
+    mcp:
+      project_file: ".mcp.json"
+      user_file: "~/.claude.json"
+    runtime:
+      command: "claude"
+      verification: pending
+    status:
+      specification: draft
+      materializer: partial
+      runtime: pending
+      lifecycle_parity: complete
+
+  codex:
+    skills:
+      supported: true
+      path: ".agents/skills"
+      explicit_invocation: "$<namespace>-<workflow>"
+      implicit_invocation_can_be_disabled: true
+    workers:
+      native_custom_agents: true
+      isolation: native
+    instructions:
+      root_files: ["AGENTS.md"]
+    settings:
+      project_file: ".codex/config.toml"
+    mcp:
+      project_file: ".codex/config.toml"
+      user_file: null
+    runtime:
+      command: "codex"
+      verification: pending
+    status:
+      specification: draft
+      materializer: partial
+      runtime: pending
+      lifecycle_parity: complete
+
+  gemini-cli:
+    skills:
+      supported: true
+      path: ".agents/skills"
+      explicit_invocation: "/<namespace>-<workflow>"
+      implicit_invocation_can_be_disabled: false
+    workers:
+      native_custom_agents: true
+      isolation: native
+    instructions:
+      root_files: ["GEMINI.md", "AGENTS.md"]
+    settings:
+      project_file: ".gemini/settings.json"
+    mcp:
+      project_file: ".gemini/settings.json"
+      user_file: "~/.gemini/settings.json"
+    runtime:
+      command: "gemini"
+      verification: pending
+    status:
+      specification: draft
+      materializer: partial
+      runtime: pending
+      lifecycle_parity: partial
+
+  antigravity-cli:
+    skills:
+      supported: true
+      path: ".agents/skills"
+      explicit_invocation: "advisory: use the /<namespace>-<workflow> skill"
+      implicit_invocation_can_be_disabled: false
+    workers:
+      native_custom_agents: false
+      isolation: fallback
+    instructions:
+      root_files: ["AGENTS.md"]
+    settings:
+      project_file: null
+    mcp:
+      project_file: ".agents/mcp_config.json"
+      user_file: "~/.gemini/antigravity-cli"
+    runtime:
+      command: "agy"
+      verification: pending
+    status:
+      specification: draft
+      materializer: partial
+      runtime: pending
+      lifecycle_parity: partial
+
+  github-copilot:
+    skills:
+      supported: true
+      path: ".agents/skills"
+      explicit_invocation: "/<namespace>-<workflow>"
+      implicit_invocation_can_be_disabled: false
+    workers:
+      native_custom_agents: true
+      isolation: native
+    instructions:
+      root_files: ["AGENTS.md", ".github/copilot-instructions.md"]
+    settings:
+      project_file: null
+    mcp:
+      project_file: null
+      user_file: null
+    runtime:
+      command: "copilot"
+      verification: pending
+    status:
+      specification: draft
+      materializer: partial
+      runtime: pending
+      lifecycle_parity: partial

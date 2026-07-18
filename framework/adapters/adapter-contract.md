@@ -1,0 +1,111 @@
+---
+scope: framework
+status: draft
+owner_role: engineering-governance-owner
+version: 0.1.0
+load: skill
+---
+
+# Agent Adapter Contract
+
+An agent adapter maps neutral Poimen behavior onto one AI coding agent's native files
+and capabilities. Poimen owns one neutral lifecycle and governance model; adapters may
+differ in files and invocation syntax but must preserve identical semantics.
+
+## What Every Adapter Descriptor Defines
+
+Each `.poimen/adapters/<agent-id>/adapter.yaml` describes:
+
+1. Product, provider, agent ID, and reusable statuses: `specification_status`,
+   `materializer_status`, and `runtime_validation_status`.
+2. Official documentation sources.
+3. Root/instruction files and how neutral `AGENTS.md` reaches the agent.
+4. Skill/workflow file paths and native invocation syntax.
+5. Manual-only invocation mechanism.
+6. Subagent / custom-agent paths and format.
+7. Settings and permission/sandbox mappings.
+8. MCP configuration paths and verification commands.
+9. Hooks support.
+10. Model configuration behavior.
+11. Context-loading behavior.
+12. Generated files, exactly as materialization produces them.
+13. Known limitations.
+
+Descriptors contain reusable framework facts only; project or machine facts never
+appear in a descriptor.
+
+## Shared Semantic Contract
+
+1. Human invocation of each lifecycle phase; no automatic phase transitions.
+2. One phase at a time.
+3. Each phase recommends, but never starts, the next phase.
+4. Durable task artifacts under `.poimen-project/tasks/<task-id>/`.
+5. On-demand integrations per `.poimen/onboarding/verification.md`.
+6. Progressive project-knowledge loading via `knowledge/index.md`.
+7. Honest evidence (`.poimen/governance/evidence-policy.md`).
+8. Independent AI review before human review.
+9. Explicit enforcement status; never claim native enforcement that is not configured.
+10. Credentials only in the agent/provider's native secure storage.
+
+## Generated-File Declarations
+
+Every `generated_files` entry in a descriptor declares one physical file:
+
+```yaml
+path: ""                # exact output path; never brace/glob pseudo-paths
+owner: adapter          # core-owned shared outputs are in materialization/core.yaml
+renderer: ""            # existing rendering contract under adapters/<agent-id>/rendering/
+source_contract: ""     # existing template, workflow contract, worker contract, or materialization definition
+create_strategy: ""     # one explicit strategy per event
+reconcile_strategy: ""
+conflict_strategy: ""
+removal_strategy: ""
+verification: []        # checks that prove the generated file is correct
+```
+
+Ownership boundaries:
+
+- Poimen core creates and reconciles shared `AGENTS.md` content, project/local
+  configuration, project guardrails, Poimen-managed `.gitignore` entries, and shared
+  `.agents/skills/**` for portable adapters.
+- Claude Code adapter creates and reconciles only Claude-native files:
+  `CLAUDE.md` and `.claude/**`.
+- OpenAI Codex adapter uses canonical ID `codex` and creates Codex-native files:
+  `.codex/**`, plus shared core-owned `.agents/skills/**`.
+- Gemini CLI adapter uses canonical ID `gemini-cli` and creates Gemini CLI-native
+  files: `GEMINI.md` and `.gemini/**`, plus shared skills.
+- Antigravity CLI adapter uses canonical ID `antigravity-cli` and creates only
+  documented shared-skill/MCP files. It must not create `.gemini/**` unless later
+  official Antigravity CLI documentation requires that path.
+- GitHub Copilot adapter uses canonical ID `github-copilot` and creates
+  GitHub-native files: `.github/**`, plus shared skills.
+- Adapters never duplicate project knowledge and never duplicate task artifacts.
+  All agents share `.poimen-project/knowledge/`, `.poimen-project/tasks/`, and
+  `AGENTS.md`.
+
+## Materialization Rules
+
+- Only adapters for agents enabled in `.poimen-project/project.yaml`
+  (`ai_agents.<id>.enabled: true`) may be materialized, and only where a materializer
+  exists: `claude-code`, `codex`, `gemini-cli`, `antigravity-cli`, and
+  `github-copilot`.
+- A descriptor in the catalog is not a reason to generate files: no adapter is
+  materialized merely because its descriptor exists.
+- Initial materialization belongs to `poimen config --agent <agent-id>`.
+  Initialization verifies and reconciles already-selected adapter materialization; it
+  never performs first-time selection or materialization.
+- Materialization is previewed and applied only after human approval.
+- Materialization is idempotent: existing correct files are preserved, drift is
+  reported, nothing is silently regenerated.
+- Neutral content is not duplicated per agent: all agents share
+  `.poimen-project/knowledge/`, `.poimen-project/tasks/`, `.poimen/templates/`, and
+  `AGENTS.md`.
+- Never translate native fields blindly between agents. `disable-model-invocation` is
+  Claude-only; `agents/openai.yaml` / `allow_implicit_invocation` is Codex-only;
+  `$poimen-*` is Codex invocation; `GEMINI.md` and `.gemini/**` are Gemini CLI-native.
+
+## Catalog
+
+`catalog.yaml` in this directory is the authoritative list of supported adapters.
+This phase supports five canonical IDs: `claude-code`, `codex`, `gemini-cli`,
+`antigravity-cli`, and `github-copilot`.

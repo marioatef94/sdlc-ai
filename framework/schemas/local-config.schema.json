@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://poimen.dev/schemas/local-config.schema.json",
+  "title": "Poimen local configuration ({{paths.local}}/config.yaml)",
+  "description": "Schema for the future generated machine-local, gitignored configuration. Template: .poimen/templates/local-config.yaml. Machine state only — never framework definitions, never credentials, tokens, private keys, passwords, or secret values. connection_reference must be a non-secret name/identifier. Unknown fields are rejected at every level this schema defines. This schema validates SHAPE AND SYNTAX ONLY (layer 2 of {{paths.runtime}}/validation/README.md): key patterns do NOT prove catalog membership — agent and integration keys and model-mapping keys are enforced by cross-document semantic validation ({{paths.runtime}}/validation/catalog-membership.yaml). This schema is a specification; no runtime validator ships yet.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "namespace_id", "agents", "integrations", "runtime"],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "namespace_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,31}$",
+      "description": "Reference only, mirroring the runtime manifest. Never authoritative — the runtime manifest (.<namespace-id>/manifest.yaml) is the bootstrap authority for namespace identity."
+    },
+    "agents": {
+      "type": "object",
+      "description": "Keys are agent ids from .poimen/adapters/catalog.yaml — pattern checks shape only; membership enforced by semantic validation (checks: local-agent-membership, local-model-mapping-agent-membership).",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^[a-z][a-z0-9-]*$": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["installed", "available", "verification_status"],
+          "properties": {
+            "installed": { "type": "boolean" },
+            "available": { "type": "boolean" },
+            "verification_status": {
+              "enum": ["pending", "passed", "failed"]
+            },
+            "verified_at": { "$ref": "#/$defs/nullableTimestamp" },
+            "model_mapping": {
+              "type": "object",
+              "description": "Capability profile -> concrete model id. Machine-local only; never committed. Profile keys are enforced against the model-routing profile set by semantic validation (check: local-model-mapping-profile-membership).",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^[a-z][a-z0-9-]*$": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "integrations": {
+      "type": "object",
+      "description": "Keys are integration capability ids from .poimen/integrations/catalog.yaml — pattern checks shape only; membership enforced by semantic validation (check: local-integration-membership).",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^[a-z][a-z0-9-]*$": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["connected", "authenticated", "available", "verified"],
+          "properties": {
+            "connected": { "type": "boolean" },
+            "authenticated": {
+              "type": "boolean",
+              "description": "Whether native authentication works — never the credential itself."
+            },
+            "available": { "type": "boolean" },
+            "verified": { "type": "boolean" },
+            "verified_at": { "$ref": "#/$defs/nullableTimestamp" },
+            "connection_reference": {
+              "type": ["string", "null"],
+              "description": "Non-secret reference only (e.g. a named MCP server or CLI profile name). Never credential material."
+            }
+          }
+        }
+      }
+    },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["last_verified_at"],
+      "properties": {
+        "last_verified_at": { "$ref": "#/$defs/nullableTimestamp" }
+      }
+    }
+  },
+  "$defs": {
+    "nullableTimestamp": {
+      "type": ["string", "null"],
+      "description": "ISO-8601 timestamp or null when the event has not occurred.",
+      "anyOf": [
+        { "type": "null" },
+        { "type": "string", "format": "date-time" }
+      ]
+    }
+  }
+}

@@ -1,0 +1,51 @@
+# Poimen agent adapter catalog.
+# A catalog entry means a reusable framework definition exists. It never implies
+# the agent is installed, authenticated, selected, verified, or invoked.
+
+catalog_version: 1
+
+adapters:
+  claude-code:
+    product: Claude Code
+    provider: anthropic
+    specification_status: draft
+    materializer_status: partial
+    runtime_validation_status: not-applicable-at-framework-source-stage
+    descriptor: .poimen/adapters/claude-code/adapter.yaml
+    native_invocation_prefix: "/"
+
+  codex:
+    product: OpenAI Codex
+    provider: openai
+    specification_status: draft
+    materializer_status: partial
+    runtime_validation_status: not-applicable-at-framework-source-stage
+    descriptor: .poimen/adapters/codex/adapter.yaml
+    native_invocation_prefix: "$"
+
+  gemini-cli:
+    product: Gemini CLI
+    provider: google
+    specification_status: draft
+    materializer_status: partial
+    runtime_validation_status: not-applicable-at-framework-source-stage
+    descriptor: .poimen/adapters/gemini-cli/adapter.yaml
+    native_invocation_prefix: "/"
+
+  antigravity-cli:
+    product: Antigravity CLI
+    provider: google
+    specification_status: draft
+    materializer_status: partial
+    runtime_validation_status: not-applicable-at-framework-source-stage
+    descriptor: .poimen/adapters/antigravity-cli/adapter.yaml
+    native_invocation_prefix: "/"
+
+  github-copilot:
+    product: GitHub Copilot
+    provider: github
+    specification_status: draft
+    materializer_status: partial
+    runtime_validation_status: not-applicable-at-framework-source-stage
+    descriptor: .poimen/adapters/github-copilot/adapter.yaml
+    native_invocation_prefix: "/"

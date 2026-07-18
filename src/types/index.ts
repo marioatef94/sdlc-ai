@@ -1,0 +1,170 @@
+/** Shared types for the Poimen bootstrap CLI (Claude Code pilot). */
+
+export type PlannedAction =
+  | "CREATE"
+  | "UPDATE"
+  | "PRESERVE"
+  | "NO_CHANGE"
+  | "CONFLICT"
+  | "NOT_IMPLEMENTED";
+
+export interface PlanEntry {
+  /** Repo-relative path of the managed file. */
+  path: string;
+  action: PlannedAction;
+  /** Owner: "core" or the adapter id. */
+  owner: string;
+  /** One-line human explanation of the decision. */
+  reason: string;
+  /** Full desired file content for CREATE/UPDATE; undefined otherwise. */
+  desiredContent?: string;
+}
+
+export interface Plan {
+  entries: PlanEntry[];
+}
+
+export interface StrategySet {
+  create_strategy: string;
+  reconcile_strategy: string;
+  conflict_strategy: string;
+  removal_strategy: string;
+}
+
+export interface GeneratedFileDecl extends StrategySet {
+  /** May contain namespace tokens (e.g. skill paths use {{commands.skill_prefix}}) — resolve via renderTokens before use. */
+  path: string;
+  owner: string;
+  renderer: string;
+  source_contract: string;
+  verification: string[];
+}
+
+export interface CoreOutputDecl extends StrategySet {
+  /** Stable discriminant used for dispatch (paths are namespace-dependent, never literal-matched). */
+  id: string;
+  /** Namespace-token template, e.g. "{{paths.project}}/project.yaml" — resolve via renderTokens before use. */
+  path: string;
+  tier: string;
+  owner: string;
+  source_template: string;
+  schema?: string;
+  notes?: string;
+}
+
+export interface AdapterDescriptor {
+  adapter: {
+    id: string;
+    product: string;
+    provider: string;
+    [k: string]: unknown;
+  };
+  generated_files: GeneratedFileDecl[];
+  [k: string]: unknown;
+}
+
+export interface WorkflowCatalogEntry {
+  kind: "adoption" | "delivery" | "maintenance";
+  phase?: number;
+  contract: string;
+  neutral_command: string;
+  claude_invocation: string;
+  codex_invocation: string;
+}
+
+export interface WorkerCatalogEntry {
+  group: string;
+  contract: string;
+  default_capability: string;
+  integration_capability?: string;
+  provider?: string;
+  role?: string;
+}
+
+export interface FrameworkContext {
+  /** Absolute root of the installed poimen package (contains package.json, dist/, framework/). */
+  packageRoot: string;
+  /** Absolute root of the reusable framework asset tree (packageRoot/framework). */
+  frameworkRoot: string;
+  poimen: Record<string, unknown>;
+  frameworkVersion: string;
+  adapterCatalog: Record<string, { descriptor: string; [k: string]: unknown }>;
+  integrationCatalog: Record<string, { providers: Array<{ id: string }>; [k: string]: unknown }>;
+  profileCatalog: Record<string, { detection_hints?: string[]; [k: string]: unknown }>;
+  workflowCatalog: Record<string, WorkflowCatalogEntry>;
+  workerCatalog: Record<string, WorkerCatalogEntry>;
+  coreOutputs: CoreOutputDecl[];
+  /** Categorized guardrail catalog (kernel + category files) with computed hash. */
+  guardrailCatalog: import("../guardrails/catalog.js").GuardrailCatalog;
+  membershipRegistry: { checks: Array<Record<string, unknown>> };
+  schemas: Record<string, object>;
+  /** Read a framework-relative file as text (throws if missing). */
+  readText(relPath: string): string;
+  exists(relPath: string): boolean;
+}
+
+/**
+ * The target application repository being configured/initialized. Kept
+ * separate from FrameworkContext: package asset paths and target output
+ * paths are never combined in one root field.
+ */
+export interface TargetRepositoryContext {
+  root: string;
+}
+
+export interface DiscoveredFact {
+  fact: string;
+  classification: "CONFIRMED" | "INFERRED" | "UNKNOWN";
+  /** Repo-relative evidence path; required for CONFIRMED/INFERRED. */
+  evidence?: string;
+}
+
+export interface DiscoveryResult {
+  facts: DiscoveredFact[];
+  packageJson?: Record<string, unknown>;
+  hasTsconfig: boolean;
+  hasCdkJson: boolean;
+  hasAwsCdkDependency: boolean;
+  sourceDirs: string[];
+  testSignals: string[];
+  infraSignals: string[];
+  docsSignals: string[];
+  ciSignals: string[];
+  hasGit: boolean;
+  entryPoints: string[];
+}
+
+/** Injected side-effect boundary so planners/materializers stay pure and testable. */
+export interface Deps {
+  /** Ask the human a yes/no question; MUST default to "no". */
+  confirm(message: string): Promise<boolean>;
+  /** True when an interactive terminal is attached. */
+  isInteractive(): boolean;
+  /** ISO-8601 timestamp source. */
+  now(): string;
+  /** Run `<cmd> --version` safely; never interactive. */
+  probeVersion(cmd: string): { ok: boolean; output: string };
+  /** Output sinks. */
+  out(line: string): void;
+  err(line: string): void;
+}
+
+export class CliError extends Error {
+  constructor(
+    message: string,
+    public readonly exitCode: number = 1,
+  ) {
+    super(message);
+    this.name = "CliError";
+  }
+}
+
+export class ValidationFailure extends CliError {
+  constructor(
+    public readonly problems: string[],
+    context: string,
+  ) {
+    super(`${context}:\n${problems.map((p) => `  - ${p}`).join("\n")}`, 1);
+    this.name = "ValidationFailure";
+  }
+}

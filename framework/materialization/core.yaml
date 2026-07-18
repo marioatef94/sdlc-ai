@@ -1,0 +1,144 @@
+# Poimen core materialization contract — reusable framework definition.
+# Declares the SHARED and core-owned outputs the future configuration workflow
+# creates and the future initialization workflow verifies/reconciles.
+# This file defines reusable behavior only: nothing is materialized at the
+# framework-source stage.
+#
+# Merge/removal semantics: .poimen/materialization/merge-policy.md
+# Adapter-owned (native) outputs are declared per adapter in
+# .poimen/adapters/<agent-id>/adapter.yaml — never here.
+#
+# Ownership map:
+#   Poimen core          → shared AGENTS.md managed section · project/local
+#                          configuration · project guardrails · Poimen-managed
+#                          .gitignore entries
+#   claude-code adapter  → Claude-native files only (CLAUDE.md, .claude/**)
+#   codex adapter        -> Codex-native files only (.codex/**) plus shared
+#                          core-owned .agents/skills/**
+#   gemini-cli adapter   -> Gemini CLI-native files only (GEMINI.md, .gemini/**)
+#                          plus shared core-owned .agents/skills/**
+#   antigravity-cli      -> Antigravity CLI shared-skill/MCP files only; no
+#                          .gemini/** unless official docs later require it
+#   github-copilot       -> GitHub Copilot-native files only (.github/**) plus
+#                          shared core-owned .agents/skills/**
+#
+# Field meanings:
+#   id                 stable discriminant for materializer dispatch (never the path —
+#                      path is a namespace-token template, resolved per project)
+#   path               namespace-token template for the physical output path in the
+#                      adopting repository (e.g. "{{paths.project}}/project.yaml")
+#   tier               shared | project | local
+#   owner              core (adapter-owned files are declared in descriptors)
+#   source_template    the .poimen/** template the content is produced from
+#   create_strategy    behavior on first materialization
+#   reconcile_strategy behavior on subsequent runs
+#   conflict_strategy  behavior on drift/conflict
+#   removal_strategy   behavior on removal
+#     (allowed values and lifecycle semantics: merge-policy.md
+#      "Strategy vocabulary" — the central authoritative list)
+#   contains_secrets   always false — Poimen never writes secrets (PG-007)
+
+materialization_version: 1
+
+managed_section_markers:
+  # Stable markers for Poimen-managed sections in compatible TEXT formats.
+  # Never insert Markdown/comment markers into structured configuration
+  # formats (JSON/YAML/TOML) — see merge-policy.md "Format-appropriate handling".
+  # The marker prefix is namespace-dependent (managed.marker_prefix); shown
+  # here at its default value.
+  markdown:
+    start: "<!-- {{managed.marker_prefix}}:managed:start -->"
+    end: "<!-- {{managed.marker_prefix}}:managed:end -->"
+  hash-comment:                    # .gitignore and other #-comment text formats
+    start: "# {{managed.marker_prefix}}:managed:start"
+    end: "# {{managed.marker_prefix}}:managed:end"
+
+outputs:
+  - id: agents-root
+    path: AGENTS.md
+    tier: shared
+    owner: core
+    source_template: .poimen/templates/agents-root.md
+    create_strategy: managed-section
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-managed-section
+    contains_secrets: false
+    created_by: config-workflow
+    reconciled_by: init-workflow
+    notes: >
+      Core owns ONLY the managed section. An existing user AGENTS.md is
+      preserved verbatim outside the markers; the whole file is created only
+      when absent. Reconciliation regenerates only the marked section (previewed).
+      Adapters never write AGENTS.md.
+
+  - id: project-config
+    path: "{{paths.project}}/project.yaml"
+    tier: project
+    owner: core
+    source_template: .poimen/templates/project.yaml
+    create_strategy: create
+    reconcile_strategy: deep-merge
+    conflict_strategy: report-conflict
+    removal_strategy: preserve
+    contains_secrets: false
+    created_by: config-workflow
+    reconciled_by: init-workflow
+    schema: .poimen/schemas/project.schema.json
+    notes: >
+      Created on first configuration; later runs deep-merge policy changes;
+      divergent human edits report-conflict. Tracked repository policy — part
+      of the audit trail, so removing Poimen preserves it (deleting it would
+      be a separate explicit human act outside materialization).
+
+  - id: project-guardrails
+    path: "{{paths.project}}/guardrails.md"
+    tier: project
+    owner: core
+    source_template: .poimen/templates/project-guardrails.md
+    create_strategy: create
+    reconcile_strategy: preserve
+    conflict_strategy: report-conflict
+    removal_strategy: preserve
+    contains_secrets: false
+    created_by: config-workflow
+    reconciled_by: init-workflow
+    notes: >
+      Created once from the template, then human/curated content — reconcile
+      reports drift against framework expectations but never regenerates;
+      removal preserves the human record.
+
+  - id: local-config
+    path: "{{paths.local}}/config.yaml"
+    tier: local
+    owner: core
+    source_template: .poimen/templates/local-config.yaml
+    create_strategy: create
+    reconcile_strategy: deep-merge
+    conflict_strategy: report-conflict
+    removal_strategy: preserve
+    contains_secrets: false
+    created_by: config-workflow
+    reconciled_by: init-workflow
+    schema: .poimen/schemas/local-config.schema.json
+    notes: >
+      Gitignored machine state; deep-merged on reconfiguration. Never
+      committed, never contains credentials; removal preserves it (it is
+      machine state the human may still want).
+
+  - id: gitignore
+    path: .gitignore
+    tier: shared
+    owner: core
+    source_template: .poimen/templates/gitignore-poimen.txt
+    create_strategy: managed-section
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-managed-section
+    contains_secrets: false
+    created_by: config-workflow
+    reconciled_by: init-workflow
+    notes: >
+      Core owns only the Poimen-managed section (hash-comment markers) that
+      ignores {{paths.local}}/. All other .gitignore content is user-owned and
+      preserved; the file is created only when absent.

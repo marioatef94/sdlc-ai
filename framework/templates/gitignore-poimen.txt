@@ -1,0 +1,4 @@
+# {{managed.marker_prefix}}:managed:start
+# Poimen machine-local state — never committed (see {{paths.runtime}}/onboarding/terminology.md)
+{{paths.local}}/
+# {{managed.marker_prefix}}:managed:end

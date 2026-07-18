@@ -1,0 +1,166 @@
+# Poimen task manifest
+# Copy to: {{paths.project}}/tasks/<task-id>/manifest.yaml
+#
+# Task ID rules:
+# - When an external work item exists, use its identifier.
+# - When no external work item exists, use local-<short-slug>.
+# - Never fabricate an external work-item identifier.
+#
+# Mandatory fields: all fields below unless explicitly marked optional.
+# Allowed values are documented in comments; never place the option list
+# itself (e.g. "a | b | c") as a selected value.
+
+task:
+  id: ""
+  title: ""
+
+source:
+  type: ""                          # issue-tracker | local-request | other
+  provider: null
+  external_id: null
+  version_marker: null
+  traceability_status: ""           # complete | partial | missing
+  traceability_warning_raised: false
+
+repositories:
+  primary: ""
+  affected: []
+  # Each affected entry:
+  # - name: ""
+  #   role: ""                      # current-owner | consumer | provider | schema-owner | integration | other
+  #   access: ""                    # read-only-analysis | read-write
+  #   change_expected: ""           # true | false | unknown
+
+contracts: []
+# Each contract entry:
+# - type: ""                        # http | database | event | queue | file | other
+#   owner: ""
+#   consumer: ""
+#   provider: ""
+#   impact: ""                      # none | compatible | breaking | unknown
+
+risk:
+  classification: ""                # low | medium | high | critical
+  reasons: []
+
+lifecycle:
+  current_phase: ""                 # requirements | analysis | clarification | plan |
+                                    # implementation | testing | review | human-review | done
+
+phases:
+  # Phase status: pending | passed | failed | conditionally-passed | waived-by-human
+  requirements: pending
+  analysis: pending
+  clarification: pending
+  plan: pending
+  readiness_validation: pending
+  implementation: pending
+  testing: pending
+  ai_review: pending
+  human_review: pending
+
+model:
+  # Provider-neutral routing only (see {{paths.runtime}}/governance/model-routing.md).
+  # Concrete provider/model executions are machine-local and live in
+  # {{paths.local}}/tasks/<task-id>/runtime.yaml
+  # (template: {{paths.runtime}}/templates/task-runtime.yaml) — never in this committed file.
+  current_capability: ""            # capability profile, never a vendor model name
+  recommended_next_capability: ""
+
+context:
+  strategy: ""                      # continue | compact | fresh-session
+  loaded_documents: []
+  # mode_at_phase_start: ""         # OPTIONAL audit snapshot — knowledge-aware | cost-optimized;
+  #                                 # the context mode in force when the current phase was
+  #                                 # explicitly invoked (a mode switch applies at the NEXT
+  #                                 # explicit execution, never to a running phase)
+
+capabilities:
+  required: []
+  used: []
+
+repository_knowledge_impact:
+  required: false
+  affected_documents: []
+  reason: ""
+
+approvals:
+  # Structured HUMAN approval records (see {{paths.runtime}}/governance/lifecycle.md).
+  # status: pending | approved | rejected | not-required | superseded
+  # decided_by: the human approver (never an AI identity).
+  # decided_at: ISO-8601 timestamp of the decision.
+  # conditions: conditions attached to the decision (may be empty).
+  # source_reference: where the decision was recorded (conversation, PR, ticket).
+  # reason: justification — mandatory (or documented conditions) when status is
+  #   not-required.
+  # Conditional auditability (schema-enforced): approved/rejected/superseded
+  #   require non-null decided_by, ISO-8601 decided_at, and source_reference;
+  #   superseded additionally requires superseded_by (traceability to the
+  #   replacing decision).
+  # history: prior decisions for this gate, most recent first — rejected and
+  #   superseded records are appended here, never deleted, always retaining
+  #   status, decided_by, decided_at, and source_reference (auditable).
+  # Independent AI review is a lifecycle phase result (phases.ai_review above),
+  # NOT a human approval — it never appears in this block.
+  requirements:
+    status: pending
+    decided_by: null
+    decided_at: null
+    conditions: []
+    source_reference: null
+    reason: ""
+    history: []
+  scope:
+    status: pending
+    decided_by: null
+    decided_at: null
+    conditions: []
+    source_reference: null
+    reason: ""
+    history: []
+  plan:
+    status: pending
+    decided_by: null
+    decided_at: null
+    conditions: []
+    source_reference: null
+    reason: ""
+    history: []
+  human_review:
+    status: pending
+    decided_by: null
+    decided_at: null
+    conditions: []
+    source_reference: null
+    reason: ""
+    history: []
+
+# guardrails: (OPTIONAL block — Task Guardrail References)
+# Written when the first lifecycle execution computes its Effective Guardrail
+# Set (see {{paths.runtime}}/guardrails/selection.md). REFERENCES ONLY —
+# canonical rule bodies live in the categorized catalog
+# ({{paths.runtime}}/guardrails/catalog.yaml index + category files), profile
+# guardrail files, and {{paths.project}}/guardrails.md, and are never copied
+# here. Runtime expansion is machine-local:
+# {{paths.local}}/tasks/<task-id>/effective-guardrails.yaml
+# (see {{paths.runtime}}/guardrails/injection.md).
+#
+# guardrails:
+#   catalog_version: 2               # from guardrails/catalog.yaml
+#   catalog_hash: ""                 # tool-computed SHA-256 (64 hex chars); never hand-edited
+#   selected_categories: []          # canonical category ids; must include "core" (kernel is unconditional)
+#   selected_rules: []               # rule ids: PG-### (canonical) | CDK-# (profile) | PRJ-### (project)
+#   selection_reasons: []
+#   # - subject: ""                  # category or rule id
+#   #   reason: ""
+#   conflicts: []
+#   # - rules: []                    # >= 2 conflicting rule ids
+#   #   description: ""
+#   #   resolution: reported         # always "reported" — never resolved silently
+#   exceptions: []
+#   # - rule_id: ""                  # never kernel-protected concerns (see guardrails/core.md "Exceptions")
+#   #   approved_by: ""              # the human grantor — never an AI identity
+#   #   approved_at: ""              # ISO-8601
+#   #   scope: ""
+#   #   expiry: null
+#   #   reason: ""

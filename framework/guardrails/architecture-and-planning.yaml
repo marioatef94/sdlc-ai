@@ -1,0 +1,59 @@
+# Poimen guardrail category: architecture-and-planning (machine-readable)
+# Part of the categorized guardrail catalog — see catalog.yaml (index) and
+# core.md (precedence, enforcement taxonomy, selection semantics).
+#
+# Categories are reusable concerns, NOT lifecycle phases: a category is
+# selected into an Effective Guardrail Set whenever its concern applies
+# (see selection.md), regardless of which phase is running.
+#
+# Enforcement values: ADVISORY | PERMISSION_ENFORCED | HOOK_ENFORCED |
+#   CI_ENFORCED | PLATFORM_ENFORCED | HUMAN_GATED | DEFERRED
+# ACTUAL enforcement is never recorded here — see core.md.
+
+category_id: architecture-and-planning
+title: Architecture and Planning
+kernel: false
+description: >
+  Rules governing architectural neutrality and plan integrity: the core stays
+  provider-agnostic, and material plan deviations stop implementation and
+  return to planning.
+
+rules:
+  - id: PG-011
+    title: No provider-specific assumptions in the core
+    category: architecture
+    scope: universal
+    risk: medium
+
+    rule: >
+      The Poimen core references capabilities and profiles, never concrete
+      vendors, models, trackers, clouds, or AI coding agents. Provider mapping lives in
+      adapters and project configuration.
+
+    minimum_enforcement:
+      - ADVISORY
+
+    recommended_enforcement:
+      - CI_ENFORCED
+
+    status: active
+    owner_role: engineering-governance-owner
+
+  - id: PG-016
+    title: Material plan deviations stop implementation
+    category: implementation
+    scope: universal
+    risk: high
+
+    rule: >
+      When implementation discovers the approved plan is insufficient or wrong,
+      it stops, records the deviation, and returns to planning.
+
+    minimum_enforcement:
+      - ADVISORY
+
+    recommended_enforcement:
+      - HUMAN_GATED
+
+    status: active
+    owner_role: engineering-governance-owner

@@ -1,0 +1,33 @@
+import { FrameworkContext } from "../types/index.js";
+import { NamespaceContext } from "../framework/namespace.js";
+import { renderTokens, runtimePath } from "../framework/paths.js";
+import { firstSentence, getSection, parseContract } from "./contract-sections.js";
+
+export function renderGeminiCommand(ctx: FrameworkContext, ns: NamespaceContext, sourceContract: string): string {
+  const contract = parseContract(ctx.readText(sourceContract));
+  const workflowId = sourceContract.split("/").pop()!.replace(/\.md$/, "");
+  const catalogEntry = ctx.workflowCatalog[workflowId];
+  if (!catalogEntry) throw new Error(`Workflow not in catalog: ${workflowId}`);
+  const commandName = renderTokens(catalogEntry.codex_invocation, ns, `workflow catalog ${workflowId}.codex_invocation`).replace(/^\$/, "");
+  const skillPath = `.agents/skills/${commandName}/SKILL.md`;
+  const description = `${ns.displayName} ${workflowId}: ${firstSentence(getSection(contract, "Purpose"))}`;
+  const prompt = [
+    `Run the ${ns.displayName} ${workflowId} workflow only because the human invoked /${commandName}.`,
+    `Load ${skillPath} and ${runtimePath(ns, sourceContract.replace(/^\.poimen\//, ""))}.`,
+    "Follow the loaded workflow exactly.",
+    "Do not execute shell commands merely to load Poimen context.",
+    "Stop after this one workflow and do not invoke the next phase.",
+  ].join(" ");
+
+  return [
+    `# poimen:generated source=${sourceContract} renderer=gemini-cli/command-rendering`,
+    `name = ${JSON.stringify(commandName)}`,
+    `description = ${JSON.stringify(description)}`,
+    `prompt = ${tomlMultiline(renderTokens(prompt, ns, sourceContract))}`,
+    "",
+  ].join("\n");
+}
+
+function tomlMultiline(value: string): string {
+  return `"""\n${value.replace(/"""/g, '\\"\\"\\"')}\n"""`;
+}

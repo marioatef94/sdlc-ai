@@ -1,0 +1,84 @@
+# Poimen worker context envelope template — reusable framework definition.
+# Defines the future generated file:
+#   {{paths.local}}/tasks/<task-id>/envelopes/<worker>-<seq>.yaml
+# Written by: the INVOKING PHASE at worker-invocation time
+# (see {{paths.runtime}}/governance/worker-envelope.md).
+# The generated instance does not exist at the framework-source stage.
+#
+# Schema: {{paths.runtime}}/schemas/context-envelope.schema.json (Draft 2020-12).
+# Schema validation is a specification: no runtime validator ships yet.
+#
+# Tier: LOCAL (gitignored, machine-specific, task-scoped). Envelopes are
+# generated per invocation and regenerated on escalation — never committed,
+# never hand-edited, never reused across invocations.
+#
+# Binding rules:
+# - A worker receives ONLY its envelope: never the framework tree, never bulk
+#   knowledge, never the guardrail catalog, never the parent conversation.
+# - selected_knowledge carries REFERENCES + metadata, never document bodies.
+# - selected_guardrails carries the resolved subset of the Effective Guardrail
+#   Set this worker requires ({{paths.runtime}}/guardrails/injection.md).
+# - Workers may REQUEST additional context (escalation.protocol); they never
+#   self-serve it and never silently expand scope (PG-003).
+# - Workers never update permanent project knowledge (PG-010).
+# - No credentials, tokens, or secret values, ever (PG-007).
+
+schema_version: 1
+
+worker: ""                        # worker id from .poimen/workers/catalog.yaml
+
+objective: ""                     # this invocation's single focused objective,
+                                  # within the worker contract's Purpose
+
+task:
+  id: ""                          # {{paths.project}}/tasks/<id>/ ("" for init-invoked workers)
+  phase: ""                       # invoking workflow — must be permitted by the
+                                  # worker contract
+
+allowed_scope:
+  description: ""
+  paths: []                       # repo-relative paths/globs readable this invocation
+
+prohibited_actions: []            # at minimum the worker contract's Prohibited actions
+
+required_artifacts: []            # artifact sections the worker must produce/update
+
+selected_knowledge: []
+# - path: ""                      # knowledge document reference — never the body
+#   status: ""                    # draft | approved | stale | contradicted
+#   trust: ""                     # verified | approved | draft | stale |
+#                                 # contradicted | external-untrusted
+#   reason: ""                    # why the invoking phase selected it
+
+selected_guardrails:
+  catalog_version: 2
+  catalog_hash: ""                # tool-computed (matches the execution's
+                                  # effective-guardrails expansion)
+  rules: []
+  # - id: ""                      # PG-### | CDK-# | PRJ-###
+  #   rule: ""                    # resolved rule text (machine-local expansion)
+
+integration_permissions: {}
+# <capability-id>:                # resolved snapshot of
+#   reads: ""                     # project.yaml capabilities[<id>].permissions
+#   writes: ""                    # allowed | approval-required | prohibited
+#   transitions: ""
+
+write_boundaries: []              # exactly where the worker may write;
+                                  # permanent knowledge is never listed (PG-010)
+
+output_contract:
+  return_lines: 3                 # STATUS / SUMMARY / DETAILS (PG-015)
+  artifact_reference: ""          # where detailed findings go
+
+escalation:
+  protocol: >
+    Name the missing input in the return contract (STATUS: BLOCKED, DETAILS
+    naming the need) or the designated artifact; the invoking phase decides
+    and regenerates this envelope. Never self-serve context; never expand
+    scope silently (PG-003).
+
+provenance:
+  generated_by_phase: ""
+  generated_at: ""                # ISO-8601
+  context_mode: ""                # knowledge-aware | cost-optimized

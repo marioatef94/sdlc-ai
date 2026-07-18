@@ -1,0 +1,117 @@
+---
+scope: framework
+workflow: testing
+kind: delivery
+phase: 6
+status: draft
+owner_role: engineering-governance-owner
+version: 0.1.0
+load: skill
+---
+
+# Workflow contract: testing (phase 6)
+
+Neutral source contract for the future testing skill (Claude Code `/{{commands.skill_prefix}}-test`,
+Codex `${{commands.skill_prefix}}-test`). Lifecycle authority: `{{paths.runtime}}/governance/lifecycle.md`;
+evidence authority: `{{paths.runtime}}/governance/evidence-policy.md`.
+
+## Purpose
+
+Build the test matrix, classify every scenario, execute what is executable, and record
+honest evidence with explicit gaps — every acceptance criterion evidenced or
+gap-classified.
+
+## Invocation ownership
+
+Human-invoked only; one workflow per human invocation. Never started by another
+workflow; never starts one.
+
+## Preconditions
+
+Lifecycle preflight passed · implementation phase complete on the current branch.
+Works only on the current task.
+
+## Inputs
+
+Implemented branch · `requirements.md` (acceptance criteria) · `implementation.md` ·
+QA-provided cases when present.
+
+## Required context
+
+Role `test-engineer` · `evidence-policy.md` · `templates/testing.md` · applicable
+profile testing standards · context discovery per `governance/context-discovery.md`
+under the active context mode (`project.yaml → context.mode`): mandatory set always;
+testing knowledge candidates via the index chain, loaded only after selection.
+Evidence the phase requires is never reduced by cost-optimized mode.
+
+## Guardrail selection
+
+Compute the Effective Guardrail Set at invocation per `guardrails/selection.md`
+(kernel always; expect `testing-evidence-and-review`, plus
+`integrations-and-security` when evidence runs touch cloud or browser integrations).
+Record references in the task manifest `guardrails` block; runtime expansion is
+machine-local per `guardrails/injection.md`.
+
+## Allowed reads
+
+Repository code and tests · task artifacts · test/command output · approved
+integration evidence sources.
+
+## Allowed writes
+
+`{{paths.project}}/tasks/<task-id>/testing.md` (curated evidence) ·
+`{{paths.local}}/tasks/<task-id>/raw/**` (raw output, never committed) · test code within
+scope · manifest phase status.
+
+## Prohibited actions
+
+Report INSPECTED/PROPOSED as executed, or failed/skipped as passed (PG-004 — uses the
+evidence-status vocabulary EXECUTED-PASS / EXECUTED-FAIL / INSPECTED / PROPOSED /
+UNAVAILABLE, exactly) · weaken or delete tests to pass · modify application code except
+returning defects to implementation · commit raw logs or secrets · start review ·
+deploy · merge.
+
+## Required role
+
+`test-engineer` (`{{paths.runtime}}/roles/test-engineer.md`).
+
+## Required workers
+
+`evidence-runner` for bounded executable checks. Optional, approval-gated per
+capability policy: `aws-evidence-agent` (cloud reads), `playwright-test-agent`
+(browser evidence).
+
+## Required integrations
+
+`browser-testing` on demand · `cloud` manual-only/approval-gated reads. Unavailable →
+scenario recorded UNAVAILABLE with reason, never skipped silently.
+
+## Artifact ownership
+
+Owns `testing.md` (curated, committed) and the raw local evidence tree.
+
+## Approval gate
+
+None — testing feeds review. Human-only scenarios are handed to the human as an
+explicit checklist, not approvals.
+
+## Exit criteria
+
+Complete matrix with one classification and one status per scenario · every acceptance
+criterion evidenced or an honest gap · executed commands recorded with curated output ·
+limitations stated.
+
+## Phase-transition output
+
+Structured `phase_result` block recommending `review` (fresh/independent context) with
+a capability profile. Recommendation only.
+
+## Stop condition
+
+Stops after the evidence record and recommendation. Never begins review.
+
+## Failure behavior
+
+Defect found → recorded EXECUTED-FAIL; recommend return to implementation (then
+re-test). Environment limits → UNAVAILABLE with reason. The evidence record is never
+"cleaned up" to look better than reality.

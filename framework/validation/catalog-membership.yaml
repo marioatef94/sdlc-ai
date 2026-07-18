@@ -1,0 +1,133 @@
+# Poimen cross-catalog semantic-validation registry.
+# Contract and semantics: {{paths.runtime}}/validation/catalog-membership.md
+# Layer 3 of {{paths.runtime}}/validation/README.md — mandatory in addition to JSON
+# Schema validation; schema pattern checks never prove catalog membership.
+# Checks against future generated documents run only once those documents
+# exist; reference-resolution checks against .poimen/** run at source stage.
+
+registry_version: 2
+
+checks:
+  # ---- tracked project configuration -------------------------------------
+  - id: project-agent-membership
+    kind: membership
+    document: "{{paths.project}}/project.yaml"
+    value_path: ai_agents.<key>
+    allowed_catalog: .poimen/adapters/catalog.yaml
+    allowed_path: adapters.<key>
+
+  - id: project-capability-membership
+    kind: membership
+    document: "{{paths.project}}/project.yaml"
+    value_path: capabilities.<key>
+    allowed_catalog: .poimen/integrations/catalog.yaml
+    allowed_path: capabilities.<key>
+
+  - id: project-provider-membership
+    kind: membership
+    document: "{{paths.project}}/project.yaml"
+    value_path: capabilities.<key>.provider
+    allowed_catalog: .poimen/integrations/catalog.yaml
+    allowed_path: capabilities.<key>.providers[].id
+    notes: null is allowed (no provider selected); non-null must be a provider
+      of the SAME capability entry.
+
+  - id: project-profile-membership
+    kind: membership
+    document: "{{paths.project}}/project.yaml"
+    value_path: profiles.enabled[]
+    allowed_catalog: "{{paths.runtime}}/profiles/catalog.yaml"
+    allowed_path: profiles.<key>.id
+
+  # ---- machine-local configuration ---------------------------------------
+  - id: local-agent-membership
+    kind: membership
+    document: "{{paths.local}}/config.yaml"
+    value_path: agents.<key>
+    allowed_catalog: .poimen/adapters/catalog.yaml
+    allowed_path: adapters.<key>
+
+  - id: local-integration-membership
+    kind: membership
+    document: "{{paths.local}}/config.yaml"
+    value_path: integrations.<key>
+    allowed_catalog: .poimen/integrations/catalog.yaml
+    allowed_path: capabilities.<key>
+
+  - id: local-model-mapping-agent-membership
+    kind: membership
+    document: "{{paths.local}}/config.yaml"
+    value_path: agents.<key>.model_mapping
+    allowed_catalog: .poimen/adapters/catalog.yaml
+    allowed_path: adapters.<key>
+    notes: the agent key that owns each model_mapping must be a catalog agent id
+      (same identifier set as local-agent-membership; kept as a distinct check
+      so model mappings are never attached to unknown agents).
+
+  - id: local-model-mapping-profile-membership
+    kind: membership
+    document: "{{paths.local}}/config.yaml"
+    value_path: agents.<key>.model_mapping.<key>
+    allowed_values:            # capability profiles are defined in governance
+      - frontier-long-horizon  # prose, not a catalog file — the set is fixed by
+      - deep-reasoning         # {{paths.runtime}}/governance/model-routing.md
+      - balanced-engineering
+      - fast-bounded-worker
+    notes: mapping VALUES are concrete model ids and stay machine-local;
+      membership applies to the capability-profile keys only.
+
+  # ---- committed task manifest --------------------------------------------
+  - id: task-guardrail-category-membership
+    kind: membership
+    document: "{{paths.project}}/tasks/<task-id>/manifest.yaml"
+    value_path: guardrails.selected_categories[]
+    allowed_catalog: .poimen/guardrails/catalog.yaml
+    allowed_path: categories[].id
+    notes: the kernel category ("core") must always be among the selected
+      categories — the Core Guardrail Kernel is unconditional
+      (.poimen/guardrails/selection.md).
+
+  - id: task-guardrail-rule-membership
+    kind: membership
+    document: "{{paths.project}}/tasks/<task-id>/manifest.yaml"
+    value_path: guardrails.selected_rules[]
+    allowed_catalog: .poimen/guardrails/catalog.yaml (index) + category files
+    allowed_path: categories[].file -> rules[].id
+    notes: canonical PG-### ids must resolve in the categorized catalog at the
+      recorded catalog_version/catalog_hash; profile ids (e.g. CDK-###) must
+      resolve in an ENABLED profile's guardrails.md; project ids (e.g. PRJ-###)
+      must resolve in {{paths.project}}/guardrails.md.
+
+  # ---- machine-local task runtime ----------------------------------------
+  - id: runtime-agent-membership
+    kind: membership
+    document: "{{paths.local}}/tasks/<task-id>/runtime.yaml"
+    value_path: phase_executions[].agent_id
+    allowed_catalog: .poimen/adapters/catalog.yaml
+    allowed_path: adapters.<key>
+
+  # ---- framework-source references (run at source stage) ------------------
+  - id: workflow-worker-reference
+    kind: membership
+    document: .poimen/workflows/*.md
+    value_path: Required workers (worker ids referenced in the section)
+    allowed_catalog: .poimen/workers/catalog.yaml
+    allowed_path: workers.<key>
+
+  - id: adapter-source-contract-resolution
+    kind: reference-resolution
+    document: .poimen/adapters/*/adapter.yaml
+    value_path: generated_files[].source_contract
+    allowed_path: existing file under .poimen/**
+
+  - id: adapter-renderer-resolution
+    kind: reference-resolution
+    document: .poimen/adapters/*/adapter.yaml
+    value_path: generated_files[].renderer
+    allowed_path: existing rendering contract under .poimen/adapters/*/rendering/
+
+  - id: materialization-source-template-resolution
+    kind: reference-resolution
+    document: .poimen/materialization/core.yaml
+    value_path: outputs[].source_template
+    allowed_path: existing file under .poimen/**

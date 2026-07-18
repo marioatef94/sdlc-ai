@@ -1,0 +1,136 @@
+---
+scope: framework
+status: draft
+owner_role: engineering-governance-owner
+version: 0.1.0
+load: skill
+---
+
+# Poimen Terminology (locked)
+
+Locked vocabulary for all Poimen documentation and configuration. Do not use the word
+`harness` in user-facing Poimen documentation.
+
+## Terms
+
+| Term | Meaning |
+|---|---|
+| **AI coding agent** | A product that performs engineering work in a repository (user-facing term). |
+| **Agent adapter** | Internal mapping of neutral Poimen behavior onto one AI coding agent's native files, invocation syntax, and capabilities. |
+| **Provider** | Supplies models or model access (Anthropic, OpenAI, Google, GitHub). Never used as a model name. |
+| **Model** | The concrete model ID or alias selected by the AI coding agent. Model names live only in machine-local state: mappings in `{{paths.local}}/config.yaml`, per-task execution history in `{{paths.local}}/tasks/<task-id>/runtime.yaml`; never in neutral governance and never in committed task artifacts. |
+| **Capability** | Poimen's provider-neutral model recommendation: `frontier-long-horizon`, `deep-reasoning`, `balanced-engineering`, `fast-bounded-worker`. An adapter maps it to a concrete model. |
+| **Integration capability** | External-system category: `issue-tracker`, `source-control`, `cloud`, `design`, `browser-testing`. Providers implement capabilities (atlassian, github, aws, figma, playwright). |
+| **Subagent / worker** | A bounded child agent with scoped context, such as a Claude subagent, Codex custom agent, Gemini CLI subagent, or Copilot custom agent. |
+| **Context mode** | The project's context-optimization policy (`project.yaml → context.mode`): `knowledge-aware` (default; completeness > relevance > trustworthiness > freshness > cost) or `cost-optimized` (optional context reduced; kernel-protected concerns never reduced). Mode changes apply at the next explicit lifecycle execution, never to a running phase. |
+| **Mandatory / dynamic discovery** | The hybrid context-discovery split (`governance/context-discovery.md`): a small always-loaded mandatory set, plus dynamic candidate identification over indexes/manifests/metadata/headings/changed paths — never full documents. |
+| **Root knowledge index / service index / feature metadata** | The three tiers of hierarchical knowledge discovery: `knowledge/index.md` (system docs + one entry per service) → `knowledge/services/<service>/index.md` (that service's feature documents by category) → each feature document's frontmatter (status, trust, triggers, freshness, evidence). |
+| **Trust** | First-class context attribute on every knowledge reference: `verified · approved · draft · stale · contradicted · external-untrusted` (integration-fetched content is always `external-untrusted`, PG-014). |
+| **Context envelope** | The generated, per-invocation, machine-local data structure a worker receives instead of the framework (`governance/worker-envelope.md`; `{{paths.local}}/tasks/<task-id>/envelopes/`). Workers request additional context via escalation, never self-serve. |
+| **Guardrail category** | A reusable concern file in the categorized catalog (`guardrails/catalog.yaml` index → `core.yaml` + five category files). Categories are concerns, never lifecycle phases; profiles and projects tag onto the canonical categories, never invent new ones. |
+| **Core Guardrail Kernel** | `guardrails/core.yaml` — the rules protecting human authority, safety, scope, evidence, and mandatory governance. Included in every Effective Guardrail Set unconditionally, in every context mode. |
+| **Effective Guardrail Set** | The resolved guardrails in force for one explicit lifecycle execution, selected per `guardrails/selection.md` from phase, task state, risk, operation, profiles, integrations, environment, and project rules — never phase alone. |
+| **Task guardrail references** | The committed selection record in the task manifest (`guardrails` block): categories, rule ids, reasons, conflicts, exceptions, catalog version/hash — references only, never rule bodies. |
+| **Runtime expanded guardrails** | The machine-local resolved-text expansion of the Effective Guardrail Set (`{{paths.local}}/tasks/<task-id>/effective-guardrails.yaml`, `guardrails/injection.md`) — regenerated per execution, never committed. |
+
+## Supported AI Coding Agents
+
+| Agent ID | Product | Provider |
+|---|---|---|
+| `claude-code` | Claude Code | Anthropic |
+| `codex` | OpenAI Codex | OpenAI |
+| `gemini-cli` | Gemini CLI | Google |
+| `antigravity-cli` | Antigravity CLI | Google |
+| `github-copilot` | GitHub Copilot | GitHub |
+
+The legacy `openai` adapter ID is not accepted; OpenAI Codex uses `codex`.
+The legacy `antigravity` adapter ID is intentionally rejected because it combined two
+different Google coding agents; choose `gemini-cli` or `antigravity-cli` explicitly.
+
+## Neutral Commands And Native Invocation
+
+Neutral Poimen operations, in two groups that together form the complete Poimen flow:
+
+```text
+Framework adoption (once per repository, not repeatable task phases):
+  poimen config - poimen init
+
+Per-change delivery lifecycle (repeatable per software change):
+  poimen requirements - poimen analyze - poimen clarify - poimen plan -
+  poimen implement - poimen test - poimen review
+
+Project maintenance (human-invoked framework upkeep):
+  poimen add-skill - poimen add-guardrail
+```
+
+| Neutral operation | Claude Code | OpenAI Codex | Gemini CLI | Antigravity CLI | GitHub Copilot |
+|---|---|---|---|---|---|
+| `poimen config` | `/{{commands.skill_prefix}}-config` | `${{commands.skill_prefix}}-config` | `/{{commands.skill_prefix}}-config` | shared skill guidance | shared skill guidance |
+| `poimen init` | `/{{commands.skill_prefix}}-init` | `${{commands.skill_prefix}}-init` | `/{{commands.skill_prefix}}-init` | shared skill guidance | shared skill guidance |
+| `poimen add-skill` | `/{{commands.skill_prefix}}-add-skill` | `${{commands.skill_prefix}}-add-skill` | `/{{commands.skill_prefix}}-add-skill` | shared skill guidance | shared skill guidance |
+| `poimen add-guardrail` | `/{{commands.skill_prefix}}-add-guardrail` | `${{commands.skill_prefix}}-add-guardrail` | `/{{commands.skill_prefix}}-add-guardrail` | shared skill guidance | shared skill guidance |
+| `poimen requirements` | `/{{commands.skill_prefix}}-requirements` | `${{commands.skill_prefix}}-requirements` | `/{{commands.skill_prefix}}-requirements` | shared skill guidance | shared skill guidance |
+| `poimen analyze` | `/{{commands.skill_prefix}}-analyze` | `${{commands.skill_prefix}}-analyze` | `/{{commands.skill_prefix}}-analyze` | shared skill guidance | shared skill guidance |
+| `poimen clarify` | `/{{commands.skill_prefix}}-clarify` | `${{commands.skill_prefix}}-clarify` | `/{{commands.skill_prefix}}-clarify` | shared skill guidance | shared skill guidance |
+| `poimen plan` | `/{{commands.skill_prefix}}-plan` | `${{commands.skill_prefix}}-plan` | `/{{commands.skill_prefix}}-plan` | shared skill guidance | shared skill guidance |
+| `poimen implement` | `/{{commands.skill_prefix}}-implement` | `${{commands.skill_prefix}}-implement` | `/{{commands.skill_prefix}}-implement` | shared skill guidance | shared skill guidance |
+| `poimen test` | `/{{commands.skill_prefix}}-test` | `${{commands.skill_prefix}}-test` | `/{{commands.skill_prefix}}-test` | shared skill guidance | shared skill guidance |
+| `poimen review` | `/{{commands.skill_prefix}}-review` | `${{commands.skill_prefix}}-review` | `/{{commands.skill_prefix}}-review` | shared skill guidance | shared skill guidance |
+
+Codex skills are explicitly referenced with `$skill-name` or selected through `/skills`.
+Gemini CLI owns `GEMINI.md` and `.gemini/**` command files. Antigravity CLI is
+currently a shared-skill/MCP adapter without `.gemini/**`. Never document
+`/{{commands.skill_prefix}}-*` as Codex-native syntax, and never document
+`${{commands.skill_prefix}}-*` as slash-command-agent syntax.
+
+## Manual Lifecycle Control
+
+All Poimen workflows are human-invoked, always:
+
+- Claude Code: every generated skill must set `disable-model-invocation: true`.
+- OpenAI Codex: every generated shared skill must include `agents/openai.yaml` with
+  `policy.allow_implicit_invocation: false`.
+- Gemini CLI: generated commands and shared skills state explicit-only invocation and
+  no phase auto-starts another phase.
+- Antigravity CLI: shared skills are advisory/manual-only until official runtime docs
+  expose a stronger project command or skill mechanism.
+- GitHub Copilot: shared skills and custom agents are advisory/manual-only; repository
+  instructions must preserve human phase-gate control.
+
+These are binding contracts on adapter materializers.
+
+## Directory Tiers
+
+Poimen separates reusable framework from project content from machine-local state
+across three top-level directories:
+
+| Tier | Directory | Git | Contents |
+|---|---|---|---|
+| **Framework** | `.poimen/` | committed | Project-independent reusable framework, with neutral core contracts and optional coding-agent, provider, integration, and technology adapters: governance, guardrails, roles, integrations, adapters, onboarding, templates, profiles, `poimen.yaml`. |
+| **Project** | `{{paths.project}}/` | committed | The adopting repository's content: `project.yaml`, project `guardrails.md`, `knowledge/**`, and task artifacts `tasks/<task-id>/**`. |
+| **Local** | `{{paths.local}}/` | gitignored | Machine-local, never committed: `config.yaml`, per-task runtime records, and raw evidence. No secrets. |
+
+Nothing project-specific lives in `.poimen/`; nothing committed-worthy lives in
+`{{paths.local}}/`.
+
+## Configuration Scopes
+
+| Scope | File | Contents |
+|---|---|---|
+| Tracked project | `{{paths.project}}/project.yaml` | Neutral capability config, selected agents, onboarding state |
+| Local (gitignored) | `{{paths.local}}/config.yaml` | Agent detection, model mappings, connection references, verification status |
+| Native secure | Each agent/provider's own configuration | Credentials and authentication; never in Poimen files |
+
+## Adapter Status Vocabulary
+
+Reusable descriptors carry three distinct status axes; never a single flag, and never
+project or machine facts:
+
+```text
+specification_status:       draft | reviewed | verified
+materializer_status:        not-implemented | partial | implemented
+runtime_validation_status:  not-applicable-at-framework-source-stage
+```
+
+Runtime validation is recorded per adopting repository/machine
+(`{{paths.local}}/config.yaml`) only after an agent is selected.

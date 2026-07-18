@@ -1,0 +1,13 @@
+# poimen:managed:start
+# Poimen machine-local state — never committed (see .poimen/onboarding/terminology.md)
+.poimen-local/
+# poimen:managed:end
+
+# Package and pilot artifacts
+*.tgz
+*.zip
+node_modules/
+.pnpm-store/
+coverage/
+tmp/
+temp/

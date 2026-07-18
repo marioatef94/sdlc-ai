@@ -1,0 +1,6 @@
+# Reusable OpenAI Codex project configuration template.
+# No provider/auth/base-url/model secrets are emitted here.
+
+[agents]
+max_threads = 6
+max_depth = 1

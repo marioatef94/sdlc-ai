@@ -1,0 +1,94 @@
+poimen:
+  name: Poimen Engineering Framework
+  version: 0.1.0
+  # Maturity is stated per dimension; no dimension may claim more than the
+  # repository evidences.
+  # Evidence for the pilot levels (2026-07-09): local TypeScript CLI
+  # (poimen-cli-local, unpublished) implementing
+  # `poimen config --agent <claude-code|codex|gemini-cli|antigravity-cli|github-copilot> [--dry-run]` and
+  # `poimen init --here [--dry-run|--refresh]`; local Vitest coverage and
+  # disposable-repository pilots executed. Integrations and delivery lifecycle
+  # execution remain not implemented.
+  maturity:
+    framework_specification: draft
+    cli: pilot-implemented                  # local adoption pilot only
+    adapter_materializers: partial-local-pilot
+    runtime_validation: local-pilot          # native runtime probe + local pilot run
+    public_release: not-ready
+
+# Directory tiers (see {{paths.runtime}}/onboarding/terminology.md → "Directory tiers"):
+#   .poimen/          project-independent reusable framework, with neutral core contracts
+#                     and optional coding-agent, provider, integration, and technology
+#                     adapters — committed
+#   {{paths.project}}/  future adopting-project content — committed (created after configuration/initialization)
+#   {{paths.local}}/    future machine-local state      — gitignored (created when required)
+
+project:
+  root: "{{paths.project}}"
+  config: "{{paths.project}}/project.yaml"
+  guardrails: "{{paths.project}}/guardrails.md"
+
+governance:
+  lifecycle: "{{paths.runtime}}/governance/lifecycle.md"
+  guardrails: "{{paths.runtime}}/guardrails/catalog.yaml"
+  context_policy: "{{paths.runtime}}/governance/context-policy.md"
+  model_routing: "{{paths.runtime}}/governance/model-routing.md"
+  evidence_policy: "{{paths.runtime}}/governance/evidence-policy.md"
+
+onboarding:
+  terminology: "{{paths.runtime}}/onboarding/terminology.md"
+  config_command: "{{paths.runtime}}/onboarding/config-command.md"
+  init_command: "{{paths.runtime}}/onboarding/init-command.md"
+  verification: "{{paths.runtime}}/onboarding/verification.md"
+  migration: "{{paths.runtime}}/onboarding/existing-project-migration.md"
+
+adapters:
+  contract: .poimen/adapters/adapter-contract.md
+  catalog: .poimen/adapters/catalog.yaml
+
+workflows:
+  catalog: .poimen/workflows/catalog.yaml
+
+workers:
+  catalog: .poimen/workers/catalog.yaml
+
+integrations:
+  catalog: .poimen/integrations/catalog.yaml
+
+profiles:
+  catalog: "{{paths.runtime}}/profiles/catalog.yaml"
+
+materialization:
+  core: .poimen/materialization/core.yaml
+  merge_policy: .poimen/materialization/merge-policy.md
+
+conformance:
+  catalog: .poimen/conformance/catalog.yaml
+
+validation:
+  # Three-layer validation model: syntax → JSON Schema → cross-document
+  # semantic validation. JSON Schema alone does not prove Poimen conformance.
+  model: "{{paths.runtime}}/validation/README.md"
+  catalog_membership_contract: "{{paths.runtime}}/validation/catalog-membership.md"
+  catalog_membership_registry: "{{paths.runtime}}/validation/catalog-membership.yaml"
+
+schemas:
+  # JSON Schema Draft 2020-12 specifications for generated YAML contracts.
+  # Specifications only — no runtime validator ships with the framework yet.
+  project: "{{paths.runtime}}/schemas/project.schema.json"
+  local_config: "{{paths.runtime}}/schemas/local-config.schema.json"
+  task_manifest: "{{paths.runtime}}/schemas/task-manifest.schema.json"
+  task_runtime: "{{paths.runtime}}/schemas/task-runtime.schema.json"
+
+paths:
+  # framework tier (.poimen/) — committed, reusable
+  framework_root: .poimen
+  templates: .poimen/templates
+  # project tier ({{paths.project}}/) — committed, project-specific
+  project_root: "{{paths.project}}"
+  project_knowledge: "{{paths.project}}/knowledge"
+  tasks: "{{paths.project}}/tasks"
+  # local tier ({{paths.local}}/) — gitignored, machine-local
+  local_root: "{{paths.local}}"
+  local_config: "{{paths.local}}/config.yaml"
+  local_evidence: "{{paths.local}}/tasks"

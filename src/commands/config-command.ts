@@ -1,0 +1,220 @@
+import { parse as parseYaml } from "yaml";
+import * as path from "node:path";
+import * as fs from "node:fs";
+import { CliError, Deps, FrameworkContext, TargetRepositoryContext } from "../types/index.js";
+import { loadAdapterDescriptor, loadFramework } from "../config/framework-loader.js";
+import { SchemaValidator } from "../validation/schema-validator.js";
+import {
+  validateAdapterReferences,
+  validateLocalMembership,
+  validateProjectMembership,
+} from "../validation/semantic-validator.js";
+import { buildConfigPlan, planHasConflicts, planWrites, validatePlannedContent } from "../materialization/planner.js";
+import { planRuntimeSnapshot } from "../materialization/runtime-snapshot.js";
+import { applyPlan } from "../materialization/executor.js";
+import { renderPreview } from "../ui/preview.js";
+import { AgentDetection } from "../config/local-config.js";
+import { DEFAULT_NAMESPACE_ID, NamespaceContext, buildNamespaceContext, validateNamespaceId } from "../framework/namespace.js";
+import { discoverNamespace } from "../framework/namespace-discovery.js";
+import { localPath, projectPath, runtimePath } from "../framework/paths.js";
+import { buildRuntimeManifest, serializeRuntimeManifest } from "../config/manifest.js";
+import { loadCliPackageInfo } from "../utils/cli-package.js";
+import { readTextIfExists } from "../utils/filesystem.js";
+
+export interface ConfigOptions {
+  agent: string;
+  dryRun: boolean;
+  /** Documented automation flag: skip the interactive apply confirmation. */
+  yes: boolean;
+  /** Project namespace id; omitted means "poimen" on first configuration, or the locked value thereafter. */
+  namespace?: string;
+}
+
+export async function runConfigCommand(
+  cwd: string,
+  opts: ConfigOptions,
+  deps: Deps,
+  ctxOverride?: FrameworkContext,
+): Promise<number> {
+  const ctx = ctxOverride ?? loadFramework();
+  const target: TargetRepositoryContext = { root: path.resolve(cwd) };
+
+  if (opts.agent === "antigravity") {
+    deps.err('The legacy "antigravity" adapter combined two different Google coding agents.');
+    deps.err("");
+    deps.err("Select one explicitly:");
+    deps.err("");
+    deps.err("  poimen config --agent gemini-cli");
+    deps.err("  poimen config --agent antigravity-cli");
+    deps.err("");
+    deps.err("No files were changed.");
+    return 1;
+  }
+
+  const nsResult = resolveNamespace(target, opts, deps);
+  if (nsResult === undefined) return 1; // resolveNamespace already reported the error
+  const ns = nsResult;
+
+  const descriptor = loadAdapterDescriptor(ctx, opts.agent);
+  const schemas = new SchemaValidator(ctx);
+  validateAdapterReferences(ctx, descriptor); // semantic layer — fails before any write
+
+  const detection = detectAgent(descriptor.adapter.id, deps);
+  const now = deps.now();
+  const plan = buildConfigPlan(ctx, target, ns, descriptor, opts.agent, detection, now);
+  plan.entries.push(...buildRuntimeSnapshotEntries(ctx, target, ns));
+  validatePlannedContent(ctx, ns, plan, schemas);
+  semanticallyValidatePlannedDocs(ctx, ns, plan);
+
+  deps.out(`Poimen configuration plan for agent "${opts.agent}" (framework ${ctx.frameworkVersion}, namespace "${ns.id}"):`);
+  deps.out("");
+  renderPreview(plan, deps.out);
+  deps.out("");
+
+  if (opts.dryRun) {
+    deps.out("Dry run: no files were changed.");
+    return 0;
+  }
+  if (planHasConflicts(plan)) {
+    deps.err("Unresolved conflicts exist. Nothing was applied (atomic apply requires a conflict-free plan).");
+    return 1;
+  }
+  const writes = planWrites(plan);
+  if (writes.length === 0) {
+    deps.out("Configuration is already up to date. No changes required.");
+    return 0;
+  }
+
+  let approved: boolean;
+  if (opts.yes) {
+    approved = true;
+    deps.out("Confirmation skipped via --yes (documented automation flag).");
+  } else if (!deps.isInteractive()) {
+    deps.err("This terminal is not interactive; approval cannot be assumed.");
+    deps.err("Re-run in an interactive terminal, or pass --yes to approve explicitly.");
+    deps.err("No files were changed.");
+    return 1;
+  } else {
+    approved = await deps.confirm("Apply these Poimen configuration changes? [y/N]");
+  }
+  if (!approved) {
+    deps.out("Configuration cancelled.");
+    deps.out("No files were changed.");
+    return 1;
+  }
+
+  const written = applyPlan(target, plan);
+  postValidate(ctx, ns, target, deps);
+  deps.out("");
+  deps.out(`Applied ${written} file change(s).`);
+  if (!detection.installed) {
+    deps.out(`${descriptor.adapter.product} runtime was not detected (verification_status: pending); materialization does not require it.`);
+  }
+  deps.out("Next step: poimen init --here");
+  return 0;
+}
+
+/**
+ * Resolve and lock the project namespace. Returns undefined (having already
+ * reported the error via deps.err) when resolution fails; the caller must
+ * treat that as exit code 1 with zero writes.
+ */
+function resolveNamespace(target: TargetRepositoryContext, opts: ConfigOptions, deps: Deps): NamespaceContext | undefined {
+  const discovery = discoverNamespace(target.root);
+
+  if (discovery.status === "conflict") {
+    deps.err(`Namespace conflict: ${discovery.reason}`);
+    deps.err("No files were changed.");
+    return undefined;
+  }
+
+  if (discovery.status === "configured") {
+    if (opts.namespace !== undefined) {
+      validateNamespaceId(opts.namespace); // surfaces invalid input even if it would also be rejected as a change
+      if (opts.namespace !== discovery.ns.id) {
+        deps.err(`This repository is configured with namespace "${discovery.ns.id}".`);
+        deps.err("Changing the namespace after first configuration is not supported.");
+        deps.err("A dedicated namespace migration workflow is required.");
+        deps.err("No files were changed.");
+        return undefined;
+      }
+    }
+    return discovery.ns;
+  }
+
+  // Not configured: first configuration creates and locks the namespace.
+  const id = opts.namespace ?? DEFAULT_NAMESPACE_ID;
+  validateNamespaceId(id); // throws CliError (invalid shape / reserved) before any write
+  const ns = buildNamespaceContext(id);
+  assertNoNamespaceCollision(target, ns);
+  return ns;
+}
+
+/**
+ * Reject a fresh namespace whose runtime directory already exists for an
+ * unrelated reason. The project/local directories are not checked here:
+ * their per-file materializers already reconcile pre-existing content
+ * (deep-merge / schema validation), including repositories migrating from
+ * before the namespace runtime manifest existed.
+ */
+function assertNoNamespaceCollision(target: TargetRepositoryContext, ns: NamespaceContext): void {
+  if (fs.existsSync(path.join(target.root, ns.runtimeDir))) {
+    throw new CliError(`Namespace "${ns.id}" collides with an existing path: ${ns.runtimeDir} already exists in this repository. No files were changed.`);
+  }
+}
+
+function buildRuntimeSnapshotEntries(ctx: FrameworkContext, target: TargetRepositoryContext, ns: NamespaceContext) {
+  const cli = loadCliPackageInfo();
+  const manifestDoc = buildRuntimeManifest(ns, cli, ctx.frameworkVersion);
+  const manifestContent = serializeRuntimeManifest(manifestDoc);
+  const manifestRelPath = runtimePath(ns, "manifest.yaml");
+
+  const existingProjectText = readTextIfExists(path.join(target.root, projectPath(ns, "project.yaml")));
+  let enabledProfiles: string[] = [];
+  if (existingProjectText !== undefined) {
+    try {
+      const parsed = parseYaml(existingProjectText) as Record<string, any>;
+      enabledProfiles = parsed?.profiles?.enabled ?? [];
+    } catch {
+      enabledProfiles = [];
+    }
+  }
+  return planRuntimeSnapshot(ctx, target, ns, manifestRelPath, manifestContent, enabledProfiles);
+}
+
+function detectAgent(agentId: string, deps: Deps): AgentDetection {
+  const commandsByAgent: Record<string, string[]> = {
+    "claude-code": ["claude"],
+    codex: ["codex"],
+    "gemini-cli": ["gemini"],
+    "antigravity-cli": ["agy"],
+    "github-copilot": ["copilot"],
+  };
+  const commands = commandsByAgent[agentId] ?? [];
+  for (const cmd of commands) {
+    const probe = deps.probeVersion(cmd);
+    if (probe.ok) return { installed: true, available: true, verificationStatus: "passed" };
+  }
+  return { installed: false, available: false, verificationStatus: "pending" };
+}
+
+/** Semantic (layer 3) validation of the documents about to be written. */
+function semanticallyValidatePlannedDocs(ctx: FrameworkContext, ns: NamespaceContext, plan: ReturnType<typeof buildConfigPlan>): void {
+  const projectConfigPath = projectPath(ns, "project.yaml");
+  const localConfigPath = localPath(ns, "config.yaml");
+  for (const e of plan.entries) {
+    if (!e.desiredContent) continue;
+    if (e.path === projectConfigPath) validateProjectMembership(ctx, parseYaml(e.desiredContent));
+    if (e.path === localConfigPath) validateLocalMembership(ctx, parseYaml(e.desiredContent));
+  }
+}
+
+/** Validate the resulting on-disk files after apply. */
+function postValidate(ctx: FrameworkContext, ns: NamespaceContext, target: TargetRepositoryContext, deps: Deps): void {
+  const schemas = new SchemaValidator(ctx);
+  const projRel = projectPath(ns, "project.yaml");
+  const localRel = localPath(ns, "config.yaml");
+  schemas.assertValid("project.schema.json", parseYaml(fs.readFileSync(path.join(target.root, projRel), "utf8")), projRel);
+  schemas.assertValid("local-config.schema.json", parseYaml(fs.readFileSync(path.join(target.root, localRel), "utf8")), localRel);
+  deps.out("Post-apply validation: project and local configuration match their schemas.");
+}

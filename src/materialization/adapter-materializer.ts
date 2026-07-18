@@ -1,0 +1,169 @@
+import * as path from "node:path";
+import { AdapterDescriptor, FrameworkContext, GeneratedFileDecl, PlanEntry, TargetRepositoryContext } from "../types/index.js";
+import { NamespaceContext } from "../framework/namespace.js";
+import { managedMarkers, renderTokens } from "../framework/paths.js";
+import { readTextIfExists } from "../utils/filesystem.js";
+import { renderCodexWorker } from "../rendering/codex-worker-renderer.js";
+import { ownedJsonTemplate, renderManagedMarkdownSection, renderTextTemplate } from "../rendering/adapter-settings-renderer.js";
+import { appendSection, findSection, replaceSection } from "./managed-sections.js";
+import { deepMergeOwned, Json, jsonEquals, stableStringifyJson } from "./merge-engine.js";
+import { planClaudeFiles } from "./claude-materializer.js";
+import { portableSkillPath, portableWorkflowContracts, renderPortableSkill } from "../rendering/portable-skill-renderer.js";
+import { renderGeminiCommand } from "../rendering/gemini-command-renderer.js";
+import { renderCopilotWorker, renderGeminiWorker } from "../rendering/generic-worker-renderer.js";
+
+const PORTABLE_SKILL_ADAPTERS = new Set(["codex", "gemini-cli", "antigravity-cli", "github-copilot"]);
+
+export function planAdapterFiles(ctx: FrameworkContext, target: TargetRepositoryContext, ns: NamespaceContext, descriptor: AdapterDescriptor): PlanEntry[] {
+  const shared = PORTABLE_SKILL_ADAPTERS.has(descriptor.adapter.id) ? planSharedPortableSkills(ctx, target, ns) : [];
+  if (descriptor.adapter.id === "claude-code") return planClaudeFiles(ctx, target, ns, descriptor);
+  if (descriptor.adapter.id === "codex") return [...shared, ...descriptor.generated_files.map((decl) => planCodexFile(ctx, target, ns, decl))];
+  if (descriptor.adapter.id === "gemini-cli") return [...shared, ...descriptor.generated_files.map((decl) => planGeminiFile(ctx, target, ns, decl))];
+  if (descriptor.adapter.id === "antigravity-cli") return [...shared, ...descriptor.generated_files.map((decl) => planAntigravityFile(ctx, target, ns, decl))];
+  if (descriptor.adapter.id === "github-copilot") return [...shared, ...descriptor.generated_files.map((decl) => planCopilotFile(ctx, target, ns, decl))];
+  return [...shared, ...descriptor.generated_files.map((decl) => ({
+    path: renderTokens(decl.path, ns, `adapter descriptor entry ${decl.path}`),
+    owner: String(descriptor.adapter.id),
+    action: "CONFLICT" as const,
+    reason: `no implemented materializer for adapter ${descriptor.adapter.id}`,
+  }))];
+}
+
+function planSharedPortableSkills(ctx: FrameworkContext, target: TargetRepositoryContext, ns: NamespaceContext): PlanEntry[] {
+  return portableWorkflowContracts(ctx).map((sourceContract) => {
+    const rendered = renderPortableSkill(ctx, ns, sourceContract);
+    const relPath = portableSkillPath(ctx, ns, sourceContract);
+    const existing = readTextIfExists(path.join(target.root, relPath));
+    return planExactRendered({ path: relPath, owner: "core" }, existing, rendered, sourceContract, "portable-skill-rendering");
+  });
+}
+
+function planCodexFile(ctx: FrameworkContext, target: TargetRepositoryContext, ns: NamespaceContext, decl: GeneratedFileDecl): PlanEntry {
+  const resolvedPath = renderTokens(decl.path, ns, `adapter descriptor entry ${decl.path}`);
+  const base = { path: resolvedPath, owner: "codex" };
+  const existing = readTextIfExists(path.join(target.root, resolvedPath));
+  const rendererName = decl.renderer.split("/").pop() ?? decl.renderer;
+
+  if (rendererName === "policy-rendering.md") {
+    return planExactRendered(base, existing, renderTextTemplate(ctx, ns, decl.source_contract), decl.source_contract, rendererName);
+  }
+
+  if (rendererName === "worker-rendering.md") {
+    return planExactRendered(base, existing, renderCodexWorker(ctx, ns, decl.source_contract), decl.source_contract, rendererName);
+  }
+
+  if (rendererName === "config-rendering.md") {
+    return planExactRendered(base, existing, renderTextTemplate(ctx, ns, decl.source_contract), decl.source_contract, rendererName);
+  }
+
+  return { ...base, action: "CONFLICT", reason: `no implemented renderer dispatch for ${decl.renderer}` };
+}
+
+function planGeminiFile(ctx: FrameworkContext, target: TargetRepositoryContext, ns: NamespaceContext, decl: GeneratedFileDecl): PlanEntry {
+  const resolvedPath = renderTokens(decl.path, ns, `adapter descriptor entry ${decl.path}`);
+  const base = { path: resolvedPath, owner: "gemini-cli" };
+  const existing = readTextIfExists(path.join(target.root, resolvedPath));
+  const rendererName = decl.renderer.split("/").pop() ?? decl.renderer;
+
+  if (rendererName === "command-rendering.md") {
+    return planExactRendered(base, existing, renderGeminiCommand(ctx, ns, decl.source_contract), decl.source_contract, rendererName);
+  }
+
+  if (rendererName === "worker-rendering.md") {
+    return planExactRendered(base, existing, renderGeminiWorker(ctx, ns, decl.source_contract), decl.source_contract, rendererName);
+  }
+
+  if (rendererName === "settings-rendering.md") {
+    if (decl.path === "GEMINI.md") return planManagedRootMarkdown(ctx, ns, decl, existing, "gemini-cli");
+    if (decl.path === ".gemini/settings.json") return planOwnedJson(ctx, decl, existing, "gemini-cli", ".gemini/settings.json");
+  }
+
+  return { ...base, action: "CONFLICT", reason: `no implemented renderer dispatch for ${decl.renderer}` };
+}
+
+function planAntigravityFile(ctx: FrameworkContext, target: TargetRepositoryContext, ns: NamespaceContext, decl: GeneratedFileDecl): PlanEntry {
+  const resolvedPath = renderTokens(decl.path, ns, `adapter descriptor entry ${decl.path}`);
+  const base = { path: resolvedPath, owner: "antigravity-cli" };
+  const existing = readTextIfExists(path.join(target.root, resolvedPath));
+  const rendererName = decl.renderer.split("/").pop() ?? decl.renderer;
+  if (rendererName === "mcp-rendering.md") {
+    return planOwnedJson(ctx, decl, existing, "antigravity-cli", ".agents/mcp_config.json");
+  }
+  return { ...base, action: "CONFLICT", reason: `no implemented renderer dispatch for ${decl.renderer}` };
+}
+
+function planCopilotFile(ctx: FrameworkContext, target: TargetRepositoryContext, ns: NamespaceContext, decl: GeneratedFileDecl): PlanEntry {
+  const resolvedPath = renderTokens(decl.path, ns, `adapter descriptor entry ${decl.path}`);
+  const base = { path: resolvedPath, owner: "github-copilot" };
+  const existing = readTextIfExists(path.join(target.root, resolvedPath));
+  const rendererName = decl.renderer.split("/").pop() ?? decl.renderer;
+  if (rendererName === "instructions-rendering.md") {
+    return planManagedRootMarkdown(ctx, ns, decl, existing, "github-copilot");
+  }
+  if (rendererName === "worker-rendering.md") {
+    return planExactRendered(base, existing, renderCopilotWorker(ctx, ns, decl.source_contract), decl.source_contract, rendererName);
+  }
+  return { ...base, action: "CONFLICT", reason: `no implemented renderer dispatch for ${decl.renderer}` };
+}
+
+function planExactRendered(
+  base: { path: string; owner: string },
+  existing: string | undefined,
+  rendered: string,
+  sourceContract: string,
+  rendererName: string,
+): PlanEntry {
+  if (existing === undefined) {
+    return { ...base, action: "CREATE", reason: `render ${sourceContract} via ${rendererName.replace(".md", "")}`, desiredContent: rendered };
+  }
+  if (existing === rendered) return { ...base, action: "NO_CHANGE", reason: "rendered content already matches" };
+  return { ...base, action: "CONFLICT", reason: "existing file differs from the fresh render (drift); requires explicit human resolution" };
+}
+
+function planManagedRootMarkdown(
+  ctx: FrameworkContext,
+  ns: NamespaceContext,
+  decl: GeneratedFileDecl,
+  existing: string | undefined,
+  owner: string,
+): PlanEntry {
+  const base = { path: decl.path, owner };
+  const section = renderManagedMarkdownSection(ctx, ns, decl.source_contract);
+  const markers = managedMarkers(ns);
+  if (existing === undefined) {
+    return { ...base, action: "CREATE", reason: "thin managed section importing @AGENTS.md", desiredContent: section + "\n" };
+  }
+  const st = findSection(existing, markers);
+  if (st.kind === "malformed") return { ...base, action: "CONFLICT", reason: `managed markers malformed: ${st.reason}` };
+  if (st.kind === "present") {
+    if (st.section === section) return { ...base, action: "NO_CHANGE", reason: "managed section already matches" };
+    return { ...base, action: "UPDATE", reason: "replace only the Poimen-managed section", desiredContent: replaceSection(existing, markers, section) };
+  }
+  if (/^@AGENTS\.md\s*$/m.test(existing)) {
+    return { ...base, action: "PRESERVE", reason: "existing root context already imports @AGENTS.md; nothing emitted" };
+  }
+  return { ...base, action: "UPDATE", reason: "append Poimen-managed section; user content preserved byte-for-byte", desiredContent: appendSection(existing, section) };
+}
+
+function planOwnedJson(
+  ctx: FrameworkContext,
+  decl: GeneratedFileDecl,
+  existing: string | undefined,
+  owner: string,
+  invalidPathLabel: string,
+): PlanEntry {
+  const base = { path: decl.path, owner };
+  const owned = ownedJsonTemplate(ctx, decl.source_contract) as Json;
+  if (existing === undefined) {
+    return { ...base, action: "CREATE", reason: "JSON settings with only Poimen-declared keys", desiredContent: stableStringifyJson(owned) };
+  }
+  let parsed: Json;
+  try {
+    parsed = JSON.parse(existing) as Json;
+  } catch {
+    return { ...base, action: "CONFLICT", reason: `existing ${invalidPathLabel} is not valid JSON; refusing to merge` };
+  }
+  const merged = deepMergeOwned(parsed, owned, { onlyIfMissing: true });
+  if (jsonEquals(merged, parsed)) return { ...base, action: "NO_CHANGE", reason: "Poimen-owned keys already present; user keys preserved" };
+  return { ...base, action: "UPDATE", reason: "JSON deep-merge: add Poimen-owned keys, preserve all user keys (no markers in JSON)", desiredContent: stableStringifyJson(merged) };
+}

@@ -1,0 +1,45 @@
+# Poimen guardrail category: integrations-and-security (machine-readable)
+# Part of the categorized guardrail catalog — see catalog.yaml (index) and
+# core.md (precedence, enforcement taxonomy, selection semantics).
+#
+# Categories are reusable concerns, NOT lifecycle phases: a category is
+# selected into an Effective Guardrail Set whenever its concern applies
+# (see selection.md), regardless of which phase is running.
+#
+# Secret-exposure and untrusted-input kernel protection lives in core.yaml
+# (PG-007, PG-014); this category holds the non-kernel integration/security
+# rules.
+#
+# Enforcement values: ADVISORY | PERMISSION_ENFORCED | HOOK_ENFORCED |
+#   CI_ENFORCED | PLATFORM_ENFORCED | HUMAN_GATED | DEFERRED
+# ACTUAL enforcement is never recorded here — see core.md.
+
+category_id: integrations-and-security
+title: Integrations and Security
+kernel: false
+description: >
+  Rules governing interaction with external systems beyond the
+  kernel-protected secret and untrusted-input rules: external writes are
+  prohibited or approval-gated per project capability configuration.
+
+rules:
+  - id: PG-009
+    title: No unapproved external writes
+    category: integrations
+    scope: universal
+    risk: high
+
+    rule: >
+      Writes to external systems (work-item comments/updates, pull-request
+      creation, cloud mutation) are prohibited or approval-gated per project
+      capability configuration.
+
+    minimum_enforcement:
+      - ADVISORY
+
+    recommended_enforcement:
+      - HUMAN_GATED
+      - PERMISSION_ENFORCED
+
+    status: active
+    owner_role: engineering-governance-owner
