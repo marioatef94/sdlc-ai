@@ -151,3 +151,11 @@ provenance, relationships, refresh, and automatic ingestion remain unimplemented
 Evidence: `npm ci` and `npm run build` exited 0; `npm test` exited 0 with 10 test
 files and 116 tests passing. This is local evidence only; no remote CI or coding-agent
 product runtime validation was performed.
+
+---
+
+## Audit 2026-07-19 — operating-mode correction
+
+The previous three-scope structural model was superseded by standalone/workspace operating
+mode with root/member workspace roles. Local execution: `npm run build` passed and
+`npm test` passed (10 files, 114 tests). No remote CI or product runtime validation was run.

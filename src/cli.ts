@@ -47,12 +47,13 @@ program
     "--namespace <id>",
     'project namespace (lower-case kebab-case); defaults to "poimen" on first configuration, locked thereafter',
   )
-  .option("--scope <type>", "structural scope: standalone, workspace, or repository")
-  .option("--scope-id <id>", "stable workspace or repository identity")
-  .option("--workspace-id <id>", "parent workspace identity (repository scope only)")
+  .option("--mode <mode>", "repository operating mode: standalone or workspace")
+  .option("--workspace-role <role>", "workspace role: root or member (default root)")
+  .option("--repository-id <id>", "stable repository identity (otherwise inferred)")
+  .option("--workspace-id <id>", "stable workspace identity (otherwise inferred when safe)")
   .option("--dry-run", "full preview; writes nothing anywhere (no files, no timestamps)", false)
   .option("--yes", "skip the interactive apply confirmation (documented automation flag; use with care)", false)
-  .action(async (opts: { agent: string; namespace?: string; scope?: "standalone" | "workspace" | "repository"; scopeId?: string; workspaceId?: string; dryRun: boolean; yes: boolean }) => {
+  .action(async (opts: { agent: string; namespace?: string; mode?: "standalone" | "workspace"; workspaceRole?: "root" | "member"; repositoryId?: string; workspaceId?: string; dryRun: boolean; yes: boolean }) => {
     process.exitCode = await runConfigCommand(process.cwd(), opts, deps);
   });
 

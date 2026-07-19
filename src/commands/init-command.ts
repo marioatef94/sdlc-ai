@@ -21,7 +21,7 @@ import { localPath, projectPath, renderTokens, runtimePath } from "../framework/
 import { buildRuntimeManifest, serializeRuntimeManifest } from "../config/manifest.js";
 import { loadCliPackageInfo } from "../utils/cli-package.js";
 import { portableSkillPath, portableWorkflowContracts } from "../rendering/portable-skill-renderer.js";
-import { scopeFromProject, validateScope } from "../config/scope.js";
+import { identityFromProject, validateIdentity } from "../config/scope.js";
 
 export interface InitOptions {
   here: boolean;
@@ -71,8 +71,8 @@ export async function runInitCommand(
   }
   const project = parseYaml(projText) as Record<string, any>;
   const local = parseYaml(localText) as Record<string, any>;
-  validateScope(project, local, discovery.manifest);
-  const scope = scopeFromProject(project);
+  validateIdentity(project, local, discovery.manifest);
+  const scope = identityFromProject(project);
   const enabledAgents = Object.entries<any>(project?.ai_agents ?? {})
     .filter(([, a]) => a?.enabled === true)
     .map(([id]) => id);
@@ -105,8 +105,8 @@ export async function runInitCommand(
   }
 
   // ---- Deterministic, scope-aware discovery (never recursively scans children) ----
-  if (scope.type === "workspace") {
-    const registry = project.scope?.repositories ?? [];
+  if (scope?.mode === "workspace" && scope.workspaceRole === "root") {
+    const registry = project.workspace?.repositories ?? [];
     deps.out(`Workspace discovery — ${registry.length} registered child repository reference(s); child contents were not loaded.`);
     for (const child of registry) {
       const connection = local.repository_connections?.[child.id];
@@ -115,7 +115,7 @@ export async function runInitCommand(
     }
     deps.out("");
   }
-  if (scope.type === "repository") {
+  if (scope?.mode === "workspace" && scope.workspaceRole === "member") {
     const connection = local.workspace_connections?.[scope.workspaceId ?? ""];
     if (connection) {
       const status = fs.existsSync(path.resolve(target.root, connection.path)) ? "locally resolvable (not verified)" : "unavailable";
@@ -156,7 +156,7 @@ export async function runInitCommand(
   const now = deps.now();
   const plan = buildInitPlan(ctx, target, ns, project, repoDiscovery, confirmedProfiles, now, opts.refresh);
   const allEnabledProfiles = [...new Set([...(project?.profiles?.enabled ?? []), ...confirmedProfiles])];
-  plan.entries.push(...buildRuntimeSnapshotEntries(ctx, target, ns, allEnabledProfiles));
+  plan.entries.push(...buildRuntimeSnapshotEntries(ctx, target, ns, allEnabledProfiles, scope!));
   const brokenRefs = [
     ...findBrokenKnowledgeRefs(target, ns, plan),
     ...findBrokenKnowledgeTree(target.root, ns.projectDir),
@@ -218,9 +218,9 @@ export async function runInitCommand(
   return 0;
 }
 
-function buildRuntimeSnapshotEntries(ctx: FrameworkContext, target: TargetRepositoryContext, ns: NamespaceContext, enabledProfiles: string[]): PlanEntry[] {
+function buildRuntimeSnapshotEntries(ctx: FrameworkContext, target: TargetRepositoryContext, ns: NamespaceContext, enabledProfiles: string[], scope: NonNullable<ReturnType<typeof identityFromProject>>): PlanEntry[] {
   const cli = loadCliPackageInfo();
-  const manifestDoc = buildRuntimeManifest(ns, cli, ctx.frameworkVersion);
+  const manifestDoc = buildRuntimeManifest(ns, cli, ctx.frameworkVersion, scope);
   const manifestContent = serializeRuntimeManifest(manifestDoc);
   const manifestRelPath = runtimePath(ns, "manifest.yaml");
   return planRuntimeSnapshot(ctx, target, ns, manifestRelPath, manifestContent, enabledProfiles);

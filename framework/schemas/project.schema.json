@@ -16,6 +16,9 @@
     "environment_policy"
   ],
   "properties": {
+    "mode": { "enum": ["standalone", "workspace"] },
+    "repository": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" } } },
+    "workspace": { "type": "object", "additionalProperties": false, "required": ["id", "role"], "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" }, "role": { "enum": ["root", "member"] }, "repositories": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" }, "display_name": { "type": "string" }, "role": { "type": "string" }, "logical_reference": { "type": "string" }, "enabled": { "type": "boolean" } } } } } },
     "scope": {
       "type": "object",
       "additionalProperties": false,

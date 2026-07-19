@@ -35,8 +35,9 @@ namespace:
 
 # Structural scope. Missing only in projects configured before this model means
 # standalone during compatibility reads; new configurations always write it.
-scope:
-  type: standalone
+mode: standalone
+repository:
+  id: poimen-project
 
 onboarding:
   # not-configured  → no agent selected yet (fresh clone)

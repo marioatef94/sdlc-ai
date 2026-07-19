@@ -198,6 +198,26 @@ guardrails, tests, and evidence. Machine-local paths remain local-only. Federati
 reference-based and index-first, recursive bulk loading is prohibited by default, and
 scope identity changes require an explicit migration workflow.
 
+## D-012 — Repository operating mode, default workspace role, and inferred identities
+
+```yaml
+id: D-012
+category: knowledge-engine
+type: structural
+status: approved
+date: 2026-07-19
+supersedes: D-011
+architecture_ref: architecture/specifications/knowledge-engine.md#structural-scope-model
+implementation_status: implemented by this change, subject to test evidence
+```
+
+Poimen operates in `standalone` or `workspace` mode. Workspace repositories are
+`root` (the default) or `member`. Repository IDs are persisted and may be inferred
+deterministically with previewed evidence; workspace IDs are persisted in workspace mode
+and are inferred only from sufficient evidence. The generic scope ID is removed. Earlier
+structural forms remain compatibility-readable without implicit rewrite, and identity
+changes require explicit migration.
+
 ## Pending (not decisions)
 
 The **structural** Knowledge Engine proposal (scopes, components, federation, ownership

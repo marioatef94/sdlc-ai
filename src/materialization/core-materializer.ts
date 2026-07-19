@@ -88,7 +88,7 @@ function planCoreOutput(
 
     case "project-config": {
       if (existing === undefined) {
-        const doc = buildProjectConfig(ctx, ns, agentId, now, scope);
+        const doc = buildProjectConfig(ctx, ns, agentId, now, scope!);
         return { ...base, action: "CREATE", reason: `tracked project policy (onboarding: configured; ${agentId} enabled; no integrations/profiles by default)`, desiredContent: serializeProjectConfig(doc) };
       }
       let parsed;

@@ -8,7 +8,7 @@ layers:
   - structural
 implementation_status: structural-foundation-implemented; behavioral-not-implemented
 supersedes: none
-related_decisions: [D-007, D-008, D-009, D-010]
+related_decisions: [D-007, D-008, D-009, D-010, D-011, D-012]
 structural_layer: approved
 ---
 

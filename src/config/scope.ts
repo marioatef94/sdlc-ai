@@ -1,52 +1,61 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { CliError, ValidationFailure } from "../types/index.js";
 
-export type ScopeType = "standalone" | "workspace" | "repository";
-export interface ScopeIdentity { type: ScopeType; id?: string; workspaceId?: string; }
-
+export type OperatingMode = "standalone" | "workspace";
+export type WorkspaceRole = "root" | "member";
+export interface ScopeIdentity { mode: OperatingMode; repositoryId: string; workspaceId?: string; workspaceRole?: WorkspaceRole; }
+export interface InferredIdentity { value: string; evidence: string; confidence: "high"; }
 const ID = /^[a-z][a-z0-9-]{1,31}$/;
 
-export function assertScopeId(id: string, label = "scope id"): void {
-  if (!ID.test(id)) throw new CliError(`Invalid ${label} "${id}". Use lower-case kebab-case (2–32 characters).`);
+export function assertRepositoryId(id: string): void { if (!ID.test(id)) throw new CliError(`Invalid repository ID "${id}". Use lower-case kebab-case (2–32 characters).`); }
+export function assertWorkspaceId(id: string): void { if (!ID.test(id)) throw new CliError(`Invalid workspace ID "${id}". Use lower-case kebab-case (2–32 characters).`); }
+export function normalizeId(value: string): string | undefined {
+  const normalized = value.replace(/^@[^/]+\//, "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return ID.test(normalized) ? normalized : undefined;
 }
-
-/** Missing legacy scope is intentionally interpreted, never rewritten implicitly. */
-export function scopeFromProject(project: any): ScopeIdentity {
-  const scope = project?.scope;
-  if (scope == null) return { type: "standalone" };
-  return { type: scope.type, id: scope.id, workspaceId: scope.workspace?.id };
+/** Compatibility reader: it never writes a legacy structural form. */
+export function identityFromProject(project: any): ScopeIdentity | undefined {
+  if (project?.mode) return { mode: project.mode, repositoryId: project.repository?.id, workspaceId: project.workspace?.id, workspaceRole: project.workspace?.role };
+  const old = project?.scope;
+  if (!old) return undefined;
+  if (old.type === "standalone") return old.id ? { mode: "standalone", repositoryId: old.id } : undefined;
+  if (old.type === "workspace") return { mode: "workspace", repositoryId: old.id, workspaceId: old.id, workspaceRole: "root" };
+  if (old.type === "repository") return { mode: "workspace", repositoryId: old.id, workspaceId: old.workspace?.id, workspaceRole: "member" };
+  return undefined;
 }
-
-export function validateScope(project: any, local?: any, manifest?: any): void {
-  const problems: string[] = [];
-  const scope = scopeFromProject(project);
-  if (!["standalone", "workspace", "repository"].includes(scope.type)) problems.push(`scope.type must be standalone, workspace, or repository`);
-  if (scope.id !== undefined && !ID.test(scope.id)) problems.push(`scope.id is invalid`);
-  if (scope.type === "workspace" && !scope.id) problems.push("workspace scope requires scope.id");
-  if (scope.type === "repository" && !scope.id) problems.push("repository scope requires scope.id");
-  if (scope.type === "repository" && !scope.workspaceId) problems.push("repository scope requires scope.workspace.id");
-  if (scope.type !== "repository" && scope.workspaceId) problems.push(`${scope.type} scope must not declare a parent workspace`);
-  const repos = project?.scope?.repositories;
-  if (scope.type !== "workspace" && repos !== undefined) problems.push(`${scope.type} scope must not declare repositories`);
-  if (Array.isArray(repos)) {
-    const ids = new Set<string>();
-    for (const entry of repos) {
-      if (!entry?.id || !ID.test(entry.id)) problems.push("workspace repository registry contains an invalid id");
-      else if (ids.has(entry.id)) problems.push(`workspace repository registry has duplicate id "${entry.id}"`);
-      else ids.add(entry.id);
-      if (entry?.id === scope.id) problems.push("workspace child repository id must not equal workspace id");
+export function inferRepositoryId(root: string, project?: any): InferredIdentity | undefined {
+  const existing = identityFromProject(project); if (existing?.repositoryId && normalizeId(existing.repositoryId)) return { value: existing.repositoryId, evidence: "existing Poimen repository identity", confidence: "high" };
+  try { const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")); const id = normalizeId(pkg.name ?? ""); if (id) return { value: id, evidence: "package.json name", confidence: "high" }; } catch { /* absent/unusable */ }
+  const id = normalizeId(path.basename(path.resolve(root))); return id ? { value: id, evidence: "repository directory name", confidence: "high" } : undefined;
+}
+export function inferWorkspaceId(root: string, role: WorkspaceRole, repositoryId: string, project?: any, local?: any): InferredIdentity | undefined {
+  const existing = identityFromProject(project); if (existing?.workspaceId && normalizeId(existing.workspaceId)) return { value: existing.workspaceId, evidence: "existing compatible workspace identity", confidence: "high" };
+  if (role === "member") {
+    for (const [id, connection] of Object.entries<any>(local?.workspace_connections ?? {})) if (connection?.path && normalizeId(id)) return { value: id, evidence: "explicit local workspace connection", confidence: "high" };
+    return undefined;
+  }
+  const fromRepo = normalizeId(repositoryId); return fromRepo ? { value: fromRepo, evidence: "repository ID (workspace root fallback)", confidence: "high" } : undefined;
+}
+export function validateIdentity(project: any, local?: any, manifest?: any): void {
+  const problems: string[] = []; const identity = identityFromProject(project);
+  if (!identity) { if (project?.mode || project?.repository) problems.push("mode and repository.id are required"); else return; }
+  else {
+    if (!["standalone", "workspace"].includes(identity.mode)) problems.push("mode must be standalone or workspace");
+    if (!identity.repositoryId || !ID.test(identity.repositoryId)) problems.push("repository.id is required and must be a valid identifier");
+    if (identity.mode === "standalone" && project.workspace !== undefined) problems.push("standalone mode must not declare workspace");
+    if (identity.mode === "workspace") {
+      if (!identity.workspaceId || !ID.test(identity.workspaceId)) problems.push("workspace.id is required and must be a valid identifier");
+      if (!["root", "member"].includes(identity.workspaceRole ?? "")) problems.push("workspace.role must be root or member");
+      const members = project.workspace?.repositories;
+      if (identity.workspaceRole === "member" && members !== undefined) problems.push("workspace member must not declare a repository registry");
+      if (Array.isArray(members)) { const ids = new Set<string>(); for (const member of members) { if (!member?.id || !ID.test(member.id)) problems.push("workspace registry contains an invalid repository ID"); else if (ids.has(member.id)) problems.push(`workspace registry has duplicate repository ID "${member.id}"`); else ids.add(member.id); } }
     }
+    const mi = manifest?.identity;
+    if (mi && (mi.mode !== identity.mode || mi.repository?.id !== identity.repositoryId || mi.workspace?.id !== identity.workspaceId || mi.workspace?.role !== identity.workspaceRole)) problems.push("project.yaml and runtime manifest disagree on operating identity");
+    if (Object.keys(local?.workspace_connections ?? {}).length && !(identity.mode === "workspace" && identity.workspaceRole === "member")) problems.push("only workspace members may declare workspace_connections");
+    if (Object.keys(local?.repository_connections ?? {}).length && !(identity.mode === "workspace" && identity.workspaceRole === "root")) problems.push("only workspace roots may declare repository_connections");
+    for (const id of Object.keys(local?.workspace_connections ?? {})) if (id !== identity.workspaceId) problems.push(`local workspace connection "${id}" does not match tracked workspace ID`);
   }
-  if (scope.type === "repository" && scope.id === scope.workspaceId) problems.push("repository id must not equal workspace id");
-  const manifestScope = manifest?.scope;
-  if (manifestScope && (manifestScope.type !== scope.type || manifestScope.id !== scope.id || manifestScope.workspace?.id !== scope.workspaceId)) {
-    problems.push("project.yaml and runtime manifest disagree on scope identity");
-  }
-  if (Object.keys(local?.workspace_connections ?? {}).length > 0 && scope.type !== "repository") problems.push("only repository scopes may declare workspace_connections");
-  if (Object.keys(local?.repository_connections ?? {}).length > 0 && scope.type !== "workspace") problems.push("only workspace scopes may declare repository_connections");
-  if (scope.type === "repository" && local?.workspace_connections) {
-    for (const workspaceId of Object.keys(local.workspace_connections)) {
-      if (workspaceId !== scope.workspaceId) problems.push(`local workspace connection "${workspaceId}" does not match parent workspace "${scope.workspaceId}"`);
-    }
-  }
-  if (problems.length) throw new ValidationFailure(problems, "Structural scope validation failed");
+  if (problems.length) throw new ValidationFailure(problems, "Operating identity validation failed");
 }
