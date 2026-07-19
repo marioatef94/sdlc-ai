@@ -5,7 +5,9 @@ import { CliError, ValidationFailure } from "../types/index.js";
 export type OperatingMode = "standalone" | "workspace";
 export type WorkspaceRole = "root" | "member";
 export interface ScopeIdentity { mode: OperatingMode; repositoryId: string; workspaceId?: string; workspaceRole?: WorkspaceRole; }
+export interface NormalizedOperatingIdentity { mode: OperatingMode; repositoryId?: string; workspaceId?: string; workspaceRole?: WorkspaceRole; source: "current" | "legacy"; missingFields: string[]; }
 export interface InferredIdentity { value: string; evidence: string; confidence: "high" | "medium" | "ambiguous"; fallback?: boolean; }
+export type IdentityInferenceResult = { status: "resolved"; candidate: InferredIdentity } | { status: "ambiguous"; candidates: InferredIdentity[]; reason: string } | { status: "unavailable"; reason: string };
 const ID = /^[a-z][a-z0-9-]{1,31}$/;
 
 export function assertRepositoryId(id: string): void { if (!ID.test(id)) throw new CliError(`Invalid repository ID "${id}". Use lower-case kebab-case (2–32 characters).`); }
@@ -25,10 +27,24 @@ export function identityFromProject(project: any): ScopeIdentity | undefined {
   if (old.type === "repository") return { mode: "workspace", repositoryId: old.id, workspaceId: old.workspace?.id, workspaceRole: "member" };
   return undefined;
 }
+export function normalizeOperatingIdentity(project: any): NormalizedOperatingIdentity | undefined {
+  if (project?.mode) { const i = identityFromProject(project)!; return { ...i, source: "current", missingFields: [!i.repositoryId && "repositoryId", i.mode === "workspace" && !i.workspaceId && "workspaceId", i.mode === "workspace" && !i.workspaceRole && "workspaceRole"].filter(Boolean) as string[] }; }
+  const old = project?.scope; if (!old) return undefined;
+  if (old.type === "standalone") return { mode: "standalone", source: "legacy", missingFields: ["repositoryId"] };
+  if (old.type === "workspace") return { mode: "workspace", workspaceId: old.id, workspaceRole: "root", source: "legacy", missingFields: ["repositoryId"] };
+  if (old.type === "repository") return { mode: "workspace", repositoryId: old.id, workspaceId: old.workspace?.id, workspaceRole: "member", source: "legacy", missingFields: [] };
+  return undefined;
+}
 export function inferRepositoryId(root: string, project?: any): InferredIdentity | undefined {
   const existing = identityFromProject(project); if (existing?.repositoryId && normalizeId(existing.repositoryId)) return { value: existing.repositoryId, evidence: "existing Poimen repository identity", confidence: "high" };
   try { const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")); const id = normalizeId(pkg.name ?? ""); if (id) return { value: id, evidence: "package.json name", confidence: "high" }; } catch { /* absent/unusable */ }
   const id = normalizeId(path.basename(path.resolve(root))); return id ? { value: id, evidence: "repository directory name", confidence: "medium", fallback: true } : undefined;
+}
+export function workspaceInference(local: any): IdentityInferenceResult {
+  const candidates = Object.keys(local?.workspace_connections ?? {}).filter((id) => normalizeId(id)).map((id) => ({ value: id, evidence: "explicit local workspace connection", confidence: "high" as const }));
+  if (candidates.length === 1) return { status: "resolved", candidate: candidates[0]! };
+  if (candidates.length > 1) return { status: "ambiguous", candidates, reason: "multiple local workspace connections are configured" };
+  return { status: "unavailable", reason: "no local workspace connection is configured" };
 }
 export function inferWorkspaceId(root: string, role: WorkspaceRole, repositoryId: string, project?: any, local?: any): InferredIdentity | undefined {
   const existing = identityFromProject(project); if (existing?.workspaceId && normalizeId(existing.workspaceId)) return { value: existing.workspaceId, evidence: "existing compatible workspace identity", confidence: "high" };

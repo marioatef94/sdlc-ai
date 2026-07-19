@@ -20,7 +20,7 @@ import { localPath, projectPath, runtimePath } from "../framework/paths.js";
 import { buildRuntimeManifest, serializeRuntimeManifest } from "../config/manifest.js";
 import { loadCliPackageInfo } from "../utils/cli-package.js";
 import { readTextIfExists } from "../utils/filesystem.js";
-import { ScopeIdentity, assertRepositoryId, assertWorkspaceId, identityFromProject, inferRepositoryId, inferWorkspaceId, validateIdentity } from "../config/scope.js";
+import { ScopeIdentity, assertRepositoryId, assertWorkspaceId, identityFromProject, inferRepositoryId, inferWorkspaceId, normalizeOperatingIdentity, validateIdentity, workspaceInference } from "../config/scope.js";
 
 export interface ConfigOptions {
   agent: string;
@@ -234,25 +234,33 @@ function postValidate(ctx: FrameworkContext, ns: NamespaceContext, target: Targe
 }
 
 function resolveIdentity(target: TargetRepositoryContext, ns: NamespaceContext, opts: ConfigOptions, deps: Deps): ScopeIdentity {
-  const mode = opts.mode ?? "standalone";
-  if (!["standalone", "workspace"].includes(mode)) throw new CliError(`Invalid mode "${mode}". Use standalone or workspace.`);
-  const role = mode === "workspace" ? (opts.workspaceRole ?? "root") : undefined;
-  if (role && !["root", "member"].includes(role)) throw new CliError(`Invalid workspace role "${role}". Use root or member.`);
-  if (mode === "standalone" && (opts.workspaceId || opts.workspaceRole)) throw new CliError("Workspace options are valid only with --mode workspace.");
   const existingText = readTextIfExists(path.join(target.root, projectPath(ns, "project.yaml")));
   const existingProject = existingText ? parseYaml(existingText) : undefined;
+  const normalized = normalizeOperatingIdentity(existingProject);
+  const mode = opts.mode ?? normalized?.mode ?? "standalone";
+  if (!["standalone", "workspace"].includes(mode)) throw new CliError(`Invalid mode "${mode}". Use standalone or workspace.`);
+  const role = mode === "workspace" ? (opts.workspaceRole ?? normalized?.workspaceRole ?? "root") : undefined;
+  if (role && !["root", "member"].includes(role)) throw new CliError(`Invalid workspace role "${role}". Use root or member.`);
+  if (mode === "standalone" && (opts.workspaceId || opts.workspaceRole)) throw new CliError("Workspace options are valid only with --mode workspace.");
   const current = identityFromProject(existingProject);
+  const inferredRepo = opts.repositoryId === undefined;
   const repository = opts.repositoryId ? { value: opts.repositoryId, evidence: "explicit --repository-id", confidence: "high" as const } : inferRepositoryId(target.root, existingProject);
   if (!repository) throw new CliError("Repository ID could not be inferred safely. Pass --repository-id <id>.");
   assertRepositoryId(repository.value);
   const localText = readTextIfExists(path.join(target.root, localPath(ns, "config.yaml")));
   let existingLocal: any;
   try { existingLocal = localText ? parseYaml(localText) : undefined; } catch { existingLocal = undefined; }
-  const workspace = mode === "workspace" ? (opts.workspaceId ? { value: opts.workspaceId, evidence: "explicit --workspace-id", confidence: "high" as const } : inferWorkspaceId(target.root, role!, repository.value, existingProject, existingLocal)) : undefined;
+  const memberResult = role === "member" && !opts.workspaceId ? workspaceInference(existingLocal) : undefined;
+  if (memberResult?.status === "ambiguous") throw new CliError(`Workspace ID could not be inferred unambiguously.\nCandidates:\n${memberResult.candidates.map((c) => `- ${c.value} — ${c.evidence}`).join("\n")}\nPass --workspace-id <id>.\nNo files were changed.`);
+  const workspace = mode === "workspace" ? (opts.workspaceId ? { value: opts.workspaceId, evidence: "explicit --workspace-id", confidence: "high" as const } : memberResult?.status === "resolved" ? memberResult.candidate : inferWorkspaceId(target.root, role!, repository.value, existingProject, existingLocal)) : undefined;
   if (mode === "workspace" && !workspace) throw new CliError("Workspace ID is ambiguous for a workspace member. Pass --workspace-id <id>.");
   if (workspace) assertWorkspaceId(workspace.value);
+  if (opts.yes && !deps.isInteractive() && ((inferredRepo && repository.confidence !== "high") || (!!workspace && opts.workspaceId === undefined && workspace.confidence !== "high"))) {
+    throw new CliError(`Non-interactive configuration cannot approve a medium-confidence inferred identity. Re-run with an explicit --repository-id or --workspace-id. No files were changed.`);
+  }
   const desired: ScopeIdentity = { mode, repositoryId: repository.value, ...(mode === "workspace" ? { workspaceId: workspace!.value, workspaceRole: role! } : {}) };
   if (current && (current.mode !== desired.mode || current.repositoryId !== desired.repositoryId || current.workspaceId !== desired.workspaceId || current.workspaceRole !== desired.workspaceRole)) throw new CliError("Changing operating identity after first configuration is not supported. A dedicated migration workflow is required. No files were changed.");
+  if (normalized?.source === "legacy") deps.out("Legacy structural configuration was read compatibly; no migration is performed by this command.");
   deps.out("Operating identity preview:");
   deps.out(`  Repository ID: ${repository.value}`); deps.out(`  Evidence: ${repository.evidence}`); deps.out(`  Confidence: ${repository.confidence}` + (repository.fallback ? " (fallback)" : ""));
   if (workspace) { deps.out(`  Workspace ID: ${workspace.value}`); deps.out(`  Evidence: ${workspace.evidence}`); deps.out(`  Confidence: ${workspace.confidence}` + (workspace.fallback ? " (fallback)" : "")); deps.out(`  Workspace role: ${role}`); }

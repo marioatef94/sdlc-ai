@@ -1,44 +1,18 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
-import { CliError, Deps } from "../types/index.js";
+import { CliError, Deps, Plan } from "../types/index.js";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
-import { localPath, projectPath } from "../framework/paths.js";
+import { localPath, projectPath, runtimePath } from "../framework/paths.js";
 import { assertRepositoryId, assertWorkspaceId, identityFromProject, validateIdentity } from "../config/scope.js";
-import { applyStaged } from "../utils/filesystem.js";
+import { applyPlan } from "../materialization/executor.js";
+import { planHasConflicts, planWrites } from "../materialization/planner.js";
+import { renderPreview } from "../ui/preview.js";
 
-function docs(cwd: string) {
-  const discovery = discoverNamespace(cwd);
-  if (discovery.status !== "configured") throw new CliError("Poimen is not configured for this repository.");
-  const projectFile = path.join(cwd, projectPath(discovery.ns, "project.yaml"));
-  const localFile = path.join(cwd, localPath(discovery.ns, "config.yaml"));
-  return { discovery, projectFile, localFile, project: parseYaml(fs.readFileSync(projectFile, "utf8")) as any, local: parseYaml(fs.readFileSync(localFile, "utf8")) as any };
-}
-function write(cwd: string, rel: string, doc: any, dryRun: boolean, deps: Deps): number {
-  if (dryRun) { deps.out("Dry run: no files were changed."); return 0; }
-  applyStaged(cwd, [{ relPath: rel, content: stringifyYaml(doc, { lineWidth: 100 }) }]);
-  deps.out("Applied 1 file change."); return 0;
-}
-export function addWorkspaceRepository(cwd: string, id: string, meta: { displayName?: string; role?: string }, dryRun: boolean, deps: Deps): number {
-  assertRepositoryId(id); const d = docs(cwd); const scope = identityFromProject(d.project);
-  if (scope?.mode !== "workspace" || scope.workspaceRole !== "root") throw new CliError("poimen workspace add-repository requires a workspace root.");
-  const repos = d.project.workspace.repositories ?? [];
-  if (repos.some((r: any) => r.id === id)) throw new CliError(`Repository "${id}" is already registered.`);
-  repos.push({ id, ...(meta.displayName ? { display_name: meta.displayName } : {}), ...(meta.role ? { role: meta.role } : {}), enabled: true });
-  d.project.workspace.repositories = repos; validateIdentity(d.project, d.local, d.discovery.manifest);
-  return write(cwd, projectPath(d.discovery.ns, "project.yaml"), d.project, dryRun, deps);
-}
-export function connectWorkspace(cwd: string, workspaceId: string, workspacePath: string, dryRun: boolean, deps: Deps): number {
-  assertWorkspaceId(workspaceId); const d = docs(cwd); const scope = identityFromProject(d.project);
-  if (scope?.mode !== "workspace" || scope.workspaceRole !== "member" || scope.workspaceId !== workspaceId) throw new CliError("Workspace connection must match this workspace member's tracked workspace ID.");
-  d.local.workspace_connections = { ...(d.local.workspace_connections ?? {}), [workspaceId]: { path: workspacePath } }; validateIdentity(d.project, d.local, d.discovery.manifest);
-  return write(cwd, localPath(d.discovery.ns, "config.yaml"), d.local, dryRun, deps);
-}
-export function connectRepository(cwd: string, repositoryId: string, repositoryPath: string, dryRun: boolean, deps: Deps): number {
-  assertRepositoryId(repositoryId); const d = docs(cwd); const scope = identityFromProject(d.project);
-  if (scope?.mode !== "workspace" || scope.workspaceRole !== "root") throw new CliError("poimen workspace connect-repository requires a workspace root.");
-  if (!(d.project.workspace.repositories ?? []).some((r: any) => r.id === repositoryId)) throw new CliError(`Repository "${repositoryId}" is not registered.`);
-  d.local.repository_connections = { ...(d.local.repository_connections ?? {}), [repositoryId]: { path: repositoryPath } }; validateIdentity(d.project, d.local, d.discovery.manifest);
-  return write(cwd, localPath(d.discovery.ns, "config.yaml"), d.local, dryRun, deps);
-}
-export function validateWorkspace(cwd: string, deps: Deps): number { const d = docs(cwd); validateIdentity(d.project, d.local, d.discovery.manifest); deps.out("Workspace configuration validation passed."); deps.out("Connected repositories were not inspected."); return 0; }
+function docs(cwd: string) { const discovery=discoverNamespace(cwd); if(discovery.status!=="configured") throw new CliError("Poimen is not configured for this repository."); const p=projectPath(discovery.ns,"project.yaml"), l=localPath(discovery.ns,"config.yaml"); return {discovery,project:parseYaml(fs.readFileSync(path.join(cwd,p),"utf8")) as any,local:parseYaml(fs.readFileSync(path.join(cwd,l),"utf8")) as any,p,l}; }
+async function execute(cwd:string,d:any,rel:string,doc:any,dryRun:boolean,yes:boolean,deps:Deps):Promise<number>{ validateIdentity(rel===d.p?doc:d.project,rel===d.l?doc:d.local,d.discovery.manifest); const old=fs.readFileSync(path.join(cwd,rel),"utf8"), content=stringifyYaml(doc,{lineWidth:100}); const plan:Plan={entries:[{path:rel,owner:"core",action:old===content?"NO_CHANGE":"UPDATE",reason:"workspace mutation",...(old===content?{}:{desiredContent:content})}]}; deps.out("Workspace mutation plan:");renderPreview(plan,deps.out); if(dryRun){deps.out("Dry run: no files were changed.");return 0;} if(!planWrites(plan).length){deps.out("No changes required.");return 0;} if(!yes){if(!deps.isInteractive()){deps.err("This terminal is not interactive; approval cannot be assumed.");deps.err("Re-run interactively or pass --yes.");deps.err("No files were changed.");return 1;} if(!await deps.confirm("Apply these workspace changes? [y/N]")){deps.out("Workspace mutation cancelled.");deps.out("No files were changed.");return 1;}} const n=applyPlan({root:path.resolve(cwd)},plan); const project=parseYaml(fs.readFileSync(path.join(cwd,d.p),"utf8"));const local=parseYaml(fs.readFileSync(path.join(cwd,d.l),"utf8"));validateIdentity(project,local,parseYaml(fs.readFileSync(path.join(cwd,runtimePath(d.discovery.ns,"manifest.yaml")),"utf8")));deps.out(`Applied ${n} file change(s).`);return 0; }
+export async function addWorkspaceRepository(cwd:string,id:string,meta:{displayName?:string;role?:string},dryRun:boolean,yes:boolean,deps:Deps){assertRepositoryId(id);const d=docs(cwd),i=identityFromProject(d.project);if(i?.mode!=="workspace"||i.workspaceRole!=="root")throw new CliError("poimen workspace add-repository requires a workspace root.");const rs=d.project.workspace.repositories??[];if(rs.some((x:any)=>x.id===id))throw new CliError(`Repository "${id}" is already registered.`);d.project.workspace.repositories=[...rs,{id,...(meta.displayName?{display_name:meta.displayName}:{}),...(meta.role?{role:meta.role}:{}),enabled:true}];return execute(cwd,d,d.p,d.project,dryRun,yes,deps);}
+export async function connectWorkspace(cwd:string,id:string,p:string,dryRun:boolean,yes:boolean,deps:Deps){assertWorkspaceId(id);const d=docs(cwd),i=identityFromProject(d.project);if(i?.mode!=="workspace"||i.workspaceRole!=="member"||i.workspaceId!==id)throw new CliError("Workspace connection must match this workspace member's tracked workspace ID.");d.local.workspace_connections={...(d.local.workspace_connections??{}),[id]:{path:p}};return execute(cwd,d,d.l,d.local,dryRun,yes,deps);}
+export async function connectRepository(cwd:string,id:string,p:string,dryRun:boolean,yes:boolean,deps:Deps){assertRepositoryId(id);const d=docs(cwd),i=identityFromProject(d.project);if(i?.mode!=="workspace"||i.workspaceRole!=="root")throw new CliError("poimen workspace connect-repository requires a workspace root.");if(!(d.project.workspace.repositories??[]).some((x:any)=>x.id===id))throw new CliError(`Repository "${id}" is not registered.`);d.local.repository_connections={...(d.local.repository_connections??{}),[id]:{path:p}};return execute(cwd,d,d.l,d.local,dryRun,yes,deps);}
+export function validateWorkspace(cwd:string,deps:Deps){const d=docs(cwd);validateIdentity(d.project,d.local,d.discovery.manifest);deps.out("Workspace configuration validation passed.");deps.out("Connected repositories were not inspected.");return 0;}
+export function inspectRepository(cwd:string,id:string,deps:Deps):number {const d=docs(cwd),i=identityFromProject(d.project);if(i?.mode!=="workspace"||i.workspaceRole!=="root")throw new CliError("poimen workspace inspect-repository requires a workspace root.");if(!(d.project.workspace.repositories??[]).some((x:any)=>x.id===id))throw new CliError(`Repository "${id}" is not registered.`);const c=d.local.repository_connections?.[id];deps.out(`Repository inspection: ${id}`);deps.out("Registry: registered");if(!c){deps.out("Connection: not connected");deps.out("No files were changed.");return 1;}const member=path.resolve(cwd,c.path);if(!fs.existsSync(member)){deps.out("Connection: local path unavailable");deps.out("No files were changed.");return 1;}const ns=discoverNamespace(member);if(ns.status!=="configured"){deps.out("Configuration: namespace not found");return 1;}const p=parseYaml(fs.readFileSync(path.join(member,projectPath(ns.ns,"project.yaml")),"utf8"));const l=parseYaml(fs.readFileSync(path.join(member,localPath(ns.ns,"config.yaml")),"utf8"));validateIdentity(p,l,ns.manifest);const mi=identityFromProject(p);if(mi?.repositoryId!==id||mi.workspaceId!==i.workspaceId||mi.workspaceRole!=="member")throw new CliError("Selected repository identity mismatched.");deps.out("Configuration: readable");deps.out("Repository ID: matched");deps.out("Workspace ID: matched");deps.out("Workspace role: member");deps.out("Runtime manifest: matched");deps.out("Result: member identity validated.");deps.out("No files were changed.");return 0;}
