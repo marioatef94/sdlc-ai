@@ -4,7 +4,8 @@
 # The generated instance does not exist at the framework-source stage.
 #
 # Schema: {{paths.runtime}}/schemas/task-runtime.schema.json (JSON Schema Draft 2020-12).
-# Schema validation is a specification: no runtime validator ships yet.
+# The Poimen CLI validates this file (syntax, JSON Schema, semantic) during
+# config/init; the generated project runtime does not itself run a validator.
 #
 # Tier: LOCAL (gitignored, machine-specific). This record holds the CONCRETE
 # provider/model execution history for a task. Model locality rule:

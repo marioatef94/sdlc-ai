@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "poimen/guardrail-category.schema.json",
   "title": "Poimen guardrail category file",
-  "description": "Shape of a canonical guardrail category file under guardrails/ (including the Core Guardrail Kernel, core.yaml, which sets kernel: true). Rule bodies are canonical in category files and never duplicated into tasks or workers. No runtime validator ships with the framework yet where noted in validation/README.md; the pilot CLI validates these files at load time.",
+  "description": "Shape of a canonical guardrail category file under guardrails/ (including the Core Guardrail Kernel, core.yaml, which sets kernel: true). Rule bodies are canonical in category files and never duplicated into tasks or workers. The framework source ships this schema as a validation contract; the Poimen CLI validates guardrail category files at load time (see validation/README.md). The generated project runtime ships no validator.",
   "type": "object",
   "additionalProperties": false,
   "required": ["category_id", "title", "kernel", "description", "rules"],

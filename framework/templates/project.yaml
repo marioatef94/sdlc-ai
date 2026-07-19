@@ -7,8 +7,8 @@
 # project facts left blank — the workflows fill it.
 #
 # Schema: {{paths.runtime}}/schemas/project.schema.json (JSON Schema Draft 2020-12).
-# Schema validation is a specification: no runtime validator ships with the
-# framework yet (maturity: runtime_validation: not-started).
+# The Poimen CLI validates this file (syntax, JSON Schema, semantic) during
+# config/init; the generated project runtime does not itself run a validator.
 #
 # Tier: PROJECT (tracked, committed). This file stores repository policy —
 # never local runtime state (that is {{paths.local}}/config.yaml) and NEVER

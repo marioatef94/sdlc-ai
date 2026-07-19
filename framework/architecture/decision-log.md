@@ -1,0 +1,187 @@
+# Poimen Decision Log
+
+Reference-only, append-only register of **approved** decisions. Architecture bodies live in
+`architecture/specifications/`; this log never duplicates them. Pending proposals are **not**
+decisions and are not recorded here (see `architecture/proposals/`).
+
+Identifiers are stable and sequential (`D-001`, `D-002`, …). Classification lives in
+metadata (`category`, `type`, `status`), never in the ID. Statuses: `approved` |
+`superseded` (superseded entries are retained, never deleted).
+
+Dates: where an approval predates this log and its exact date cannot be proven, the date is
+marked `pre-log (approximate)`. No exact date is invented.
+
+---
+
+## D-001 — Poimen framework identity
+
+```yaml
+id: D-001
+category: framework-identity
+type: foundational
+status: approved
+date: pre-log (approximate)
+architecture_ref: none (implemented as-is)
+implementation_status: implemented
+```
+
+The framework is named **Poimen**. Evidence: `framework/poimen.yaml`, materialized
+`AGENTS.md`; all governance/onboarding documents use the name.
+
+## D-002 — Customizable namespace; namespace choice is the first configuration action
+
+```yaml
+id: D-002
+category: framework-identity
+type: foundational
+status: approved
+date: pre-log (approximate)
+architecture_ref: none
+implementation_status: implemented
+```
+
+Adopters may customize their namespace; the default is `poimen`. The namespace is chosen at
+first configuration and then locked. Evidence: `src/framework/namespace.ts`,
+`src/framework/namespace-discovery.ts`, `tests/namespace/namespace.test.ts`.
+
+## D-003 — Supported AI coding agents
+
+```yaml
+id: D-003
+category: adapters
+type: foundational
+status: approved
+date: pre-log (approximate)
+architecture_ref: none
+implementation_status: implemented (adapters materialized; maturity partial/draft)
+```
+
+Supported agents: `claude-code`, `codex`, `gemini-cli`, `antigravity-cli`,
+`github-copilot`. Legacy IDs `openai` and `antigravity` are rejected. Evidence:
+`framework/adapters/catalog.yaml`, `framework/onboarding/terminology.md`,
+`tests/config/config.test.ts`, `tests/cli.test.ts`. Adapter maturity is partial/draft — see
+`architecture/source-audit.md`.
+
+## D-004 — Explicit lifecycle boundaries
+
+```yaml
+id: D-004
+category: lifecycle
+type: foundational
+status: approved
+date: pre-log (approximate)
+architecture_ref: none (operational contract: framework/governance/lifecycle.md)
+implementation_status: contracts + generated instructions only (no central runtime orchestration)
+```
+
+Every lifecycle phase is explicitly human-invoked, produces one artifact, and stops — no
+phase automatically begins the next. This is defined by contracts and generated agent
+instructions; Poimen does not centrally enforce lifecycle transitions at runtime.
+
+## D-005 — Human review is the final authority
+
+```yaml
+id: D-005
+category: governance
+type: foundational
+status: approved
+date: pre-log (approximate)
+architecture_ref: none (operational contract: framework/governance/lifecycle.md, guardrails/core.yaml)
+implementation_status: contract-enforced in generated guidance
+```
+
+Humans hold final authority; AI review is a phase result, never a human approval.
+Publishing, overwriting, retiring knowledge, and resolving conflicts require human approval.
+
+## D-006 — Separation of operational governance and architecture history
+
+```yaml
+id: D-006
+category: governance-structure
+type: structural
+status: approved
+date: 2026-07-18
+architecture_ref: none
+implementation_status: implemented (this change)
+```
+
+Operational runtime governance lives under `framework/governance/` (materialized into the
+project runtime). Design authority, history, proposals, decisions, and implementation
+evidence live under `framework/architecture/` and are **not** materialized into any runtime
+namespace. Evidence: `framework/architecture/**`; runtime materialization allowlist
+`framework/materialization/runtime-inventory.yaml` does not include `architecture/`.
+
+## D-007 — Knowledge lifecycle (behavioral)
+
+```yaml
+id: D-007
+category: knowledge-engine
+type: behavioral
+status: approved
+date: 2026-07-18
+architecture_ref: architecture/specifications/knowledge-engine.md#lifecycle
+implementation_status: not-implemented
+```
+
+**Approved Architecture — Not Implemented.** Raw Evidence → Knowledge Candidate → Approved
+Knowledge; agents may discover/capture/normalize/validate/propose; only humans may
+publish/overwrite/retire/resolve conflicts. Full text in the specification.
+
+## D-008 — Knowledge sources and provenance
+
+```yaml
+id: D-008
+category: knowledge-engine
+type: behavioral
+status: approved
+date: 2026-07-18
+architecture_ref: architecture/specifications/knowledge-engine.md#sources-provenance
+implementation_status: not-implemented
+```
+
+**Approved Architecture — Not Implemented.** Defined source classes; every candidate
+preserves provenance, origin, supporting evidence, scope, and ownership proposal; authority
+comes from approval, not origin. Full text in the specification.
+
+## D-009 — Knowledge refresh
+
+```yaml
+id: D-009
+category: knowledge-engine
+type: behavioral
+status: approved
+date: 2026-07-18
+architecture_ref: architecture/specifications/knowledge-engine.md#refresh
+implementation_status: not-implemented
+```
+
+**Approved Architecture — Not Implemented.** Trigger-based, lazy, incremental,
+evidence-driven refresh; stable identity; smallest-affected-scope-first; no full-repository
+rescans; no automatic overwrite of approved knowledge. Full text in the specification.
+
+## D-010 — Knowledge relationships
+
+```yaml
+id: D-010
+category: knowledge-engine
+type: behavioral
+status: approved
+date: 2026-07-18
+architecture_ref: architecture/specifications/knowledge-engine.md#relationships
+implementation_status: not-implemented
+```
+
+**Approved Architecture — Not Implemented.** Ownership, provenance, and semantic
+relationships are separate; typed/directional/evidence-backed/metadata-first, one-hop by
+default; initial types depends-on, implements, validated-by, supersedes, contradicts,
+constrains; no graph database; human approval required to publish relationships. Full text
+in the specification.
+
+---
+
+## Pending (not decisions)
+
+The **structural** Knowledge Engine proposal (scopes, components, federation, ownership
+topology, registry, discovery, context integration) is **pending human approval** and is
+recorded as a proposal, not a decision: `architecture/proposals/knowledge-engine.md`.
+Federated workspace support is proposed and not implemented.

@@ -74,11 +74,15 @@ validation:
 
 schemas:
   # JSON Schema Draft 2020-12 specifications for generated YAML contracts.
-  # Specifications only — no runtime validator ships with the framework yet.
+  # The framework source ships these as validation contracts; the Poimen CLI
+  # validates instances (syntax + JSON Schema + semantic/reference) during
+  # config/init. The generated project runtime ships no validator.
   project: "{{paths.runtime}}/schemas/project.schema.json"
   local_config: "{{paths.runtime}}/schemas/local-config.schema.json"
   task_manifest: "{{paths.runtime}}/schemas/task-manifest.schema.json"
   task_runtime: "{{paths.runtime}}/schemas/task-runtime.schema.json"
+  context_envelope: "{{paths.runtime}}/schemas/context-envelope.schema.json"
+  guardrail_category: "{{paths.runtime}}/schemas/guardrail-category.schema.json"
 
 paths:
   # framework tier (.poimen/) — committed, reusable

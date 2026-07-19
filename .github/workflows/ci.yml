@@ -1,0 +1,33 @@
+# Internal CI for the Poimen pilot CLI.
+# Provider: GitHub Actions (repository remote is GitHub).
+# Scope: dependency install (lockfile), TypeScript build, automated tests.
+# No lint/format steps are invented (the repo defines none). No publish or
+# release jobs. This is internal validation only while Poimen is still tested.
+
+name: CI
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies (from lockfile)
+        run: npm ci
+
+      - name: Build (TypeScript)
+        run: npm run build
+
+      - name: Test
+        run: npm test

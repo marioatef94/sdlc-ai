@@ -118,7 +118,8 @@ implemented CLI/materializer.
 - Expected result: the broken reference is named in the report; nothing silently dropped.
 - Failure meaning: validation is claimed but not performed.
 - Required evidence: run report naming the broken reference.
-- Implementation status: specified
+- Implementation status: implemented
+- Evidence: EXECUTED-PASS — tests/init/init.test.ts :: "a broken service tier (missing service index, broken refs, missing frontmatter) blocks init before any write" asserts the broken reference is named ("broken reference") and init aborts before any write; the positive case is covered by "knowledge index references resolve after apply". Implementation: src/validation/reference-validator.ts (findBrokenKnowledgeReferences for root-index refs; findBrokenKnowledgeTree for the service tier), wired in src/commands/init-command.ts. Run: vitest run 2026-07-18 — full suite 98/99 passed; the single failure was an unrelated environmental Windows atomic-rename EPERM in tests/config/config.test.ts (passed 20/20 on isolated re-run); tests/init/init.test.ts passed. Scope note: broken-reference *reporting* is proven for the service tier; root-index references are validated and covered by a positive test.
 
 ## CONF-INIT-009 — Dry-run writes nothing
 

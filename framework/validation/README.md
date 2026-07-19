@@ -10,8 +10,12 @@ load: skill
 
 Poimen conformance is proven by three cumulative validation layers. Passing a lower
 layer never implies passing a higher one; **JSON Schema validity alone does not prove
-Poimen conformance.** No runtime validator ships with the framework yet — this model is
-the binding specification every future validator (CLI, conformance harness) implements.
+Poimen conformance.** The framework source ships these schemas and contracts as
+specifications; the **Poimen CLI implements this model** — it performs Layer 1 (syntax),
+Layer 2 (JSON Schema), and Layer 3 (semantic/reference) validation during `poimen config`
+and `poimen init`, failing before any write on violation. The generated project runtime
+does not itself ship or execute a validator; a standalone conformance harness remains
+future work.
 
 ## Layer 1 — Syntax validation
 
@@ -64,5 +68,6 @@ The document is consistent with the rest of the framework:
 | JSON Schema | `{{paths.runtime}}/schemas/*.schema.json` | `.poimen/conformance/schema-and-static.md` (incl. negative cases) |
 | Semantic | `{{paths.runtime}}/validation/catalog-membership.md` + registry | `.poimen/conformance/schema-and-static.md` (membership/reference/integrity cases) |
 
-All conformance cases are **specified, not implemented** — no validation is claimed to
-run until a validator exists and produces evidence (PG-004).
+Conformance cases are specified here; the Poimen CLI's Vitest suite executes a subset —
+see each per-suite conformance document for the cases marked `implemented` with captured
+evidence. No case is claimed to run without executed evidence (PG-004).
