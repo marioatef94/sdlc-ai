@@ -34,6 +34,8 @@ export function buildLocalConfig(ns: NamespaceContext, agentId: string, det: Age
       },
     },
     integrations: {},
+    workspace_connections: {},
+    repository_connections: {},
     runtime: { last_verified_at: det.verificationStatus === "pending" ? null : now },
   };
 }
@@ -69,6 +71,8 @@ export function reconcileLocalConfig(
     namespace_id: ns.id,
     agents,
     integrations: (existing.integrations as Json) ?? {},
+    workspace_connections: (existing.workspace_connections as Json) ?? {},
+    repository_connections: (existing.repository_connections as Json) ?? {},
     runtime: unchanged ? ((existing.runtime as Json) ?? { last_verified_at: null }) : { last_verified_at: det.verificationStatus === "pending" ? null : now },
   } as Record<string, Json>;
 }

@@ -1,18 +1,19 @@
 ---
 subsystem: knowledge-engine
 kind: architecture-proposal
-status: pending-human-approval
+status: promoted
 authoritative: false
 canonical: false
 superseded: false
-implementation_status: not-implemented
+implementation_status: implemented-structural-foundation
 promotes_to: architecture/specifications/knowledge-engine.md
 related_specification: architecture/specifications/knowledge-engine.md (behavioral, approved)
 ---
 
 # Knowledge Engine — Structural Architecture Proposal (NON-AUTHORITATIVE)
 
-> **Status: Pending Human Approval · Not implemented · Not canonical · Not superseded.**
+> **Status: Promoted.** The approved structural model is canonical in
+> `architecture/specifications/knowledge-engine.md`; this proposal remains historical context.
 > This document is a **proposal**. It does not bind implementation and is not a decision.
 > It is the *structural* layer counterpart to the approved *behavioral* specification
 > (`architecture/specifications/knowledge-engine.md`). Neither layer supersedes the other;

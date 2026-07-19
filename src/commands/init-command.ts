@@ -21,6 +21,7 @@ import { localPath, projectPath, renderTokens, runtimePath } from "../framework/
 import { buildRuntimeManifest, serializeRuntimeManifest } from "../config/manifest.js";
 import { loadCliPackageInfo } from "../utils/cli-package.js";
 import { portableSkillPath, portableWorkflowContracts } from "../rendering/portable-skill-renderer.js";
+import { scopeFromProject, validateScope } from "../config/scope.js";
 
 export interface InitOptions {
   here: boolean;
@@ -69,6 +70,9 @@ export async function runInitCommand(
     return 1;
   }
   const project = parseYaml(projText) as Record<string, any>;
+  const local = parseYaml(localText) as Record<string, any>;
+  validateScope(project, local, discovery.manifest);
+  const scope = scopeFromProject(project);
   const enabledAgents = Object.entries<any>(project?.ai_agents ?? {})
     .filter(([, a]) => a?.enabled === true)
     .map(([id]) => id);
@@ -100,7 +104,25 @@ export async function runInitCommand(
     return 1;
   }
 
-  // ---- Deterministic local discovery ----
+  // ---- Deterministic, scope-aware discovery (never recursively scans children) ----
+  if (scope.type === "workspace") {
+    const registry = project.scope?.repositories ?? [];
+    deps.out(`Workspace discovery — ${registry.length} registered child repository reference(s); child contents were not loaded.`);
+    for (const child of registry) {
+      const connection = local.repository_connections?.[child.id];
+      const status = connection ? (fs.existsSync(path.resolve(target.root, connection.path)) ? "locally resolvable (not verified)" : "unavailable") : "registered";
+      deps.out(`  ${child.id}: ${status}`);
+    }
+    deps.out("");
+  }
+  if (scope.type === "repository") {
+    const connection = local.workspace_connections?.[scope.workspaceId ?? ""];
+    if (connection) {
+      const status = fs.existsSync(path.resolve(target.root, connection.path)) ? "locally resolvable (not verified)" : "unavailable";
+      deps.out(`Parent workspace ${scope.workspaceId}: ${status}.`);
+    } else deps.out(`Parent workspace ${scope.workspaceId}: no local connection configured.`);
+    deps.out("");
+  }
   const repoDiscovery = discoverRepository(target.root);
   const recommendations = recommendProfiles(ctx, repoDiscovery).filter(
     (r) => !(project?.profiles?.enabled ?? []).includes(r.profileId),

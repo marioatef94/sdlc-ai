@@ -2,16 +2,31 @@
 subsystem: knowledge-engine
 kind: architecture-specification
 status: approved
-version: 0.1.0
+version: 0.2.0
 layers:
   - behavioral
-implementation_status: not-implemented
+  - structural
+implementation_status: structural-foundation-implemented; behavioral-not-implemented
 supersedes: none
 related_decisions: [D-007, D-008, D-009, D-010]
-structural_layer: pending (architecture/proposals/knowledge-engine.md)
+structural_layer: approved
 ---
 
-# Knowledge Engine — Behavioral Architecture Specification
+# Knowledge Engine — Behavioral and Structural Architecture Specification
+
+## Structural scope model {#structural-scope-model}
+
+Poimen supports exactly `standalone`, `workspace`, and `repository` scopes. New
+configuration records this identity in tracked project configuration and the runtime
+manifest; absent legacy scope is interpreted as standalone without implicit rewrite.
+Workspace scopes own cross-repository architecture, shared decisions, product workflows,
+orchestration, and a stable child registry. Repository scopes own implementation knowledge,
+local architecture, guardrails, tests, and evidence. Standalone owns both locally.
+
+Federation is reference-based and index-first. Child and parent paths are machine-local
+connection references only; they never prove availability, authentication, validity, or
+verification. Default discovery is non-recursive. Scope identity is locked after initial
+configuration; structural migration requires an explicit future migration workflow.
 
 **Canonical, approved behavioral target.** This document is the single source of truth for
 the *behavioral* layer of the Poimen Knowledge Engine. It is **approved architecture but

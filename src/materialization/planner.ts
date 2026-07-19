@@ -8,6 +8,7 @@ import { assertFrontmatterParses, assertJsonParses, assertYamlParses } from "../
 import { SchemaValidator } from "../validation/schema-validator.js";
 import { parse as parseYaml } from "yaml";
 import { ValidationFailure } from "../types/index.js";
+import { ScopeIdentity } from "../config/scope.js";
 
 /** Full configuration plan: core outputs first, then adapter-native files. */
 export function buildConfigPlan(
@@ -18,9 +19,10 @@ export function buildConfigPlan(
   agentId: string,
   detection: AgentDetection,
   now: string,
+  scope?: ScopeIdentity,
 ): Plan {
   const entries: PlanEntry[] = [
-    ...planCoreOutputs(ctx, target, ns, agentId, detection, now),
+    ...planCoreOutputs(ctx, target, ns, agentId, detection, now, scope),
     ...planAdapterFiles(ctx, target, ns, descriptor),
   ];
   return { entries };

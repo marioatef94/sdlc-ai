@@ -11,6 +11,7 @@ import { Command } from "commander";
 import { createRequire } from "node:module";
 import { runConfigCommand } from "./commands/config-command.js";
 import { runInitCommand } from "./commands/init-command.js";
+import { addWorkspaceRepository, connectRepository, connectWorkspace, validateWorkspace } from "./commands/workspace-command.js";
 import { CliError, Deps } from "./types/index.js";
 import { interactiveConfirm, stdinIsInteractive } from "./ui/confirmation.js";
 import { probeVersion } from "./utils/process-detection.js";
@@ -46,9 +47,12 @@ program
     "--namespace <id>",
     'project namespace (lower-case kebab-case); defaults to "poimen" on first configuration, locked thereafter',
   )
+  .option("--scope <type>", "structural scope: standalone, workspace, or repository")
+  .option("--scope-id <id>", "stable workspace or repository identity")
+  .option("--workspace-id <id>", "parent workspace identity (repository scope only)")
   .option("--dry-run", "full preview; writes nothing anywhere (no files, no timestamps)", false)
   .option("--yes", "skip the interactive apply confirmation (documented automation flag; use with care)", false)
-  .action(async (opts: { agent: string; namespace?: string; dryRun: boolean; yes: boolean }) => {
+  .action(async (opts: { agent: string; namespace?: string; scope?: "standalone" | "workspace" | "repository"; scopeId?: string; workspaceId?: string; dryRun: boolean; yes: boolean }) => {
     process.exitCode = await runConfigCommand(process.cwd(), opts, deps);
   });
 
@@ -62,6 +66,12 @@ program
   .action(async (opts: { here: boolean; dryRun: boolean; refresh: boolean; yes: boolean }) => {
     process.exitCode = await runInitCommand(process.cwd(), opts, deps);
   });
+
+const workspace = program.command("workspace").description("Manage a configured workspace registry and local child references.");
+workspace.command("add-repository").requiredOption("--id <id>").option("--display-name <name>").option("--role <role>").option("--logical-reference <reference>").option("--dry-run").action((o) => { process.exitCode = addWorkspaceRepository(process.cwd(), o.id, o, !!o.dryRun, deps); });
+workspace.command("connect-repository").requiredOption("--id <id>").requiredOption("--path <path>").option("--dry-run").action((o) => { process.exitCode = connectRepository(process.cwd(), o.id, o.path, !!o.dryRun, deps); });
+workspace.command("validate").action(() => { process.exitCode = validateWorkspace(process.cwd(), deps); });
+program.command("connect").command("workspace").requiredOption("--workspace-id <id>").requiredOption("--workspace-path <path>").option("--dry-run").action((o) => { process.exitCode = connectWorkspace(process.cwd(), o.workspaceId, o.workspacePath, !!o.dryRun, deps); });
 
 program.parseAsync(process.argv).catch((e: unknown) => {
   if (e instanceof CliError) {

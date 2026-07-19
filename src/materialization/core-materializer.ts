@@ -11,6 +11,7 @@ import {
   TOKEN_MARKDOWN_MARKERS,
 } from "./managed-sections.js";
 import { NamespaceContext } from "../framework/namespace.js";
+import { ScopeIdentity } from "../config/scope.js";
 import { hashManagedMarkers, localPath, managedMarkers, renderTokens } from "../framework/paths.js";
 import {
   buildProjectConfig,
@@ -42,10 +43,11 @@ export function planCoreOutputs(
   agentId: string,
   detection: AgentDetection,
   now: string,
+  scope?: ScopeIdentity,
 ): PlanEntry[] {
   const entries: PlanEntry[] = [];
   for (const out of ctx.coreOutputs) {
-    entries.push(planCoreOutput(ctx, target, ns, out, agentId, detection, now));
+    entries.push(planCoreOutput(ctx, target, ns, out, agentId, detection, now, scope));
   }
   return entries;
 }
@@ -58,6 +60,7 @@ function planCoreOutput(
   agentId: string,
   detection: AgentDetection,
   now: string,
+  scope?: ScopeIdentity,
 ): PlanEntry {
   const resolvedPath = renderTokens(out.path, ns, `materialization/core.yaml (${out.id})`);
   const abs = path.join(target.root, resolvedPath);
@@ -85,7 +88,7 @@ function planCoreOutput(
 
     case "project-config": {
       if (existing === undefined) {
-        const doc = buildProjectConfig(ctx, ns, agentId, now);
+        const doc = buildProjectConfig(ctx, ns, agentId, now, scope);
         return { ...base, action: "CREATE", reason: `tracked project policy (onboarding: configured; ${agentId} enabled; no integrations/profiles by default)`, desiredContent: serializeProjectConfig(doc) };
       }
       let parsed;
@@ -94,7 +97,7 @@ function planCoreOutput(
       } catch {
         return { ...base, action: "CONFLICT", reason: "existing project.yaml is not valid YAML; refusing to merge" };
       }
-      const merged = reconcileProjectConfig(parsed, ctx, ns, agentId, now);
+      const merged = reconcileProjectConfig(parsed, ctx, ns, agentId, now, scope);
       if (projectConfigsEqual(parsed, merged)) return { ...base, action: "NO_CHANGE", reason: "tracked policy already matches" };
       return { ...base, action: "UPDATE", reason: `deep-merge: enable ${agentId}, preserve existing policy and timestamps`, desiredContent: serializeProjectConfig(merged) };
     }

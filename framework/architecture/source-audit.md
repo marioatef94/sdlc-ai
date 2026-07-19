@@ -138,3 +138,16 @@ Evidence vocabulary: `EXECUTED-PASS`, `EXECUTED-FAIL`, `INSPECTED`, `PROPOSED`,
 - Lifecycle workflows remain generated contracts/guidance; no central lifecycle orchestration
   or automatic phase transition exists.
 - `docs/pilot-validation.md` is a `PROPOSED` manual procedure, not executed runtime evidence.
+
+---
+
+## Audit 2026-07-19 — structural scope foundation
+
+Status: IMPLEMENTED and locally tested. Added standalone/workspace/repository
+identity, workspace registry references, machine-local connection references, scope-aware
+non-recursive initialization, and locking. The behavioral Knowledge Engine lifecycle,
+provenance, relationships, refresh, and automatic ingestion remain unimplemented.
+
+Evidence: `npm ci` and `npm run build` exited 0; `npm test` exited 0 with 10 test
+files and 116 tests passing. This is local evidence only; no remote CI or coding-agent
+product runtime validation was performed.

@@ -179,6 +179,25 @@ in the specification.
 
 ---
 
+## D-011 — Structural scope and federation model
+
+```yaml
+id: D-011
+category: knowledge-engine
+type: structural
+status: approved
+date: 2026-07-19
+architecture_ref: architecture/specifications/knowledge-engine.md#structural-scope-model
+implementation_status: implemented by this change, subject to test evidence
+```
+
+Poimen supports standalone, workspace, and repository scopes, defaulting to standalone.
+Workspace ownership is cross-repository architecture, workflows, shared decisions, and
+orchestration; repository ownership is implementation, local architecture, knowledge,
+guardrails, tests, and evidence. Machine-local paths remain local-only. Federation is
+reference-based and index-first, recursive bulk loading is prohibited by default, and
+scope identity changes require an explicit migration workflow.
+
 ## Pending (not decisions)
 
 The **structural** Knowledge Engine proposal (scopes, components, federation, ownership

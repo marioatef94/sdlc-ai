@@ -70,6 +70,8 @@
         }
       }
     },
+    "workspace_connections": { "$ref": "#/$defs/connections" },
+    "repository_connections": { "$ref": "#/$defs/connections" },
     "runtime": {
       "type": "object",
       "additionalProperties": false,
@@ -80,6 +82,7 @@
     }
   },
   "$defs": {
+    "connections": { "type": "object", "additionalProperties": false, "patternProperties": { "^[a-z][a-z0-9-]{1,31}$": { "type": "object", "additionalProperties": false, "required": ["path"], "properties": { "path": { "type": "string", "minLength": 1 } } } } },
     "nullableTimestamp": {
       "type": ["string", "null"],
       "description": "ISO-8601 timestamp or null when the event has not occurred.",

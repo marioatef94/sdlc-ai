@@ -33,6 +33,11 @@ namespace:
   id: poimen
   display_name: Poimen
 
+# Structural scope. Missing only in projects configured before this model means
+# standalone during compatibility reads; new configurations always write it.
+scope:
+  type: standalone
+
 onboarding:
   # not-configured  → no agent selected yet (fresh clone)
   # configured      → poimen config selected at least one agent

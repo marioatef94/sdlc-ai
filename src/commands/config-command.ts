@@ -20,6 +20,7 @@ import { localPath, projectPath, runtimePath } from "../framework/paths.js";
 import { buildRuntimeManifest, serializeRuntimeManifest } from "../config/manifest.js";
 import { loadCliPackageInfo } from "../utils/cli-package.js";
 import { readTextIfExists } from "../utils/filesystem.js";
+import { assertScopeId, ScopeIdentity, scopeFromProject, validateScope } from "../config/scope.js";
 
 export interface ConfigOptions {
   agent: string;
@@ -28,6 +29,9 @@ export interface ConfigOptions {
   yes: boolean;
   /** Project namespace id; omitted means "poimen" on first configuration, or the locked value thereafter. */
   namespace?: string;
+  scope?: "standalone" | "workspace" | "repository";
+  scopeId?: string;
+  workspaceId?: string;
 }
 
 export async function runConfigCommand(
@@ -54,6 +58,7 @@ export async function runConfigCommand(
   const nsResult = resolveNamespace(target, opts, deps);
   if (nsResult === undefined) return 1; // resolveNamespace already reported the error
   const ns = nsResult;
+  const scope = resolveScope(target, ns, opts);
 
   const descriptor = loadAdapterDescriptor(ctx, opts.agent);
   const schemas = new SchemaValidator(ctx);
@@ -61,8 +66,8 @@ export async function runConfigCommand(
 
   const detection = detectAgent(descriptor.adapter.id, deps);
   const now = deps.now();
-  const plan = buildConfigPlan(ctx, target, ns, descriptor, opts.agent, detection, now);
-  plan.entries.push(...buildRuntimeSnapshotEntries(ctx, target, ns));
+  const plan = buildConfigPlan(ctx, target, ns, descriptor, opts.agent, detection, now, scope);
+  plan.entries.push(...buildRuntimeSnapshotEntries(ctx, target, ns, scope));
   validatePlannedContent(ctx, ns, plan, schemas);
   semanticallyValidatePlannedDocs(ctx, ns, plan);
 
@@ -163,11 +168,15 @@ function assertNoNamespaceCollision(target: TargetRepositoryContext, ns: Namespa
   }
 }
 
-function buildRuntimeSnapshotEntries(ctx: FrameworkContext, target: TargetRepositoryContext, ns: NamespaceContext) {
+function buildRuntimeSnapshotEntries(ctx: FrameworkContext, target: TargetRepositoryContext, ns: NamespaceContext, scope?: ScopeIdentity) {
   const cli = loadCliPackageInfo();
-  const manifestDoc = buildRuntimeManifest(ns, cli, ctx.frameworkVersion);
-  const manifestContent = serializeRuntimeManifest(manifestDoc);
   const manifestRelPath = runtimePath(ns, "manifest.yaml");
+  const existingManifest = readTextIfExists(path.join(target.root, manifestRelPath));
+  // Preserve an old manifest when reconciling an old project without an explicit
+  // scope. This is compatibility interpretation, not an implicit migration.
+  const manifestContent = scope === undefined && existingManifest !== undefined
+    ? existingManifest
+    : serializeRuntimeManifest(buildRuntimeManifest(ns, cli, ctx.frameworkVersion, scope));
 
   const existingProjectText = readTextIfExists(path.join(target.root, projectPath(ns, "project.yaml")));
   let enabledProfiles: string[] = [];
@@ -202,11 +211,14 @@ function detectAgent(agentId: string, deps: Deps): AgentDetection {
 function semanticallyValidatePlannedDocs(ctx: FrameworkContext, ns: NamespaceContext, plan: ReturnType<typeof buildConfigPlan>): void {
   const projectConfigPath = projectPath(ns, "project.yaml");
   const localConfigPath = localPath(ns, "config.yaml");
+  let project: any;
+  let local: any;
   for (const e of plan.entries) {
     if (!e.desiredContent) continue;
-    if (e.path === projectConfigPath) validateProjectMembership(ctx, parseYaml(e.desiredContent));
-    if (e.path === localConfigPath) validateLocalMembership(ctx, parseYaml(e.desiredContent));
+    if (e.path === projectConfigPath) { project = parseYaml(e.desiredContent); validateProjectMembership(ctx, project); }
+    if (e.path === localConfigPath) { local = parseYaml(e.desiredContent); validateLocalMembership(ctx, local); }
   }
+  if (project) validateScope(project, local);
 }
 
 /** Validate the resulting on-disk files after apply. */
@@ -216,5 +228,30 @@ function postValidate(ctx: FrameworkContext, ns: NamespaceContext, target: Targe
   const localRel = localPath(ns, "config.yaml");
   schemas.assertValid("project.schema.json", parseYaml(fs.readFileSync(path.join(target.root, projRel), "utf8")), projRel);
   schemas.assertValid("local-config.schema.json", parseYaml(fs.readFileSync(path.join(target.root, localRel), "utf8")), localRel);
+  validateScope(parseYaml(fs.readFileSync(path.join(target.root, projRel), "utf8")), parseYaml(fs.readFileSync(path.join(target.root, localRel), "utf8")), parseYaml(fs.readFileSync(path.join(target.root, runtimePath(ns, "manifest.yaml")), "utf8")));
   deps.out("Post-apply validation: project and local configuration match their schemas.");
+}
+
+function resolveScope(target: TargetRepositoryContext, ns: NamespaceContext, opts: ConfigOptions): ScopeIdentity | undefined {
+  const requested = opts.scope;
+  if (requested && !["standalone", "workspace", "repository"].includes(requested)) throw new CliError(`Invalid scope "${requested}". Use standalone, workspace, or repository.`);
+  if (requested === "workspace" || requested === "repository") {
+    if (!opts.scopeId) throw new CliError(`--scope-id is required for ${requested} scope.`);
+    assertScopeId(opts.scopeId);
+  }
+  if (requested === "repository") {
+    if (!opts.workspaceId) throw new CliError("--workspace-id is required for repository scope.");
+    assertScopeId(opts.workspaceId, "workspace id");
+    if (opts.scopeId === opts.workspaceId) throw new CliError("Repository scope id must not equal workspace id.");
+  } else if (opts.workspaceId) throw new CliError("--workspace-id is valid only with --scope repository.");
+  const existingText = readTextIfExists(path.join(target.root, projectPath(ns, "project.yaml")));
+  const existingProject = existingText ? parseYaml(existingText) : undefined;
+  const current = existingText ? scopeFromProject(existingProject) : undefined;
+  const desired: ScopeIdentity = requested ? { type: requested, id: opts.scopeId, workspaceId: opts.workspaceId } : current ?? { type: "standalone" };
+  if (current && (current.type !== desired.type || current.id !== desired.id || current.workspaceId !== desired.workspaceId)) {
+    throw new CliError("Changing structural scope after first configuration is not supported. A dedicated structural scope migration workflow is required. No files were changed.");
+  }
+  // An explicit --scope standalone is the safe opt-in reconciliation for legacy projects.
+  if (existingProject?.scope === undefined && requested === undefined) return undefined;
+  return requested ? desired : current ?? desired;
 }
