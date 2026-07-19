@@ -3,6 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "description": "Agent-agnostic CLI for configuring and initializing the Poimen AI-assisted engineering delivery framework.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/marioatef94/sdlc-ai.git"
+  },
+  "bugs": {
+    "url": "https://github.com/marioatef94/sdlc-ai/issues"
+  },
+  "homepage": "https://github.com/marioatef94/sdlc-ai#readme",
   "type": "module",
   "bin": {
     "poimen": "dist/cli.js"
@@ -16,6 +24,8 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "prepack": "npm run build",
+    "test:package": "node scripts/package-smoke.mjs",
     "pretest": "npm run build",
     "test": "vitest run"
   },

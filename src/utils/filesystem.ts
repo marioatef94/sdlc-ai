@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { randomUUID } from "node:crypto";
 import { CliError } from "../types/index.js";
 
 /**
@@ -46,24 +47,63 @@ export interface StagedWrite {
   content: string;
 }
 
+export interface ApplyStagedOptions {
+  renameSync?: (oldPath: string, newPath: string) => void;
+  retryCount?: number;
+  retryDelayMs?: number;
+}
+
+const RETRYABLE_RENAME_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
+
+function isRetryableRenameError(error: unknown): boolean {
+  return error instanceof Error && RETRYABLE_RENAME_CODES.has((error as NodeJS.ErrnoException).code ?? "");
+}
+
+function sleepSync(delayMs: number): void {
+  if (delayMs <= 0) return;
+  const signal = new Int32Array(new SharedArrayBuffer(4));
+  Atomics.wait(signal, 0, 0, delayMs);
+}
+
+function renameWithRetry(
+  oldPath: string,
+  newPath: string,
+  renameSync: (oldPath: string, newPath: string) => void,
+  retryCount: number,
+  retryDelayMs: number,
+): void {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      renameSync(oldPath, newPath);
+      return;
+    } catch (error) {
+      if (!isRetryableRenameError(error) || attempt >= retryCount) throw error;
+      sleepSync(retryDelayMs);
+    }
+  }
+}
+
 /**
  * Two-phase, rollback-safe apply. Stages every file as a sibling temp file,
  * then renames all into place; on any failure restores prior content.
  */
-export function applyStaged(root: string, writes: StagedWrite[]): void {
+export function applyStaged(root: string, writes: StagedWrite[], options: ApplyStagedOptions = {}): void {
   const staged: Array<{ target: string; tmp: string }> = [];
   const originals = new Map<string, string | undefined>();
+  const renameSync = options.renameSync ?? fs.renameSync;
+  const retryCount = options.retryCount ?? 4;
+  const retryDelayMs = options.retryDelayMs ?? 25;
   try {
     for (const w of writes) {
       const target = resolveManagedPath(root, w.relPath);
       fs.mkdirSync(path.dirname(target), { recursive: true });
-      const tmp = `${target}.poimen-tmp-${process.pid}`;
+      const tmp = `${target}.poimen-tmp-${process.pid}-${randomUUID()}`;
       fs.writeFileSync(tmp, w.content, "utf8");
       originals.set(target, readTextIfExists(target));
       staged.push({ target, tmp });
     }
     for (const s of staged) {
-      fs.renameSync(s.tmp, s.target); // same directory → same volume → atomic where supported
+      renameWithRetry(s.tmp, s.target, renameSync, retryCount, retryDelayMs);
     }
   } catch (e) {
     // Roll back: restore originals, remove leftover temp files.

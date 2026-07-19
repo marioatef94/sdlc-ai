@@ -81,3 +81,60 @@ Missing · Deprecated.
 - The generated project runtime does **not** ship or execute a validator; the Poimen CLI
   performs syntax + JSON Schema + semantic/reference validation during `config`/`init`.
 - Minor observation (not changed this session): `dist/` is not listed in `.gitignore`.
+
+---
+
+## Audit 2026-07-19 — pilot hardening implementation
+
+Repository: `sdlc-ai`, branch `dev`, HEAD
+`470e558592be4dad2959c470c9bd0414fa4498de` (`init`). Package:
+`poimen-cli-local@0.1.0`, `private: true`. Execution OS: Windows. Final validation used
+Node.js `v24.14.0` and npm `10.5.2`, satisfying the declared Node.js `>=22` engine.
+
+Evidence vocabulary: `EXECUTED-PASS`, `EXECUTED-FAIL`, `INSPECTED`, `PROPOSED`,
+`UNAVAILABLE`.
+
+### Files changed
+
+- Dependency/package/CI: `package-lock.json`, `package.json`,
+  `.github/workflows/ci.yml`, `scripts/package-smoke.mjs`.
+- Filesystem safety and evidence: `src/utils/filesystem.ts`,
+  `tests/materialization/merge.test.ts`.
+- Packed Windows line-ending compatibility:
+  `src/rendering/claude-workflow-renderer.ts`,
+  `src/rendering/portable-skill-renderer.ts`.
+- Validation evidence: `tests/validation/syntax.test.ts`.
+- Public pilot documentation: `README.md`, `CONTRIBUTING.md`, `SECURITY.md`,
+  `docs/pilot-validation.md`.
+- Evidence history: `framework/architecture/source-audit.md` (this appended section).
+
+### Executed and inspected evidence
+
+| Check | Status | Evidence |
+|---|---|---|
+| Lockfile | INSPECTED | Existing untracked `package-lock.json` was preserved; final `npm ci` accepted it and installed 94 packages. |
+| `npm ci` | EXECUTED-PASS | Windows, Node 24.14.0/npm 10.5.2; exit 0, 95 packages audited. |
+| TypeScript build | EXECUTED-PASS | `npm run build`; exit 0. |
+| Full Vitest suite | EXECUTED-PASS | `npm test`; 9 files, 108 tests passed. |
+| Packed-package smoke | EXECUTED-PASS | `npm run test:package`; tarball contents checked, offline isolated install succeeded, installed CLI version/help succeeded, unrelated-repository Claude dry-run succeeded with zero writes, temporary roots and tarball cleaned. |
+| Initial packed-package smoke | EXECUTED-FAIL | The first installed Windows dry-run exposed LF-only lifecycle fence parsing; the two renderers were made CRLF-tolerant and the final smoke passed. |
+| Windows filesystem retry tests | EXECUTED-PASS | 13 focused materialization tests passed in the full suite and in five additional consecutive targeted runs. Tests cover retry success, bounded exhaustion, immediate non-retryable failure, unique names, multi-file rollback, original content, and temp cleanup. |
+| Dedicated syntax-validation tests | EXECUTED-PASS | 4 direct tests passed: malformed YAML/JSON path reporting, valid syntax reaching schema validation, and validation-before-apply with an identical directory snapshot. |
+| CI workflow | INSPECTED | Matrix contains `ubuntu-latest` and `windows-latest`; each runs `npm ci`, build, tests, and package smoke only. |
+| Remote GitHub Actions | UNAVAILABLE | No remote workflow run was started or inspected in this implementation phase. |
+| Claude Code runtime validation | UNAVAILABLE | No Claude Code product lifecycle pilot was executed. |
+| Codex runtime validation | UNAVAILABLE | No Codex target-repository lifecycle pilot was executed; authoring this change in Codex is not such a pilot. |
+
+### Remaining gaps
+
+- No license has been selected; this blocks a responsible public release decision.
+- The package remains private and locally named; no public package name, publication, release,
+  deployment, or remote CI result exists.
+- Adapter specifications remain draft, materializers partial, and actual Claude Code/Codex and
+  other coding-agent runtime pilots remain unexecuted.
+- Integration configuration, authentication, connectivity, agent removal/disable, namespace
+  migration, and model-mapping operations remain unimplemented.
+- Knowledge Engine D-007 through D-010 and the pending structural proposal remain unimplemented.
+- Lifecycle workflows remain generated contracts/guidance; no central lifecycle orchestration
+  or automatic phase transition exists.
+- `docs/pilot-validation.md` is a `PROPOSED` manual procedure, not executed runtime evidence.

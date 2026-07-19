@@ -66,6 +66,10 @@ describe("JSON deep merge", () => {
 });
 
 describe("filesystem safety boundary", () => {
+  function retryableError(code: "EPERM" | "EBUSY" | "EACCES"): NodeJS.ErrnoException {
+    return Object.assign(new Error(`injected ${code}`), { code });
+  }
+
   it("rejects path traversal and absolute paths", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-fs-"));
     try {
@@ -90,6 +94,115 @@ describe("filesystem safety boundary", () => {
       const after = snapshotDir(root);
       expect(after.get("a.txt")).toBe("original-a");
       expect(after.size).toBe(before.size); // no temp/partial files left behind
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("retries a transient rename error and succeeds without temp files", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-fs-"));
+    let attempts = 0;
+    try {
+      applyStaged(root, [{ relPath: "a.txt", content: "new-a" }], {
+        retryDelayMs: 0,
+        renameSync(oldPath, newPath) {
+          attempts += 1;
+          if (attempts === 1) throw retryableError("EPERM");
+          fs.renameSync(oldPath, newPath);
+        },
+      });
+      expect(attempts).toBe(2);
+      expect(fs.readFileSync(path.join(root, "a.txt"), "utf8")).toBe("new-a");
+      expect([...snapshotDir(root).keys()]).toEqual(["a.txt"]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("fails after bounded retry exhaustion, restores content, and cleans temp files", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-fs-"));
+    let attempts = 0;
+    try {
+      fs.writeFileSync(path.join(root, "a.txt"), "original-a");
+      expect(() =>
+        applyStaged(root, [{ relPath: "a.txt", content: "new-a" }], {
+          retryCount: 2,
+          retryDelayMs: 0,
+          renameSync() {
+            attempts += 1;
+            throw retryableError("EBUSY");
+          },
+        }),
+      ).toThrow(/EBUSY/);
+      expect(attempts).toBe(3);
+      expect(fs.readFileSync(path.join(root, "a.txt"), "utf8")).toBe("original-a");
+      expect([...snapshotDir(root).keys()]).toEqual(["a.txt"]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("does not retry a non-retryable rename error", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-fs-"));
+    let attempts = 0;
+    try {
+      expect(() =>
+        applyStaged(root, [{ relPath: "a.txt", content: "new-a" }], {
+          retryDelayMs: 0,
+          renameSync() {
+            attempts += 1;
+            throw Object.assign(new Error("injected EINVAL"), { code: "EINVAL" });
+          },
+        }),
+      ).toThrow(/EINVAL/);
+      expect(attempts).toBe(1);
+      expect(snapshotDir(root).size).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("uses unique temporary names across repeated operations", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-fs-"));
+    const temporaryNames: string[] = [];
+    try {
+      for (const content of ["one", "two"]) {
+        applyStaged(root, [{ relPath: "a.txt", content }], {
+          renameSync(oldPath, newPath) {
+            temporaryNames.push(oldPath);
+            fs.renameSync(oldPath, newPath);
+          },
+        });
+      }
+      expect(new Set(temporaryNames).size).toBe(2);
+      expect(temporaryNames.every((name) => path.dirname(name) === root)).toBe(true);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("rolls back an earlier file when a later replacement fails", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-fs-"));
+    let replacements = 0;
+    try {
+      fs.writeFileSync(path.join(root, "a.txt"), "original-a");
+      fs.writeFileSync(path.join(root, "b.txt"), "original-b");
+      expect(() =>
+        applyStaged(root, [
+          { relPath: "a.txt", content: "new-a" },
+          { relPath: "b.txt", content: "new-b" },
+        ], {
+          retryCount: 0,
+          renameSync(oldPath, newPath) {
+            replacements += 1;
+            if (replacements === 2) throw retryableError("EACCES");
+            fs.renameSync(oldPath, newPath);
+          },
+        }),
+      ).toThrow(/EACCES/);
+      expect(fs.readFileSync(path.join(root, "a.txt"), "utf8")).toBe("original-a");
+      expect(fs.readFileSync(path.join(root, "b.txt"), "utf8")).toBe("original-b");
+      expect([...snapshotDir(root).keys()].sort()).toEqual(["a.txt", "b.txt"]);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

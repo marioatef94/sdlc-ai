@@ -126,9 +126,9 @@ function extractPhaseResultBlock(ctx: FrameworkContext): string {
   const idx = lifecycle.indexOf(heading);
   if (idx === -1) throw new Error("lifecycle.md: phase-transition section not found");
   const rest = lifecycle.slice(idx);
-  const m = rest.match(/```yaml\n([\s\S]*?)```/);
+  const m = rest.match(/```yaml\r?\n([\s\S]*?)```/);
   if (!m) throw new Error("lifecycle.md: phase_result yaml block not found");
-  return m[1]!.trimEnd();
+  return m[1]!.replaceAll("\r\n", "\n").trimEnd();
 }
 
 function indent(text: string, pad: string): string {
