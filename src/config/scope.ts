@@ -5,7 +5,7 @@ import { CliError, ValidationFailure } from "../types/index.js";
 export type OperatingMode = "standalone" | "workspace";
 export type WorkspaceRole = "root" | "member";
 export interface ScopeIdentity { mode: OperatingMode; repositoryId: string; workspaceId?: string; workspaceRole?: WorkspaceRole; }
-export interface InferredIdentity { value: string; evidence: string; confidence: "high"; }
+export interface InferredIdentity { value: string; evidence: string; confidence: "high" | "medium" | "ambiguous"; fallback?: boolean; }
 const ID = /^[a-z][a-z0-9-]{1,31}$/;
 
 export function assertRepositoryId(id: string): void { if (!ID.test(id)) throw new CliError(`Invalid repository ID "${id}". Use lower-case kebab-case (2–32 characters).`); }
@@ -20,22 +20,24 @@ export function identityFromProject(project: any): ScopeIdentity | undefined {
   const old = project?.scope;
   if (!old) return undefined;
   if (old.type === "standalone") return old.id ? { mode: "standalone", repositoryId: old.id } : undefined;
-  if (old.type === "workspace") return { mode: "workspace", repositoryId: old.id, workspaceId: old.id, workspaceRole: "root" };
+  // The old workspace form had no repository identity. Do not fabricate one.
+  if (old.type === "workspace") return undefined;
   if (old.type === "repository") return { mode: "workspace", repositoryId: old.id, workspaceId: old.workspace?.id, workspaceRole: "member" };
   return undefined;
 }
 export function inferRepositoryId(root: string, project?: any): InferredIdentity | undefined {
   const existing = identityFromProject(project); if (existing?.repositoryId && normalizeId(existing.repositoryId)) return { value: existing.repositoryId, evidence: "existing Poimen repository identity", confidence: "high" };
   try { const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")); const id = normalizeId(pkg.name ?? ""); if (id) return { value: id, evidence: "package.json name", confidence: "high" }; } catch { /* absent/unusable */ }
-  const id = normalizeId(path.basename(path.resolve(root))); return id ? { value: id, evidence: "repository directory name", confidence: "high" } : undefined;
+  const id = normalizeId(path.basename(path.resolve(root))); return id ? { value: id, evidence: "repository directory name", confidence: "medium", fallback: true } : undefined;
 }
 export function inferWorkspaceId(root: string, role: WorkspaceRole, repositoryId: string, project?: any, local?: any): InferredIdentity | undefined {
   const existing = identityFromProject(project); if (existing?.workspaceId && normalizeId(existing.workspaceId)) return { value: existing.workspaceId, evidence: "existing compatible workspace identity", confidence: "high" };
+  if (project?.scope?.type === "workspace" && normalizeId(project.scope.id)) return { value: project.scope.id, evidence: "legacy workspace identity", confidence: "high" };
   if (role === "member") {
     for (const [id, connection] of Object.entries<any>(local?.workspace_connections ?? {})) if (connection?.path && normalizeId(id)) return { value: id, evidence: "explicit local workspace connection", confidence: "high" };
     return undefined;
   }
-  const fromRepo = normalizeId(repositoryId); return fromRepo ? { value: fromRepo, evidence: "repository ID (workspace root fallback)", confidence: "high" } : undefined;
+  const fromRepo = normalizeId(repositoryId); return fromRepo ? { value: fromRepo, evidence: "repository ID (workspace-root fallback)", confidence: "medium", fallback: true } : undefined;
 }
 export function validateIdentity(project: any, local?: any, manifest?: any): void {
   const problems: string[] = []; const identity = identityFromProject(project);

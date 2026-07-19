@@ -210,6 +210,10 @@ export async function runInitCommand(
   const updated = parseYaml(fs.readFileSync(path.join(target.root, projectConfigPath), "utf8"));
   schemas.assertValid("project.schema.json", updated, projectConfigPath);
   validateProjectMembership(ctx, updated);
+  const updatedLocal = parseYaml(fs.readFileSync(path.join(target.root, localPath(ns, "config.yaml")), "utf8"));
+  const updatedManifest = parseYaml(fs.readFileSync(path.join(target.root, runtimePath(ns, "manifest.yaml")), "utf8"));
+  schemas.assertValid("local-config.schema.json", updatedLocal, localPath(ns, "config.yaml"));
+  validateIdentity(updated, updatedLocal, updatedManifest);
 
   deps.out("");
   deps.out(`Applied ${writes.length} file change(s). Draft knowledge generated under ${projectPath(ns, "knowledge")}/.`);

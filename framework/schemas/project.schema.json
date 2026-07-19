@@ -9,6 +9,8 @@
     "schema_version",
     "poimen",
     "namespace",
+    "mode",
+    "repository",
     "onboarding",
     "ai_agents",
     "capabilities",
@@ -18,18 +20,7 @@
   "properties": {
     "mode": { "enum": ["standalone", "workspace"] },
     "repository": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" } } },
-    "workspace": { "type": "object", "additionalProperties": false, "required": ["id", "role"], "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" }, "role": { "enum": ["root", "member"] }, "repositories": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" }, "display_name": { "type": "string" }, "role": { "type": "string" }, "logical_reference": { "type": "string" }, "enabled": { "type": "boolean" } } } } } },
-    "scope": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["type"],
-      "properties": {
-        "type": { "enum": ["standalone", "workspace", "repository"] },
-        "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
-        "workspace": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" } } },
-        "repositories": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" }, "display_name": { "type": "string", "minLength": 1 }, "role": { "type": "string", "minLength": 1 }, "logical_reference": { "type": "string", "minLength": 1 }, "enabled": { "type": "boolean" } } } }
-      }
-    },
+    "workspace": { "type": "object", "additionalProperties": false, "required": ["id", "role"], "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" }, "role": { "enum": ["root", "member"] }, "repositories": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" }, "display_name": { "type": "string" }, "role": { "type": "string" }, "enabled": { "type": "boolean" } } } } } },
     "schema_version": {
       "type": "integer",
       "const": 1
@@ -178,6 +169,11 @@
       }
     }
   },
+  "allOf": [
+    { "if": { "properties": { "mode": { "const": "standalone" } } }, "then": { "not": { "required": ["workspace"] } } },
+    { "if": { "properties": { "mode": { "const": "workspace" } } }, "then": { "required": ["workspace"] } },
+    { "if": { "properties": { "mode": { "const": "workspace" }, "workspace": { "properties": { "role": { "const": "member" } }, "required": ["role"] } } }, "then": { "properties": { "workspace": { "not": { "required": ["repositories"] } } } } }
+  ],
   "$defs": {
     "nullableTimestamp": {
       "type": ["string", "null"],

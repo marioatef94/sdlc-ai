@@ -19,12 +19,12 @@ function write(cwd: string, rel: string, doc: any, dryRun: boolean, deps: Deps):
   applyStaged(cwd, [{ relPath: rel, content: stringifyYaml(doc, { lineWidth: 100 }) }]);
   deps.out("Applied 1 file change."); return 0;
 }
-export function addWorkspaceRepository(cwd: string, id: string, meta: { displayName?: string; role?: string; logicalReference?: string }, dryRun: boolean, deps: Deps): number {
+export function addWorkspaceRepository(cwd: string, id: string, meta: { displayName?: string; role?: string }, dryRun: boolean, deps: Deps): number {
   assertRepositoryId(id); const d = docs(cwd); const scope = identityFromProject(d.project);
   if (scope?.mode !== "workspace" || scope.workspaceRole !== "root") throw new CliError("poimen workspace add-repository requires a workspace root.");
   const repos = d.project.workspace.repositories ?? [];
   if (repos.some((r: any) => r.id === id)) throw new CliError(`Repository "${id}" is already registered.`);
-  repos.push({ id, ...(meta.displayName ? { display_name: meta.displayName } : {}), ...(meta.role ? { role: meta.role } : {}), ...(meta.logicalReference ? { logical_reference: meta.logicalReference } : {}), enabled: true });
+  repos.push({ id, ...(meta.displayName ? { display_name: meta.displayName } : {}), ...(meta.role ? { role: meta.role } : {}), enabled: true });
   d.project.workspace.repositories = repos; validateIdentity(d.project, d.local, d.discovery.manifest);
   return write(cwd, projectPath(d.discovery.ns, "project.yaml"), d.project, dryRun, deps);
 }
@@ -41,4 +41,4 @@ export function connectRepository(cwd: string, repositoryId: string, repositoryP
   d.local.repository_connections = { ...(d.local.repository_connections ?? {}), [repositoryId]: { path: repositoryPath } }; validateIdentity(d.project, d.local, d.discovery.manifest);
   return write(cwd, localPath(d.discovery.ns, "config.yaml"), d.local, dryRun, deps);
 }
-export function validateWorkspace(cwd: string, deps: Deps): number { const d = docs(cwd); validateIdentity(d.project, d.local, d.discovery.manifest); deps.out("Workspace membership validation passed (local paths are references, not verification). "); return 0; }
+export function validateWorkspace(cwd: string, deps: Deps): number { const d = docs(cwd); validateIdentity(d.project, d.local, d.discovery.manifest); deps.out("Workspace configuration validation passed."); deps.out("Connected repositories were not inspected."); return 0; }

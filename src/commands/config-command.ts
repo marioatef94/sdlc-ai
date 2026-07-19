@@ -242,14 +242,19 @@ function resolveIdentity(target: TargetRepositoryContext, ns: NamespaceContext, 
   const existingText = readTextIfExists(path.join(target.root, projectPath(ns, "project.yaml")));
   const existingProject = existingText ? parseYaml(existingText) : undefined;
   const current = identityFromProject(existingProject);
-  const repository = opts.repositoryId ? { value: opts.repositoryId, evidence: "explicit --repository-id" } : inferRepositoryId(target.root, existingProject);
+  const repository = opts.repositoryId ? { value: opts.repositoryId, evidence: "explicit --repository-id", confidence: "high" as const } : inferRepositoryId(target.root, existingProject);
   if (!repository) throw new CliError("Repository ID could not be inferred safely. Pass --repository-id <id>.");
   assertRepositoryId(repository.value);
-  const workspace = mode === "workspace" ? (opts.workspaceId ? { value: opts.workspaceId, evidence: "explicit --workspace-id" } : inferWorkspaceId(target.root, role!, repository.value, existingProject)) : undefined;
+  const localText = readTextIfExists(path.join(target.root, localPath(ns, "config.yaml")));
+  let existingLocal: any;
+  try { existingLocal = localText ? parseYaml(localText) : undefined; } catch { existingLocal = undefined; }
+  const workspace = mode === "workspace" ? (opts.workspaceId ? { value: opts.workspaceId, evidence: "explicit --workspace-id", confidence: "high" as const } : inferWorkspaceId(target.root, role!, repository.value, existingProject, existingLocal)) : undefined;
   if (mode === "workspace" && !workspace) throw new CliError("Workspace ID is ambiguous for a workspace member. Pass --workspace-id <id>.");
   if (workspace) assertWorkspaceId(workspace.value);
   const desired: ScopeIdentity = { mode, repositoryId: repository.value, ...(mode === "workspace" ? { workspaceId: workspace!.value, workspaceRole: role! } : {}) };
   if (current && (current.mode !== desired.mode || current.repositoryId !== desired.repositoryId || current.workspaceId !== desired.workspaceId || current.workspaceRole !== desired.workspaceRole)) throw new CliError("Changing operating identity after first configuration is not supported. A dedicated migration workflow is required. No files were changed.");
-  deps.out(`Operating identity: repository ID "${repository.value}" (${repository.evidence});${workspace ? ` workspace ID "${workspace.value}" (${workspace.evidence}); role ${role}.` : ` mode ${mode}.`}`);
+  deps.out("Operating identity preview:");
+  deps.out(`  Repository ID: ${repository.value}`); deps.out(`  Evidence: ${repository.evidence}`); deps.out(`  Confidence: ${repository.confidence}` + (repository.fallback ? " (fallback)" : ""));
+  if (workspace) { deps.out(`  Workspace ID: ${workspace.value}`); deps.out(`  Evidence: ${workspace.evidence}`); deps.out(`  Confidence: ${workspace.confidence}` + (workspace.fallback ? " (fallback)" : "")); deps.out(`  Workspace role: ${role}`); }
   return desired;
 }

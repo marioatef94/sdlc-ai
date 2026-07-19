@@ -69,7 +69,7 @@ program
   });
 
 const workspace = program.command("workspace").description("Manage a configured workspace registry and local child references.");
-workspace.command("add-repository").requiredOption("--id <id>").option("--display-name <name>").option("--role <role>").option("--logical-reference <reference>").option("--dry-run").action((o) => { process.exitCode = addWorkspaceRepository(process.cwd(), o.id, o, !!o.dryRun, deps); });
+workspace.command("add-repository").requiredOption("--id <id>").option("--display-name <name>").option("--role <role>").option("--dry-run").action((o) => { process.exitCode = addWorkspaceRepository(process.cwd(), o.id, o, !!o.dryRun, deps); });
 workspace.command("connect-repository").requiredOption("--id <id>").requiredOption("--path <path>").option("--dry-run").action((o) => { process.exitCode = connectRepository(process.cwd(), o.id, o.path, !!o.dryRun, deps); });
 workspace.command("validate").action(() => { process.exitCode = validateWorkspace(process.cwd(), deps); });
 program.command("connect").command("workspace").requiredOption("--workspace-id <id>").requiredOption("--workspace-path <path>").option("--dry-run").action((o) => { process.exitCode = connectWorkspace(process.cwd(), o.workspaceId, o.workspacePath, !!o.dryRun, deps); });
