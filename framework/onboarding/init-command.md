@@ -98,11 +98,20 @@ poimen workspace repository init --id <id> --session <session> --approve-knowled
 ```
 
 Scope and depth are independent. Scopes are `full`, `business`, `technical`, `feature`,
-and `targeted`; depths are `inventory`, `standard`, and `deep`. `feature` requires
-`--feature`; `targeted` requires one or more `--target`. The default is `full/standard`.
+and `targeted`; depths are `inventory`, `standard`, and `deep`. `feature` requires a semantic
+business or technical description in `--feature`; the CLI records it verbatim and does not
+resolve it as a path. The repository-analyst may discover multiple relevant paths, layers,
+tests, configuration, and concepts. `targeted` requires one or more explicit `--target`
+selectors for already-known paths, files, knowledge IDs, or technical concerns. The default
+is `full/standard`.
 Refresh creates a related session and never replaces approved knowledge automatically.
 
 Taxonomy proposals, modular knowledge bodies, and indexes are native-agent handoff outputs.
 Taxonomy approval and knowledge review are human decisions. Product discovery, runtime
 filesystem enforcement, and sibling-repository access remain unavailable until executed and
 recorded separately in each product.
+
+Continuation syntax comes from the selected adapter catalog (`/` for Claude Code and `$` for
+Codex). Related repositories must be registered, enabled, and locally available even to be
+listed as navigation hints; hints are not dependency proof or authorization. Inspection beyond
+the current repository requires explicit authorization or a separate initialization session.

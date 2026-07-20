@@ -62,13 +62,16 @@ export function validateInitOptions(options: RepositoryInitOptions): Required<Pi
 }
 
 export function buildEvidence(repositoryId: string, root: string, scope: ScanScope, depth: ScanDepth, feature?: string, targets: string[] = []) {
-  const source = snapshotSource(root); const selectedTargets = scope === "feature" ? [feature!] : scope === "targeted" ? targets.map(t => t.replaceAll("\\", "/").replace(/^\.\//, "")) : [];
+  const source = snapshotSource(root);
+  // A semantic feature is intentionally not a path filter. Only explicit targets narrow
+  // deterministic inventory; the selected native agent discovers feature-relevant paths.
+  const selectedTargets = scope === "targeted" ? targets.map(t => t.replaceAll("\\", "/").replace(/^\.\//, "")) : [];
   const entries = inventory(root, depth, selectedTargets).map((item, index) => ({ id: `${repositoryId}.evidence.${String(index + 1).padStart(4, "0")}`, repository_id: repositoryId, source_type: item.type === "file" ? "source-file" : "directory", relative_path: item.path, source_commit: source.commit, ...(item.fingerprint ? { fingerprint: item.fingerprint } : {}), inspection_status: depth === "inventory" ? "inventoried" : "available-for-agent-inspection", classification: "CONFIRMED" }));
-  return { schema_version: 1, repository_id: repositoryId, source, scan: { scope, depth, ...(feature ? { feature } : {}), targets: selectedTargets }, exclusions: [...exclusions].sort(), entries };
+  return { schema_version: 1, repository_id: repositoryId, source, scan: { scope, depth, ...(feature ? { feature_description: feature } : {}), targets: selectedTargets }, exclusions: [...exclusions].sort(), entries };
 }
 
-export function sessionId(repositoryId: string, source: SourceSnapshot, scope: string, depth: string): string {
-  return `${repositoryId}-${sha256(`${source.commit}\n${source.tracked_fingerprint}\n${scope}\n${depth}`).slice(0, 12)}`;
+export function sessionId(repositoryId: string, source: SourceSnapshot, scope: string, depth: string, selector = ""): string {
+  return `${repositoryId}-${sha256(`${source.commit}\n${source.tracked_fingerprint}\n${scope}\n${depth}\n${selector}`).slice(0, 12)}`;
 }
 
 export function readYamlIfExists(file: string): any | undefined { return fs.existsSync(file) ? parseYaml(fs.readFileSync(file, "utf8")) : undefined; }

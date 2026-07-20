@@ -45,6 +45,11 @@ resumable control-owned session, emits a native-agent handoff, and stops. The de
 is `full/standard`; `feature` and `targeted` require explicit selectors. Taxonomy and final
 knowledge are separate human gates. The CLI does not claim to launch or sandbox every agent.
 
+`--feature "Identity and Professional Validation"` is a semantic description: the native
+agent's repository-analyst role discovers relevant paths across layers. It is never resolved
+as a filename. `--target src/identity` is the advanced explicit-selector form. Relationship
+hints never authorize silent inspection of another registered repository.
+
 The older `workspace add-repository`, `workspace connect-repository`, and
 `workspace inspect-repository` forms remain compatible aliases. Existing workspace-member
 installations are not silently migrated. Lifecycle files carry repository scope as a

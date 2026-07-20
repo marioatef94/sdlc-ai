@@ -11,7 +11,7 @@ const dirs: string[] = [];
 afterEach(() => { while (dirs.length) cleanup(dirs.pop()!); });
 const repo = () => { const value = makeRepo(); dirs.push(value); return value; };
 function gitRepo(name = "source repo"): string { const root = path.join(repo(), name); fs.mkdirSync(root); expect(spawnSync("git", ["init", "--quiet", root]).status).toBe(0); fs.writeFileSync(path.join(root, "README.md"), `# ${name}\n`); fs.mkdirSync(path.join(root, "src")); fs.writeFileSync(path.join(root, "src", "index.ts"), "export {};\n"); return root; }
-async function control(): Promise<string> { const root = repo(); expect(await runConfigCommand(root, { agent: "claude-code", namespace: "konovo", mode: "workspace", workspaceRole: "root", repositoryId: "control-repo", workspaceId: "konovo", dryRun: false, yes: true }, makeDeps().deps)).toBe(0); return root; }
+async function control(agent = "claude-code"): Promise<string> { const root = repo(); expect(await runConfigCommand(root, { agent, namespace: "konovo", mode: "workspace", workspaceRole: "root", repositoryId: "control-repo", workspaceId: "konovo", dryRun: false, yes: true }, makeDeps().deps)).toBe(0); return root; }
 
 describe("workspace control repository", () => {
   it("add without path creates only portable registration metadata", async () => {
@@ -84,6 +84,27 @@ describe("workspace control repository", () => {
     await expect(initWorkspaceRepository(root, "service-a", true, false, makeDeps().deps, { scan: "feature", depth: "deep" })).rejects.toThrow("--feature");
     await expect(initWorkspaceRepository(root, "service-a", true, false, makeDeps().deps, { scan: "targeted", depth: "standard" })).rejects.toThrow("--target");
     const preview = makeDeps(); expect(await initWorkspaceRepository(root, "service-a", true, false, preview.deps, { scan: "feature", depth: "deep", feature: "src" })).toBe(0); expect(preview.output.join("\n")).toContain("Scan: feature/deep"); expect(preview.output.join("\n")).toContain("Dry run: no files were changed.");
+  });
+
+  it("preserves a semantic feature with spaces without resolving it as a path", async () => {
+    const root = await control(); const source = gitRepo(); const feature = "Identity and Professional Validation"; await addWorkspaceRepository(root, "service-a", { path: source }, false, true, makeDeps().deps); const sourceBefore = snapshot(source); const t = makeDeps();
+    expect(fs.existsSync(path.join(source, feature))).toBe(false); expect(await initWorkspaceRepository(root, "service-a", false, true, t.deps, { scan: "feature", depth: "standard", feature })).toBe(0);
+    const sessionName = fs.readdirSync(path.join(root, ".konovo-project/knowledge/repositories/service-a/sessions"))[0]; const session = parseYaml(fs.readFileSync(path.join(root, ".konovo-project/knowledge/repositories/service-a/sessions", sessionName), "utf8")); const evidence = parseYaml(fs.readFileSync(path.join(root, session.evidence_manifest), "utf8")); const handoff = fs.readFileSync(path.join(root, `.konovo-project/knowledge/repositories/service-a/handoffs/${session.id}.md`), "utf8");
+    expect(session.scan.feature_description).toBe(feature); expect(session.scan.targets).toEqual([]); expect(evidence.scan.feature_description).toBe(feature); expect(evidence.entries.length).toBeGreaterThan(0); expect(evidence.entries.some((item: any) => item.relative_path === "src/index.ts")).toBe(true); expect(handoff).toContain("repository-analyst role"); expect(handoff).toContain("The semantic feature is not a filesystem path"); expect(handoff).toContain("taxonomy-proposed"); expect(session.stage).toBe("evidence-prepared"); expect(snapshotsEqual(sourceBefore, snapshot(source))).toBe(true);
+  });
+
+  it("keeps explicit Windows-style targets separate from semantic features", async () => {
+    const root = await control(); const source = gitRepo(); await addWorkspaceRepository(root, "service-a", { path: source }, false, true, makeDeps().deps); expect(await initWorkspaceRepository(root, "service-a", false, true, makeDeps().deps, { scan: "targeted", depth: "standard", targets: ["src\\index.ts"] })).toBe(0);
+    const sessionName = fs.readdirSync(path.join(root, ".konovo-project/knowledge/repositories/service-a/sessions"))[0]; const session = parseYaml(fs.readFileSync(path.join(root, ".konovo-project/knowledge/repositories/service-a/sessions", sessionName), "utf8")); const evidence = parseYaml(fs.readFileSync(path.join(root, session.evidence_manifest), "utf8")); expect(session.scan.feature_description).toBeUndefined(); expect(evidence.scan.targets).toEqual(["src/index.ts"]); expect(evidence.entries.map((item: any) => item.relative_path)).toEqual(["src", "src/index.ts"]);
+  });
+
+  it.each([["claude-code", "/konovo-init"], ["codex", "$konovo-init"], ["gemini-cli", "/konovo-init"], ["antigravity-cli", "/konovo-init"], ["github-copilot", "/konovo-init"]])("renders declared native invocation for %s", async (agent, expected) => {
+    const root = await control(agent); const source = gitRepo(); await addWorkspaceRepository(root, "service-a", { path: source }, false, true, makeDeps().deps); const t = makeDeps(); expect(await initWorkspaceRepository(root, "service-a", false, true, t.deps, { agent, scan: "feature", feature: "User balance forfeiture" })).toBe(0); expect(t.output.join("\n")).toContain(`Agent continuation: ${expected} repository=service-a session=`);
+  });
+
+  it("records available relationship hints without scanning or widening to that repository", async () => {
+    const root = await control(); const first = gitRepo("first"); const second = gitRepo("second"); fs.writeFileSync(path.join(second, "ONLY-SECOND.txt"), "not in first evidence\n"); await addWorkspaceRepository(root, "service-a", { path: first }, false, true, makeDeps().deps); await addWorkspaceRepository(root, "service-b", { path: second }, false, true, makeDeps().deps); await configureWorkspaceRepository(root, "service-a", { relationship: ["service-b"] }, false, true, makeDeps().deps); const secondBefore = snapshot(second);
+    await initWorkspaceRepository(root, "service-a", false, true, makeDeps().deps, { scan: "feature", feature: "Third-party vendor password setup" }); const sessionName = fs.readdirSync(path.join(root, ".konovo-project/knowledge/repositories/service-a/sessions"))[0]; const session = parseYaml(fs.readFileSync(path.join(root, ".konovo-project/knowledge/repositories/service-a/sessions", sessionName), "utf8")); const evidence = parseYaml(fs.readFileSync(path.join(root, session.evidence_manifest), "utf8")); expect(session.related_repository_hints).toEqual([{ repository_id: "service-b", reason: "registered relationship hint", authorization: "required-before-inspection" }]); expect(JSON.stringify(evidence)).not.toContain("ONLY-SECOND.txt"); expect(snapshotsEqual(secondBefore, snapshot(second))).toBe(true);
   });
 
   it("remove deletes only Poimen-owned registration and binding metadata", async () => {

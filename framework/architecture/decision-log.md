@@ -283,3 +283,19 @@ relationships only support a proposed human-approved scope expansion.
 Scan scope (`full`, `business`, `technical`, `feature`, `targeted`), scan depth (`inventory`,
 `standard`, `deep`), and refresh are independent. Initial onboarding defaults to
 `full/standard`; refresh preserves approved knowledge until review.
+
+## D-018 — Semantic features and adapter-native handoffs
+
+```yaml
+id: D-018
+category: knowledge-engine
+type: behavioral
+status: approved
+date: 2026-07-20
+implementation_status: implemented, subject to validation evidence
+```
+
+`--feature` is a semantic description for bounded repository-analyst discovery and is never
+a filesystem selector. `--target` is the explicit path/file/knowledge-ID/concern mechanism.
+Feature discovery may identify multiple paths but may not silently widen repository scope.
+Continuation syntax is rendered from the selected adapter catalog rather than hardcoded.

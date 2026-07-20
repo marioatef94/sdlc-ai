@@ -227,3 +227,21 @@ filesystem enforcement, and sibling access are `UNAVAILABLE` until manually veri
 
 Post-implementation automated and pilot evidence is intentionally recorded by the explicit
 testing phase; this implementation entry does not pre-claim those results.
+
+---
+
+## Audit 2026-07-20 — semantic feature and native handoff correction
+
+Root cause: `buildEvidence` supplied the semantic feature string to the explicit path filter,
+so a feature name with spaces produced an empty inventory unless a same-named path existed.
+The workspace command also hardcoded the Codex `$` prefix for every selected adapter.
+
+The focused correction records `feature_description` verbatim without path filtering, retains
+`targets` solely for explicit targeted scans, renders continuation syntax from the selected
+adapter catalog, adds a repository-analyst feature handoff, and exposes only available related
+repositories as non-authorizing hints. Source repositories remain read-only.
+
+Executed locally on Windows: `npm run build` exit 0; focused Vitest run 3 files/43 tests
+passed; full `npm test` exit 0 with 11 files/142 tests passed; `npm run test:package` exit 0,
+offline installation passed and isolated dry-run made zero writes. Coding-agent runtime
+discovery and enforcement remain unavailable because no native product was launched.

@@ -144,3 +144,20 @@ implemented CLI/materializer.
 - Required evidence: before/after hash comparison + run report.
 - Implementation status: implemented
 - Evidence: EXECUTED-PASS — tests/init/init.test.ts :: "repeated init is idempotent: zero content changes". Run: vitest run 2026-07-09, 44/44 passed, local Claude Code pilot; raw output stays in the test-runner log (not committed).
+
+## CONF-INIT-011 — Semantic feature discovery handoff
+
+- Input: `--scan feature --feature "Identity and Professional Validation"`.
+- Expected: description preserved verbatim; evidence is not filtered by a same-named path;
+  repository-analyst handoff requests multi-path discovery and stops at taxonomy approval;
+  source repositories remain unchanged.
+- Implementation status: implemented; automated evidence is in
+  `tests/workspace/workspace.test.ts`.
+
+## CONF-INIT-012 — Adapter-native continuation
+
+- Expected: continuation prefix comes from `adapters/catalog.yaml`; Claude Code receives
+  `/<namespace>-init`, Codex receives `$<namespace>-init`, and other adapters retain their
+  declared syntax.
+- Implementation status: implemented; automated evidence is in
+  `tests/workspace/workspace.test.ts`.
