@@ -109,6 +109,13 @@ describe("poimen config", () => {
     expect(skill).toContain("## Stop condition");
     expect(skill).toContain("## Prohibited actions");
     expect(skill).toContain("phase_result");
+    const initSkill = fs.readFileSync(path.join(r, ".claude/skills/poimen-init/SKILL.md"), "utf8");
+    expect(initSkill).toContain("Without `repository=<id>`");
+    expect(initSkill).toContain("create or update only the resolved session's declared proposed");
+    expect(initSkill).toContain("update only that exact");
+    expect(initSkill).toContain("Modify a registered source repository");
+    expect(initSkill).toContain("start requirements");
+    expect(initSkill).toContain("stops immediately after\n`taxonomy-proposed`");
     // Workers carry the three-line return contract and untrusted-input handling.
     const worker = fs.readFileSync(path.join(r, ".claude/agents/integrations/atlassian-context-agent.md"), "utf8");
     expect(worker).toContain("STATUS:");

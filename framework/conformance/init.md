@@ -161,3 +161,14 @@ implemented CLI/materializer.
   declared syntax.
 - Implementation status: implemented; automated evidence is in
   `tests/workspace/workspace.test.ts`.
+
+## CONF-INIT-013 — Prepared-session resolution and two-mode skill
+
+- Standalone invocation is read-only status guidance.
+- Repository invocation resolves exactly one compatible active session without exposing its ID.
+- Zero matches give preparation guidance; multiple matches list candidates and require an
+  explicit session; identity, agent, evidence, stage, and source mismatches block.
+- Prepared mode may write only the declared taxonomy and the exact session stage transition;
+  source writes and later phases remain prohibited.
+- Implementation status: implemented; CLI evidence is in `tests/workspace/workspace.test.ts`
+  and rendered Claude-skill evidence is in `tests/config/config.test.ts`.

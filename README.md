@@ -50,6 +50,12 @@ agent's repository-analyst role discovers relevant paths across layers. It is ne
 as a filename. `--target src/identity` is the advanced explicit-selector form. Relationship
 hints never authorize silent inspection of another registered repository.
 
+Native continuation normally addresses only the repository, for example
+`/konovo-init repository=service-a`. Durable session IDs remain internal unless multiple
+compatible active sessions require explicit human selection or an advanced diagnostic run.
+Poimen automatically resolves a session only when exactly one matches the workspace,
+repository, adapter, `evidence-prepared` stage, valid evidence, and unchanged source snapshot.
+
 The older `workspace add-repository`, `workspace connect-repository`, and
 `workspace inspect-repository` forms remain compatible aliases. Existing workspace-member
 installations are not silently migrated. Lifecycle files carry repository scope as a

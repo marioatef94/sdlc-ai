@@ -115,3 +115,12 @@ Continuation syntax comes from the selected adapter catalog (`/` for Claude Code
 Codex). Related repositories must be registered, enabled, and locally available even to be
 listed as navigation hints; hints are not dependency proof or authorization. Inspection beyond
 the current repository requires explicit authorization or a separate initialization session.
+
+Normal native continuation uses `/<namespace>-init repository=<id>` (or the selected adapter's
+declared equivalent) and hides the durable session ID. Resolution succeeds only when exactly
+one session matches workspace, repository, adapter, `evidence-prepared` stage, valid referenced
+evidence, and the current commit/fingerprint/Git status. Zero matches produce the exact CLI
+preparation command. Multiple matches produce a concise selection list and require the advanced
+`session=<id>` form; newest is never selected implicitly. Explicit sessions are validated for
+workspace/repository ownership, agent, evidence, stage, and freshness. Legacy prepared sessions
+using `scan.feature` remain readable; new sessions use `scan.feature_description`.

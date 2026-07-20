@@ -245,3 +245,23 @@ Executed locally on Windows: `npm run build` exit 0; focused Vitest run 3 files/
 passed; full `npm test` exit 0 with 11 files/142 tests passed; `npm run test:package` exit 0,
 offline installation passed and isolated dry-run made zero writes. Coding-agent runtime
 discovery and enforcement remain unavailable because no native product was launched.
+
+---
+
+## Audit 2026-07-20 — two-mode init and internal session resolution
+
+Root cause: the neutral init contract retained unconditional standalone guidance-only clauses
+after prepared workspace continuation was introduced, and continuation output exposed a
+session selected by filename order. The correction defines standalone guidance and prepared
+continuation consistently, renders those permissions into the Claude skill, and permits
+automatic resolution only for exactly one compatible `evidence-prepared` session.
+
+Durable IDs remain available for ambiguity and automation. Legacy prepared sessions using
+`scan.feature` remain schema-compatible. Adapter catalog handoff templates preserve native
+forms, including Antigravity's advisory shared-skill wording rather than claiming a directly
+implemented command.
+
+Executed locally on Windows after the final change: `npm run build` exit 0; `npm test` exit 0
+with 11 files and 146 tests passed; `npm run test:package` exit 0 with offline installation
+and zero-write isolated dry-run; `git diff --check` exit 0. No native coding-agent product was
+launched, so actual product discovery and runtime enforcement remain unavailable.

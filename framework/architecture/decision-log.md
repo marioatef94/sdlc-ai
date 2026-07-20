@@ -299,3 +299,20 @@ implementation_status: implemented, subject to validation evidence
 a filesystem selector. `--target` is the explicit path/file/knowledge-ID/concern mechanism.
 Feature discovery may identify multiple paths but may not silently widen repository scope.
 Continuation syntax is rendered from the selected adapter catalog rather than hardcoded.
+
+## D-019 — Repository-addressed continuation with durable internal sessions
+
+```yaml
+id: D-019
+category: knowledge-engine
+type: behavioral
+status: approved
+date: 2026-07-20
+implementation_status: implemented, subject to validation evidence
+```
+
+Initialization sessions remain durable safety and traceability records, but normal users
+address a repository rather than a session. Automatic resolution is permitted only for
+exactly one compatible active session; ambiguity is never resolved silently. Session IDs are
+advanced disambiguation and automation inputs. Standalone status guidance and prepared
+workspace continuation are explicit modes of the same native init workflow.
