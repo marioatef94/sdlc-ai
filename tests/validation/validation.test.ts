@@ -9,6 +9,7 @@ import {
   validateAdapterReferences,
   validateProjectMembership,
   validateTaskGuardrailReferences,
+  validateTaskRepositoryReferences,
 } from "../../src/validation/semantic-validator.js";
 import { runConfigCommand } from "../../src/commands/config-command.js";
 import { ValidationFailure } from "../../src/types/index.js";
@@ -16,6 +17,16 @@ import { ValidationFailure } from "../../src/types/index.js";
 const dirs: string[] = [];
 afterEach(() => {
   while (dirs.length) cleanup(dirs.pop()!);
+});
+
+describe("workspace task repository scope", () => {
+  const project = { mode: "workspace", workspace: { role: "root", repositories: [{ id: "service-a" }, { id: "service-b" }] } };
+  it("accepts explicit registered scope and rejects missing, unknown, or duplicate IDs", () => {
+    expect(() => validateTaskRepositoryReferences(project, { repositories: { primary: "service-a", affected: [{ name: "service-b" }] } })).not.toThrow();
+    expect(() => validateTaskRepositoryReferences(project, { repositories: { primary: "", affected: [] } })).toThrow("explicit primary");
+    expect(() => validateTaskRepositoryReferences(project, { repositories: { primary: "unknown", affected: [] } })).toThrow("unknown primary");
+    expect(() => validateTaskRepositoryReferences(project, { repositories: { primary: "service-a", affected: [{ name: "service-b" }, { name: "service-b" }] } })).toThrow("unique");
+  });
 });
 
 function repo(): string {

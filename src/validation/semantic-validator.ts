@@ -91,6 +91,20 @@ export function validateLocalMembership(ctx: FrameworkContext, local: any): void
   if (problems.length) throw new ValidationFailure(problems, "Semantic validation failed for local configuration");
 }
 
+/** Validate explicit task repository scope against a workspace control registry. */
+export function validateTaskRepositoryReferences(project: any, task: any): void {
+  if (project?.mode !== "workspace" || project?.workspace?.role !== "root") return;
+  const registered = new Set<string>((project.workspace.repositories ?? []).map((entry: any) => entry.id));
+  const primary = task?.repositories?.primary;
+  const affected = (task?.repositories?.affected ?? []).map((entry: any) => entry.name);
+  const problems: string[] = [];
+  if (!primary) problems.push("workspace task requires an explicit primary repository ID");
+  else if (!registered.has(primary)) problems.push(`unknown primary repository ID "${primary}"`);
+  for (const id of affected) if (!registered.has(id)) problems.push(`unknown affected repository ID "${id}"`);
+  if (new Set(affected).size !== affected.length) problems.push("affected repository IDs must be unique");
+  if (problems.length) throw new ValidationFailure(problems, "Task repository scope validation failed");
+}
+
 /** Framework-source reference checks for one adapter (renderers, source contracts, ownership). */
 export function validateAdapterReferences(ctx: FrameworkContext, descriptor: AdapterDescriptor): void {
   const problems: string[] = [];

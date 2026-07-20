@@ -1,70 +1,76 @@
 import { afterEach, describe, expect, it } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { spawnSync } from "node:child_process";
+import { parse as parseYaml } from "yaml";
 import { cleanup, makeDeps, makeRepo, snapshot, snapshotsEqual } from "../helpers.js";
 import { runConfigCommand } from "../../src/commands/config-command.js";
-import { addWorkspaceRepository, connectRepository, inspectRepository, validateWorkspace } from "../../src/commands/workspace-command.js";
+import { addWorkspaceRepository, bindWorkspaceRepository, connectRepository, initWorkspaceRepository, inspectRepository, listWorkspaceRepositories, removeWorkspaceRepository, showWorkspaceRepository, validateWorkspace } from "../../src/commands/workspace-command.js";
 
 const dirs: string[] = [];
 afterEach(() => { while (dirs.length) cleanup(dirs.pop()!); });
 const repo = () => { const value = makeRepo(); dirs.push(value); return value; };
+function gitRepo(name = "source repo"): string { const root = path.join(repo(), name); fs.mkdirSync(root); expect(spawnSync("git", ["init", "--quiet", root]).status).toBe(0); fs.writeFileSync(path.join(root, "README.md"), `# ${name}\n`); fs.mkdirSync(path.join(root, "src")); fs.writeFileSync(path.join(root, "src", "index.ts"), "export {};\n"); return root; }
+async function control(): Promise<string> { const root = repo(); expect(await runConfigCommand(root, { agent: "claude-code", namespace: "konovo", mode: "workspace", workspaceRole: "root", repositoryId: "control-repo", workspaceId: "konovo", dryRun: false, yes: true }, makeDeps().deps)).toBe(0); return root; }
 
-async function configured(mode: "root" | "member", repositoryId: string): Promise<string> {
-  const root = repo(); const { deps } = makeDeps();
-  expect(await runConfigCommand(root, { agent: "claude-code", mode: "workspace", workspaceRole: mode, repositoryId, workspaceId: "apollo-platform", dryRun: false, yes: true }, deps)).toBe(0);
-  return root;
-}
-
-describe("workspace governance", () => {
-  it("dry-run renders a complete plan and preserves bytes and timestamps", async () => {
-    const root = await configured("root", "apollo-root"); const file = path.join(root, ".poimen-project/project.yaml");
-    const before = fs.readFileSync(file); const mtime = fs.statSync(file).mtimeMs; const t = makeDeps();
-    expect(await addWorkspaceRepository(root, "member-one", {}, true, false, t.deps)).toBe(0);
-    expect(t.output.join("\n")).toContain("UPDATE  .poimen-project/project.yaml"); expect(t.output.join("\n")).toContain("Dry run: no files were changed.");
-    expect(fs.readFileSync(file).equals(before)).toBe(true); expect(fs.statSync(file).mtimeMs).toBe(mtime);
+describe("workspace control repository", () => {
+  it("add without path creates only portable registration metadata", async () => {
+    const root = await control(); expect(await addWorkspaceRepository(root, "service-a", { displayName: "Service A", classification: "api" }, false, true, makeDeps().deps)).toBe(0);
+    const project = parseYaml(fs.readFileSync(path.join(root, ".konovo-project/project.yaml"), "utf8")); const local = parseYaml(fs.readFileSync(path.join(root, ".konovo-local/config.yaml"), "utf8"));
+    expect(project.workspace.repositories).toContainEqual({ id: "service-a", display_name: "Service A", classification: "api", enabled: true }); expect(local.repository_connections).toEqual({}); expect(JSON.stringify(project)).not.toMatch(/[A-Z]:\\|\/tmp\//);
   });
 
-  it("non-interactive execution and rejection write nothing", async () => {
-    const root = await configured("root", "apollo-root"); const before = snapshot(root);
-    const noninteractive = makeDeps({ isInteractive: () => false });
-    expect(await addWorkspaceRepository(root, "member-one", {}, false, false, noninteractive.deps)).toBe(1);
-    expect(noninteractive.errors.join("\n")).toContain("approval cannot be assumed"); expect(snapshotsEqual(before, snapshot(root))).toBe(true);
-    const rejected = makeDeps({ confirm: async () => false });
-    expect(await addWorkspaceRepository(root, "member-one", {}, false, false, rejected.deps)).toBe(1); expect(snapshotsEqual(before, snapshot(root))).toBe(true);
+  it("add with path atomically previews shared and local changes and writes nothing on dry-run", async () => {
+    const root = await control(); const source = gitRepo("Service With Spaces"); const beforeRoot = snapshot(root); const beforeSource = snapshot(source); const t = makeDeps();
+    expect(await addWorkspaceRepository(root, "service-a", { displayName: "Service A", path: source }, true, false, t.deps)).toBe(0);
+    expect(t.output.join("\n")).toContain(".konovo-project/project.yaml"); expect(t.output.join("\n")).toContain(".konovo-local/config.yaml"); expect(t.output.join("\n")).toContain("Dry run: no files were changed."); expect(snapshotsEqual(beforeRoot, snapshot(root))).toBe(true); expect(snapshotsEqual(beforeSource, snapshot(source))).toBe(true);
   });
 
-  it("valid --yes mutation applies, post-validates, and keeps paths local", async () => {
-    const root = await configured("root", "apollo-root"); const t = makeDeps();
-    expect(await addWorkspaceRepository(root, "member-one", {}, false, true, t.deps)).toBe(0);
-    expect(t.output.join("\n")).toContain("Post-apply validation");
-    expect(await connectRepository(root, "member-one", "../member-one", false, true, t.deps)).toBe(0);
-    expect(fs.readFileSync(path.join(root, ".poimen-local/config.yaml"), "utf8")).toContain("../member-one");
-    expect(fs.readFileSync(path.join(root, ".poimen-project/project.yaml"), "utf8")).not.toContain("../member-one");
+  it("add with path applies one shared/local plan and never writes to the source", async () => {
+    const root = await control(); const source = gitRepo(); const beforeSource = snapshot(source); expect(await addWorkspaceRepository(root, "service-a", { path: source }, false, true, makeDeps().deps)).toBe(0);
+    const local = parseYaml(fs.readFileSync(path.join(root, ".konovo-local/config.yaml"), "utf8")); expect(local.repository_connections["service-a"].path).toBe(fs.realpathSync.native(source)); expect(snapshotsEqual(beforeSource, snapshot(source))).toBe(true);
   });
 
-  it("workspace members cannot register repositories and unregistered connections fail", async () => {
-    const member = await configured("member", "member-one");
-    await expect(addWorkspaceRepository(member, "member-two", {}, false, true, makeDeps().deps)).rejects.toThrow("workspace root");
-    const root = await configured("root", "apollo-root");
-    await expect(connectRepository(root, "missing-member", "../missing", false, true, makeDeps().deps)).rejects.toThrow("not registered");
+  it("bind and its connect-repository alias update only an existing local binding", async () => {
+    const root = await control(); const first = gitRepo("first"); const second = gitRepo("second"); await addWorkspaceRepository(root, "service-a", {}, false, true, makeDeps().deps);
+    expect(await bindWorkspaceRepository(root, "service-a", first, false, true, makeDeps().deps)).toBe(0); expect(await connectRepository(root, "service-a", second, false, true, makeDeps().deps)).toBe(0);
+    const local = parseYaml(fs.readFileSync(path.join(root, ".konovo-local/config.yaml"), "utf8")); expect(local.repository_connections["service-a"].path).toBe(fs.realpathSync.native(second));
   });
 
-  it("selected member inspection validates exact identities without reading its local config", async () => {
-    const root = await configured("root", "apollo-root"); const member = await configured("member", "member-one");
-    await addWorkspaceRepository(root, "member-one", {}, false, true, makeDeps().deps);
-    await connectRepository(root, "member-one", member, false, true, makeDeps().deps);
-    fs.writeFileSync(path.join(member, ".poimen-local/config.yaml"), "this is intentionally invalid and must not be read\n");
-    const before = snapshot(member); const ok = makeDeps(); expect(inspectRepository(root, "member-one", ok.deps)).toBe(0);
-    expect(ok.output.join("\n")).toContain("Project/manifest identity: matched"); expect(ok.output.at(-1)).toBe("No files were changed."); expect(snapshotsEqual(before, snapshot(member))).toBe(true);
+  it("rejects missing, non-directory, non-Git, duplicate canonical, self, and duplicate IDs", async () => {
+    const root = await control(); const source = gitRepo(); const plain = repo(); const file = path.join(repo(), "file.txt"); fs.writeFileSync(file, "x");
+    await expect(addWorkspaceRepository(root, "missing", { path: path.join(root, "missing") }, false, true, makeDeps().deps)).rejects.toThrow("missing");
+    await expect(addWorkspaceRepository(root, "file", { path: file }, false, true, makeDeps().deps)).rejects.toThrow("not a directory");
+    await expect(addWorkspaceRepository(root, "plain", { path: plain }, false, true, makeDeps().deps)).rejects.toThrow("not-git");
+    await expect(addWorkspaceRepository(root, "self", { path: root }, false, true, makeDeps().deps)).rejects.toThrow("control repository");
+    await addWorkspaceRepository(root, "service-a", { path: source }, false, true, makeDeps().deps);
+    await expect(addWorkspaceRepository(root, "service-b", { path: source }, false, true, makeDeps().deps)).rejects.toThrow("canonical Git repository");
+    await expect(addWorkspaceRepository(root, "service-a", {}, false, true, makeDeps().deps)).rejects.toThrow("already registered");
   });
 
-  it("inspection reports workspace mismatch precisely and validate remains non-recursive", async () => {
-    const root = await configured("root", "apollo-root"); const member = await configured("member", "member-one");
-    await addWorkspaceRepository(root, "member-one", {}, false, true, makeDeps().deps); await connectRepository(root, "member-one", member, false, true, makeDeps().deps);
-    const projectFile = path.join(member, ".poimen-project/project.yaml"); const project = parseYaml(fs.readFileSync(projectFile, "utf8")); project.workspace.id = "vendor-platform"; fs.writeFileSync(projectFile, stringifyYaml(project));
-    const inspected = makeDeps(); expect(inspectRepository(root, "member-one", inspected.deps)).toBe(1);
-    expect(inspected.output.join("\n")).toContain("Workspace ID: mismatched"); expect(inspected.output.join("\n")).toContain("Expected workspace ID: apollo-platform"); expect(inspected.output.at(-1)).toBe("No files were changed.");
-    const validated = makeDeps(); expect(validateWorkspace(root, validated.deps)).toBe(0); expect(validated.output).toContain("Connected repositories were not inspected.");
+  it("lists and shows unbound, available, and missing states without blocking other entries", async () => {
+    const root = await control(); const source = gitRepo(); await addWorkspaceRepository(root, "service-a", { path: source }, false, true, makeDeps().deps); await addWorkspaceRepository(root, "service-b", {}, false, true, makeDeps().deps);
+    const list = makeDeps(); expect(listWorkspaceRepositories(root, list.deps)).toBe(0); expect(list.output.join("\n")).toContain("service-a\tservice-a\tavailable"); expect(list.output.join("\n")).toContain("service-b\tservice-b\tunbound");
+    fs.renameSync(source, `${source}-moved`); const show = makeDeps(); expect(showWorkspaceRepository(root, "service-a", show.deps)).toBe(1); expect(show.output.join("\n")).toContain("Local state: missing"); const other = makeDeps(); expect(showWorkspaceRepository(root, "service-b", other.deps)).toBe(0); expect(other.output.join("\n")).toContain("Local state: unbound");
+  });
+
+  it("inspection uses root inventory and Git status and remains read-only", async () => {
+    const root = await control(); const source = gitRepo(); await addWorkspaceRepository(root, "service-a", { path: source }, false, true, makeDeps().deps); const before = snapshot(source); const t = makeDeps(); expect(inspectRepository(root, "service-a", t.deps)).toBe(0);
+    expect(t.output.join("\n")).toContain("Git branch:"); expect(t.output.join("\n")).toContain("Git status entries:"); expect(t.output.join("\n")).toContain("Root inventory entries:"); expect(t.output.join("\n")).toContain("read-only discovery"); expect(snapshotsEqual(before, snapshot(source))).toBe(true);
+  });
+
+  it("repository init writes knowledge only under the control repository and is idempotent", async () => {
+    const root = await control(); const source = gitRepo(); await addWorkspaceRepository(root, "service-a", { path: source }, false, true, makeDeps().deps); const sourceBefore = snapshot(source); const dry = makeDeps(); expect(await initWorkspaceRepository(root, "service-a", true, false, dry.deps)).toBe(0); expect(fs.existsSync(path.join(root, ".konovo-project/knowledge/repositories/service-a/overview.md"))).toBe(false);
+    expect(await initWorkspaceRepository(root, "service-a", false, true, makeDeps().deps)).toBe(0); const after = snapshot(root); const again = makeDeps(); expect(await initWorkspaceRepository(root, "service-a", false, true, again.deps)).toBe(0); expect(again.output.join("\n")).toContain("No changes are required."); expect(snapshotsEqual(after, snapshot(root))).toBe(true); expect(snapshotsEqual(sourceBefore, snapshot(source))).toBe(true);
+  });
+
+  it("remove deletes only Poimen-owned registration and binding metadata", async () => {
+    const root = await control(); const source = gitRepo(); await addWorkspaceRepository(root, "service-a", { path: source }, false, true, makeDeps().deps); const sourceBefore = snapshot(source); expect(await removeWorkspaceRepository(root, "service-a", false, true, makeDeps().deps)).toBe(0);
+    const project = parseYaml(fs.readFileSync(path.join(root, ".konovo-project/project.yaml"), "utf8")); const local = parseYaml(fs.readFileSync(path.join(root, ".konovo-local/config.yaml"), "utf8")); expect(project.workspace.repositories).toEqual([]); expect(local.repository_connections?.["service-a"]).toBeUndefined(); expect(snapshotsEqual(sourceBefore, snapshot(source))).toBe(true);
+  });
+
+  it("workspace validation stays non-recursive and existing member configuration is not migrated", async () => {
+    const root = await control(); const t = makeDeps(); expect(validateWorkspace(root, t.deps)).toBe(0); expect(t.output).toContain("Registered repositories were not inspected.");
+    const member = repo(); expect(await runConfigCommand(member, { agent: "claude-code", mode: "workspace", workspaceRole: "member", repositoryId: "legacy-member", workspaceId: "konovo", dryRun: false, yes: true }, makeDeps().deps)).toBe(0); const before = snapshot(member); await expect(addWorkspaceRepository(member, "service-a", {}, false, true, makeDeps().deps)).rejects.toThrow("control repository"); expect(snapshotsEqual(before, snapshot(member))).toBe(true);
   });
 });

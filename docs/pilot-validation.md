@@ -52,3 +52,12 @@ This runbook separates repository evidence from product-runtime evidence. Record
 ## Lifecycle pilot record
 
 For each product and phase, record the invocation, owned artifact, observed writes, recommendation, stopping behavior, approval behavior, evidence classifications, product/version, OS, date, and reviewer. A documented checklist is `PROPOSED` validation, not an executed lifecycle pilot.
+# Workspace control-repository pilot
+
+Use three disposable Git repositories: two sources and one control repository. Configure
+only the control repository, register both source paths with `poimen workspace repository
+add`, then exercise `list`, `show`, `inspect`, `init`, repeated `init`, unavailable status,
+and `remove`. Snapshot source content and inspect Git status before and after; timestamps
+alone are insufficient evidence. Confirm all generated knowledge remains under the control
+repository. Coding-agent sibling access is `UNAVAILABLE` unless the scenario is executed
+inside that specific product.

@@ -23,10 +23,10 @@ source:
   traceability_warning_raised: false
 
 repositories:
-  primary: ""
+  primary: ""                       # stable repository ID; explicit in workspace mode
   affected: []
   # Each affected entry:
-  # - name: ""
+  # - name: ""                      # stable repository ID (legacy field name retained)
   #   role: ""                      # current-owner | consumer | provider | schema-owner | integration | other
   #   access: ""                    # read-only-analysis | read-write
   #   change_expected: ""           # true | false | unknown

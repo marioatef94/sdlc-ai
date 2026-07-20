@@ -47,7 +47,7 @@
       "additionalProperties": false,
       "required": ["primary", "affected"],
       "properties": {
-        "primary": { "type": "string" },
+        "primary": { "type": "string", "pattern": "^$|^[a-z][a-z0-9-]{1,31}$", "description": "Stable repository ID; explicit for repository-scoped workspace tasks." },
         "affected": {
           "type": "array",
           "items": {
@@ -55,7 +55,7 @@
             "additionalProperties": false,
             "required": ["name", "role", "access", "change_expected"],
             "properties": {
-              "name": { "type": "string" },
+              "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$", "description": "Stable repository ID; field name retained for compatibility." },
               "role": {
                 "enum": ["current-owner", "consumer", "provider", "schema-owner", "integration", "other"]
               },

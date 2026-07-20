@@ -159,3 +159,52 @@ product runtime validation was performed.
 The previous three-scope structural model was superseded by standalone/workspace operating
 mode with root/member workspace roles. Local execution: `npm run build` passed and
 `npm test` passed (10 files, 114 tests). No remote CI or product runtime validation was run.
+
+---
+
+## Audit 2026-07-20 — workspace control-repository implementation
+
+Source commit: `846c6f6ac85b0969d5e3ab412b01312c354c1f1c`, branch `dev`, Windows,
+Node.js `v22.16.0`. Scope: extend workspace roots into control repositories that own all
+Poimen artifacts while explicitly registered Git repositories remain read-only discovery
+sources. Existing standalone behavior and workspace command aliases were preserved;
+workspace-member installations were not migrated.
+
+Files inspected included CLI registration, config/init/workspace commands, namespace and
+repository discovery, schemas and validators, project/local/task templates, planner,
+staged executor and rollback boundary, confirmation/preview, adapters, Git-ignore handling,
+package smoke, onboarding documentation, decision log, and prior source-audit entries.
+
+Changed areas: workspace CLI and command implementation; canonical repository binding and
+Git-status probe; project/task schemas; task repository-reference validation; root/task
+templates; README/onboarding/pilot documentation; focused workspace, CLI-alias, and task
+scope tests; D-013; this append-only audit entry.
+
+### Executed evidence
+
+| Check | Status | Evidence |
+|---|---|---|
+| Pre-implementation `npm ci` | EXECUTED-PASS | Exit 0; 94 packages installed, 95 audited, 0 vulnerabilities. |
+| Pre-implementation build | EXECUTED-PASS | `npm run build`, exit 0. |
+| Pre-implementation tests | EXECUTED-PASS | `npm test`, 11 files and 125 tests passed; 0 failed/skipped. |
+| Pre-implementation package smoke | EXECUTED-PASS | Offline installed-package smoke passed; dry-run made zero writes. |
+| Focused workspace tests | EXECUTED-PASS | 10 tests passed using disposable real Git repositories. |
+| Post-implementation build | EXECUTED-PASS | `npm run build`, exit 0. |
+| Post-implementation tests | EXECUTED-PASS | `npm test`, 11 files and 131 tests passed; 0 failed/skipped. |
+| Post-implementation package smoke | EXECUTED-PASS | Offline installed-package smoke passed; dry-run made zero writes. |
+| Diff whitespace check | EXECUTED-PASS | `git diff --check`, exit 0. |
+| Disposable multi-repository pilot | EXECUTED-PASS | Configured namespace `konovo`; registered two Git sources; list/inspect/init/repeat/unavailable/remove exercised. Source README SHA-256 values and Git status were unchanged; zero Poimen-owned entries appeared in either source; knowledge existed only in the control repository. |
+
+### Evidence limits and remaining limitations
+
+- Codex, Claude Code, Gemini CLI, Antigravity CLI, and GitHub Copilot discovery of sibling
+  repositories and filesystem enforcement are `UNAVAILABLE`; generated instructions are not
+  product-runtime verification.
+- Remote CI was not run or inspected.
+- Task repository scope is schema- and semantic-validator-backed framework contract data;
+  Poimen does not centrally orchestrate lifecycle phases or enforce agent filesystem access.
+- Repository removal removes registry and local-binding records but intentionally retains
+  previously generated control-owned knowledge as historical evidence.
+- Symlink/junction and case-insensitive duplicate protection is implemented through native
+  real-path canonicalization; the executed suite covers canonical duplicates on Windows but
+  does not create every junction/permission-failure variant.

@@ -9,6 +9,40 @@ The implemented CLI scope is deliberately small:
 
 Lifecycle workflows are generated guidance and contracts. Poimen does not centrally execute phases or automatically move between them. Every phase is human-invoked, and human review is final.
 
+## Workspace control repositories
+
+Poimen supports both repository-local `standalone` operation and a workspace root that acts
+as a control repository. The control repository owns every Poimen-generated framework,
+configuration, knowledge, task, evidence, adapter, and local-state file. Registered source
+repositories remain independent Git repositories and receive no Poimen files during
+registration, inspection, or knowledge discovery.
+
+```bash
+poimen config --agent codex --namespace konovo --mode workspace --workspace-role root \
+  --repository-id organization-sdlc --workspace-id organization
+poimen workspace repository add --id service-a --name "Service A" --path ../Service-A --dry-run
+poimen workspace repository add --id service-a --name "Service A" --path ../Service-A --yes
+poimen workspace repository list
+poimen workspace repository show --id service-a
+poimen workspace repository inspect --id service-a
+poimen workspace repository init --id service-a --yes
+poimen workspace repository bind --id service-a --path "D:\\Sources\\Service A" --yes
+poimen workspace repository remove --id service-a --yes
+```
+
+`add` creates portable registration metadata. With `--path`, it atomically adds the
+machine-local binding in the same plan. `bind` only creates or replaces the local binding
+for an existing registration. Paths are canonicalized and stored only in the ignored local
+tier. Reported local states are `unbound`, `missing`, `unreadable`, `not-git`, and
+`available`; one unavailable repository does not block unrelated repository operations.
+
+The older `workspace add-repository`, `workspace connect-repository`, and
+`workspace inspect-repository` forms remain compatible aliases. Existing workspace-member
+installations are not silently migrated. Lifecycle files carry repository scope as a
+contract, but generated guidance does not prove coding-agent runtime enforcement. Actual
+coding-agent discovery and sibling-repository access remain unavailable until manually
+verified in each product.
+
 ## Status and adapters
 
 Poimen is a **pre-release pilot**. Its adapter catalog contains Claude Code, OpenAI Codex, Gemini CLI, Antigravity CLI, and GitHub Copilot. Each adapter specification is draft, its materializer is partial, and local product-runtime verification remains pending unless an audit explicitly records an executed pilot. Integrations are definitions only until they are connected and verified; no provider connectivity is implied.

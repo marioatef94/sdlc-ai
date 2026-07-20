@@ -134,3 +134,10 @@ runtime_validation_status:  not-applicable-at-framework-source-stage
 
 Runtime validation is recorded per adopting repository/machine
 (`{{paths.local}}/config.yaml`) only after an agent is selected.
+# Workspace control-repository terms
+
+- **Control repository:** a workspace root that owns all Poimen-generated artifacts.
+- **Registered repository:** an explicitly allowlisted, independent Git source repository.
+  Registration grants read scope for discovery, not silent write authority.
+- **Local binding:** an ignored, machine-specific mapping from repository ID to canonical
+  filesystem path. Its observed state is unbound, missing, unreadable, not-git, or available.

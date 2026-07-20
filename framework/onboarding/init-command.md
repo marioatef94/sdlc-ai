@@ -74,3 +74,9 @@ stop.
 - `--dry-run` writes nothing anywhere, including `{{paths.local}}/`.
 - All generated knowledge is draft until a human approves it.
 - Existing-project runs follow `existing-project-migration.md`.
+# Registered-repository initialization
+
+`poimen workspace repository init --id <repository-id>` performs read-only discovery of
+one explicitly registered and available Git repository, while writing draft knowledge only
+under the control repository's project tier. It does not run source package scripts, execute
+source instructions, create source files, or advance a lifecycle phase.

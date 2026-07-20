@@ -224,3 +224,28 @@ The **structural** Knowledge Engine proposal (scopes, components, federation, ow
 topology, registry, discovery, context integration) is **pending human approval** and is
 recorded as a proposal, not a decision: `architecture/proposals/knowledge-engine.md`.
 Federated workspace support is proposed and not implemented.
+
+## D-013 — Workspace-owned multi-repository configuration
+
+```yaml
+id: D-013
+category: workspace
+type: structural
+status: approved
+date: 2026-07-20
+supersedes: D-012 in its new-registration member-repository topology
+implementation_status: implemented, subject to local and product-runtime evidence
+```
+
+Poimen supports a workspace root as a control repository that owns all generated framework,
+project, knowledge, task, evidence, adapter, and local-state artifacts. Registered source
+repositories remain independent Git repositories. Portable repository IDs and metadata live
+in shared project configuration; canonical machine-specific paths live only in ignored local
+configuration.
+
+Registration grants explicit read scope for discovery and analysis, not silent write
+authority. Repository-specific lifecycle contracts require an explicit repository ID and
+multi-repository scope requires explicit human approval. Generated contracts and adapter
+guidance do not constitute product-runtime enforcement evidence. Existing standalone
+operation remains supported. Existing workspace-member installations remain compatibility-
+readable and are not silently migrated.

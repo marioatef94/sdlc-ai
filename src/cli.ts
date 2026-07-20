@@ -11,7 +11,7 @@ import { Command } from "commander";
 import { createRequire } from "node:module";
 import { runConfigCommand } from "./commands/config-command.js";
 import { runInitCommand } from "./commands/init-command.js";
-import { addWorkspaceRepository, connectRepository, connectWorkspace, inspectRepository, validateWorkspace } from "./commands/workspace-command.js";
+import { addWorkspaceRepository, bindWorkspaceRepository, connectRepository, connectWorkspace, initWorkspaceRepository, inspectRepository, listWorkspaceRepositories, removeWorkspaceRepository, showWorkspaceRepository, validateWorkspace } from "./commands/workspace-command.js";
 import { CliError, Deps } from "./types/index.js";
 import { interactiveConfirm, stdinIsInteractive } from "./ui/confirmation.js";
 import { probeVersion } from "./utils/process-detection.js";
@@ -69,10 +69,18 @@ program
   });
 
 const workspace = program.command("workspace").description("Manage a configured workspace registry and local child references.");
-workspace.command("add-repository").requiredOption("--id <id>").option("--display-name <name>").option("--role <role>").option("--dry-run").option("--yes").action(async (o) => { process.exitCode = await addWorkspaceRepository(process.cwd(), o.id, o, !!o.dryRun, !!o.yes, deps); });
+workspace.command("add-repository").description("Compatibility alias for workspace repository add.").requiredOption("--id <id>").option("--display-name <name>").option("--role <role>").option("--classification <value>").option("--path <path>").option("--dry-run").option("--yes").action(async (o) => { process.exitCode = await addWorkspaceRepository(process.cwd(), o.id, o, !!o.dryRun, !!o.yes, deps); });
 workspace.command("connect-repository").requiredOption("--id <id>").requiredOption("--path <path>").option("--dry-run").option("--yes").action(async (o) => { process.exitCode = await connectRepository(process.cwd(), o.id, o.path, !!o.dryRun, !!o.yes, deps); });
 workspace.command("validate").action(() => { process.exitCode = validateWorkspace(process.cwd(), deps); });
 workspace.command("inspect-repository").requiredOption("--id <id>").action((o) => { process.exitCode = inspectRepository(process.cwd(), o.id, deps); });
+const repository = workspace.command("repository").description("Manage read-only registered source repositories owned by this control repository.");
+repository.command("add").requiredOption("--id <id>").option("--name <name>").option("--classification <value>").option("--path <path>").option("--dry-run").option("--yes").action(async (o) => { process.exitCode = await addWorkspaceRepository(process.cwd(), o.id, { displayName: o.name, classification: o.classification, path: o.path }, !!o.dryRun, !!o.yes, deps); });
+repository.command("bind").requiredOption("--id <id>").requiredOption("--path <path>").option("--dry-run").option("--yes").action(async (o) => { process.exitCode = await bindWorkspaceRepository(process.cwd(), o.id, o.path, !!o.dryRun, !!o.yes, deps); });
+repository.command("list").action(() => { process.exitCode = listWorkspaceRepositories(process.cwd(), deps); });
+repository.command("show").requiredOption("--id <id>").action((o) => { process.exitCode = showWorkspaceRepository(process.cwd(), o.id, deps); });
+repository.command("inspect").requiredOption("--id <id>").action((o) => { process.exitCode = inspectRepository(process.cwd(), o.id, deps); });
+repository.command("init").requiredOption("--id <id>").option("--dry-run").option("--yes").action(async (o) => { process.exitCode = await initWorkspaceRepository(process.cwd(), o.id, !!o.dryRun, !!o.yes, deps); });
+repository.command("remove").requiredOption("--id <id>").option("--dry-run").option("--yes").action(async (o) => { process.exitCode = await removeWorkspaceRepository(process.cwd(), o.id, !!o.dryRun, !!o.yes, deps); });
 program.command("connect").command("workspace").requiredOption("--workspace-id <id>").requiredOption("--workspace-path <path>").option("--dry-run").option("--yes").action(async (o) => { process.exitCode = await connectWorkspace(process.cwd(), o.workspaceId, o.workspacePath, !!o.dryRun, !!o.yes, deps); });
 
 program.parseAsync(process.argv).catch((e: unknown) => {

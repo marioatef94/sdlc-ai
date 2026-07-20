@@ -39,6 +39,18 @@ describe("cli surface", () => {
     expect(i.stdout).toContain("--refresh");
   });
 
+  it("workspace repository commands and compatibility aliases remain discoverable", () => {
+    const workspace = runCli(["workspace", "--help"], os.tmpdir());
+    expect(workspace.status).toBe(0);
+    expect(workspace.stdout).toContain("repository");
+    expect(workspace.stdout).toContain("add-repository");
+    expect(workspace.stdout).toContain("connect-repository");
+    expect(workspace.stdout).toContain("inspect-repository");
+    const repository = runCli(["workspace", "repository", "--help"], os.tmpdir());
+    expect(repository.status).toBe(0);
+    for (const command of ["add", "bind", "list", "show", "inspect", "init", "remove"]) expect(repository.stdout).toContain(command);
+  });
+
   it("poimen --version prints the documented package version", () => {
     const res = runCli(["--version"], os.tmpdir());
     expect(res.status).toBe(0);
