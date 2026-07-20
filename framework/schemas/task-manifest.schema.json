@@ -48,6 +48,8 @@
       "required": ["primary", "affected"],
       "properties": {
         "primary": { "type": "string", "pattern": "^$|^[a-z][a-z0-9-]{1,31}$", "description": "Stable repository ID; explicit for repository-scoped workspace tasks." },
+        "supporting": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" }, "description": "Explicit supporting repository IDs. Absence preserves the affected[] compatibility model." },
+        "scope_expansion_proposals": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["candidate_repository","evidence","expected_impact","approval_status"], "properties": { "candidate_repository": { "type": "string" }, "evidence": { "type": "array", "items": { "type": "string" } }, "expected_impact": { "type": "string" }, "approval_status": { "enum": ["proposed","approved","rejected"] } } } },
         "affected": {
           "type": "array",
           "items": {

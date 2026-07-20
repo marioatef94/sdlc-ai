@@ -25,7 +25,10 @@ poimen workspace repository add --id service-a --name "Service A" --path ../Serv
 poimen workspace repository list
 poimen workspace repository show --id service-a
 poimen workspace repository inspect --id service-a
-poimen workspace repository init --id service-a --yes
+poimen workspace repository configure --id service-a --architecture-type monolith --allow-agent codex --preferred-agent codex --yes
+poimen workspace repository init --id service-a --agent codex --scan full --depth standard --yes
+poimen workspace repository init --id service-a --status
+poimen workspace repository init --id service-a --resume
 poimen workspace repository bind --id service-a --path "D:\\Sources\\Service A" --yes
 poimen workspace repository remove --id service-a --yes
 ```
@@ -35,6 +38,12 @@ machine-local binding in the same plan. `bind` only creates or replaces the loca
 for an existing registration. Paths are canonicalized and stored only in the ignored local
 tier. Reported local states are `unbound`, `missing`, `unreadable`, `not-git`, and
 `available`; one unavailable repository does not block unrelated repository operations.
+
+`configure` records human-asserted classification, ownership, verified commands, and the
+repository's allowed/preferred agent policy. `init` prepares deterministic evidence and a
+resumable control-owned session, emits a native-agent handoff, and stops. The default scan
+is `full/standard`; `feature` and `targeted` require explicit selectors. Taxonomy and final
+knowledge are separate human gates. The CLI does not claim to launch or sandbox every agent.
 
 The older `workspace add-repository`, `workspace connect-repository`, and
 `workspace inspect-repository` forms remain compatible aliases. Existing workspace-member

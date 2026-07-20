@@ -208,3 +208,22 @@ scope tests; D-013; this append-only audit entry.
 - Symlink/junction and case-insensitive duplicate protection is implemented through native
   real-path canonicalization; the executed suite covers canonical duplicates on Windows but
   does not create every junction/permission-failure variant.
+
+---
+
+## Audit 2026-07-20 — resumable registered-repository onboarding implementation
+
+Source baseline: branch `dev`, commit `839d05f257471d8d0d05e17582abce3b02628021`, Windows,
+Node.js `v22.16.0`, npm `10.9.2`, clean worktree. Pre-implementation executed evidence:
+`npm ci` exit 0 (94 packages installed, 95 audited, 0 vulnerabilities); `npm run build`
+exit 0; `npm test` exit 0 (11 files, 131 passed); `npm run test:package` exit 0 (offline
+package smoke passed and isolated dry-run wrote nothing).
+
+Implemented control-owned repository configuration, agent policy, deterministic evidence,
+persisted onboarding sessions, independent scan scope/depth, status/resume/refresh, human
+taxonomy and knowledge gates, stable-ID index/taxonomy schemas, and explicit task supporting
+scope/proposals. Source repositories remain read-only. Native coding-agent discovery,
+filesystem enforcement, and sibling access are `UNAVAILABLE` until manually verified.
+
+Post-implementation automated and pilot evidence is intentionally recorded by the explicit
+testing phase; this implementation entry does not pre-claim those results.

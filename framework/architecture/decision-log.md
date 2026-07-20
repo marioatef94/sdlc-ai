@@ -249,3 +249,37 @@ multi-repository scope requires explicit human approval. Generated contracts and
 guidance do not constitute product-runtime enforcement evidence. Existing standalone
 operation remains supported. Existing workspace-member installations remain compatibility-
 readable and are not silently migrated.
+
+## D-014 — Resumable repository onboarding
+
+```yaml
+id: D-014
+category: knowledge-engine
+type: lifecycle
+status: approved
+date: 2026-07-20
+implementation_status: implemented, subject to testing and native-agent evidence
+```
+
+Repository init is one resumable CLI–agent–human onboarding workflow. The CLI prepares
+deterministic evidence and an adapter-native handoff; native-agent analysis proposes a
+taxonomy; taxonomy and final knowledge each require explicit human approval. Generated
+contracts do not prove product-runtime enforcement.
+
+## D-015 — Modular evidence-backed repository knowledge
+
+Repository knowledge is modular, stable-ID-based, index-first, and evidence-backed. Index
+metadata selects bodies without recursive bulk loading. Approved IDs do not change through
+filename changes without an explicit migration.
+
+## D-016 — Topology, classification, and task scope are distinct
+
+Workspace topology does not determine application architecture. Human-confirmed repository
+classification is preserved. Task primary/supporting repositories are explicit, and
+relationships only support a proposed human-approved scope expansion.
+
+## D-017 — Independent scan controls and refresh
+
+Scan scope (`full`, `business`, `technical`, `feature`, `targeted`), scan depth (`inventory`,
+`standard`, `deep`), and refresh are independent. Initial onboarding defaults to
+`full/standard`; refresh preserves approved knowledge until review.

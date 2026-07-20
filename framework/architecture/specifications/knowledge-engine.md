@@ -202,3 +202,14 @@ resolved here):**
 
 Reconciliation of the behavioral and structural layers into a single implemented Knowledge
 Engine is future work, gated on approval of the structural proposal.
+# Registered-repository onboarding extension
+
+The implemented workspace control-repository extension stores repository configuration,
+evidence manifests, resumable initialization sessions, taxonomy proposals, modular knowledge
+indexes/items, and handoffs under the control repository's project tier. Stable knowledge IDs
+are independent of paths. Repository/task scope is resolved before index selection; indexes
+are read before bodies. Source repositories are evidence sources and receive no Poimen files.
+
+Initialization preparation is deterministic CLI behavior. Taxonomy proposal and detailed
+knowledge drafting are adapter-native analysis behavior with explicit human gates. This
+contract generates guidance; it is not uniform product-runtime orchestration or enforcement.

@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { parse as parseYaml } from "yaml";
 import { cleanup, makeDeps, makeRepo, snapshot, snapshotsEqual } from "../helpers.js";
 import { runConfigCommand } from "../../src/commands/config-command.js";
-import { addWorkspaceRepository, bindWorkspaceRepository, connectRepository, initWorkspaceRepository, inspectRepository, listWorkspaceRepositories, removeWorkspaceRepository, showWorkspaceRepository, validateWorkspace } from "../../src/commands/workspace-command.js";
+import { addWorkspaceRepository, bindWorkspaceRepository, configureWorkspaceRepository, connectRepository, initWorkspaceRepository, inspectRepository, listWorkspaceRepositories, removeWorkspaceRepository, showWorkspaceRepository, validateWorkspace } from "../../src/commands/workspace-command.js";
 
 const dirs: string[] = [];
 afterEach(() => { while (dirs.length) cleanup(dirs.pop()!); });
@@ -62,6 +62,28 @@ describe("workspace control repository", () => {
   it("repository init writes knowledge only under the control repository and is idempotent", async () => {
     const root = await control(); const source = gitRepo(); await addWorkspaceRepository(root, "service-a", { path: source }, false, true, makeDeps().deps); const sourceBefore = snapshot(source); const dry = makeDeps(); expect(await initWorkspaceRepository(root, "service-a", true, false, dry.deps)).toBe(0); expect(fs.existsSync(path.join(root, ".konovo-project/knowledge/repositories/service-a/overview.md"))).toBe(false);
     expect(await initWorkspaceRepository(root, "service-a", false, true, makeDeps().deps)).toBe(0); const after = snapshot(root); const again = makeDeps(); expect(await initWorkspaceRepository(root, "service-a", false, true, again.deps)).toBe(0); expect(again.output.join("\n")).toContain("No changes are required."); expect(snapshotsEqual(after, snapshot(root))).toBe(true); expect(snapshotsEqual(sourceBefore, snapshot(source))).toBe(true);
+  });
+
+  it("configures human classification and repository agent policy without local paths", async () => {
+    const root = await control(); await addWorkspaceRepository(root, "service-a", { classification: "legacy-api" }, false, true, makeDeps().deps);
+    await expect(configureWorkspaceRepository(root, "service-a", { allowedAgents: ["codex"] }, false, true, makeDeps().deps)).rejects.toThrow("not enabled");
+    expect(await configureWorkspaceRepository(root, "service-a", { repositoryType: "application", architectureType: "monolith", businessRole: "backend", allowedAgents: ["claude-code"], preferredAgent: "claude-code" }, false, true, makeDeps().deps)).toBe(0);
+    const project = parseYaml(fs.readFileSync(path.join(root, ".konovo-project/project.yaml"), "utf8")); const configured = project.workspace.repositories[0];
+    expect(configured.classification).toMatchObject({ repository_type: "application", architecture_type: "monolith", business_role: "backend", source: "human", status: "confirmed" }); expect(configured.agents).toEqual({ allowed: ["claude-code"], preferred: "claude-code" }); expect(JSON.stringify(configured)).not.toContain(root);
+  });
+
+  it("prepares resumable evidence with explicit scope/depth and reports status", async () => {
+    const root = await control(); const source = gitRepo(); await addWorkspaceRepository(root, "service-a", { path: source }, false, true, makeDeps().deps); const before = snapshot(source); const t = makeDeps();
+    expect(await initWorkspaceRepository(root, "service-a", false, true, t.deps, { scan: "technical", depth: "inventory" })).toBe(0); expect(t.output.join("\n")).toContain("Initialization stage: evidence-prepared");
+    const sessions = fs.readdirSync(path.join(root, ".konovo-project/knowledge/repositories/service-a/sessions")); expect(sessions).toHaveLength(1); const session = parseYaml(fs.readFileSync(path.join(root, ".konovo-project/knowledge/repositories/service-a/sessions", sessions[0]), "utf8")); expect(session.scan).toMatchObject({ scope: "technical", depth: "inventory" }); expect(session.stage).toBe("evidence-prepared");
+    const status = makeDeps(); expect(await initWorkspaceRepository(root, "service-a", false, false, status.deps, { status: true })).toBe(0); expect(status.output.join("\n")).toContain("Initialization stage: evidence-prepared"); expect(snapshotsEqual(before, snapshot(source))).toBe(true);
+  });
+
+  it("enforces feature/target selectors and keeps broad/deep controls independent", async () => {
+    const root = await control(); const source = gitRepo(); await addWorkspaceRepository(root, "service-a", { path: source }, false, true, makeDeps().deps);
+    await expect(initWorkspaceRepository(root, "service-a", true, false, makeDeps().deps, { scan: "feature", depth: "deep" })).rejects.toThrow("--feature");
+    await expect(initWorkspaceRepository(root, "service-a", true, false, makeDeps().deps, { scan: "targeted", depth: "standard" })).rejects.toThrow("--target");
+    const preview = makeDeps(); expect(await initWorkspaceRepository(root, "service-a", true, false, preview.deps, { scan: "feature", depth: "deep", feature: "src" })).toBe(0); expect(preview.output.join("\n")).toContain("Scan: feature/deep"); expect(preview.output.join("\n")).toContain("Dry run: no files were changed.");
   });
 
   it("remove deletes only Poimen-owned registration and binding metadata", async () => {

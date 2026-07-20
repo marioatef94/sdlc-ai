@@ -43,6 +43,14 @@ context-policy.md loading categories).
 
 ## Hierarchical knowledge discovery
 
+For a repository-scoped workspace task, resolve `repositories.primary` and explicit
+`repositories.supporting` first. Read only that repository's YAML index under
+`{{paths.project}}/knowledge/repositories/<id>/index.yaml`; match stable IDs, summaries,
+triggers, relationships, and changed paths, then load selected bodies. A registered
+relationship is not task scope. Another repository may be proposed through a scope-expansion
+record, but is not loaded until a human approves it. This repository-index route coexists
+with the standalone service-index route below.
+
 Knowledge candidates are discovered through the hierarchy — never by scanning the
 knowledge directory:
 

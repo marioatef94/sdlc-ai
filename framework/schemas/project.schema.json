@@ -20,7 +20,7 @@
   "properties": {
     "mode": { "enum": ["standalone", "workspace"] },
     "repository": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" } } },
-    "workspace": { "type": "object", "additionalProperties": false, "required": ["id", "role"], "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" }, "role": { "enum": ["root", "member"] }, "repositories": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" }, "display_name": { "type": "string" }, "role": { "type": "string" }, "classification": { "type": "string", "minLength": 1 }, "enabled": { "type": "boolean" } } } } } },
+    "workspace": { "type": "object", "additionalProperties": false, "required": ["id", "role"], "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" }, "role": { "enum": ["root", "member"] }, "repositories": { "type": "array", "items": { "$ref": "#/$defs/workspaceRepository" } } } },
     "schema_version": {
       "type": "integer",
       "const": 1
@@ -175,6 +175,18 @@
     { "if": { "properties": { "mode": { "const": "workspace" }, "workspace": { "properties": { "role": { "const": "member" } }, "required": ["role"] } } }, "then": { "properties": { "workspace": { "not": { "required": ["repositories"] } } } } }
   ],
   "$defs": {
+    "workspaceRepository": {
+      "type": "object", "additionalProperties": false, "required": ["id"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" }, "display_name": { "type": "string" }, "role": { "type": "string" }, "enabled": { "type": "boolean" },
+        "classification": { "oneOf": [{ "type": "string", "minLength": 1 }, { "type": "object", "additionalProperties": false, "required": ["source", "status"], "properties": { "repository_type": { "type": "string" }, "architecture_type": { "type": "string" }, "business_role": { "type": "string" }, "deployment_model": { "type": "string" }, "source": { "const": "human" }, "status": { "const": "confirmed" } } }] },
+        "ownership": { "type": "object", "additionalProperties": false, "required": ["owner", "source", "status"], "properties": { "owner": { "type": "string", "minLength": 1 }, "source": { "const": "human" }, "status": { "const": "confirmed" } } },
+        "agents": { "type": "object", "additionalProperties": false, "required": ["allowed"], "properties": { "allowed": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" } }, "preferred": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" } } },
+        "knowledge": { "type": "object", "additionalProperties": false, "required": ["initialization_status"], "properties": { "initialization_status": { "enum": ["registered", "evidence-prepared", "taxonomy-proposed", "taxonomy-approved", "knowledge-drafted", "knowledge-reviewed", "initialized", "incomplete", "blocked", "stale", "conflicted"] } } },
+        "relationships": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["repository_id", "status"], "properties": { "repository_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" }, "status": { "enum": ["proposed", "approved", "rejected"] } } } },
+        "verified_commands": { "type": "object", "additionalProperties": false, "properties": { "build": { "type": "string" }, "test": { "type": "string" } } }
+      }
+    },
     "nullableTimestamp": {
       "type": ["string", "null"],
       "description": "ISO-8601 timestamp or null when the event has not occurred.",

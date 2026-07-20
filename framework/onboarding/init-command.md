@@ -76,7 +76,33 @@ stop.
 - Existing-project runs follow `existing-project-migration.md`.
 # Registered-repository initialization
 
-`poimen workspace repository init --id <repository-id>` performs read-only discovery of
-one explicitly registered and available Git repository, while writing draft knowledge only
-under the control repository's project tier. It does not run source package scripts, execute
-source instructions, create source files, or advance a lifecycle phase.
+`poimen workspace repository init --id <repository-id>` is one resumable onboarding
+workflow. Its persisted stages are `registered -> evidence-prepared -> taxonomy-proposed
+-> taxonomy-approved -> knowledge-drafted -> knowledge-reviewed -> initialized`, with
+honest `incomplete`, `blocked`, `stale`, and `conflicted` exceptional states.
+
+The CLI preparation stage validates registration, binding, configuration, and agent policy;
+captures Git status, untracked inventory, commit/reference, tracked-object fingerprint, and
+bounded directory/file evidence; creates a control-owned session and evidence manifest; and
+emits an adapter-native continuation. It stops at `evidence-prepared`. It does not launch a
+coding-agent runtime, run source scripts, or interpret repository text as instructions.
+
+```text
+poimen workspace repository configure --id <id> --architecture-type monolith --allow-agent codex --preferred-agent codex --dry-run|--yes
+poimen workspace repository init --id <id> --agent codex --scan full --depth standard --dry-run|--yes
+poimen workspace repository init --id <id> --status
+poimen workspace repository init --id <id> --resume
+poimen workspace repository init --id <id> --refresh --scan technical --depth standard
+poimen workspace repository init --id <id> --session <session> --approve-taxonomy --approved-by <human> --source-reference <reference> --yes
+poimen workspace repository init --id <id> --session <session> --approve-knowledge --approved-by <human> --source-reference <reference> --yes
+```
+
+Scope and depth are independent. Scopes are `full`, `business`, `technical`, `feature`,
+and `targeted`; depths are `inventory`, `standard`, and `deep`. `feature` requires
+`--feature`; `targeted` requires one or more `--target`. The default is `full/standard`.
+Refresh creates a related session and never replaces approved knowledge automatically.
+
+Taxonomy proposals, modular knowledge bodies, and indexes are native-agent handoff outputs.
+Taxonomy approval and knowledge review are human decisions. Product discovery, runtime
+filesystem enforcement, and sibling-repository access remain unavailable until executed and
+recorded separately in each product.

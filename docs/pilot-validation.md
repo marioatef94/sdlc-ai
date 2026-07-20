@@ -61,3 +61,14 @@ and `remove`. Snapshot source content and inspect Git status before and after; t
 alone are insufficient evidence. Confirm all generated knowledge remains under the control
 repository. Coding-agent sibling access is `UNAVAILABLE` unless the scenario is executed
 inside that specific product.
+
+For the onboarding pilot, configure repository classification and `allowed`/`preferred`
+agent policy, then prepare a `full/standard` session for the backend repository. Inspect the
+evidence manifest and proposed taxonomy, record taxonomy approval, produce modular draft
+business and technical items through the selected native agent, and record knowledge review.
+Verify the confirmed architecture was not overwritten by discovered modules. Then run a
+feature/deep session and technical/standard refresh. For a task whose primary repository is
+the backend, verify the frontend index is not loaded and any expansion is merely proposed.
+Before and after every operation compare commit, Git status, tracked fingerprint, untracked
+inventory, and a content snapshot for both sources. Record actual Codex discovery and sibling
+access as `UNAVAILABLE` until manually executed in Codex.

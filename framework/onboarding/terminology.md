@@ -141,3 +141,9 @@ Runtime validation is recorded per adopting repository/machine
   Registration grants read scope for discovery, not silent write authority.
 - **Local binding:** an ignored, machine-specific mapping from repository ID to canonical
   filesystem path. Its observed state is unbound, missing, unreadable, not-git, or available.
+- **Repository classification:** human-asserted repository type, architecture type, business
+  role, and deployment model. Workspace topology does not infer architecture.
+- **Initialization session:** a stable persisted record of an initial or refresh onboarding
+  attempt, including source snapshot, scan controls, handoff, approvals, and results.
+- **Scan scope / scan depth:** independent controls for subject breadth and inspection detail.
+- **Knowledge ID:** stable identity independent of a knowledge item's current file path.

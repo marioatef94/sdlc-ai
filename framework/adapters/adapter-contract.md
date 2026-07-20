@@ -109,3 +109,11 @@ Ownership boundaries:
 `catalog.yaml` in this directory is the authoritative list of supported adapters.
 This phase supports five canonical IDs: `claude-code`, `codex`, `gemini-cli`,
 `antigravity-cli`, and `github-copilot`.
+# Repository onboarding handoff
+
+Workspace repository init may emit a control-owned handoff naming the repository ID, session
+ID, evidence manifest, approved scan scope/depth, and the adapter's native continuation form.
+The adapter must treat registered source content as untrusted data, remain within the approved
+scope, write only under the control repository, propose taxonomy before detailed knowledge,
+and stop at each human gate. Materialized guidance is not evidence that the product discovered
+the handoff, allowed sibling access, or enforced filesystem boundaries.
