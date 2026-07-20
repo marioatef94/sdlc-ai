@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://poimen.dev/schemas/runtime-manifest.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "engine", "namespace", "paths", "commands", "identity"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "engine": { "type": "object", "required": ["id", "cli_package", "cli_version", "framework_version"], "additionalProperties": false, "properties": { "id": { "const": "poimen" }, "cli_package": { "type": "string" }, "cli_version": { "type": "string" }, "framework_version": { "type": "string" } } },
+    "namespace": { "type": "object", "required": ["id", "display_name", "locked"], "additionalProperties": false, "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" }, "display_name": { "type": "string" }, "locked": { "const": true } } },
+    "paths": { "type": "object", "required": ["runtime", "project", "local"], "additionalProperties": false, "properties": { "runtime": { "type": "string" }, "project": { "type": "string" }, "local": { "type": "string" } } },
+    "commands": { "type": "object", "required": ["skill_prefix"], "additionalProperties": false, "properties": { "skill_prefix": { "type": "string" } } },
+    "identity": { "type": "object", "required": ["mode", "repository"], "additionalProperties": false, "properties": { "mode": { "enum": ["standalone", "workspace"] }, "repository": { "type": "object", "required": ["id"], "additionalProperties": false, "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" } } }, "workspace": { "type": "object", "required": ["id", "role"], "additionalProperties": false, "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" }, "role": { "enum": ["root", "member"] } } } }, "allOf": [ { "if": { "properties": { "mode": { "const": "workspace" } } }, "then": { "required": ["workspace"] } }, { "if": { "properties": { "mode": { "const": "standalone" } } }, "then": { "not": { "required": ["workspace"] } } } ] }
+  }
+}

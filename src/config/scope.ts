@@ -4,8 +4,10 @@ import { CliError, ValidationFailure } from "../types/index.js";
 
 export type OperatingMode = "standalone" | "workspace";
 export type WorkspaceRole = "root" | "member";
-export interface ScopeIdentity { mode: OperatingMode; repositoryId: string; workspaceId?: string; workspaceRole?: WorkspaceRole; }
-export interface NormalizedOperatingIdentity { mode: OperatingMode; repositoryId?: string; workspaceId?: string; workspaceRole?: WorkspaceRole; source: "current" | "legacy"; missingFields: string[]; }
+export interface CompleteOperatingIdentity { mode: OperatingMode; repositoryId: string; workspaceId?: string; workspaceRole?: WorkspaceRole; }
+export type ScopeIdentity = CompleteOperatingIdentity;
+export type MissingIdentityField = "repositoryId" | "workspaceId" | "workspaceRole";
+export interface NormalizedOperatingIdentity { mode: OperatingMode; repositoryId?: string; workspaceId?: string; workspaceRole?: WorkspaceRole; source: "current" | "legacy"; missingFields: MissingIdentityField[]; }
 export interface InferredIdentity { value: string; evidence: string; confidence: "high" | "medium" | "ambiguous"; fallback?: boolean; }
 export type IdentityInferenceResult = { status: "resolved"; candidate: InferredIdentity } | { status: "ambiguous"; candidates: InferredIdentity[]; reason: string } | { status: "unavailable"; reason: string };
 const ID = /^[a-z][a-z0-9-]{1,31}$/;
@@ -16,27 +18,38 @@ export function normalizeId(value: string): string | undefined {
   const normalized = value.replace(/^@[^/]+\//, "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   return ID.test(normalized) ? normalized : undefined;
 }
-/** Compatibility reader: it never writes a legacy structural form. */
-export function identityFromProject(project: any): ScopeIdentity | undefined {
-  if (project?.mode) return { mode: project.mode, repositoryId: project.repository?.id, workspaceId: project.workspace?.id, workspaceRole: project.workspace?.role };
-  const old = project?.scope;
-  if (!old) return undefined;
-  if (old.type === "standalone") return old.id ? { mode: "standalone", repositoryId: old.id } : undefined;
-  // The old workspace form had no repository identity. Do not fabricate one.
-  if (old.type === "workspace") return undefined;
-  if (old.type === "repository") return { mode: "workspace", repositoryId: old.id, workspaceId: old.workspace?.id, workspaceRole: "member" };
-  return undefined;
-}
-export function normalizeOperatingIdentity(project: any): NormalizedOperatingIdentity | undefined {
-  if (project?.mode) { const i = identityFromProject(project)!; return { ...i, source: "current", missingFields: [!i.repositoryId && "repositoryId", i.mode === "workspace" && !i.workspaceId && "workspaceId", i.mode === "workspace" && !i.workspaceRole && "workspaceRole"].filter(Boolean) as string[] }; }
+export function readNormalizedOperatingIdentity(project: any): NormalizedOperatingIdentity | undefined {
+  if (project?.mode) {
+    const mode = project.mode as OperatingMode;
+    const identity = { mode, repositoryId: project.repository?.id, workspaceId: project.workspace?.id, workspaceRole: project.workspace?.role };
+    const missingFields: MissingIdentityField[] = [];
+    if (!identity.repositoryId) missingFields.push("repositoryId");
+    if (mode === "workspace" && !identity.workspaceId) missingFields.push("workspaceId");
+    if (mode === "workspace" && !identity.workspaceRole) missingFields.push("workspaceRole");
+    return { ...identity, source: "current", missingFields };
+  }
   const old = project?.scope; if (!old) return undefined;
-  if (old.type === "standalone") return { mode: "standalone", source: "legacy", missingFields: ["repositoryId"] };
+  if (old.type === "standalone") return { mode: "standalone", repositoryId: old.id, source: "legacy", missingFields: old.id ? [] : ["repositoryId"] };
   if (old.type === "workspace") return { mode: "workspace", workspaceId: old.id, workspaceRole: "root", source: "legacy", missingFields: ["repositoryId"] };
-  if (old.type === "repository") return { mode: "workspace", repositoryId: old.id, workspaceId: old.workspace?.id, workspaceRole: "member", source: "legacy", missingFields: [] };
+  if (old.type === "repository") {
+    const missingFields: MissingIdentityField[] = [];
+    if (!old.id) missingFields.push("repositoryId");
+    if (!old.workspace?.id) missingFields.push("workspaceId");
+    return { mode: "workspace", repositoryId: old.id, workspaceId: old.workspace?.id, workspaceRole: "member", source: "legacy", missingFields };
+  }
   return undefined;
 }
+export const normalizeOperatingIdentity = readNormalizedOperatingIdentity;
+export function readCompleteCurrentIdentity(project: any): CompleteOperatingIdentity | undefined {
+  const normalized = readNormalizedOperatingIdentity(project);
+  if (!normalized || normalized.source !== "current" || normalized.missingFields.length > 0) return undefined;
+  if (normalized.mode === "workspace") return { mode: "workspace", repositoryId: normalized.repositoryId!, workspaceId: normalized.workspaceId!, workspaceRole: normalized.workspaceRole! };
+  return { mode: "standalone", repositoryId: normalized.repositoryId! };
+}
+/** @deprecated Choose the normalized or complete reader explicitly. */
+export const identityFromProject = readCompleteCurrentIdentity;
 export function inferRepositoryId(root: string, project?: any): InferredIdentity | undefined {
-  const existing = identityFromProject(project); if (existing?.repositoryId && normalizeId(existing.repositoryId)) return { value: existing.repositoryId, evidence: "existing Poimen repository identity", confidence: "high" };
+  const existing = readNormalizedOperatingIdentity(project); if (existing?.repositoryId && normalizeId(existing.repositoryId)) return { value: existing.repositoryId, evidence: "existing Poimen repository identity", confidence: "high" };
   try { const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")); const id = normalizeId(pkg.name ?? ""); if (id) return { value: id, evidence: "package.json name", confidence: "high" }; } catch { /* absent/unusable */ }
   const id = normalizeId(path.basename(path.resolve(root))); return id ? { value: id, evidence: "repository directory name", confidence: "medium", fallback: true } : undefined;
 }
@@ -47,7 +60,7 @@ export function workspaceInference(local: any): IdentityInferenceResult {
   return { status: "unavailable", reason: "no local workspace connection is configured" };
 }
 export function inferWorkspaceId(root: string, role: WorkspaceRole, repositoryId: string, project?: any, local?: any): InferredIdentity | undefined {
-  const existing = identityFromProject(project); if (existing?.workspaceId && normalizeId(existing.workspaceId)) return { value: existing.workspaceId, evidence: "existing compatible workspace identity", confidence: "high" };
+  const existing = readNormalizedOperatingIdentity(project); if (existing?.workspaceId && normalizeId(existing.workspaceId)) return { value: existing.workspaceId, evidence: "existing compatible workspace identity", confidence: "high" };
   if (project?.scope?.type === "workspace" && normalizeId(project.scope.id)) return { value: project.scope.id, evidence: "legacy workspace identity", confidence: "high" };
   if (role === "member") {
     for (const [id, connection] of Object.entries<any>(local?.workspace_connections ?? {})) if (connection?.path && normalizeId(id)) return { value: id, evidence: "explicit local workspace connection", confidence: "high" };
@@ -56,7 +69,9 @@ export function inferWorkspaceId(root: string, role: WorkspaceRole, repositoryId
   const fromRepo = normalizeId(repositoryId); return fromRepo ? { value: fromRepo, evidence: "repository ID (workspace-root fallback)", confidence: "medium", fallback: true } : undefined;
 }
 export function validateIdentity(project: any, local?: any, manifest?: any): void {
-  const problems: string[] = []; const identity = identityFromProject(project);
+  const problems: string[] = []; const normalized = readNormalizedOperatingIdentity(project);
+  if (normalized?.source === "legacy") return;
+  const identity = readCompleteCurrentIdentity(project);
   if (!identity) { if (project?.mode || project?.repository) problems.push("mode and repository.id are required"); else return; }
   else {
     if (!["standalone", "workspace"].includes(identity.mode)) problems.push("mode must be standalone or workspace");

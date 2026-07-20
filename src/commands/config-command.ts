@@ -20,7 +20,7 @@ import { localPath, projectPath, runtimePath } from "../framework/paths.js";
 import { buildRuntimeManifest, serializeRuntimeManifest } from "../config/manifest.js";
 import { loadCliPackageInfo } from "../utils/cli-package.js";
 import { readTextIfExists } from "../utils/filesystem.js";
-import { ScopeIdentity, assertRepositoryId, assertWorkspaceId, identityFromProject, inferRepositoryId, inferWorkspaceId, normalizeOperatingIdentity, validateIdentity, workspaceInference } from "../config/scope.js";
+import { ScopeIdentity, assertRepositoryId, assertWorkspaceId, readCompleteCurrentIdentity, inferRepositoryId, inferWorkspaceId, readNormalizedOperatingIdentity, validateIdentity, workspaceInference } from "../config/scope.js";
 
 export interface ConfigOptions {
   agent: string;
@@ -59,6 +59,7 @@ export async function runConfigCommand(
   const nsResult = resolveNamespace(target, opts, deps);
   if (nsResult === undefined) return 1; // resolveNamespace already reported the error
   const ns = nsResult;
+  if (blockLegacyConfiguration(target, ns, deps)) return 1;
   const scope = resolveIdentity(target, ns, opts, deps);
 
   const descriptor = loadAdapterDescriptor(ctx, opts.agent);
@@ -236,13 +237,13 @@ function postValidate(ctx: FrameworkContext, ns: NamespaceContext, target: Targe
 function resolveIdentity(target: TargetRepositoryContext, ns: NamespaceContext, opts: ConfigOptions, deps: Deps): ScopeIdentity {
   const existingText = readTextIfExists(path.join(target.root, projectPath(ns, "project.yaml")));
   const existingProject = existingText ? parseYaml(existingText) : undefined;
-  const normalized = normalizeOperatingIdentity(existingProject);
+  const normalized = readNormalizedOperatingIdentity(existingProject);
   const mode = opts.mode ?? normalized?.mode ?? "standalone";
   if (!["standalone", "workspace"].includes(mode)) throw new CliError(`Invalid mode "${mode}". Use standalone or workspace.`);
   const role = mode === "workspace" ? (opts.workspaceRole ?? normalized?.workspaceRole ?? "root") : undefined;
   if (role && !["root", "member"].includes(role)) throw new CliError(`Invalid workspace role "${role}". Use root or member.`);
   if (mode === "standalone" && (opts.workspaceId || opts.workspaceRole)) throw new CliError("Workspace options are valid only with --mode workspace.");
-  const current = identityFromProject(existingProject);
+  const current = readCompleteCurrentIdentity(existingProject);
   const inferredRepo = opts.repositoryId === undefined;
   const repository = opts.repositoryId ? { value: opts.repositoryId, evidence: "explicit --repository-id", confidence: "high" as const } : inferRepositoryId(target.root, existingProject);
   if (!repository) throw new CliError("Repository ID could not be inferred safely. Pass --repository-id <id>.");
@@ -260,9 +261,25 @@ function resolveIdentity(target: TargetRepositoryContext, ns: NamespaceContext, 
   }
   const desired: ScopeIdentity = { mode, repositoryId: repository.value, ...(mode === "workspace" ? { workspaceId: workspace!.value, workspaceRole: role! } : {}) };
   if (current && (current.mode !== desired.mode || current.repositoryId !== desired.repositoryId || current.workspaceId !== desired.workspaceId || current.workspaceRole !== desired.workspaceRole)) throw new CliError("Changing operating identity after first configuration is not supported. A dedicated migration workflow is required. No files were changed.");
-  if (normalized?.source === "legacy") deps.out("Legacy structural configuration was read compatibly; no migration is performed by this command.");
   deps.out("Operating identity preview:");
   deps.out(`  Repository ID: ${repository.value}`); deps.out(`  Evidence: ${repository.evidence}`); deps.out(`  Confidence: ${repository.confidence}` + (repository.fallback ? " (fallback)" : ""));
   if (workspace) { deps.out(`  Workspace ID: ${workspace.value}`); deps.out(`  Evidence: ${workspace.evidence}`); deps.out(`  Confidence: ${workspace.confidence}` + (workspace.fallback ? " (fallback)" : "")); deps.out(`  Workspace role: ${role}`); }
   return desired;
+}
+
+function blockLegacyConfiguration(target: TargetRepositoryContext, ns: NamespaceContext, deps: Deps): boolean {
+  const text = readTextIfExists(path.join(target.root, projectPath(ns, "project.yaml")));
+  if (text === undefined) return false;
+  let project: unknown;
+  try { project = parseYaml(text); } catch { return false; }
+  if (readNormalizedOperatingIdentity(project)?.source !== "legacy") return false;
+  deps.err("Legacy Poimen structural configuration was detected.");
+  deps.err("");
+  deps.err("The configuration was read for compatibility, but this command will not");
+  deps.err("silently migrate it to the current operating model.");
+  deps.err("");
+  deps.err("An explicit migration workflow is required.");
+  deps.err("");
+  deps.err("No files were changed.");
+  return true;
 }
