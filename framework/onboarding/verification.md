@@ -87,10 +87,26 @@ needs (`required-by-current-phase`).
 | Descriptor | `.poimen/adapters/<id>/adapter.yaml` exists and lists generated files |
 | Materialization | All generated files for enabled agents exist and match the descriptor |
 | Manual-only policy | Claude skills carry `disable-model-invocation: true`; Codex shared skills carry `agents/openai.yaml` with `allow_implicit_invocation: false`; Gemini CLI commands/shared skills and Antigravity/Copilot shared guidance state explicit-only invocation |
-| Runtime | The agent runtime is installed and can list the Poimen skills |
+| Runtime | The adapter-defined version command executes successfully and its output matches the adapter's version contract |
 
 If the runtime is not locally installed, runtime verification is **pending**, not PASS.
-Record verification results (status + timestamp) in `{{paths.local}}/config.yaml`.
+Record verification results (status + timestamp, and detected version after a successful
+match) in `{{paths.local}}/config.yaml`. Runtime verification is adapter-driven and
+machine-local. It is optional during configuration: a genuine detection, execution, timeout,
+or output-validation failure remains pending and does not block materialization.
+
+### Windows runtime troubleshooting
+
+Windows package managers can place several launchers on `PATH`, such as an extensionless npm
+shim followed by a working `.cmd` file. Poimen does not trust the first `where.exe` line. It
+normalizes and deduplicates all results, evaluates compatible `.exe`, `.cmd`, and `.bat`
+launchers, and tries the next one after a failed version invocation. Extensionless and `.ps1`
+shims are not preferred over those launchers. `.cmd` and `.bat` files run through `cmd.exe`
+with separate path and argument values, including when the installation path contains spaces.
+
+For diagnosis, compare `where.exe <command>` with `<command> --version`. A pending result
+means no compatible candidate both exited successfully and produced adapter-recognized
+version output; it does not prevent optional configuration from completing.
 
 ## Lifecycle preflight (lightweight)
 

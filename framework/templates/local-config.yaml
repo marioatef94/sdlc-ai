@@ -34,6 +34,7 @@ namespace_id: poimen
 #     installed: false
 #     available: false
 #     verification_status: pending   # pending | passed | failed
+#     version: 2.1.205                # only after successful adapter-defined version verification
 #     verified_at: null              # ISO-8601 timestamp
 #     model_mapping: {}              # capability profile -> concrete model id.
 #                                    # Concrete provider/model mappings live ONLY

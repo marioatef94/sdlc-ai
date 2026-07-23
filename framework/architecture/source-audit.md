@@ -265,3 +265,26 @@ Executed locally on Windows after the final change: `npm run build` exit 0; `npm
 with 11 files and 146 tests passed; `npm run test:package` exit 0 with offline installation
 and zero-write isolated dry-run; `git diff --check` exit 0. No native coding-agent product was
 launched, so actual product discovery and runtime enforcement remain unavailable.
+
+---
+
+## Audit 2026-07-23 — Windows agent-runtime launcher detection
+
+Confirmed root cause: `src/utils/process-detection.ts` split `where.exe` output and selected
+the first non-empty line with `.find(Boolean)`. For npm-installed Claude Code this selected
+the extensionless shim and never evaluated the following working `claude.cmd`. The batch
+path also constructed one quoted `/c` command string.
+
+The focused correction collects, normalizes, and case-insensitively deduplicates all Windows
+candidates; retains compatible `.exe`, `.cmd`, and `.bat` launchers; retries after failure;
+and invokes batch launchers through `cmd.exe` with explicit argument values. Configuration
+now consumes adapter runtime metadata, requires both exit zero and adapter-recognized version
+output, and records the captured version only in ignored local state. Optional verification
+failure remains non-blocking. Linux and macOS retain direct executable invocation.
+
+Deterministic tests mock platform and process execution, including the exact extensionless-
+then-`.cmd` Claude scenario; CI does not require Claude Code or another agent runtime.
+Executed locally on Windows: `npm run build` exit 0; `npm test` exit 0 with 12 files and
+159 tests passed; `npm run test:package` exit 0 with offline installation and zero-write
+isolated dry-run; `git diff --check` exit 0. A separate local production-probe observation
+returned Claude Code `2.1.205`; deterministic automated coverage remains fully mocked.

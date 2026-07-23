@@ -316,3 +316,24 @@ address a repository rather than a session. Automatic resolution is permitted on
 exactly one compatible active session; ambiguity is never resolved silently. Session IDs are
 advanced disambiguation and automation inputs. Standalone status guidance and prepared
 workspace continuation are explicit modes of the same native init workflow.
+
+## D-020 — Adapter-driven machine-local runtime verification
+
+```yaml
+id: D-020
+category: adapters
+type: behavioral
+status: approved
+date: 2026-07-23
+implementation_status: implemented, subject to human review
+```
+
+Agent runtime detection consumes the selected adapter's command, version invocation, and
+version-output contract. Successful command execution plus recognized output is required
+before `installed` and `available` become true; the captured version and verification state
+remain machine-local.
+
+Windows discovery evaluates all normalized, deduplicated `where.exe` candidates and selects
+only compatible `.exe`, `.cmd`, and `.bat` launchers, trying later candidates after failures.
+Batch files execute through `cmd.exe` with path and argument values kept separate. Optional
+runtime verification failure remains pending and never blocks configuration materialization.

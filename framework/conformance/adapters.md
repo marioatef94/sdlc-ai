@@ -144,3 +144,26 @@ Required future conformance tests for adapter materializers
 - Failure meaning: framework/local tier separation broken.
 - Required evidence: scan report of descriptor fields.
 - Implementation status: specified
+
+## CONF-ADP-011 — Runtime version verification is safe and adapter-driven
+
+- Purpose: prove Windows launcher discovery cannot create a false unavailable or installed
+  result and does not interpolate untrusted shell command strings.
+- Preconditions: mocked Windows platform and process execution; adapter descriptor with an
+  explicit command, version invocation, and output pattern.
+- Inputs: multiple normalized `where.exe` results containing extensionless, `.ps1`, `.exe`,
+  `.cmd`, and `.bat` candidates, including duplicate casing and paths with spaces.
+- Execution expectation: compatible launchers are tried in discovery order; a failed
+  compatible candidate falls through; batch launchers use `cmd.exe` with separate arguments.
+- Expected result: PASS only after exit zero and adapter-recognized output; captured version,
+  status, and timestamp exist only in ignored local configuration. Timeout, non-zero exit,
+  and unrecognized output remain non-blocking pending results.
+- Failure meaning: false installation state, Windows shim-order dependence, unsafe command
+  construction, or reusable adapter state contaminated with machine facts.
+- Required evidence: mocked process-call trace plus generated local configuration.
+- Implementation status: implemented
+- Evidence: EXECUTED-PASS — `tests/utils/process-detection.test.ts` and
+  `tests/config/config.test.ts` cover candidate collection/normalization/deduplication,
+  launcher selection/fallback, spaces, explicit argv, timeout/non-zero results, Linux
+  behavior, all adapter contracts, optional failure, and the reported Claude npm-shim
+  scenario without requiring any agent runtime in CI.

@@ -25,6 +25,7 @@ Each `.poimen/adapters/<agent-id>/adapter.yaml` describes:
 6. Subagent / custom-agent paths and format.
 7. Settings and permission/sandbox mappings.
 8. MCP configuration paths and verification commands.
+
 9. Hooks support.
 10. Model configuration behavior.
 11. Context-loading behavior.
@@ -33,6 +34,20 @@ Each `.poimen/adapters/<agent-id>/adapter.yaml` describes:
 
 Descriptors contain reusable framework facts only; project or machine facts never
 appear in a descriptor.
+
+## Runtime detection contract
+
+Runtime verification is adapter-driven. A descriptor's `runtime` block declares the
+command, the version invocation, and a version-output pattern whose first capture group is
+the version stored in machine-local configuration. Poimen reports `installed: true` only
+when that command exits successfully and its output satisfies the adapter pattern.
+
+On Windows, the reusable detector evaluates every `where.exe` result. It normalizes and
+deduplicates paths, ignores extensionless and PowerShell shims when choosing launchers, and
+tries compatible `.exe`, `.cmd`, and `.bat` candidates in discovery order. Batch launchers
+run through `cmd.exe` with the launcher path and arguments passed separately; paths containing
+spaces are supported without constructing a shell command string. Runtime results and the
+captured version remain machine-local.
 
 ## Shared Semantic Contract
 

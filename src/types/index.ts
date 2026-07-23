@@ -59,6 +59,12 @@ export interface AdapterDescriptor {
     provider: string;
     [k: string]: unknown;
   };
+  runtime?: {
+    command: string;
+    verification: string;
+    /** Regular expression whose first capture group is the runtime version. */
+    version_pattern: string;
+  };
   generated_files: GeneratedFileDecl[];
   [k: string]: unknown;
 }
@@ -142,8 +148,8 @@ export interface Deps {
   isInteractive(): boolean;
   /** ISO-8601 timestamp source. */
   now(): string;
-  /** Run `<cmd> --version` safely; never interactive. */
-  probeVersion(cmd: string): { ok: boolean; output: string };
+  /** Run a command with explicit arguments safely; never interactive. */
+  probeVersion(cmd: string, args?: readonly string[]): { ok: boolean; output: string };
   /** Output sinks. */
   out(line: string): void;
   err(line: string): void;

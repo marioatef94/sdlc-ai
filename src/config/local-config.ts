@@ -17,6 +17,7 @@ export interface AgentDetection {
   installed: boolean;
   available: boolean;
   verificationStatus: "pending" | "passed" | "failed";
+  version?: string;
 }
 
 export function buildLocalConfig(ns: NamespaceContext, agentId: string, det: AgentDetection, now: string): Record<string, Json> {
@@ -28,6 +29,7 @@ export function buildLocalConfig(ns: NamespaceContext, agentId: string, det: Age
         installed: det.installed,
         available: det.available,
         verification_status: det.verificationStatus,
+        ...(det.version ? { version: det.version } : {}),
         // Timestamp recorded only when a check actually ran.
         verified_at: det.verificationStatus === "pending" ? null : now,
         model_mapping: {}, // unresolved until the user maps capabilities locally
@@ -56,13 +58,15 @@ export function reconcileLocalConfig(
   const unchanged =
     prev.installed === det.installed &&
     prev.available === det.available &&
-    prev.verification_status === det.verificationStatus;
+    prev.verification_status === det.verificationStatus &&
+    prev.version === det.version;
   agents[agentId] = unchanged
     ? prev
     : {
         installed: det.installed,
         available: det.available,
         verification_status: det.verificationStatus,
+        ...(det.version ? { version: det.version } : {}),
         verified_at: det.verificationStatus === "pending" ? null : now,
         model_mapping: (prev.model_mapping as Json) ?? {},
       };

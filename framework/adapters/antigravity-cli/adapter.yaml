@@ -14,6 +14,7 @@ adapter:
 runtime:
   command: agy
   verification: "agy --version"
+  version_pattern: '(?:^|\s)v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)\b'
 
 skills:
   path: .agents/skills/<skill-name>/SKILL.md

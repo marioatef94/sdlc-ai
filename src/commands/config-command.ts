@@ -66,7 +66,7 @@ export async function runConfigCommand(
   const schemas = new SchemaValidator(ctx);
   validateAdapterReferences(ctx, descriptor); // semantic layer — fails before any write
 
-  const detection = detectAgent(descriptor.adapter.id, deps);
+  const detection = detectAgent(descriptor, deps);
   const now = deps.now();
   const plan = buildConfigPlan(ctx, target, ns, descriptor, opts.agent, detection, now, scope);
   plan.entries.push(...buildRuntimeSnapshotEntries(ctx, target, ns, scope));
@@ -193,18 +193,31 @@ function buildRuntimeSnapshotEntries(ctx: FrameworkContext, target: TargetReposi
   return planRuntimeSnapshot(ctx, target, ns, manifestRelPath, manifestContent, enabledProfiles);
 }
 
-function detectAgent(agentId: string, deps: Deps): AgentDetection {
-  const commandsByAgent: Record<string, string[]> = {
-    "claude-code": ["claude"],
-    codex: ["codex"],
-    "gemini-cli": ["gemini"],
-    "antigravity-cli": ["agy"],
-    "github-copilot": ["copilot"],
-  };
-  const commands = commandsByAgent[agentId] ?? [];
-  for (const cmd of commands) {
-    const probe = deps.probeVersion(cmd);
-    if (probe.ok) return { installed: true, available: true, verificationStatus: "passed" };
+function detectAgent(descriptor: ReturnType<typeof loadAdapterDescriptor>, deps: Deps): AgentDetection {
+  const runtime = descriptor.runtime;
+  if (!runtime) return { installed: false, available: false, verificationStatus: "pending" };
+  const expectedPrefix = `${runtime.command} `;
+  if (!runtime.verification.startsWith(expectedPrefix)) {
+    return { installed: false, available: false, verificationStatus: "pending" };
+  }
+  const args = runtime.verification.slice(expectedPrefix.length).split(/\s+/).filter(Boolean);
+  if (args.length === 0) return { installed: false, available: false, verificationStatus: "pending" };
+
+  const probe = deps.probeVersion(runtime.command, args);
+  if (probe.ok) {
+    try {
+      const match = new RegExp(runtime.version_pattern, "i").exec(probe.output);
+      if (match?.[1]) {
+        return {
+          installed: true,
+          available: true,
+          verificationStatus: "passed",
+          version: match[1],
+        };
+      }
+    } catch {
+      // Invalid adapter contracts fail closed and remain non-blocking for config.
+    }
   }
   return { installed: false, available: false, verificationStatus: "pending" };
 }

@@ -21,6 +21,7 @@ adapter:
 runtime:
   command: gemini
   verification: "gemini --version"
+  version_pattern: '(?:^|\s)v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)\b'
 
 skills:
   path: .agents/skills/<skill-name>/SKILL.md

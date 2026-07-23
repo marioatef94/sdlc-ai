@@ -24,6 +24,11 @@ adapter:
     - https://code.claude.com/docs/en/mcp
     - https://code.claude.com/docs/en/hooks
 
+runtime:
+  command: claude
+  verification: "claude --version"
+  version_pattern: '(?:^|\s)v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)\b'
+
 instructions:
   native_root: CLAUDE.md           # Claude Code does not read AGENTS.md directly
   neutral_root_via: "CLAUDE.md imports the neutral root with @AGENTS.md"

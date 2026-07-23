@@ -7,6 +7,7 @@ import { runConfigCommand } from "../../src/commands/config-command.js";
 import { loadAdapterDescriptor, loadFramework } from "../../src/config/framework-loader.js";
 import { buildNamespaceContext } from "../../src/framework/namespace.js";
 import { renderTokens } from "../../src/framework/paths.js";
+import { createVersionProbe } from "../../src/utils/process-detection.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -340,7 +341,87 @@ describe("poimen config", () => {
     await applyConfig(r, { probeVersion: () => ({ ok: true, output: "1.2.3 (Claude Code)" }) });
     const local = parseYaml(fs.readFileSync(path.join(r, ".poimen-local/config.yaml"), "utf8"));
     expect(local.agents["claude-code"].verification_status).toBe("passed");
+    expect(local.agents["claude-code"].version).toBe("1.2.3");
     expect(local.agents["claude-code"].verified_at).toBe("2026-07-09T12:00:00Z");
+  });
+
+  it("successful execution with unrecognized version output remains pending", async () => {
+    const r = repo();
+    const { code } = await applyConfig(r, {
+      probeVersion: () => ({ ok: true, output: "Claude Code version unknown" }),
+    });
+    expect(code).toBe(0);
+    const local = parseYaml(fs.readFileSync(path.join(r, ".poimen-local/config.yaml"), "utf8"));
+    expect(local.agents["claude-code"]).toMatchObject({
+      installed: false,
+      available: false,
+      verification_status: "pending",
+    });
+    expect(local.agents["claude-code"]).not.toHaveProperty("version");
+  });
+
+  it("other adapter runtime contracts still verify and capture versions", async () => {
+    for (const agent of ["codex", "gemini-cli", "antigravity-cli", "github-copilot"]) {
+      const r = repo();
+      const { code } = await applyConfig(
+        r,
+        { probeVersion: () => ({ ok: true, output: `${agent} 3.4.5` }) },
+        agent,
+      );
+      expect(code, agent).toBe(0);
+      const local = parseYaml(fs.readFileSync(path.join(r, ".poimen-local/config.yaml"), "utf8"));
+      expect(local.agents[agent]).toMatchObject({
+        installed: true,
+        available: true,
+        verification_status: "passed",
+        version: "3.4.5",
+      });
+    }
+  });
+
+  it("configuration reproduces the Windows Claude shim scenario without requiring Claude", async () => {
+    const calls: Array<{ command: string; args: readonly string[] }> = [];
+    const spawn = ((command: string, args: readonly string[]) => {
+      calls.push({ command, args });
+      if (command === "where.exe") {
+        return {
+          status: 0,
+          stdout:
+            "C:\\Program Files\\nodejs\\claude\r\n" +
+            "C:\\Program Files\\nodejs\\claude.cmd\r\n",
+          stderr: "",
+        };
+      }
+      return { status: 0, stdout: "2.1.205 (Claude Code)\r\n", stderr: "" };
+    }) as typeof import("node:child_process").spawnSync;
+    const r = repo();
+    const { code } = await applyConfig(r, {
+      probeVersion: createVersionProbe({
+        platform: "win32",
+        spawnSync: spawn,
+        comSpec: "cmd.exe",
+      }),
+    });
+
+    expect(code).toBe(0);
+    const local = parseYaml(fs.readFileSync(path.join(r, ".poimen-local/config.yaml"), "utf8"));
+    expect(local.agents["claude-code"]).toMatchObject({
+      installed: true,
+      available: true,
+      verification_status: "passed",
+      version: "2.1.205",
+    });
+    expect(calls[1]).toEqual({
+      command: "cmd.exe",
+      args: [
+        "/d",
+        "/s",
+        "/c",
+        "call",
+        "C:\\Program Files\\nodejs\\claude.cmd",
+        "--version",
+      ],
+    });
   });
 
   it("preserves user content: AGENTS.md text outside markers and unrelated settings.json keys", async () => {
