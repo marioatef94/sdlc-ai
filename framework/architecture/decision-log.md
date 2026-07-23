@@ -337,3 +337,26 @@ Windows discovery evaluates all normalized, deduplicated `where.exe` candidates 
 only compatible `.exe`, `.cmd`, and `.bat` launchers, trying later candidates after failures.
 Batch files execute through `cmd.exe` with path and argument values kept separate. Optional
 runtime verification failure remains pending and never blocks configuration materialization.
+
+## D-021 — Guided setup and advanced configuration interface
+
+```yaml
+id: D-021
+category: onboarding
+type: behavioral
+status: accepted
+date: 2026-07-23
+implementation_status: implemented, subject to human review
+```
+
+`poimen setup` is the recommended interactive first-run experience; `poimen config` remains
+the deterministic advanced and automation interface. Both use the same configuration,
+validation, inference, preview, materialization, and persistence services. Setup performs
+configuration only: it does not scan repositories, initialize knowledge, register application
+repositories, configure integrations, or start lifecycle phases.
+
+Setup asks only when values cannot be resolved from current configuration or safe inference,
+requires a consolidated preview and explicit confirmation, and preserves runtime evidence in
+machine-local state. Terminal colors are semantic and optional; `NO_COLOR`, CI, non-color
+terminals, and non-interactive output remain readable. Repository onboarding and HTML journey
+work remain deferred.

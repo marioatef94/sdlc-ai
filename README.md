@@ -4,7 +4,8 @@ Poimen is a safety-focused, agent-agnostic framework for configuring AI-assisted
 
 The implemented CLI scope is deliberately small:
 
-- `poimen config` selects and materializes an adapter plus Poimen governance contracts.
+- `poimen setup` is the recommended interactive first-run experience; it selects agents and configures Poimen only.
+- `poimen config` is the advanced deterministic and automation-friendly configuration interface.
 - `poimen init` discovers repository signals and initializes project knowledge and task scaffolding.
 
 Lifecycle workflows are generated guidance and contracts. Poimen does not centrally execute phases or automatically move between them. Every phase is human-invoked, and human review is final.
@@ -91,9 +92,16 @@ Use a disposable target repository and invoke the source build explicitly:
 mkdir poimen-pilot-target
 cd poimen-pilot-target
 git init
+node ../sdlc-ai/dist/cli.js setup
+node ../sdlc-ai/dist/cli.js init --yes
+```
+
+For scripts and CI, use the flag-based advanced interface (older `config agent add`,
+`config model set`, and `config integration add` forms are not current commands):
+
+```sh
 node ../sdlc-ai/dist/cli.js config --agent claude-code --dry-run
 node ../sdlc-ai/dist/cli.js config --agent claude-code --yes
-node ../sdlc-ai/dist/cli.js init --yes
 ```
 
 The default namespace is `poimen`. Choose a custom namespace only during first configuration:

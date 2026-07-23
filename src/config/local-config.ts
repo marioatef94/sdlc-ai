@@ -20,12 +20,11 @@ export interface AgentDetection {
   version?: string;
 }
 
-export function buildLocalConfig(ns: NamespaceContext, agentId: string, det: AgentDetection, now: string): Record<string, Json> {
+export function buildLocalConfig(ns: NamespaceContext, detections: Record<string, AgentDetection>, now: string): Record<string, Json> {
   return {
     schema_version: 1,
     namespace_id: ns.id,
-    agents: {
-      [agentId]: {
+    agents: Object.fromEntries(Object.entries(detections).map(([agentId, det]) => [agentId, {
         installed: det.installed,
         available: det.available,
         verification_status: det.verificationStatus,
@@ -33,12 +32,11 @@ export function buildLocalConfig(ns: NamespaceContext, agentId: string, det: Age
         // Timestamp recorded only when a check actually ran.
         verified_at: det.verificationStatus === "pending" ? null : now,
         model_mapping: {}, // unresolved until the user maps capabilities locally
-      },
-    },
+    }])),
     integrations: {},
     workspace_connections: {},
     repository_connections: {},
-    runtime: { last_verified_at: det.verificationStatus === "pending" ? null : now },
+    runtime: { last_verified_at: Object.values(detections).some((det) => det.verificationStatus !== "pending") ? now : null },
   };
 }
 
@@ -49,20 +47,16 @@ export function buildLocalConfig(ns: NamespaceContext, agentId: string, det: Age
 export function reconcileLocalConfig(
   existing: Record<string, Json>,
   ns: NamespaceContext,
-  agentId: string,
-  det: AgentDetection,
+  detections: Record<string, AgentDetection>,
   now: string,
 ): Record<string, Json> {
   const agents = { ...((existing.agents as Record<string, Json>) ?? {}) };
-  const prev = (agents[agentId] ?? {}) as Record<string, Json>;
-  const unchanged =
-    prev.installed === det.installed &&
-    prev.available === det.available &&
-    prev.verification_status === det.verificationStatus &&
-    prev.version === det.version;
-  agents[agentId] = unchanged
-    ? prev
-    : {
+  let unchanged = true;
+  for (const [agentId, det] of Object.entries(detections)) {
+    const prev = (agents[agentId] ?? {}) as Record<string, Json>;
+    const agentUnchanged = prev.installed === det.installed && prev.available === det.available && prev.verification_status === det.verificationStatus && prev.version === det.version;
+    unchanged &&= agentUnchanged;
+    agents[agentId] = agentUnchanged ? prev : {
         installed: det.installed,
         available: det.available,
         verification_status: det.verificationStatus,
@@ -70,6 +64,7 @@ export function reconcileLocalConfig(
         verified_at: det.verificationStatus === "pending" ? null : now,
         model_mapping: (prev.model_mapping as Json) ?? {},
       };
+  }
   return {
     schema_version: 1,
     namespace_id: ns.id,
@@ -77,7 +72,7 @@ export function reconcileLocalConfig(
     integrations: (existing.integrations as Json) ?? {},
     workspace_connections: (existing.workspace_connections as Json) ?? {},
     repository_connections: (existing.repository_connections as Json) ?? {},
-    runtime: unchanged ? ((existing.runtime as Json) ?? { last_verified_at: null }) : { last_verified_at: det.verificationStatus === "pending" ? null : now },
+    runtime: unchanged ? ((existing.runtime as Json) ?? { last_verified_at: null }) : { last_verified_at: Object.values(detections).some((det) => det.verificationStatus !== "pending") ? now : null },
   } as Record<string, Json>;
 }
 

@@ -20,14 +20,18 @@ afterEach(() => {
 });
 
 describe("cli surface", () => {
-  it("poimen --help lists both commands", () => {
+  it("poimen --help lists setup, config, and init", () => {
     const res = runCli(["--help"], os.tmpdir());
     expect(res.status).toBe(0);
     expect(res.stdout).toContain("config");
+    expect(res.stdout).toContain("setup");
     expect(res.stdout).toContain("init");
   });
 
   it("poimen config --help and init --help document the flags", () => {
+    const setup = runCli(["setup", "--help"], os.tmpdir());
+    expect(setup.status).toBe(0);
+    expect(setup.stdout).toContain("--dry-run");
     const c = runCli(["config", "--help"], os.tmpdir());
     expect(c.status).toBe(0);
     expect(c.stdout).toContain("--agent");
@@ -37,6 +41,13 @@ describe("cli surface", () => {
     expect(i.status).toBe(0);
     expect(i.stdout).toContain("--here");
     expect(i.stdout).toContain("--refresh");
+  });
+
+  it("setup fails clearly without an interactive terminal and emits no ANSI sequences", () => {
+    const res = runCli(["setup"], os.tmpdir());
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain("poimen config");
+    expect(res.stdout + res.stderr).not.toContain("\u001b[");
   });
 
   it("workspace repository commands and compatibility aliases remain discoverable", () => {

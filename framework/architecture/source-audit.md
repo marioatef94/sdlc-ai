@@ -288,3 +288,24 @@ Executed locally on Windows: `npm run build` exit 0; `npm test` exit 0 with 12 f
 159 tests passed; `npm run test:package` exit 0 with offline installation and zero-write
 isolated dry-run; `git diff --check` exit 0. A separate local production-probe observation
 returned Claude Code `2.1.205`; deterministic automated coverage remains fully mocked.
+
+---
+
+## Audit 2026-07-23 — guided setup onboarding
+
+The previous first-run interface exposed only the advanced single-agent `poimen config` flags.
+The focused Phase 1 correction adds interactive `poimen setup` while retaining `config` for
+scripts and CI. Both commands now use one multi-agent configuration plan, validation,
+preview, materialization, and persistence path; setup does not invoke initialization or source
+discovery. Runtime detection remains adapter-driven and machine-local.
+
+The terminal wordmark and semantic status styling are presentation-only and turn off for
+`NO_COLOR`, CI, non-TTY, and dumb terminals. A separate existing workspace command defect was
+confirmed but not changed: omitting repeatable `repository configure --allow-agent` currently
+passes Commander’s empty array and can clear an existing policy. It is outside setup scope.
+
+Executed locally on Windows: `npm run build` exit 0; focused setup/CLI/config/runtime tests
+passed (4 files, 49 tests); full `npm test` exit 0 with 13 files and 167 tests passed;
+`npm run test:package` exit 0 with offline installation and zero-write dry-run; and
+`git diff --check` exit 0. Interactive terminal prompts were mocked in automated coverage;
+manual non-interactive `setup`, `NO_COLOR=1 setup`, and help output were observed.

@@ -40,14 +40,14 @@ export function planCoreOutputs(
   ctx: FrameworkContext,
   target: TargetRepositoryContext,
   ns: NamespaceContext,
-  agentId: string,
-  detection: AgentDetection,
+  agentIds: readonly string[],
+  detections: Record<string, AgentDetection>,
   now: string,
   scope?: ScopeIdentity,
 ): PlanEntry[] {
   const entries: PlanEntry[] = [];
   for (const out of ctx.coreOutputs) {
-    entries.push(planCoreOutput(ctx, target, ns, out, agentId, detection, now, scope));
+    entries.push(planCoreOutput(ctx, target, ns, out, agentIds, detections, now, scope));
   }
   return entries;
 }
@@ -57,8 +57,8 @@ function planCoreOutput(
   target: TargetRepositoryContext,
   ns: NamespaceContext,
   out: CoreOutputDecl,
-  agentId: string,
-  detection: AgentDetection,
+  agentIds: readonly string[],
+  detections: Record<string, AgentDetection>,
   now: string,
   scope?: ScopeIdentity,
 ): PlanEntry {
@@ -88,8 +88,8 @@ function planCoreOutput(
 
     case "project-config": {
       if (existing === undefined) {
-        const doc = buildProjectConfig(ctx, ns, agentId, now, scope!);
-        return { ...base, action: "CREATE", reason: `tracked project policy (onboarding: configured; ${agentId} enabled; no integrations/profiles by default)`, desiredContent: serializeProjectConfig(doc) };
+        const doc = buildProjectConfig(ctx, ns, agentIds, now, scope!);
+        return { ...base, action: "CREATE", reason: `tracked project policy (onboarding: configured; ${agentIds.join(", ")} enabled; no integrations/profiles by default)`, desiredContent: serializeProjectConfig(doc) };
       }
       let parsed;
       try {
@@ -97,9 +97,9 @@ function planCoreOutput(
       } catch {
         return { ...base, action: "CONFLICT", reason: "existing project.yaml is not valid YAML; refusing to merge" };
       }
-      const merged = reconcileProjectConfig(parsed, ctx, ns, agentId, now, scope);
+      const merged = reconcileProjectConfig(parsed, ctx, ns, agentIds, now, scope);
       if (projectConfigsEqual(parsed, merged)) return { ...base, action: "NO_CHANGE", reason: "tracked policy already matches" };
-      return { ...base, action: "UPDATE", reason: `deep-merge: enable ${agentId}, preserve existing policy and timestamps`, desiredContent: serializeProjectConfig(merged) };
+      return { ...base, action: "UPDATE", reason: `deep-merge: enable ${agentIds.join(", ")}, preserve existing policy and timestamps`, desiredContent: serializeProjectConfig(merged) };
     }
 
     case "project-guardrails": {
@@ -113,8 +113,8 @@ function planCoreOutput(
 
     case "local-config": {
       if (existing === undefined) {
-        const doc = buildLocalConfig(ns, agentId, detection, now);
-        return { ...base, action: "CREATE", reason: `machine-local state (${agentId} installed=${detection.installed}, verification=${detection.verificationStatus}); gitignored; no credentials`, desiredContent: serializeLocalConfig(doc) };
+        const doc = buildLocalConfig(ns, detections, now);
+        return { ...base, action: "CREATE", reason: `machine-local runtime state for ${agentIds.join(", ")}; gitignored; no credentials`, desiredContent: serializeLocalConfig(doc) };
       }
       let parsed;
       try {
@@ -122,7 +122,7 @@ function planCoreOutput(
       } catch {
         return { ...base, action: "CONFLICT", reason: `existing ${localPath(ns, "config.yaml")} is not valid YAML; refusing to merge` };
       }
-      const merged = reconcileLocalConfig(parsed, ns, agentId, detection, now);
+      const merged = reconcileLocalConfig(parsed, ns, detections, now);
       if (localConfigsEqual(parsed, merged)) return { ...base, action: "NO_CHANGE", reason: "local detection state unchanged" };
       return { ...base, action: "UPDATE", reason: "deep-merge: refresh agent detection state", desiredContent: serializeLocalConfig(merged) };
     }

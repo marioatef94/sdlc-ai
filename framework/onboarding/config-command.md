@@ -6,7 +6,11 @@ version: 0.1.0
 load: skill
 ---
 
-# `poimen config` - Neutral Contract
+# `poimen config` - Advanced Configuration Contract
+
+`poimen setup` is the recommended interactive first-run experience. This command remains
+the deterministic, flag-based interface for experts, scripts, and CI. Both commands use the
+same validation, identity inference, preview, materialization, and persistence path.
 
 Configures which AI coding agents, models, and integrations a project uses. It is a
 framework adoption workflow, not a repeatable task phase. It never analyzes the

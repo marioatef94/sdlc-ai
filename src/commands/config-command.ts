@@ -35,16 +35,32 @@ export interface ConfigOptions {
   workspaceId?: string;
 }
 
+export interface ConfigurationOptions extends Omit<ConfigOptions, "agent"> {
+  agents: readonly string[];
+  presentation?: "config" | "setup";
+}
+
 export async function runConfigCommand(
   cwd: string,
   opts: ConfigOptions,
   deps: Deps,
   ctxOverride?: FrameworkContext,
 ): Promise<number> {
+  return runConfigurationCommand(cwd, { ...opts, agents: [opts.agent], presentation: "config" }, deps, ctxOverride);
+}
+
+export async function runConfigurationCommand(
+  cwd: string,
+  opts: ConfigurationOptions,
+  deps: Deps,
+  ctxOverride?: FrameworkContext,
+): Promise<number> {
   const ctx = ctxOverride ?? loadFramework();
   const target: TargetRepositoryContext = { root: path.resolve(cwd) };
+  const agents = [...new Set(opts.agents)];
+  if (agents.length === 0) throw new CliError("Select at least one AI coding agent.");
 
-  if (opts.agent === "antigravity") {
+  if (agents.includes("antigravity")) {
     deps.err('The legacy "antigravity" adapter combined two different Google coding agents.');
     deps.err("");
     deps.err("Select one explicitly:");
@@ -62,18 +78,20 @@ export async function runConfigCommand(
   if (blockLegacyConfiguration(target, ns, deps)) return 1;
   const scope = resolveIdentity(target, ns, opts, deps);
 
-  const descriptor = loadAdapterDescriptor(ctx, opts.agent);
+  const descriptors = agents.map((agent) => loadAdapterDescriptor(ctx, agent));
+  const descriptor = descriptors[0]!;
   const schemas = new SchemaValidator(ctx);
+  for (const current of descriptors) validateAdapterReferences(ctx, current);
   validateAdapterReferences(ctx, descriptor); // semantic layer — fails before any write
 
-  const detection = detectAgent(descriptor, deps);
+  const detections = Object.fromEntries(descriptors.map((descriptor) => [descriptor.adapter.id, detectAdapterRuntime(descriptor, deps)]));
   const now = deps.now();
-  const plan = buildConfigPlan(ctx, target, ns, descriptor, opts.agent, detection, now, scope);
+  const plan = buildConfigPlan(ctx, target, ns, descriptors, agents, detections, now, scope);
   plan.entries.push(...buildRuntimeSnapshotEntries(ctx, target, ns, scope));
   validatePlannedContent(ctx, ns, plan, schemas);
   semanticallyValidatePlannedDocs(ctx, ns, plan);
 
-  deps.out(`Poimen configuration plan for agent "${opts.agent}" (framework ${ctx.frameworkVersion}, namespace "${ns.id}"):`);
+  deps.out(opts.presentation === "setup" ? "Review configuration" : `Poimen configuration plan for agent${agents.length === 1 ? "" : "s"} "${agents.join(", ")}" (framework ${ctx.frameworkVersion}, namespace "${ns.id}"):`);
   deps.out("");
   renderPreview(plan, deps.out);
   deps.out("");
@@ -89,6 +107,8 @@ export async function runConfigCommand(
   const writes = planWrites(plan);
   if (writes.length === 0) {
     deps.out("Configuration is already up to date. No changes required.");
+    if (opts.presentation === "setup") deps.out("✓ Poimen setup completed");
+    if (opts.presentation === "setup") deps.out("Next: poimen init --here");
     return 0;
   }
 
@@ -113,11 +133,12 @@ export async function runConfigCommand(
   const written = applyPlan(target, plan);
   postValidate(ctx, ns, target, deps);
   deps.out("");
-  deps.out(`Applied ${written} file change(s).`);
-  if (!detection.installed) {
-    deps.out(`${descriptor.adapter.product} runtime was not detected (verification_status: pending); materialization does not require it.`);
+  if (opts.presentation === "setup") deps.out("✓ Poimen setup completed");
+  else deps.out(`Applied ${written} file change(s).`);
+  for (const current of descriptors) {
+    if (!detections[current.adapter.id]!.installed) deps.out(`${current.adapter.product} runtime was not detected (verification_status: pending); materialization does not require it.`);
   }
-  deps.out("Next step: poimen init --here");
+  deps.out("Next: poimen init --here");
   return 0;
 }
 
@@ -126,7 +147,7 @@ export async function runConfigCommand(
  * reported the error via deps.err) when resolution fails; the caller must
  * treat that as exit code 1 with zero writes.
  */
-function resolveNamespace(target: TargetRepositoryContext, opts: ConfigOptions, deps: Deps): NamespaceContext | undefined {
+function resolveNamespace(target: TargetRepositoryContext, opts: Pick<ConfigurationOptions, "namespace">, deps: Deps): NamespaceContext | undefined {
   const discovery = discoverNamespace(target.root);
 
   if (discovery.status === "conflict") {
@@ -193,7 +214,7 @@ function buildRuntimeSnapshotEntries(ctx: FrameworkContext, target: TargetReposi
   return planRuntimeSnapshot(ctx, target, ns, manifestRelPath, manifestContent, enabledProfiles);
 }
 
-function detectAgent(descriptor: ReturnType<typeof loadAdapterDescriptor>, deps: Deps): AgentDetection {
+export function detectAdapterRuntime(descriptor: ReturnType<typeof loadAdapterDescriptor>, deps: Deps): AgentDetection {
   const runtime = descriptor.runtime;
   if (!runtime) return { installed: false, available: false, verificationStatus: "pending" };
   const expectedPrefix = `${runtime.command} `;
@@ -247,7 +268,7 @@ function postValidate(ctx: FrameworkContext, ns: NamespaceContext, target: Targe
   deps.out("Post-apply validation: project and local configuration match their schemas.");
 }
 
-function resolveIdentity(target: TargetRepositoryContext, ns: NamespaceContext, opts: ConfigOptions, deps: Deps): ScopeIdentity {
+function resolveIdentity(target: TargetRepositoryContext, ns: NamespaceContext, opts: ConfigurationOptions, deps: Deps): ScopeIdentity {
   const existingText = readTextIfExists(path.join(target.root, projectPath(ns, "project.yaml")));
   const existingProject = existingText ? parseYaml(existingText) : undefined;
   const normalized = readNormalizedOperatingIdentity(existingProject);

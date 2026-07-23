@@ -10,6 +10,7 @@
 import { Command } from "commander";
 import { createRequire } from "node:module";
 import { runConfigCommand } from "./commands/config-command.js";
+import { runSetupCommand } from "./commands/setup-command.js";
 import { runInitCommand } from "./commands/init-command.js";
 import { addWorkspaceRepository, bindWorkspaceRepository, configureWorkspaceRepository, connectRepository, connectWorkspace, initWorkspaceRepository, inspectRepository, listWorkspaceRepositories, removeWorkspaceRepository, showWorkspaceRepository, validateWorkspace } from "./commands/workspace-command.js";
 import { CliError, Deps } from "./types/index.js";
@@ -38,6 +39,14 @@ program
       "Version source: package.json.",
   )
   .version(pkg.version);
+
+program
+  .command("setup")
+  .description("Recommended interactive onboarding: choose agents and configure Poimen (does not initialize knowledge).")
+  .option("--dry-run", "run the interactive journey and preview changes without writing", false)
+  .action(async (opts: { dryRun: boolean }) => {
+    process.exitCode = await runSetupCommand(process.cwd(), opts, deps);
+  });
 
 program
   .command("config")

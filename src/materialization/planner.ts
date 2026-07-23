@@ -15,15 +15,15 @@ export function buildConfigPlan(
   ctx: FrameworkContext,
   target: TargetRepositoryContext,
   ns: NamespaceContext,
-  descriptor: AdapterDescriptor,
-  agentId: string,
-  detection: AgentDetection,
+  descriptors: readonly AdapterDescriptor[],
+  agentIds: readonly string[],
+  detections: Record<string, AgentDetection>,
   now: string,
   scope?: ScopeIdentity,
 ): Plan {
   const entries: PlanEntry[] = [
-    ...planCoreOutputs(ctx, target, ns, agentId, detection, now, scope),
-    ...planAdapterFiles(ctx, target, ns, descriptor),
+    ...planCoreOutputs(ctx, target, ns, agentIds, detections, now, scope),
+    ...descriptors.flatMap((descriptor) => planAdapterFiles(ctx, target, ns, descriptor)),
   ];
   return { entries };
 }
