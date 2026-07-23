@@ -1,7 +1,7 @@
 import { parse as parseYaml } from "yaml";
 import * as path from "node:path";
 import * as fs from "node:fs";
-import { CliError, Deps, FrameworkContext, TargetRepositoryContext } from "../types/index.js";
+import { CliError, Deps, FrameworkContext, Plan, TargetRepositoryContext } from "../types/index.js";
 import { loadAdapterDescriptor, loadFramework } from "../config/framework-loader.js";
 import { SchemaValidator } from "../validation/schema-validator.js";
 import {
@@ -40,6 +40,16 @@ export interface ConfigurationOptions extends Omit<ConfigOptions, "agent"> {
   presentation?: "config" | "setup";
 }
 
+export interface PreparedConfiguration {
+  ctx: FrameworkContext;
+  target: TargetRepositoryContext;
+  ns: NamespaceContext;
+  scope: ScopeIdentity;
+  descriptors: readonly ReturnType<typeof loadAdapterDescriptor>[];
+  detections: Record<string, AgentDetection>;
+  plan: Plan;
+}
+
 export async function runConfigCommand(
   cwd: string,
   opts: ConfigOptions,
@@ -55,43 +65,17 @@ export async function runConfigurationCommand(
   deps: Deps,
   ctxOverride?: FrameworkContext,
 ): Promise<number> {
-  const ctx = ctxOverride ?? loadFramework();
-  const target: TargetRepositoryContext = { root: path.resolve(cwd) };
-  const agents = [...new Set(opts.agents)];
-  if (agents.length === 0) throw new CliError("Select at least one AI coding agent.");
+  const prepared = prepareConfigurationCommand(cwd, opts, deps, ctxOverride);
+  if (!prepared) return 1;
+  const { ctx, target, ns, descriptors, detections, plan } = prepared;
 
-  if (agents.includes("antigravity")) {
-    deps.err('The legacy "antigravity" adapter combined two different Google coding agents.');
-    deps.err("");
-    deps.err("Select one explicitly:");
-    deps.err("");
-    deps.err("  poimen config --agent gemini-cli");
-    deps.err("  poimen config --agent antigravity-cli");
-    deps.err("");
-    deps.err("No files were changed.");
-    return 1;
+  let planHeading = "Planned file changes\n--------------------";
+  if (opts.presentation !== "setup") {
+    const agentIds = descriptors.map((current) => current.adapter.id).join(", ");
+    const plural = descriptors.length === 1 ? "" : "s";
+    planHeading = `Poimen configuration plan for agent${plural} "${agentIds}" (framework ${ctx.frameworkVersion}, namespace "${ns.id}"):`;
   }
-
-  const nsResult = resolveNamespace(target, opts, deps);
-  if (nsResult === undefined) return 1; // resolveNamespace already reported the error
-  const ns = nsResult;
-  if (blockLegacyConfiguration(target, ns, deps)) return 1;
-  const scope = resolveIdentity(target, ns, opts, deps);
-
-  const descriptors = agents.map((agent) => loadAdapterDescriptor(ctx, agent));
-  const descriptor = descriptors[0]!;
-  const schemas = new SchemaValidator(ctx);
-  for (const current of descriptors) validateAdapterReferences(ctx, current);
-  validateAdapterReferences(ctx, descriptor); // semantic layer — fails before any write
-
-  const detections = Object.fromEntries(descriptors.map((descriptor) => [descriptor.adapter.id, detectAdapterRuntime(descriptor, deps)]));
-  const now = deps.now();
-  const plan = buildConfigPlan(ctx, target, ns, descriptors, agents, detections, now, scope);
-  plan.entries.push(...buildRuntimeSnapshotEntries(ctx, target, ns, scope));
-  validatePlannedContent(ctx, ns, plan, schemas);
-  semanticallyValidatePlannedDocs(ctx, ns, plan);
-
-  deps.out(opts.presentation === "setup" ? "Planned file changes\n--------------------" : `Poimen configuration plan for agent${agents.length === 1 ? "" : "s"} "${agents.join(", ")}" (framework ${ctx.frameworkVersion}, namespace "${ns.id}"):`);
+  deps.out(planHeading);
   deps.out("");
   renderPreview(plan, deps.out);
   deps.out("");
@@ -130,8 +114,7 @@ export async function runConfigurationCommand(
     return 1;
   }
 
-  const written = applyPlan(target, plan);
-  postValidate(ctx, ns, target, deps);
+  const written = applyPreparedConfiguration(prepared, deps);
   deps.out("");
   if (opts.presentation === "setup") deps.out("✓ Poimen setup completed");
   else deps.out(`Applied ${written} file change(s).`);
@@ -140,6 +123,73 @@ export async function runConfigurationCommand(
   }
   deps.out("Next: poimen init --here");
   return 0;
+}
+
+export function prepareConfigurationCommand(
+  cwd: string,
+  opts: ConfigurationOptions,
+  deps: Deps,
+  ctxOverride?: FrameworkContext,
+  detectionOverrides?: Record<string, AgentDetection>,
+): PreparedConfiguration | undefined {
+  const ctx = ctxOverride ?? loadFramework();
+  const target: TargetRepositoryContext = { root: path.resolve(cwd) };
+  const agents = [...new Set(opts.agents)];
+  if (agents.length === 0) throw new CliError("Select at least one AI coding agent.");
+
+  if (agents.includes("antigravity")) {
+    deps.err('The legacy "antigravity" adapter combined two different Google coding agents.');
+    deps.err("");
+    deps.err("Select one explicitly:");
+    deps.err("");
+    deps.err("  poimen config --agent gemini-cli");
+    deps.err("  poimen config --agent antigravity-cli");
+    deps.err("");
+    deps.err("No files were changed.");
+    return undefined;
+  }
+
+  const nsResult = resolveNamespace(target, opts, deps);
+  if (nsResult === undefined) return undefined; // resolveNamespace already reported the error
+  const ns = nsResult;
+  if (blockLegacyConfiguration(target, ns, deps)) return undefined;
+  const scope = resolveIdentity(target, ns, opts, deps);
+
+  const descriptors = agents.map((agent) => loadAdapterDescriptor(ctx, agent));
+  const descriptor = descriptors[0]!;
+  for (const current of descriptors) validateAdapterReferences(ctx, current);
+  validateAdapterReferences(ctx, descriptor); // semantic layer — fails before any write
+
+  const detections = Object.fromEntries(descriptors.map((descriptor) => [
+    descriptor.adapter.id,
+    detectionOverrides?.[descriptor.adapter.id] ?? detectAdapterRuntime(descriptor, deps),
+  ]));
+  const now = deps.now();
+  const plan = buildConfigPlan(ctx, target, ns, descriptors, agents, detections, now, scope);
+  plan.entries.push(...buildRuntimeSnapshotEntries(ctx, target, ns, scope));
+  const prepared = { ctx, target, ns, scope, descriptors, detections, plan };
+  validatePreparedConfiguration(prepared);
+  return prepared;
+}
+
+export function validatePreparedConfiguration(prepared: PreparedConfiguration): void {
+  const schemas = new SchemaValidator(prepared.ctx);
+  validatePlannedContent(prepared.ctx, prepared.ns, prepared.plan, schemas);
+  semanticallyValidatePlannedDocs(prepared.ctx, prepared.ns, prepared.plan);
+}
+
+export function applyPreparedConfiguration(prepared: PreparedConfiguration, deps: Deps): number {
+  const written = applyPreparedPlan(prepared);
+  postValidateConfiguration(prepared, deps);
+  return written;
+}
+
+export function applyPreparedPlan(prepared: PreparedConfiguration): number {
+  return applyPlan(prepared.target, prepared.plan);
+}
+
+export function postValidateConfiguration(prepared: PreparedConfiguration, deps: Deps): void {
+  postValidate(prepared.ctx, prepared.ns, prepared.target, deps);
 }
 
 /**
@@ -297,7 +347,12 @@ function resolveIdentity(target: TargetRepositoryContext, ns: NamespaceContext, 
   if (current && (current.mode !== desired.mode || current.repositoryId !== desired.repositoryId || current.workspaceId !== desired.workspaceId || current.workspaceRole !== desired.workspaceRole)) throw new CliError("Changing operating identity after first configuration is not supported. A dedicated migration workflow is required. No files were changed.");
   deps.out("Operating identity preview:");
   deps.out(`  Repository ID: ${repository.value}`); deps.out(`  Evidence: ${repository.evidence}`); deps.out(`  Confidence: ${repository.confidence}` + (repository.fallback ? " (fallback)" : ""));
-  if (workspace) { deps.out(`  Workspace ID: ${workspace.value}`); deps.out(`  Evidence: ${workspace.evidence}`); deps.out(`  Confidence: ${workspace.confidence}` + (workspace.fallback ? " (fallback)" : "")); deps.out(`  Workspace role: ${role}`); }
+  if (workspace) {
+    deps.out(`  Workspace ID: ${workspace.value}`);
+    deps.out(`  Evidence: ${workspace.evidence}`);
+    deps.out(`  Confidence: ${workspace.confidence}` + (workspace.fallback ? " (fallback)" : ""));
+    deps.out(`  Workspace role: ${role === "root" ? "Control repository" : "Workspace member"}`);
+  }
   return desired;
 }
 

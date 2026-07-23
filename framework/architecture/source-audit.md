@@ -343,3 +343,62 @@ for it. The latest older `dev` run found was a failed push run for commit `40546
 and tests but failed the packed-package step because the offline npm cache lacked
 `@inquirer/prompts`; the Windows matrix job was cancelled. That older run does not validate
 commit `55039f2` or the unpushed corrections from this review.
+
+---
+
+## Audit 2026-07-23 — optional workspace registration during setup
+
+Source baseline: branch `dev`, local and `origin/dev` commit
+`527473e94622f4c6935afc7c11d568452151cb70`, Windows, clean worktree. The inspected setup
+configured the control repository only and always recommended `poimen init --here`;
+repository registration was available only through separately supplied workspace-command
+flags.
+
+The focused implementation adds a workspace-control-only optional registration step,
+path-first shared prompts, conservative human-confirmed repository-type vocabulary, a shared
+registration planner/validator used by setup and independent add, and one composite staged
+setup plan. Portable metadata remains in project configuration; canonical paths remain in
+ignored local configuration. Registration validates Git bindings but does not inspect source
+contents, initialize knowledge, modify source repositories, or begin a lifecycle phase.
+Progress output surrounds real synchronous operations only, uses no delay or timer, and
+finalizes failures and prompt cancellation. Plain environments retain deterministic text.
+
+Affected implementation and evidence:
+`src/commands/setup-command.ts`, `src/commands/config-command.ts`,
+`src/commands/workspace-command.ts`, `src/workspace/repository-registration.ts`,
+`src/ui/repository-prompts.ts`, `src/ui/progress.ts`, `src/ui/setup-prompts.ts`,
+`src/config/scope.ts`, `src/cli.ts`, `tests/setup/setup.test.ts`,
+`tests/setup/workspace-registration.test.ts`, `tests/setup/progress.test.ts`,
+`tests/workspace/repository-registration.test.ts`,
+`tests/workspace/repository-add-command.test.ts`, `README.md`,
+`framework/onboarding/setup-command.md`, `framework/onboarding/init-command.md`,
+and D-022.
+
+### Executed evidence
+
+| Check | Status | Evidence |
+|---|---|---|
+| Focused onboarding and workspace tests | EXECUTED-PASS | 7 files, 90 tests passed: setup, workspace registration, independent add, shared registration, progress, existing workspace, and CLI coverage. |
+| Focused editable-default coverage | EXECUTED-PASS | After adding the direct editability assertion, `tests/workspace/repository-add-command.test.ts` passed 6/6 tests. |
+| Focused identity compatibility tests | EXECUTED-PASS | Config and scope suites passed; an initial namespace run encountered a Windows `EPERM` temporary-directory rename lock, then all 22 namespace tests passed on direct retry. |
+| TypeScript build | EXECUTED-PASS | `npm run build`, exit 0. |
+| Initial full Vitest suite | EXECUTED-FAIL | 221 tests passed; one pre-existing asset-resolution test failed during cleanup only with Windows `EBUSY` removing its temporary directory. |
+| Asset-resolution retry | EXECUTED-PASS | `npx vitest run tests/framework/asset-resolution.test.ts`; 1 file, 5 tests passed. |
+| Intermediate full Vitest retry | EXECUTED-FAIL | After adding one focused test, 222/223 tests passed; the same asset-resolution cleanup hit another Windows `EBUSY` lock. |
+| Final full Vitest suite | EXECUTED-PASS | Bounded `npm test` retry; 18 files, 223 tests passed, 0 failed/skipped. |
+| Packed-package smoke | EXECUTED-PASS | `npm run test:package`; offline isolated install passed and isolated dry-run made zero writes. No npm-cache retry was needed. |
+| Diff whitespace check | EXECUTED-PASS | `git diff --check`, exit 0 after removing one trailing-space defect; line-ending conversion notices were warnings only. |
+| Manual interactive terminal inspection | UNAVAILABLE | The execution channel was non-interactive; terminal journeys were covered with deterministic mocked prompts and terminal capabilities, not claimed as manual TTY evidence. |
+| Registered-source mutation/inspection/init | EXECUTED-PASS | Disposable Git fixtures remained unchanged; setup integration spies prove no repository discovery or init command was invoked by registration. |
+
+### Remaining limits
+
+- No native interactive TTY journey or narrow-terminal visual review was available in this
+  execution environment.
+- Progress is a deterministic start/result presenter; it intentionally does not animate or
+  introduce timers, so captured output cannot retain stale spinner frames.
+- The existing advanced ID-only portable registration form remains compatible. Guided
+  registration requires the path, display name, and repository type needed for a complete
+  local binding and human-confirmed classification.
+- Runtime-detector state and remote-CI investigation remain outside this correction, as
+  explicitly deferred. No remote CI run was started or inspected.

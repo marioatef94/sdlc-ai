@@ -7,16 +7,27 @@ import { localPath, projectPath, runtimePath } from "../framework/paths.js";
 import { CompleteOperatingIdentity, assertRepositoryId, assertWorkspaceId, readCompleteCurrentIdentity, readNormalizedOperatingIdentity, validateIdentity } from "../config/scope.js";
 import { loadFramework } from "../config/framework-loader.js";
 import { SchemaValidator } from "../validation/schema-validator.js";
-import { validateLocalMembership, validateProjectMembership } from "../validation/semantic-validator.js";
 import { applyPlan } from "../materialization/executor.js";
 import { planHasConflicts, planWrites } from "../materialization/planner.js";
 import { renderPreview } from "../ui/preview.js";
 import { assertBindableRepository, probeRepository } from "../workspace/repository-binding.js";
 import { buildEvidence, RepositoryInitOptions, readYamlIfExists, sessionId, snapshotSource, validateInitOptions, yaml } from "../workspace/repository-onboarding.js";
 import { sha256 } from "../utils/hashing.js";
+import {
+  inferRepositoryRegistrationDefaults,
+  prepareRepositoryRegistrations,
+  validateWorkspaceRegistrationDocuments,
+  type RepositoryType,
+} from "../workspace/repository-registration.js";
+import {
+  collectRepositoryRegistration,
+  interactiveRepositoryRegistrationPrompts,
+  type RepositoryRegistrationPrompts,
+} from "../ui/repository-prompts.js";
 
 interface WorkspaceDocuments { root: string; discovery: NamespaceDiscoveryConfigured; projectPath: string; localPath: string; manifestPath: string; projectText: string; localText: string; project: any; local: any; manifest: any; }
-export interface RepositoryRegistrationOptions { displayName?: string; role?: string; classification?: string; path?: string; }
+export interface RepositoryRegistrationOptions { displayName?: string; role?: string; classification?: string; path?: string; repositoryType?: RepositoryType; }
+export interface RepositoryAddCommandOptions extends RepositoryRegistrationOptions { id?: string; }
 export interface RepositoryConfigurationOptions { repositoryType?: string; architectureType?: string; businessRole?: string; deploymentModel?: string; owner?: string; allowedAgents?: string[]; preferredAgent?: string; relationship?: string[]; buildCommand?: string; testCommand?: string; }
 
 function loadWorkspaceDocuments(cwd: string): WorkspaceDocuments {
@@ -38,11 +49,7 @@ function assertWorkspaceRoot(project: any, operation: string): CompleteOperating
 function assertWorkspaceMember(project: any, operation: string): CompleteOperatingIdentity { const identity = requireCompleteIdentity(project, operation); if (identity.mode !== "workspace" || identity.workspaceRole !== "member") throw new CliError(`${operation} requires an existing workspace member. Workspace members are compatibility-only and are not silently migrated.`); return identity; }
 
 function validateWorkspaceCandidate(ctx: FrameworkContext, docs: WorkspaceDocuments, project: any, local: any, manifest: any): void {
-  const schemas = new SchemaValidator(ctx); schemas.assertValid("project.schema.json", project, docs.projectPath); schemas.assertValid("local-config.schema.json", local, docs.localPath); schemas.assertValid("runtime-manifest.schema.json", manifest, docs.manifestPath);
-  validateProjectMembership(ctx, project); validateLocalMembership(ctx, local); validateIdentity(project, local, manifest);
-  if (!readCompleteCurrentIdentity(project)) throw new ValidationFailure(["complete current operating identity is required"], "Workspace validation failed");
-  const registered = new Set((project.workspace?.repositories ?? []).map((entry: any) => entry.id));
-  for (const id of Object.keys(local.repository_connections ?? {})) if (!registered.has(id)) throw new ValidationFailure([`repository binding "${id}" is not registered`], "Workspace validation failed");
+  validateWorkspaceRegistrationDocuments(ctx, docs.discovery.ns, project, local, manifest);
 }
 
 function planDocument(docs: WorkspaceDocuments, relPath: string, originalText: string, candidate: any, reason: string): PlanEntry {
@@ -84,11 +91,57 @@ function nativeInitInvocation(ctx: FrameworkContext, agent: string, namespace: s
 /** Add registers portable metadata. With --path it atomically adds the local binding too. */
 export async function addWorkspaceRepository(cwd: string, id: string, options: RepositoryRegistrationOptions, dryRun: boolean, yes: boolean, deps: Deps): Promise<number> {
   assertRepositoryId(id); const docs = loadWorkspaceDocuments(cwd); assertWorkspaceRoot(docs.project, "poimen workspace repository add");
+  if (options.repositoryType) {
+    if (!options.path) {
+      throw new CliError("Repository path is required with --repository-type. No files were changed.");
+    }
+    const displayName = options.displayName?.trim()
+      || inferRepositoryRegistrationDefaults(docs.root, options.path).displayName;
+    const prepared = prepareRepositoryRegistrations(docs.root, docs.project, docs.local, [{
+      id,
+      path: options.path,
+      displayName,
+      repositoryType: options.repositoryType,
+    }]);
+    return executeMutation(docs, prepared.project, prepared.local, dryRun, yes, deps);
+  }
   const project = structuredClone(docs.project); const local = structuredClone(docs.local); const repositories = project.workspace.repositories ?? [];
   if (repositories.some((entry: any) => entry.id === id)) throw new CliError(`Repository "${id}" is already registered.`);
   project.workspace.repositories = [...repositories, { id, ...(options.displayName ? { display_name: options.displayName } : {}), ...(options.role ? { role: options.role } : {}), ...(options.classification ? { classification: options.classification } : {}), enabled: true }];
   if (options.path) { const probe = assertBindableRepository(docs.root, options.path, existingCanonicalPaths(docs)); local.repository_connections = { ...(local.repository_connections ?? {}), [id]: { path: probe.canonicalPath } }; }
   return executeMutation(docs, project, local, dryRun, yes, deps);
+}
+
+export async function runAddWorkspaceRepositoryCommand(
+  cwd: string,
+  options: RepositoryAddCommandOptions,
+  dryRun: boolean,
+  yes: boolean,
+  deps: Deps,
+  prompts: RepositoryRegistrationPrompts = interactiveRepositoryRegistrationPrompts,
+): Promise<number> {
+  if (options.id) {
+    return addWorkspaceRepository(cwd, options.id.trim(), options, dryRun, yes, deps);
+  }
+  if (!deps.isInteractive()) {
+    deps.err("Missing required value: --id <id>.");
+    deps.err("Use an explicit command such as:");
+    deps.err("  poimen workspace repository add --id apollo-external-api --path ../Apps/apollo-external-api --name \"Apollo External API\" --repository-type service --yes");
+    deps.err("No files were changed.");
+    return 1;
+  }
+
+  const docs = loadWorkspaceDocuments(cwd);
+  assertWorkspaceRoot(docs.project, "poimen workspace repository add");
+  deps.out("Register a source repository");
+  deps.out("Registration records portable metadata and a machine-local binding.");
+  deps.out("It does not scan, initialize, or modify repository source code.");
+  const input = await collectRepositoryRegistration(docs.root, docs.project, docs.local, [], prompts, deps);
+  return addWorkspaceRepository(cwd, input.id, {
+    displayName: input.displayName,
+    path: input.path,
+    repositoryType: input.repositoryType,
+  }, dryRun, yes, deps);
 }
 
 /** Bind changes machine-local state only and requires an existing portable registration. */

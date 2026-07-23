@@ -365,3 +365,33 @@ Correction note (2026-07-23): the accepted decision is unchanged. Implementation
 prompt aborts as zero-write cancellation, labels effective setup values separately from
 planned file changes, requires prompts for low-confidence identity fallbacks, and restores
 the previously deleted internal CI workflow. GitHub execution remains pending until pushed.
+
+## D-022 — Optional workspace repository registration during setup
+
+```yaml
+id: D-022
+category: onboarding
+type: behavioral
+status: accepted
+date: 2026-07-23
+implementation_status: implemented, subject to human review
+```
+
+Workspace control-repository setup offers optional source-repository registration before its
+consolidated review and apply. A user may skip registration and later run
+`poimen workspace repository add`. Registration remains separate from repository
+initialization and does not inspect, initialize, or modify source repositories.
+
+Setup and the independent add command share inference, binding validation, duplicate
+protection, repository-type vocabulary, planning, persistence, and post-validation.
+Configuration and selected registrations form one prevalidated staged plan, and completion
+guidance is mode-aware. Standalone onboarding remains lightweight and workspace-member
+compatibility mode does not gain registry ownership.
+
+Implementation evidence:
+`src/commands/setup-command.ts`, `src/commands/config-command.ts`,
+`src/commands/workspace-command.ts`, `src/workspace/repository-registration.ts`,
+`src/ui/repository-prompts.ts`, `src/ui/progress.ts`, `src/ui/setup-prompts.ts`,
+`src/config/scope.ts`, `src/cli.ts`, `tests/setup/workspace-registration.test.ts`,
+`tests/workspace/repository-registration.test.ts`,
+`tests/workspace/repository-add-command.test.ts`, and `tests/setup/progress.test.ts`.

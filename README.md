@@ -21,8 +21,9 @@ registration, inspection, or knowledge discovery.
 ```bash
 poimen config --agent codex --namespace konovo --mode workspace --workspace-role root \
   --repository-id organization-sdlc --workspace-id organization
-poimen workspace repository add --id service-a --name "Service A" --path ../Service-A --dry-run
-poimen workspace repository add --id service-a --name "Service A" --path ../Service-A --yes
+poimen workspace repository add
+poimen workspace repository add --id service-a --path ../Service-A --repository-type service --dry-run
+poimen workspace repository add --id service-a --path ../Service-A --repository-type service --yes
 poimen workspace repository list
 poimen workspace repository show --id service-a
 poimen workspace repository inspect --id service-a

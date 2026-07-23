@@ -66,7 +66,10 @@ export function inferWorkspaceId(root: string, role: WorkspaceRole, repositoryId
     for (const [id, connection] of Object.entries<any>(local?.workspace_connections ?? {})) if (connection?.path && normalizeId(id)) return { value: id, evidence: "explicit local workspace connection", confidence: "high" };
     return undefined;
   }
-  const fromRepo = normalizeId(repositoryId); return fromRepo ? { value: fromRepo, evidence: "repository ID (workspace-root fallback)", confidence: "medium", fallback: true } : undefined;
+  const fromParent = normalizeId(path.basename(path.dirname(path.resolve(root))));
+  return fromParent
+    ? { value: fromParent, evidence: "parent directory name", confidence: "medium", fallback: true }
+    : undefined;
 }
 export function validateIdentity(project: any, local?: any, manifest?: any): void {
   const problems: string[] = []; const normalized = readNormalizedOperatingIdentity(project);

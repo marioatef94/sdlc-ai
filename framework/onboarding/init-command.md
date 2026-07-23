@@ -74,6 +74,27 @@ stop.
 - `--dry-run` writes nothing anywhere, including `{{paths.local}}/`.
 - All generated knowledge is draft until a human approves it.
 - Existing-project runs follow `existing-project-migration.md`.
+
+# Workspace repository registration
+
+`poimen workspace repository add` remains the canonical independent registration command.
+In an interactive terminal, invoking it without registration values starts the same path-first
+guided prompts used by `poimen setup`. In a non-interactive terminal, required values must be
+provided explicitly and missing values fail before any write.
+
+```text
+poimen workspace repository add
+poimen workspace repository add --id apollo-external-api --path "../Apps/apollo-external-api" --repository-type service --dry-run
+poimen workspace repository add --id apollo-external-api --path "../Apps/apollo-external-api" --repository-type service --yes
+```
+
+Registration validates an accessible Git repository and records portable, human-confirmed
+metadata in workspace project configuration. Its canonical path is a local binding stored
+only in ignored machine-local configuration. Registration does not inspect source contents,
+run repository scripts, initialize knowledge, modify the source repository, or grant
+cross-repository task scope. The existing advanced `--classification` input remains
+compatible and is not silently reinterpreted as the guided repository-type choice.
+
 # Registered-repository initialization
 
 `poimen workspace repository init --id <repository-id>` is one resumable onboarding

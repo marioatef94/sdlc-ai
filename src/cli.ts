@@ -12,7 +12,7 @@ import { createRequire } from "node:module";
 import { runConfigCommand } from "./commands/config-command.js";
 import { runSetupCommand } from "./commands/setup-command.js";
 import { runInitCommand } from "./commands/init-command.js";
-import { addWorkspaceRepository, bindWorkspaceRepository, configureWorkspaceRepository, connectRepository, connectWorkspace, initWorkspaceRepository, inspectRepository, listWorkspaceRepositories, removeWorkspaceRepository, showWorkspaceRepository, validateWorkspace } from "./commands/workspace-command.js";
+import { addWorkspaceRepository, bindWorkspaceRepository, configureWorkspaceRepository, connectRepository, connectWorkspace, initWorkspaceRepository, inspectRepository, listWorkspaceRepositories, removeWorkspaceRepository, runAddWorkspaceRepositoryCommand, showWorkspaceRepository, validateWorkspace } from "./commands/workspace-command.js";
 import { CliError, Deps } from "./types/index.js";
 import { interactiveConfirm, stdinIsInteractive } from "./ui/confirmation.js";
 import { probeVersion } from "./utils/process-detection.js";
@@ -83,7 +83,24 @@ workspace.command("connect-repository").requiredOption("--id <id>").requiredOpti
 workspace.command("validate").action(() => { process.exitCode = validateWorkspace(process.cwd(), deps); });
 workspace.command("inspect-repository").requiredOption("--id <id>").action((o) => { process.exitCode = inspectRepository(process.cwd(), o.id, deps); });
 const repository = workspace.command("repository").description("Manage read-only registered source repositories owned by this control repository.");
-repository.command("add").requiredOption("--id <id>").option("--name <name>").option("--classification <value>").option("--path <path>").option("--dry-run").option("--yes").action(async (o) => { process.exitCode = await addWorkspaceRepository(process.cwd(), o.id, { displayName: o.name, classification: o.classification, path: o.path }, !!o.dryRun, !!o.yes, deps); });
+repository.command("add")
+  .description("Register a source repository; omit --id in an interactive terminal for guided registration.")
+  .option("--id <id>", "stable lower-case kebab-case repository ID")
+  .option("--name <name>", "human-readable repository display name")
+  .option("--repository-type <type>", "service, web-application, mobile-application, library, infrastructure, design-system, documentation, monolith, or unspecified")
+  .option("--classification <value>", "legacy portable classification value")
+  .option("--path <path>", "optional machine-local repository path")
+  .option("--dry-run")
+  .option("--yes")
+  .action(async (o) => {
+    process.exitCode = await runAddWorkspaceRepositoryCommand(
+      process.cwd(),
+      { id: o.id, displayName: o.name, repositoryType: o.repositoryType, classification: o.classification, path: o.path },
+      !!o.dryRun,
+      !!o.yes,
+      deps,
+    );
+  });
 repository.command("bind").requiredOption("--id <id>").requiredOption("--path <path>").option("--dry-run").option("--yes").action(async (o) => { process.exitCode = await bindWorkspaceRepository(process.cwd(), o.id, o.path, !!o.dryRun, !!o.yes, deps); });
 repository.command("list").action(() => { process.exitCode = listWorkspaceRepositories(process.cwd(), deps); });
 repository.command("show").requiredOption("--id <id>").action((o) => { process.exitCode = showWorkspaceRepository(process.cwd(), o.id, deps); });

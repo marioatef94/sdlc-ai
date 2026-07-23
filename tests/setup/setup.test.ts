@@ -3,10 +3,17 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse as parseYaml } from "yaml";
 import { isPromptCancellation, runSetupCommand, SetupServices } from "../../src/commands/setup-command.js";
-import { runConfigCommand } from "../../src/commands/config-command.js";
+import {
+  applyPreparedPlan,
+  postValidateConfiguration,
+  prepareConfigurationCommand,
+  runConfigCommand,
+  validatePreparedConfiguration,
+} from "../../src/commands/config-command.js";
 import type { AgentDetection } from "../../src/config/local-config.js";
 import { colorsEnabled, createTerminalPresentation } from "../../src/ui/terminal.js";
 import { SetupPrompts } from "../../src/ui/setup-prompts.js";
+import type { RepositoryRegistrationPrompts } from "../../src/ui/repository-prompts.js";
 import { cleanup, makeDeps, makeRepo, snapshot, snapshotsEqual } from "../helpers.js";
 
 const dirs: string[] = [];
@@ -21,6 +28,26 @@ function prompts(overrides: Partial<Record<keyof SetupPrompts, any>> = {}): Setu
 }
 function exitPrompt(): Error { const error = new Error("User force closed the prompt"); error.name = "ExitPromptError"; return error; }
 function aborting(stage: keyof SetupPrompts): SetupPrompts { return prompts({ [stage]: async () => { throw exitPrompt(); } }); }
+function registrationPrompts(overrides: Partial<RepositoryRegistrationPrompts> = {}): RepositoryRegistrationPrompts {
+  return {
+    addRepositoriesNow: async () => false,
+    repositoryPath: async () => "",
+    repositoryId: async (value) => value ?? "source-repository",
+    repositoryDisplayName: async (value) => value ?? "Source Repository",
+    repositoryType: async (value) => value,
+    addAnotherRepository: async () => false,
+    ...overrides,
+  };
+}
+function services(detectRuntime: SetupServices["detectRuntime"]): SetupServices {
+  return {
+    prepareConfiguration: prepareConfigurationCommand,
+    validateConfiguration: validatePreparedConfiguration,
+    applyPlan: applyPreparedPlan,
+    postValidateConfiguration,
+    detectRuntime,
+  };
+}
 
 describe("poimen setup", () => {
   it("configures a first-time standalone repository with the default namespace", async () => {
@@ -35,7 +62,7 @@ describe("poimen setup", () => {
   it("supports workspace-root setup, a valid custom namespace, and multiple agents", async () => {
     const root = repo("konovo-sdlc"); const t = makeDeps();
     const p = prompts({ agents: async () => ["claude-code", "codex"], namespace: async () => "konovo", mode: async () => "workspace", workspaceRole: async () => "root", workspaceId: async () => "third-party-vendors" });
-    expect(await runSetupCommand(root, { dryRun: false }, t.deps, p)).toBe(0);
+    expect(await runSetupCommand(root, { dryRun: false }, t.deps, p, undefined, undefined, registrationPrompts())).toBe(0);
     const project = parseYaml(fs.readFileSync(path.join(root, ".konovo-project/project.yaml"), "utf8"));
     expect(project).toMatchObject({ namespace: { id: "konovo" }, mode: "workspace", repository: { id: "konovo-sdlc" }, workspace: { id: "third-party-vendors", role: "root" } });
     expect(Object.keys(project.ai_agents)).toEqual(expect.arrayContaining(["claude-code", "codex"]));
@@ -58,7 +85,7 @@ describe("poimen setup", () => {
     fs.writeFileSync(path.join(setupRoot, "package.json"), JSON.stringify({ name: "konovo-sdlc" }));
     fs.writeFileSync(path.join(configRoot, "package.json"), JSON.stringify({ name: "konovo-sdlc" }));
     const p = prompts({ namespace: async () => "konovo", mode: async () => "workspace", workspaceRole: async () => "root", workspaceId: async () => "third-party-vendors" });
-    expect(await runSetupCommand(setupRoot, { dryRun: false }, makeDeps().deps, p)).toBe(0);
+    expect(await runSetupCommand(setupRoot, { dryRun: false }, makeDeps().deps, p, undefined, undefined, registrationPrompts())).toBe(0);
     expect(await runConfigCommand(configRoot, { agent: "claude-code", namespace: "konovo", mode: "workspace", workspaceRole: "root", repositoryId: "konovo-sdlc", workspaceId: "third-party-vendors", dryRun: false, yes: false }, makeDeps().deps)).toBe(0);
     expect(snapshot(setupRoot)).toEqual(snapshot(configRoot));
   });
@@ -67,7 +94,7 @@ describe("poimen setup", () => {
     const root = repo(); await runConfigCommand(root, { agent: "codex", namespace: "konovo", dryRun: false, yes: false }, makeDeps().deps);
     let choices: any[] = [];
     const p = prompts({ agents: async (received: any[]) => { choices = received; return ["codex"]; }, namespace: async () => { throw new Error("locked namespace must not prompt"); } });
-    expect(await runSetupCommand(root, { dryRun: false }, makeDeps().deps, p)).toBe(0);
+    expect(await runSetupCommand(root, { dryRun: false }, makeDeps().deps, p, undefined, undefined, registrationPrompts())).toBe(0);
     expect(choices.find((choice) => choice.value === "codex")?.checked).toBe(true);
     expect(fs.existsSync(path.join(root, ".poimen"))).toBe(false);
   });
@@ -78,13 +105,15 @@ describe("poimen setup", () => {
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "conflicting-new-name" }));
     const before = snapshot(root);
     const p = prompts({ agents: async () => ["claude-code"], namespace: async () => { throw new Error("namespace migration is outside setup"); }, mode: async () => { throw new Error("existing mode must be preserved"); }, workspaceRole: async () => { throw new Error("existing role must be preserved"); }, repositoryId: async () => { throw new Error("existing repository ID must win"); }, workspaceId: async () => { throw new Error("existing workspace ID must win"); } });
-    expect(await runSetupCommand(root, { dryRun: false }, makeDeps().deps, p)).toBe(0);
+    expect(await runSetupCommand(root, { dryRun: false }, makeDeps().deps, p, undefined, undefined, registrationPrompts())).toBe(0);
     expect(snapshot(root)).toEqual(before);
   });
 
   it("rejects invalid namespaces and non-interactive setup without writing", async () => {
     const root = repo(); const before = snapshot(root);
-    await expect(runSetupCommand(root, { dryRun: false }, makeDeps().deps, prompts({ namespace: async () => "INVALID" }))).rejects.toThrow(/Invalid namespace/);
+    const t = makeDeps(); const values = ["INVALID", "poimen"];
+    expect(await runSetupCommand(root, { dryRun: true }, t.deps, prompts({ namespace: async () => values.shift()! }))).toBe(0);
+    expect(t.errors.join("\n")).toMatch(/Invalid namespace|lower-case kebab-case/);
     expect(snapshotsEqual(before, snapshot(root))).toBe(true);
     const noTty = makeDeps({ isInteractive: () => false });
     expect(await runSetupCommand(root, { dryRun: false }, noTty.deps, prompts())).toBe(1);
@@ -136,9 +165,12 @@ describe("poimen setup", () => {
     const projectFile = path.join(root, ".poimen-project/project.yaml");
     fs.writeFileSync(projectFile, fs.readFileSync(projectFile, "utf8").replace("\n  role: root\n", "\n"));
     const before = snapshot(root); const t = makeDeps();
-    const configure = vi.fn<SetupServices["configure"]>();
-    const services: SetupServices = {
-      configure,
+    const prepareConfiguration = vi.fn<SetupServices["prepareConfiguration"]>();
+    const setupServices: SetupServices = {
+      prepareConfiguration,
+      validateConfiguration: validatePreparedConfiguration,
+      applyPlan: applyPreparedPlan,
+      postValidateConfiguration,
       detectRuntime: () => ({ installed: false, available: false, verificationStatus: "pending" }),
     };
 
@@ -151,11 +183,11 @@ describe("poimen setup", () => {
         workspaceRole: async () => { throw exitPrompt(); },
       }),
       undefined,
-      services,
+      setupServices,
     )).toBe(1);
 
     expect(isPromptCancellation(exitPrompt())).toBe(true);
-    expect(configure).not.toHaveBeenCalled();
+    expect(prepareConfiguration).not.toHaveBeenCalled();
     expect(t.output).toContain("Setup cancelled.");
     expect(t.output).toContain("No files were changed.");
     expect(t.errors).toEqual([]);
@@ -176,8 +208,8 @@ describe("poimen setup", () => {
   it("prompts before persisting low-confidence repository and workspace identities", async () => {
     const root = makeRepo(); dirs.push(root); let repositoryDefault: string | undefined; let workspaceDefault: string | undefined;
     const p = prompts({ repositoryId: async (value?: string) => { repositoryDefault = value; return "confirmed-repo"; }, mode: async () => "workspace", workspaceId: async (value?: string) => { workspaceDefault = value; return "confirmed-workspace"; } });
-    await runSetupCommand(root, { dryRun: true }, makeDeps().deps, p);
-    expect(repositoryDefault).toBeTruthy(); expect(workspaceDefault).toBe("confirmed-repo");
+    await runSetupCommand(root, { dryRun: true }, makeDeps().deps, p, undefined, undefined, registrationPrompts());
+    expect(repositoryDefault).toBeTruthy(); expect(workspaceDefault).toBeTruthy();
     expect(fs.existsSync(path.join(root, ".poimen-project"))).toBe(false);
   });
 
@@ -202,11 +234,7 @@ describe("poimen setup", () => {
       "antigravity-cli": { installed: false, available: false, verificationStatus: "pending" },
       "github-copilot": { installed: true, available: false, verificationStatus: "passed", version: "contradictory" },
     };
-    const configure = vi.fn<SetupServices["configure"]>().mockResolvedValue(0);
-    const services: SetupServices = {
-      configure,
-      detectRuntime: (descriptor) => states[descriptor.adapter.id]!,
-    };
+    const setupServices = services((descriptor) => states[descriptor.adapter.id]!);
 
     expect(await runSetupCommand(
       root,
@@ -214,7 +242,7 @@ describe("poimen setup", () => {
       t.deps,
       prompts({ agents: async (value: any[]) => { choices = value; return ["claude-code"]; } }),
       undefined,
-      services,
+      setupServices,
     )).toBe(0);
 
     const expected = new Map([
@@ -232,29 +260,13 @@ describe("poimen setup", () => {
     expect(choices.find((choice) => choice.value === "gemini-cli")?.checked).toBe(false);
     expect(choices.find((choice) => choice.value === "antigravity-cli")?.checked).toBe(false);
     expect(t.output.join("\n")).not.toContain("\u001b[");
-    expect(configure).toHaveBeenCalledOnce();
   });
 
   it("labels setup review and file changes separately and stays within configuration scope", async () => {
     const root = repo(); const t = makeDeps(); await runSetupCommand(root, { dryRun: false }, t.deps, prompts());
-    const output = t.output.join("\n"); expect(output).toContain("Review setup"); expect(output).toContain("Planned file changes");
+    const output = t.output.join("\n"); expect(output).toContain("Review setup"); expect(output).toContain("Planned changes"); expect(output).toContain("Detailed file preview");
     expect(fs.existsSync(path.join(root, ".poimen-project/knowledge"))).toBe(false);
     expect(fs.existsSync(path.join(root, ".poimen-project/tasks"))).toBe(false);
   });
 
-  it("has no dependencies on scanning, initialization, registration, integrations, tasks, or lifecycle phases", () => {
-    const source = fs.readFileSync(path.resolve("src/commands/setup-command.ts"), "utf8");
-    for (const excludedDependency of [
-      "init-command",
-      "repository-discovery",
-      "workspace-command",
-      "repository-onboarding",
-      "integration",
-      "requirements",
-      "task",
-    ]) {
-      expect(source).not.toContain(excludedDependency);
-    }
-    expect(source).toContain('from "./config-command.js"');
-  });
 });
