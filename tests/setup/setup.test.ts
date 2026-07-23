@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse as parseYaml } from "yaml";
-import { isPromptCancellation, runSetupCommand } from "../../src/commands/setup-command.js";
+import { isPromptCancellation, runSetupCommand, SetupServices } from "../../src/commands/setup-command.js";
 import { runConfigCommand } from "../../src/commands/config-command.js";
+import type { AgentDetection } from "../../src/config/local-config.js";
 import { colorsEnabled, createTerminalPresentation } from "../../src/ui/terminal.js";
 import { SetupPrompts } from "../../src/ui/setup-prompts.js";
 import { cleanup, makeDeps, makeRepo, snapshot, snapshotsEqual } from "../helpers.js";
@@ -43,7 +44,8 @@ describe("poimen setup", () => {
   it("does not write on cancellation or dry-run", async () => {
     const cancelled = repo(); const before = snapshot(cancelled); const t = makeDeps({ confirm: async () => false });
     expect(await runSetupCommand(cancelled, { dryRun: false }, t.deps, prompts())).toBe(1);
-    expect(t.output.join("\n")).toContain("Setup cancelled."); expect(snapshotsEqual(before, snapshot(cancelled))).toBe(true);
+    expect(t.output).toContain("Setup cancelled."); expect(t.output).toContain("No files were changed.");
+    expect(t.errors).toEqual([]); expect(snapshotsEqual(before, snapshot(cancelled))).toBe(true);
     const dry = repo(); const dryBefore = snapshot(dry);
     expect(await runSetupCommand(dry, { dryRun: true }, makeDeps().deps, prompts())).toBe(0);
     expect(snapshotsEqual(dryBefore, snapshot(dry))).toBe(true);
@@ -115,8 +117,49 @@ describe("poimen setup", () => {
       const p = scenario === "repository" ? aborting("repositoryId") : scenario === "workspace"
         ? prompts({ mode: async () => "workspace", workspaceId: async () => { throw exitPrompt(); } }) : prompts();
       expect(await runSetupCommand(root, { dryRun: false }, t.deps, p)).toBe(1);
-      expect(t.output).toContain("Setup cancelled."); expect(snapshotsEqual(before, snapshot(root))).toBe(true);
+      expect(t.output).toContain("Setup cancelled."); expect(t.output).toContain("No files were changed.");
+      expect(t.errors).toEqual([]); expect(snapshotsEqual(before, snapshot(root))).toBe(true);
     }
+  });
+
+  it("handles Ctrl+C during workspace role before configuration or materialization", async () => {
+    const root = repo();
+    await runConfigCommand(root, {
+      agent: "claude-code",
+      mode: "workspace",
+      workspaceRole: "root",
+      repositoryId: "setup-project",
+      workspaceId: "setup-workspace",
+      dryRun: false,
+      yes: false,
+    }, makeDeps().deps);
+    const projectFile = path.join(root, ".poimen-project/project.yaml");
+    fs.writeFileSync(projectFile, fs.readFileSync(projectFile, "utf8").replace("\n  role: root\n", "\n"));
+    const before = snapshot(root); const t = makeDeps();
+    const configure = vi.fn<SetupServices["configure"]>();
+    const services: SetupServices = {
+      configure,
+      detectRuntime: () => ({ installed: false, available: false, verificationStatus: "pending" }),
+    };
+
+    expect(await runSetupCommand(
+      root,
+      { dryRun: false },
+      t.deps,
+      prompts({
+        mode: async () => { throw new Error("existing workspace mode must be preserved"); },
+        workspaceRole: async () => { throw exitPrompt(); },
+      }),
+      undefined,
+      services,
+    )).toBe(1);
+
+    expect(isPromptCancellation(exitPrompt())).toBe(true);
+    expect(configure).not.toHaveBeenCalled();
+    expect(t.output).toContain("Setup cancelled.");
+    expect(t.output).toContain("No files were changed.");
+    expect(t.errors).toEqual([]);
+    expect(snapshot(root)).toEqual(before);
   });
 
   it("does not misclassify unrelated errors as prompt cancellation", async () => {
@@ -150,13 +193,46 @@ describe("poimen setup", () => {
     expect(asked).toBe(true); expect(snapshot(root)).toEqual(before);
   });
 
-  it("presents one verified recommendation and honest pending agent states", async () => {
-    const root = repo(); let choices: any[] = [];
-    const t = makeDeps({ probeVersion: (command) => command === "claude" ? { ok: true, output: "2.1.205 (Claude Code)" } : { ok: false, output: "not found" } });
-    await runSetupCommand(root, { dryRun: true }, t.deps, prompts({ agents: async (value: any[]) => { choices = value; return ["claude-code"]; } }));
+  it("uses one status mapping for the detection summary and agent choices", async () => {
+    const root = repo(); let choices: any[] = []; const t = makeDeps();
+    const states: Record<string, AgentDetection> = {
+      "claude-code": { installed: true, available: true, verificationStatus: "passed", version: "2.1.205" },
+      codex: { installed: false, available: true, verificationStatus: "pending" },
+      "gemini-cli": { installed: false, available: true, verificationStatus: "failed" },
+      "antigravity-cli": { installed: false, available: false, verificationStatus: "pending" },
+      "github-copilot": { installed: true, available: false, verificationStatus: "passed", version: "contradictory" },
+    };
+    const configure = vi.fn<SetupServices["configure"]>().mockResolvedValue(0);
+    const services: SetupServices = {
+      configure,
+      detectRuntime: (descriptor) => states[descriptor.adapter.id]!,
+    };
+
+    expect(await runSetupCommand(
+      root,
+      { dryRun: true },
+      t.deps,
+      prompts({ agents: async (value: any[]) => { choices = value; return ["claude-code"]; } }),
+      undefined,
+      services,
+    )).toBe(0);
+
+    const expected = new Map([
+      ["claude-code", "✓ Claude Code 2.1.205 detected"],
+      ["codex", "⚠ OpenAI Codex verification pending"],
+      ["gemini-cli", "⚠ Gemini CLI verification failed"],
+      ["antigravity-cli", "○ Antigravity CLI not available"],
+      ["github-copilot", "○ GitHub Copilot not available"],
+    ]);
+    for (const choice of choices) {
+      expect(choice.name).toBe(expected.get(choice.value));
+      expect(t.output).toContain(choice.name);
+    }
     expect(choices.find((choice) => choice.value === "claude-code")?.checked).toBe(true);
-    expect(t.output.join("\n")).toContain("Claude Code 2.1.205 detected");
-    expect(t.output.join("\n")).toContain("not detected (verification pending)");
+    expect(choices.find((choice) => choice.value === "gemini-cli")?.checked).toBe(false);
+    expect(choices.find((choice) => choice.value === "antigravity-cli")?.checked).toBe(false);
+    expect(t.output.join("\n")).not.toContain("\u001b[");
+    expect(configure).toHaveBeenCalledOnce();
   });
 
   it("labels setup review and file changes separately and stays within configuration scope", async () => {
@@ -164,5 +240,21 @@ describe("poimen setup", () => {
     const output = t.output.join("\n"); expect(output).toContain("Review setup"); expect(output).toContain("Planned file changes");
     expect(fs.existsSync(path.join(root, ".poimen-project/knowledge"))).toBe(false);
     expect(fs.existsSync(path.join(root, ".poimen-project/tasks"))).toBe(false);
+  });
+
+  it("has no dependencies on scanning, initialization, registration, integrations, tasks, or lifecycle phases", () => {
+    const source = fs.readFileSync(path.resolve("src/commands/setup-command.ts"), "utf8");
+    for (const excludedDependency of [
+      "init-command",
+      "repository-discovery",
+      "workspace-command",
+      "repository-onboarding",
+      "integration",
+      "requirements",
+      "task",
+    ]) {
+      expect(source).not.toContain(excludedDependency);
+    }
+    expect(source).toContain('from "./config-command.js"');
   });
 });

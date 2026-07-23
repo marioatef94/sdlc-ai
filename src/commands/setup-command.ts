@@ -10,8 +10,18 @@ import { inferRepositoryId, inferWorkspaceId, readNormalizedOperatingIdentity, w
 import { CliError, Deps, FrameworkContext } from "../types/index.js";
 import { interactiveSetupPrompts, SetupPrompts } from "../ui/setup-prompts.js";
 import { createTerminalPresentation } from "../ui/terminal.js";
+import { presentAgentStatus } from "../ui/agent-status.js";
 
 export interface SetupOptions { dryRun: boolean; }
+export interface SetupServices {
+  configure: typeof runConfigurationCommand;
+  detectRuntime: typeof detectAdapterRuntime;
+}
+
+const defaultSetupServices: SetupServices = {
+  configure: runConfigurationCommand,
+  detectRuntime: detectAdapterRuntime,
+};
 
 export async function runSetupCommand(
   cwd: string,
@@ -19,9 +29,10 @@ export async function runSetupCommand(
   deps: Deps,
   prompts: SetupPrompts = interactiveSetupPrompts,
   ctxOverride?: FrameworkContext,
+  services: SetupServices = defaultSetupServices,
 ): Promise<number> {
   try {
-    return await runSetupWizard(cwd, opts, deps, prompts, ctxOverride);
+    return await runSetupWizard(cwd, opts, deps, prompts, ctxOverride, services);
   } catch (error) {
     if (!isPromptCancellation(error)) throw error;
     deps.out("Setup cancelled.");
@@ -36,6 +47,7 @@ async function runSetupWizard(
   deps: Deps,
   prompts: SetupPrompts,
   ctxOverride?: FrameworkContext,
+  services: SetupServices = defaultSetupServices,
 ): Promise<number> {
   if (!deps.isInteractive()) {
     deps.err("poimen setup requires an interactive terminal.");
@@ -59,20 +71,25 @@ async function runSetupWizard(
     : undefined;
   const existingIdentity = readNormalizedOperatingIdentity(existingProject);
   const descriptors = Object.entries(ctx.adapterCatalog).map(([id]) => loadAdapterDescriptor(ctx, id));
-  const detections = descriptors.map((descriptor) => ({ descriptor, detection: detectAdapterRuntime(descriptor, deps) }));
-  for (const { descriptor, detection } of detections) {
-    const text = detection.installed
-      ? `✓ ${descriptor.adapter.product} ${detection.version ?? ""} detected`.trim()
-      : `◦ ${descriptor.adapter.product} not detected (verification pending)`;
-    deps.out(terminal.line(detection.installed ? "success" : "warning", text));
+  const detections = descriptors.map((descriptor) => {
+    const detection = services.detectRuntime(descriptor, deps);
+    return {
+      descriptor,
+      detection,
+      presentation: presentAgentStatus(descriptor.adapter.product, detection),
+    };
+  });
+  for (const { presentation } of detections) {
+    deps.out(terminal.line(presentation.tone, presentation.text));
   }
   deps.out("");
 
   const enabled = Object.entries<any>(existingProject?.ai_agents ?? {}).filter(([, value]) => value?.enabled).map(([id]) => id);
-  const selectedAgents = await prompts.agents(detections.map(({ descriptor, detection }) => ({
+  const verifiedCount = detections.filter(({ presentation }) => presentation.verified).length;
+  const selectedAgents = await prompts.agents(detections.map(({ descriptor, presentation }) => ({
     value: descriptor.adapter.id,
-    name: `${descriptor.adapter.product}${detection.installed ? ` (${detection.version ?? "verified"})` : " (not locally verified)"}`,
-    checked: enabled.includes(descriptor.adapter.id) || (enabled.length === 0 && detections.filter((x) => x.detection.installed).length === 1 && detection.installed),
+    name: presentation.text,
+    checked: enabled.includes(descriptor.adapter.id) || (enabled.length === 0 && verifiedCount === 1 && presentation.verified),
   })));
   if (!selectedAgents.length) throw new CliError("Setup requires at least one selected AI coding agent. No files were changed.");
 
@@ -108,7 +125,7 @@ async function runSetupWizard(
   if (workspaceId) deps.out(`Workspace ID    ${workspaceId}`);
   deps.out(`Agents          ${selectedAgents.join(", ")}`);
   deps.out("");
-  return runConfigurationCommand(root, {
+  return services.configure(root, {
     agents: selectedAgents,
     namespace,
     mode,

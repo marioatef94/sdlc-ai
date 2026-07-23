@@ -333,4 +333,13 @@ Local correction validation: `npm run build` exit 0; focused setup/CLI/config te
 (including runtime detection) passed (3 files, 51 tests); full `npm test` exit 0
 (13 files, 179 tests);
 `npm run test:package` exit 0 with offline installation and zero-write dry-run; and
-`git diff --check` exit 0. GitHub CI has not run because the workflow was not pushed.
+`git diff --check` exit 0.
+
+Remote inspection on 2026-07-23 confirmed the active `CI` workflow and restored workflow file
+were pushed on `dev` in commit `55039f21cb69185fab7927682838a8d3aed915f7`. The GitHub Actions
+API returned no workflow run for that commit, so no successful remote CI result was verified
+for it. The latest older `dev` run found was a failed push run for commit `4054675`:
+`https://github.com/marioatef94/sdlc-ai/actions/runs/29746130921`. Its Ubuntu job passed build
+and tests but failed the packed-package step because the offline npm cache lacked
+`@inquirer/prompts`; the Windows matrix job was cancelled. That older run does not validate
+commit `55039f2` or the unpushed corrections from this review.
