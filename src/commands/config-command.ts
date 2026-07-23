@@ -91,7 +91,7 @@ export async function runConfigurationCommand(
   validatePlannedContent(ctx, ns, plan, schemas);
   semanticallyValidatePlannedDocs(ctx, ns, plan);
 
-  deps.out(opts.presentation === "setup" ? "Review configuration" : `Poimen configuration plan for agent${agents.length === 1 ? "" : "s"} "${agents.join(", ")}" (framework ${ctx.frameworkVersion}, namespace "${ns.id}"):`);
+  deps.out(opts.presentation === "setup" ? "Planned file changes\n--------------------" : `Poimen configuration plan for agent${agents.length === 1 ? "" : "s"} "${agents.join(", ")}" (framework ${ctx.frameworkVersion}, namespace "${ns.id}"):`);
   deps.out("");
   renderPreview(plan, deps.out);
   deps.out("");
@@ -125,7 +125,7 @@ export async function runConfigurationCommand(
     approved = await deps.confirm("Apply these Poimen configuration changes? [y/N]");
   }
   if (!approved) {
-    deps.out("Configuration cancelled.");
+    deps.out(opts.presentation === "setup" ? "Setup cancelled." : "Configuration cancelled.");
     deps.out("No files were changed.");
     return 1;
   }

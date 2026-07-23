@@ -6,7 +6,7 @@ import { loadAdapterDescriptor, loadFramework } from "../config/framework-loader
 import { DEFAULT_NAMESPACE_ID, validateNamespaceId } from "../framework/namespace.js";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
 import { localPath, projectPath } from "../framework/paths.js";
-import { inferRepositoryId, inferWorkspaceId, readNormalizedOperatingIdentity } from "../config/scope.js";
+import { inferRepositoryId, inferWorkspaceId, readNormalizedOperatingIdentity, workspaceInference } from "../config/scope.js";
 import { CliError, Deps, FrameworkContext } from "../types/index.js";
 import { interactiveSetupPrompts, SetupPrompts } from "../ui/setup-prompts.js";
 import { createTerminalPresentation } from "../ui/terminal.js";
@@ -18,6 +18,23 @@ export async function runSetupCommand(
   opts: SetupOptions,
   deps: Deps,
   prompts: SetupPrompts = interactiveSetupPrompts,
+  ctxOverride?: FrameworkContext,
+): Promise<number> {
+  try {
+    return await runSetupWizard(cwd, opts, deps, prompts, ctxOverride);
+  } catch (error) {
+    if (!isPromptCancellation(error)) throw error;
+    deps.out("Setup cancelled.");
+    deps.out("No files were changed.");
+    return 1;
+  }
+}
+
+async function runSetupWizard(
+  cwd: string,
+  opts: SetupOptions,
+  deps: Deps,
+  prompts: SetupPrompts,
   ctxOverride?: FrameworkContext,
 ): Promise<number> {
   if (!deps.isInteractive()) {
@@ -63,21 +80,27 @@ export async function runSetupCommand(
   validateNamespaceId(namespace);
   const mode = existingIdentity?.mode ?? await prompts.mode("standalone");
   const repositoryInference = inferRepositoryId(root, existingProject);
-  const repositoryId = repositoryInference?.value ?? await prompts.repositoryId();
+  const repositoryId = repositoryInference?.confidence === "high"
+    ? repositoryInference.value
+    : await prompts.repositoryId(repositoryInference?.value);
   if (!repositoryId) throw new CliError("Repository ID is required. No files were changed.");
 
   let workspaceRole: "root" | "member" | undefined;
   let workspaceId: string | undefined;
   if (mode === "workspace") {
     workspaceRole = existingIdentity?.workspaceRole ?? await prompts.workspaceRole("root");
-    const workspaceInference = inferWorkspaceId(root, workspaceRole, repositoryId, existingProject, existingLocal);
-    workspaceId = workspaceInference?.confidence === "high"
-      ? workspaceInference.value
-      : await prompts.workspaceId(workspaceInference?.value);
+    const memberInference = workspaceRole === "member" ? workspaceInference(existingLocal) : undefined;
+    const inferredWorkspace = memberInference?.status === "resolved"
+      ? memberInference.candidate
+      : inferWorkspaceId(root, workspaceRole, repositoryId, existingProject, existingLocal);
+    workspaceId = inferredWorkspace?.confidence === "high" && memberInference?.status !== "ambiguous"
+      ? inferredWorkspace.value
+      : await prompts.workspaceId(inferredWorkspace?.value);
     if (!workspaceId) throw new CliError("Workspace ID is required for workspace mode. No files were changed.");
   }
 
-  deps.out("Setup");
+  deps.out("Review setup");
+  deps.out("------------");
   deps.out(`Namespace       ${namespace}`);
   deps.out(`Mode            ${mode}`);
   if (workspaceRole) deps.out(`Workspace role  ${workspaceRole}`);
@@ -101,4 +124,9 @@ export async function runSetupCommand(
 function readYaml(file: string): any | undefined {
   if (!fs.existsSync(file)) return undefined;
   return parseYaml(fs.readFileSync(file, "utf8"));
+}
+
+/** @inquirer/prompts 7.x documents Ctrl+C as an Error named ExitPromptError. */
+export function isPromptCancellation(error: unknown): boolean {
+  return error instanceof Error && error.name === "ExitPromptError";
 }

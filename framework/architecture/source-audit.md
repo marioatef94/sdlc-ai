@@ -309,3 +309,28 @@ passed (4 files, 49 tests); full `npm test` exit 0 with 13 files and 167 tests p
 `npm run test:package` exit 0 with offline installation and zero-write dry-run; and
 `git diff --check` exit 0. Interactive terminal prompts were mocked in automated coverage;
 manual non-interactive `setup`, `NO_COLOR=1 setup`, and help output were observed.
+
+### Focused correction evidence
+
+Review of history confirmed `.github/workflows/ci.yml` was deleted in commit `a68ec07` with
+no replacement or superseding CI contract. The prior Node 22, `npm ci`, Ubuntu/Windows
+workflow was restored; least-privilege `contents: read` and the required `git diff --check`
+step are the only behavioral additions. This is locally inspected configuration, not a claim
+that GitHub Actions has executed successfully.
+
+Setup now catches only Inquirer 7.10.1's documented `ExitPromptError` at the whole-wizard
+boundary, reports cancellation and zero writes, and rethrows unrelated failures. Effective
+values and file changes have distinct preview labels and one confirmation. Parity coverage
+compares the complete generated tree with identical mocked runtime evidence; cancellation,
+idempotency, low-confidence prompting, workspace ambiguity, agent status, terminal capability,
+and scope boundaries have focused deterministic coverage.
+
+The independent `repository configure --allow-agent` omission defect remains a confirmed
+follow-up: Commander's default empty array can clear existing policy. This correction does
+not touch repository onboarding or that command path.
+
+Local correction validation: `npm run build` exit 0; focused setup/CLI/config tests
+(including runtime detection) passed (3 files, 51 tests); full `npm test` exit 0
+(13 files, 179 tests);
+`npm run test:package` exit 0 with offline installation and zero-write dry-run; and
+`git diff --check` exit 0. GitHub CI has not run because the workflow was not pushed.

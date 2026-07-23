@@ -20,3 +20,9 @@ Non-interactive users must use `poimen config --agent <agent-id> --yes` instead.
 The selected adapter command/version contract determines runtime detection. Evidence and an
 optional detected version remain machine-local. Color is presentation-only: `NO_COLOR`, CI,
 non-TTY streams, and dumb terminals receive the same readable text without ANSI sequences.
+
+Ctrl+C during any prompt is an intentional cancellation: setup reports cancellation and
+zero writes. The effective-value review and planned file changes are separate labeled
+sections followed by one apply confirmation. Existing stable identities take precedence;
+low-confidence repository/workspace fallbacks require a prompt, and ambiguous workspace
+connections are never selected silently.

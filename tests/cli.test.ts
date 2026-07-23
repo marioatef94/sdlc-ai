@@ -50,6 +50,13 @@ describe("cli surface", () => {
     expect(res.stdout + res.stderr).not.toContain("\u001b[");
   });
 
+  it("CI runs the canonical validation commands with least-privilege permissions", () => {
+    const workflow = fs.readFileSync(path.resolve(HERE, "..", ".github/workflows/ci.yml"), "utf8");
+    for (const command of ["npm ci", "npm run build", "npm test", "npm run test:package", "git diff --check"]) expect(workflow).toContain(command);
+    expect(workflow).toContain("contents: read");
+    expect(workflow).not.toMatch(/\brun:\s+npm publish\b/i);
+  });
+
   it("workspace repository commands and compatibility aliases remain discoverable", () => {
     const workspace = runCli(["workspace", "--help"], os.tmpdir());
     expect(workspace.status).toBe(0);

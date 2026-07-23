@@ -360,3 +360,8 @@ requires a consolidated preview and explicit confirmation, and preserves runtime
 machine-local state. Terminal colors are semantic and optional; `NO_COLOR`, CI, non-color
 terminals, and non-interactive output remain readable. Repository onboarding and HTML journey
 work remain deferred.
+
+Correction note (2026-07-23): the accepted decision is unchanged. Implementation now handles
+prompt aborts as zero-write cancellation, labels effective setup values separately from
+planned file changes, requires prompts for low-confidence identity fallbacks, and restores
+the previously deleted internal CI workflow. GitHub execution remains pending until pushed.
