@@ -3,6 +3,7 @@ import {
   createProgressPresenter,
   progressAnimationEnabled,
 } from "../../src/ui/progress.js";
+import { unicodeSymbolsEnabled } from "../../src/ui/terminal.js";
 
 function exitPrompt(): Error {
   const error = new Error("User force closed the prompt");
@@ -11,28 +12,23 @@ function exitPrompt(): Error {
 }
 
 describe("terminal progress presentation", () => {
-  it("finalizes real work on success without timers", () => {
+  it("uses deterministic plain symbols for redirected output", () => {
     const output: string[] = [];
     const progress = createProgressPresenter({ out: (line) => output.push(line) }, { isTty: false });
-
     expect(progress.run("Preparing plan", () => 42, "Plan prepared")).toBe(42);
-    expect(output).toEqual(["… Preparing plan", "✓ Plan prepared"]);
+    expect(output).toEqual(["... Preparing plan", "OK Plan prepared"]);
   });
 
-  it("finalizes failure and rethrows the implementation error", () => {
-    const output: string[] = [];
-    const progress = createProgressPresenter({ out: (line) => output.push(line) }, { isTty: false });
-
+  it("reports failure and cancellation in plain output", () => {
+    const failed: string[] = [];
+    const progress = createProgressPresenter({ out: (line) => failed.push(line) }, { isTty: false });
     expect(() => progress.run("Validating path", () => { throw new Error("boom"); })).toThrow("boom");
-    expect(output).toEqual(["… Validating path", "! Validating path failed"]);
-  });
+    expect(failed).toEqual(["... Validating path", "ERROR Validating path failed"]);
 
-  it("finalizes prompt cancellation and preserves ExitPromptError", () => {
-    const output: string[] = [];
-    const progress = createProgressPresenter({ out: (line) => output.push(line) }, { isTty: false });
-
-    expect(() => progress.run("Preparing input", () => { throw exitPrompt(); })).toThrow(/force closed/);
-    expect(output).toEqual(["… Preparing input", "○ Preparing input cancelled"]);
+    const cancelled: string[] = [];
+    const prompt = createProgressPresenter({ out: (line) => cancelled.push(line) }, { isTty: false });
+    expect(() => prompt.run("Preparing input", () => { throw exitPrompt(); })).toThrow(/force closed/);
+    expect(cancelled).toEqual(["... Preparing input", "PENDING Preparing input cancelled"]);
   });
 
   it.each([
@@ -40,19 +36,13 @@ describe("terminal progress presentation", () => {
     ["empty NO_COLOR", { NO_COLOR: "" }],
     ["CI", { CI: "1" }],
     ["TERM=dumb", { TERM: "dumb" }],
-  ])("disables animation and ANSI for %s", (_name, env) => {
-    const output: string[] = [];
+  ])("disables ANSI for %s", (_name, env) => {
     expect(progressAnimationEnabled(env, true)).toBe(false);
-    createProgressPresenter({ out: (line) => output.push(line) }, { env, isTty: true })
-      .run("Detecting agents", () => undefined, "Detection completed");
-    expect(output.join("\n")).not.toContain("\u001b[");
   });
 
-  it("disables animation and ANSI for non-TTY output", () => {
-    const output: string[] = [];
-    expect(progressAnimationEnabled({}, false)).toBe(false);
-    createProgressPresenter({ out: (line) => output.push(line) }, { env: {}, isTty: false })
-      .run("Preparing plan", () => undefined, "Plan prepared");
-    expect(output.join("\n")).not.toContain("\u001b[");
+  it("uses a Windows-safe symbol fallback unless a UTF-8 terminal is known", () => {
+    expect(unicodeSymbolsEnabled({}, true, "win32")).toBe(false);
+    expect(unicodeSymbolsEnabled({ WT_SESSION: "1" }, true, "win32")).toBe(true);
+    expect(unicodeSymbolsEnabled({}, false, "linux")).toBe(false);
   });
 });

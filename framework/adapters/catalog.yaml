@@ -13,7 +13,7 @@ adapters:
     runtime_validation_status: not-applicable-at-framework-source-stage
     descriptor: .poimen/adapters/claude-code/adapter.yaml
     native_invocation_prefix: "/"
-    init_handoff_template: "/<skill-name> repository=<repository-id>"
+    init_handoff_template: "/<skill-name> <target-args>"
 
   codex:
     product: OpenAI Codex
@@ -23,7 +23,7 @@ adapters:
     runtime_validation_status: not-applicable-at-framework-source-stage
     descriptor: .poimen/adapters/codex/adapter.yaml
     native_invocation_prefix: "$"
-    init_handoff_template: "$<skill-name> repository=<repository-id>"
+    init_handoff_template: "$<skill-name> <target-args>"
 
   gemini-cli:
     product: Gemini CLI
@@ -33,7 +33,7 @@ adapters:
     runtime_validation_status: not-applicable-at-framework-source-stage
     descriptor: .poimen/adapters/gemini-cli/adapter.yaml
     native_invocation_prefix: "/"
-    init_handoff_template: "/<skill-name> repository=<repository-id>"
+    init_handoff_template: "/<skill-name> <target-args>"
 
   antigravity-cli:
     product: Antigravity CLI
@@ -43,7 +43,7 @@ adapters:
     runtime_validation_status: not-applicable-at-framework-source-stage
     descriptor: .poimen/adapters/antigravity-cli/adapter.yaml
     native_invocation_prefix: "/"
-    init_handoff_template: "Use the /<skill-name> skill with repository=<repository-id>"
+    init_handoff_template: "Use the /<skill-name> skill with <target-args>"
 
   github-copilot:
     product: GitHub Copilot
@@ -53,4 +53,4 @@ adapters:
     runtime_validation_status: not-applicable-at-framework-source-stage
     descriptor: .poimen/adapters/github-copilot/adapter.yaml
     native_invocation_prefix: "/"
-    init_handoff_template: "/<skill-name> repository=<repository-id>"
+    init_handoff_template: "/<skill-name> <target-args>"

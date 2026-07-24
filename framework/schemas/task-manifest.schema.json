@@ -8,7 +8,7 @@
   "required": [
     "task",
     "source",
-    "repositories",
+    "repos",
     "contracts",
     "risk",
     "lifecycle",
@@ -16,7 +16,7 @@
     "model",
     "context",
     "capabilities",
-    "repository_knowledge_impact",
+    "repo_knowledge_impact",
     "approvals"
   ],
   "properties": {
@@ -42,14 +42,14 @@
         "traceability_warning_raised": { "type": "boolean" }
       }
     },
-    "repositories": {
+    "repos": {
       "type": "object",
       "additionalProperties": false,
       "required": ["primary", "affected"],
       "properties": {
-        "primary": { "type": "string", "pattern": "^$|^[a-z][a-z0-9-]{1,31}$", "description": "Stable repository ID; explicit for repository-scoped workspace tasks." },
-        "supporting": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" }, "description": "Explicit supporting repository IDs. Absence preserves the affected[] compatibility model." },
-        "scope_expansion_proposals": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["candidate_repository","evidence","expected_impact","approval_status"], "properties": { "candidate_repository": { "type": "string" }, "evidence": { "type": "array", "items": { "type": "string" } }, "expected_impact": { "type": "string" }, "approval_status": { "enum": ["proposed","approved","rejected"] } } } },
+        "primary": { "type": "string", "pattern": "^$|^[a-z][a-z0-9-]{1,31}$", "description": "Stable repo ID; explicit for repo-scoped workspace tasks." },
+        "supporting": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" }, "description": "Explicit supporting repo IDs. Absence preserves the affected[] compatibility model." },
+        "scope_expansion_proposals": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["candidate_repo","evidence","expected_impact","approval_status"], "properties": { "candidate_repo": { "type": "string" }, "evidence": { "type": "array", "items": { "type": "string" } }, "expected_impact": { "type": "string" }, "approval_status": { "enum": ["proposed","approved","rejected"] } } } },
         "affected": {
           "type": "array",
           "items": {
@@ -57,7 +57,7 @@
             "additionalProperties": false,
             "required": ["name", "role", "access", "change_expected"],
             "properties": {
-              "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$", "description": "Stable repository ID; field name retained for compatibility." },
+              "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$", "description": "Stable repo ID; field name retained for compatibility." },
               "role": {
                 "enum": ["current-owner", "consumer", "provider", "schema-owner", "integration", "other"]
               },
@@ -171,7 +171,7 @@
         "used": { "type": "array", "items": { "type": "string" } }
       }
     },
-    "repository_knowledge_impact": {
+    "repo_knowledge_impact": {
       "type": "object",
       "additionalProperties": false,
       "required": ["required", "affected_documents", "reason"],

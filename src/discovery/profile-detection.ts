@@ -15,7 +15,7 @@ export function recommendProfiles(ctx: FrameworkContext, d: DiscoveryResult): Pr
   for (const profileId of Object.keys(ctx.profileCatalog)) {
     if (profileId === "aws-typescript-cdk") {
       const matched: string[] = [];
-      if (d.hasCdkJson) matched.push("cdk.json present at the repository root");
+      if (d.hasCdkJson) matched.push("cdk.json present at the repo root");
       if (d.hasAwsCdkDependency) matched.push("aws-cdk-lib (or @aws-cdk/*) in package.json dependencies");
       if (d.hasTsconfig) matched.push("tsconfig.json present");
       // Require real CDK evidence, not TypeScript alone.

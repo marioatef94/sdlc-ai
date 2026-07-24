@@ -6,7 +6,7 @@ import { CliError } from "../types/index.js";
 /**
  * Filesystem safety boundary. All managed writes go through applyStaged():
  * plan → validate → stage sibling temp files → atomic rename, with rollback.
- * Never follows a symlink outside the repository root; rejects traversal.
+ * Never follows a symlink outside the repo root; rejects traversal.
  */
 
 export function readTextIfExists(file: string): string | undefined {
@@ -26,14 +26,14 @@ export function resolveManagedPath(root: string, relPath: string): string {
   const abs = path.resolve(root, relPath);
   const rootReal = fs.realpathSync(root);
   if (!abs.startsWith(path.resolve(rootReal) + path.sep) && abs !== rootReal) {
-    throw new CliError(`Managed path escapes repository root: ${relPath}`);
+    throw new CliError(`Managed path escapes repo root: ${relPath}`);
   }
   // Walk existing ancestors; if any resolves (via symlink) outside root, refuse.
   let dir = path.dirname(abs);
   while (dir.length >= rootReal.length && fs.existsSync(dir)) {
     const real = fs.realpathSync(dir);
     if (!(real === rootReal || real.startsWith(rootReal + path.sep))) {
-      throw new CliError(`Refusing to write through a symlink outside the repository: ${relPath}`);
+      throw new CliError(`Refusing to write through a symlink outside the repo: ${relPath}`);
     }
     const parent = path.dirname(dir);
     if (parent === dir) break;

@@ -9,7 +9,7 @@ load: skill
 # {{namespace.display_name}} Lifecycle
 
 This document defines the **per-change delivery lifecycle** — the repeatable phases a
-single software change moves through. It is preceded, once per repository, by
+single software change moves through. It is preceded, once per repo, by
 **framework adoption** (`config → init`, see `{{paths.runtime}}/onboarding/`), which selects and
 configures AI coding agents and generates draft project knowledge. Adoption workflows
 never create a delivery task and never begin requirements.
@@ -42,7 +42,7 @@ implementation checks, not the testing phase.
 | Phase | Purpose | Inputs | Output artifact | Role | Recommended capability |
 |---|---|---|---|---|---|
 | 1. Requirements | Capture and normalize the request into testable acceptance criteria; record traceability | Tracker item or local request | `requirements.md` + `manifest.yaml` | requirements-analyst | balanced-engineering |
-| 2. Analysis | Understand existing behavior, affected code/infra/contracts/tests, validate knowledge | Approved requirements | `analysis.md` | repository-analyst | balanced-engineering |
+| 2. Analysis | Understand existing behavior, affected code/infra/contracts/tests, validate knowledge | Approved requirements | `analysis.md` | repo-analyst | balanced-engineering |
 | 3. Clarification | Resolve every open question, contradiction, edge case, and assumption; lock scope | Requirements + analysis | `clarification.md` | requirements-analyst | balanced-engineering |
 | 4. Plan | Options, chosen approach, full impact (incl. rollback), small traced tasks, independent readiness validation | Locked scope | `plan.md` | solution-architect | deep-reasoning |
 | 5. Implementation | Execute approved tasks one at a time with targeted checks; record deviations | Approved plan | `implementation.md` + code | senior-engineer | balanced-engineering |

@@ -44,7 +44,7 @@ reviewer — they are part of the evidence record, not an omission.
 - **Raw** (never committed, in `{{paths.local}}/tasks/<task-id>/raw/`): full command
   output, logs, reports, screenshots.
 - Never committed anywhere: secrets, environment values, tracker history dumps,
-  repeated repository listings.
+  repeated repo listings.
 
 ## Test integrity
 

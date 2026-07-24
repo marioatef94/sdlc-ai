@@ -1,0 +1,505 @@
+# Poimen CLI Design System
+
+**Status:** Approved implementation specification  
+**Date:** 2026-07-24  
+**Primary reference:** GitHub Spec Kit  
+**Applies to:** `poimen setup`, `poimen config`, help, errors, and agent-native handoff
+
+## 1. Design intent
+
+Poimen should feel focused, calm, and trustworthy:
+
+- Guide first-time users through one clear journey.
+- Show just enough context for the current decision.
+- Make every mutation and boundary visible before approval.
+- Keep success output short and end with the exact next action.
+- Preserve clean output for scripts, pipes, CI, and non-interactive terminals.
+
+The design adapts these observed Spec Kit patterns:
+
+- A restrained product banner at a top-level entry point.
+- Grouped interactive choices with keyboard navigation.
+- Step-based progress for multi-stage setup.
+- Rich tables and panels for structured summaries.
+- Clear success, warning, and next-step messages.
+- A CLI-to-agent-native handoff after deterministic setup.
+- UTF-8 output that degrades safely on Windows and redirected streams.
+
+Poimen does not copy Spec Kit branding, lifecycle semantics, or source code.
+
+## 2. Public command surface
+
+```text
+poimen setup
+poimen config
+```
+
+Do not expose repo scanning, repo initialization, lifecycle execution, or semantic
+analysis as CLI commands. After setup, the CLI hands the user to the Poimen init skill
+inside an enabled AI coding agent.
+
+## 3. Voice and terminology
+
+- Use sentence case for titles and prompts.
+- Use imperative verbs for actions: `Select`, `Review`, `Apply`, `Open`, `Run`.
+- Use `repo` everywhere.
+- Say `AI coding agent` in user-facing text; use `agent` only where space is constrained.
+- Say `enabled`, `available`, `unavailable`, `not configured`, or `verification pending`
+  only when evidence supports that state.
+- Never use `selection precedence`, `implicit agent`, or equivalent wording.
+- Never claim that setup analyzed source code or generated knowledge.
+- Avoid celebratory or marketing-heavy copy in operational output.
+
+## 4. Visual tokens
+
+### Color roles
+
+Use terminal theme-aware semantic roles, not hard-coded background colors.
+
+| Role | ANSI intent | Use |
+|---|---|---|
+| Accent | Cyan/blue | Product name, active step, selected value |
+| Success | Green | Completed and validated |
+| Warning | Yellow | Non-blocking risk or pending verification |
+| Error | Red | Failure or blocked operation |
+| Muted | Dim/default | Hints, paths, secondary metadata |
+| Normal | Terminal default | Body text and table values |
+
+Rules:
+
+- Color must never be the only carrier of meaning.
+- Disable ANSI when `NO_COLOR` is present, output is redirected, or color is explicitly
+  disabled.
+- Do not color full paragraphs or full table rows.
+
+### Symbols
+
+Preferred interactive symbols:
+
+| Meaning | UTF-8 TTY | Plain fallback |
+|---|---:|---:|
+| Selected item | `â¯` | `>` |
+| Success | `âœ“` | `OK` |
+| Warning | `!` | `WARN` |
+| Error | `âœ—` | `ERROR` |
+| Pending | `â—‹` | `PENDING` |
+| Active progress | spinner | `...` |
+
+Never depend on emoji. Detect encoding capability and fall back without failing.
+
+### Spacing
+
+- One blank line between major sections.
+- No blank line between a prompt label and its choices.
+- Indent choice details by two spaces.
+- Keep labels aligned within a summary/table.
+- Avoid boxes around every section; reserve a panel for the initial welcome or final
+  review when it improves grouping.
+
+## 5. Banner
+
+Show the banner only when:
+
+- `poimen` is invoked without a subcommand in an interactive terminal; or
+- the user begins interactive `poimen setup`.
+
+Do not show it for:
+
+- `--help`, `--version`, structured output, pipes, CI, or errors;
+- repeated `poimen config` operations.
+
+Example:
+
+```text
+POIMEN
+AI-assisted engineering delivery
+
+Set up a workspace and its repos.
+```
+
+Keep the rendered banner at most 72 columns wide. Do not use large ASCII art.
+
+## 6. Setup journey
+
+### Step model
+
+```text
+1/6 Framework
+2/6 Workspace
+3/6 AI coding agents
+4/6 Repos
+5/6 Review
+6/6 Apply
+```
+
+Rules:
+
+- Show the current step and total.
+- Present one decision group at a time.
+- Pre-fill only safe, deterministic values derived from the current location.
+- Explain any detected value and allow editing.
+- Allow Back and Cancel before apply.
+- Do not write incrementally. Collect, validate, review, then apply once.
+- On cancellation, write nothing.
+
+### Step 1 â€” Framework
+
+Collect:
+
+- Namespace/brand identity, defaulting to `poimen`.
+- Confirm that namespace customization is allowed only before any Poimen state exists.
+
+### Step 2 â€” Workspace
+
+Collect:
+
+- Workspace ID.
+- Workspace role.
+- Control repo ID and display name.
+
+Show portable values separately from local paths.
+
+### Step 3 â€” AI coding agents
+
+Use a multi-select list:
+
+```text
+Select AI coding agents
+
+[x] Claude Code      Available
+[x] OpenAI Codex     Available
+[ ] Gemini CLI       Not configured
+
+Space select  Enter continue  Esc cancel
+```
+
+The catalog may show supported agents, but only selected agents become enabled.
+Availability is informational and must come from an actual verification check.
+Do not ask for or store agent-selection precedence.
+
+### Step 4 â€” Repos
+
+For each repo collect:
+
+- Repo ID
+- Display name
+- Type
+- Local path binding
+- Knowledge placement policy only when needed by the architecture
+
+Initial repo type choices:
+
+| Machine value | Label |
+|---|---|
+| `service` | Service |
+| `web-application` | Web application |
+| `desktop-application` | Desktop application |
+| `mobile-application` | Mobile application |
+| `monolith` | Monolith |
+| `library` | Library/package |
+| `design-system` | Design system |
+| `infrastructure` | Infrastructure |
+| `documentation` | Documentation |
+| `other` | Other |
+
+Do not infer architecture style from the repo type. A monolith can still contain a web
+application; capture architecture separately only if Poimen has an approved field for
+it.
+
+### Step 5 â€” Review
+
+Use compact sections in this order:
+
+1. Framework
+2. Workspace
+3. Enabled AI coding agents
+4. Registered repos
+5. Tracked changes
+6. Local-only changes
+7. Explicit non-actions
+
+Required non-actions:
+
+```text
+Setup will not:
+  - Analyze source code
+  - Generate business or technical knowledge
+  - Start a lifecycle phase
+  - Store credentials
+```
+
+Final prompt:
+
+```text
+Apply this setup? [y/N]
+```
+
+Default must be No.
+
+### Step 6 â€” Apply
+
+Show one progress line per material stage. Update a line in place in a TTY; print one
+completed line per stage when redirected.
+
+```text
+âœ“ Validate configuration
+âœ“ Write tracked framework files
+âœ“ Write local bindings
+âœ“ Materialize enabled agent adapters
+âœ“ Validate generated state
+```
+
+Never report success before post-write validation completes.
+
+## 7. Completion and agent-native handoff
+
+Successful setup output:
+
+```text
+âœ“ Poimen setup completed
+
+Workspace     third-party-vendors
+Control repo  konovo-sdlc
+AI agents     Claude Code, OpenAI Codex
+Repos         2 registered, 2 locally available
+
+Repo knowledge has not been initialized.
+
+Next, open an enabled AI coding agent in this workspace and run:
+  <native Poimen init skill> repo --id apollo-external-api
+
+To initialize the current repo instead:
+  <native Poimen init skill> --here
+```
+
+If several agents are enabled, show a small native-command table:
+
+```text
+AGENT          INIT A REGISTERED REPO
+Claude Code    /poimen-init repo --id <repo-id>
+OpenAI Codex   $poimen-init repo --id <repo-id>
+```
+
+The adapter owns exact syntax. Do not manufacture a command for an unverified adapter.
+
+## 8. `poimen config` journey
+
+With no arguments, show current state as a dashboard, not an edit wizard:
+
+```text
+Poimen configuration
+
+WORKSPACE ID           ROLE           CONTROL REPO     STATUS
+third-party-vendors    Control        konovo-sdlc      Valid
+
+AI CODING AGENT    ENABLED    AVAILABILITY    VERIFICATION
+Claude Code        Yes        Available       Verified
+OpenAI Codex       Yes        Available       Verified
+
+REPO ID                 NAME                   TYPE               BINDING
+apollo-external-api     Apollo External API    Service            Available
+partner-portal-fe       Partner Portal FE      Web application    Available
+
+2 repos
+```
+
+Edits use the same collect â†’ validate â†’ review â†’ apply flow as setup. Do not re-run
+first-time explanations unless the user requests help.
+
+## 9. Canonical table headers
+
+All human-readable tables must include headers.
+
+| Table | Required headers |
+|---|---|
+| Registered repos | `REPO ID`, `NAME`, `TYPE`, `BINDING` |
+| AI coding agents | `AI CODING AGENT`, `ENABLED`, `AVAILABILITY`, `VERIFICATION` |
+| Workspace | `WORKSPACE ID`, `ROLE`, `CONTROL REPO`, `STATUS` |
+| Integrations | `CAPABILITY`, `PROVIDER`, `STATE`, `VERIFICATION` |
+| Model mappings | `AI CODING AGENT`, `CAPABILITY`, `MODEL`, `SOURCE` |
+| Planned file mutations | `ACTION`, `SCOPE`, `PATH`, `REASON` |
+| Validation | `CHECK`, `STATUS`, `DETAIL` |
+| Native handoff | `AI CODING AGENT`, `COMMAND`, `STATUS` |
+
+Header rules:
+
+- Uppercase headers.
+- Stable ordering.
+- Left-align text.
+- Use `â€”` for an intentionally empty human-readable value; never use it in JSON/YAML.
+- Preserve saved display names and acronyms (`API`, `FE`, `UI`, `CLI`, `SDK`).
+- Add a short count after collection tables: `2 repos`.
+- Do not silently hide columns because values are unknown; show an honest state.
+
+## 10. Mutation preview
+
+Group changes by ownership boundary:
+
+```text
+Tracked changes
+
+ACTION    SCOPE       PATH                                  REASON
+CREATE    Workspace   .konovo-project/workspace.yaml        Workspace configuration
+UPDATE    Framework   .konovo/adapters/catalog.yaml         Enable selected adapters
+
+Local-only changes
+
+ACTION    SCOPE       PATH                                  REASON
+CREATE    Local       .konovo-local/config.yaml             Local bindings
+```
+
+Allowed actions: `CREATE`, `UPDATE`, `REMOVE`, `UNCHANGED`.
+
+If removal is possible, list every affected path and require explicit confirmation.
+
+## 11. Prompts and confirmations
+
+Use:
+
+```text
+Apply this setup? [y/N]
+```
+
+```text
+Save these configuration changes? [y/N]
+```
+
+Rules:
+
+- Destructive or broad writes default to No.
+- Never combine permission to inspect with permission to write.
+- Never treat Enter as Yes when the displayed default is No.
+- In non-interactive mode, fail with an actionable message unless the command provides
+  an explicit, documented approval flag.
+- Secret values must never appear in prompts, previews, history, or files.
+
+## 12. Errors
+
+Structure:
+
+```text
+ERROR  <short problem>
+
+<one-sentence cause when known>
+
+Next:
+  <exact corrective command or action>
+```
+
+Example:
+
+```text
+ERROR  Repo path is unavailable
+
+The local binding for apollo-external-api does not resolve on this machine.
+
+Next:
+  Run poimen config and update the repo path binding.
+```
+
+Do not print a stack trace unless debug mode is explicitly enabled.
+
+## 13. Help
+
+Top-level help order:
+
+1. One-sentence purpose
+2. Usage
+3. Commands
+4. Global options
+5. Two common examples
+6. Documentation link
+
+```text
+Usage: poimen [OPTIONS] COMMAND
+
+Commands:
+  setup    Configure Poimen, a workspace, AI coding agents, and repos
+  config   View or change Poimen configuration
+```
+
+Help must not advertise removed or internal commands.
+
+## 14. Structured and non-interactive output
+
+If structured output is supported, use:
+
+```text
+--format table|json|yaml
+```
+
+`table` is the interactive default. JSON/YAML must:
+
+- write data only to stdout;
+- write warnings/errors to stderr;
+- exclude banners, spinners, ANSI sequences, and prose;
+- use stable field names and documented versioning;
+- return non-zero exit codes on failure.
+
+If structured output is not currently approved for a command, do not invent it merely
+to satisfy this document; record it as a follow-up decision.
+
+## 15. Accessibility and platform behavior
+
+- Support keyboard-only navigation.
+- Never rely on color, animation, or symbols alone.
+- Honor narrow terminals; switch tables to vertical key/value blocks below a tested
+  width.
+- Force safe UTF-8 handling on Windows and replace unsupported glyphs instead of
+  crashing.
+- Avoid rapid spinner updates in screen readers or redirected output.
+- Respect `NO_COLOR`.
+- Keep all essential output understandable as plain text.
+
+## 16. Implementation architecture
+
+Use shared presentation components:
+
+- `Console`
+- `Theme`
+- `Banner`
+- `StepTracker`
+- `SelectionPrompt`
+- `ConfirmationPrompt`
+- `SummaryPanel`
+- `DataTable`
+- `MutationTable`
+- `Status`
+- `ErrorPresenter`
+
+Commands provide structured view models; renderers own styling. Business logic must not
+emit ad-hoc ANSI strings.
+
+Use one canonical status vocabulary and one table schema per collection. Interactive,
+plain-text, and structured renderers must consume the same data.
+
+## 17. Validation checklist
+
+- Golden/snapshot tests for help, setup review, config dashboard, errors, and completion.
+- TTY and non-TTY tests.
+- `NO_COLOR` test.
+- Windows UTF-8/fallback test.
+- Narrow-terminal test.
+- Cancellation writes nothing.
+- Apply defaults to No.
+- Post-write validation gates success.
+- All repo tables contain the required headers.
+- Saved acronyms remain unchanged.
+- No selection-precedence field, prompt, output, fixture, or migration remains.
+- No removed command appears in help, docs, completion, tests, or examples.
+- Agent-native commands are rendered only from adapter descriptors.
+
+## 18. Reference evidence and intentional differences
+
+Verified from the official GitHub Spec Kit source and README on 2026-07-24:
+
+- Its CLI uses Rich panels, alignment, tables, a banner group, step tracking, and
+  keyboard selection.
+- It suppresses the banner for help and shows a concise usage hint when invoked without
+  a command.
+- It handles Windows output encoding defensively.
+- Its getting-started journey initializes through the CLI and then moves users into
+  agent-native commands/skills.
+
+Poimen intentionally differs by keeping its CLI limited to setup/config and placing
+semantic repo knowledge initialization entirely in the enabled agent's native skill.

@@ -17,10 +17,6 @@ export function progressAnimationEnabled(
   return colorsEnabled(env, isTty);
 }
 
-/**
- * Deterministic progress presentation. Operations run immediately; there are
- * no timers or fake delays. Each start line is conclusively finalized.
- */
 export function createProgressPresenter(
   deps: Pick<Deps, "out">,
   options: ProgressOptions = {},
@@ -30,14 +26,18 @@ export function createProgressPresenter(
   );
   return {
     run<T>(label: string, operation: () => T, completedLabel = label): T {
-      deps.out(styled.line("active", `… ${label}`));
+      deps.out(styled.line("active", `${styled.symbol("active")} ${label}`));
       try {
         const result = operation();
-        deps.out(styled.line("success", `✓ ${completedLabel}`));
+        deps.out(styled.line("success", `${styled.symbol("success")} ${completedLabel}`));
         return result;
       } catch (error) {
         const cancelled = error instanceof Error && error.name === "ExitPromptError";
-        deps.out(styled.line(cancelled ? "muted" : "error", `${cancelled ? "○" : "!"} ${label} ${cancelled ? "cancelled" : "failed"}`));
+        const kind = cancelled ? "pending" : "error";
+        deps.out(styled.line(
+          cancelled ? "muted" : "error",
+          `${styled.symbol(kind)} ${label} ${cancelled ? "cancelled" : "failed"}`,
+        ));
         throw error;
       }
     },

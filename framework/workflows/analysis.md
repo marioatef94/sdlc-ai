@@ -17,7 +17,7 @@ Codex `${{commands.skill_prefix}}-analyze`). Lifecycle authority: `{{paths.runti
 ## Purpose
 
 Understand existing behavior and the affected surface (code, infra, contracts, tests,
-other repositories) with evidence; validate loaded knowledge; surface unresolved
+other repos) with evidence; validate loaded knowledge; surface unresolved
 questions. Findings only — no scope lock, no design.
 
 ## Invocation ownership
@@ -36,7 +36,7 @@ Lifecycle preflight passed · human-confirmed requirements exist
 
 ## Required context
 
-Role `repository-analyst` · `lifecycle.md` · `templates/analysis.md` · context
+Role `repo-analyst` · `lifecycle.md` · `templates/analysis.md` · context
 discovery per `governance/context-discovery.md` under the active context mode
 (`project.yaml → context.mode`): mandatory set always; knowledge candidates via the
 hierarchical index chain (root index → service index → feature metadata), loaded only
@@ -46,19 +46,19 @@ after selection.
 
 Compute the Effective Guardrail Set at invocation per `guardrails/selection.md`
 (kernel always; expect `architecture-and-planning` for structural findings and
-`integrations-and-security` when external repositories or trackers are consulted).
+`integrations-and-security` when external repos or trackers are consulted).
 Record references in the task manifest `guardrails` block; runtime expansion is
 machine-local per `guardrails/injection.md`.
 
 ## Allowed reads
 
-Repository code/infra/tests · knowledge documents via index triggers · external
-repositories read-only via workers · source-control history on demand.
+Repo code/infra/tests · knowledge documents via index triggers · external
+repos read-only via workers · source-control history on demand.
 
 ## Allowed writes
 
 `{{paths.project}}/tasks/<task-id>/analysis.md`; manifest updates (`contracts[]`,
-`repositories.affected[]`, context fields) only.
+`repos.affected[]`, context fields) only.
 
 ## Prohibited actions
 
@@ -68,12 +68,12 @@ clarification · deploy · merge.
 
 ## Required role
 
-`repository-analyst` (`{{paths.runtime}}/roles/repository-analyst.md`).
+`repo-analyst` (`{{paths.runtime}}/roles/repo-analyst.md`).
 
 ## Required workers
 
 `context-validator` (knowledge claims vs reality). Optional: `external-repo-explorer`,
-`cross-repo-impact-analyst`, `github-repository-agent` for multi-repository impact.
+`cross-repo-impact-analyst`, `github-repo-agent` for multi-repo impact.
 
 ## Required integrations
 

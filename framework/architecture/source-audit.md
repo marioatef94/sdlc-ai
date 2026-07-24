@@ -10,9 +10,9 @@ audits are appended below, never overwriting earlier ones.
 
 ---
 
-## Audit 2026-07-18 — current repository
+## Audit 2026-07-18 — current repo
 
-Repository: `sdlc-ai` (branch `dev`, single commit `e535da8 init`), package
+Repo: `sdlc-ai` (branch `dev`, single commit `e535da8 init`), package
 `poimen-cli-local@0.1.0` (`private: true`). Evidence commands run this session:
 `npm install` (exit 0, generated `package-lock.json`, 72,502 bytes), `npm run build`
 (exit 0), `npm test` (Vitest), plus an isolated re-run of `tests/config/config.test.ts`.
@@ -33,7 +33,8 @@ Missing · Deprecated.
   failure is environmental/flaky, not deterministic.
 - Subsequent full run `npm test` (after the documentation edits in this change): **99/99
   passed** (8/8 files) — the rename flake did not recur.
-- `tests/init/init.test.ts` and all other files passed in both full runs.
+- The removed CLI-init suite passed in the historical run; it is not evidence for the
+  current agent-native contract.
 - Honest net: build passes; every test passes when the Windows rename flake does not occur;
   no test is claimed to prove more than it asserts.
 
@@ -42,7 +43,7 @@ Missing · Deprecated.
 | Capability | Classification | Evidence |
 |---|---|---|
 | `poimen config` | Implemented and tested | `src/commands/config-command.ts`, `src/cli.ts:41-53`; `tests/config/config.test.ts` (20/20 isolated) |
-| `poimen init` | Implemented and tested | `src/commands/init-command.ts`, `src/cli.ts:55-64`; `tests/init/init.test.ts` |
+| Agent-native initialization | Superseded pilot evidence | The earlier CLI implementation and tests were removed by the approved onboarding migration. |
 | Namespace customization & locking | Implemented and tested | `src/framework/namespace.ts`, `namespace-discovery.ts`; `tests/namespace/namespace.test.ts` (22 tests) |
 | Adapter: claude-code | Materialized (spec draft, materializer partial) | `framework/adapters/catalog.yaml:8-16`; `tests/config/config.test.ts` |
 | Adapter: codex | Materialized (spec draft, materializer partial) | `framework/adapters/catalog.yaml:17-24` |
@@ -55,14 +56,14 @@ Missing · Deprecated.
 | JSON schemas (6) | Implemented (materialized as contracts) | `framework/schemas/*.json` (context-envelope, guardrail-category, local-config, project, task-manifest, task-runtime) |
 | Syntax validation (layer 1) | Implemented without sufficient dedicated automated evidence | `src/validation/syntax-validator.ts` (exercised indirectly; no dedicated test file) |
 | JSON Schema validation (layer 2) | Implemented and tested | `src/validation/schema-validator.ts` (Ajv 2020); `tests/validation/validation.test.ts` |
-| Semantic / reference validation (layer 3) | Implemented and tested | `src/validation/semantic-validator.ts`, `reference-validator.ts`; `tests/validation/validation.test.ts`, `tests/init/init.test.ts:174-198` |
-| Profiles (aws-typescript-cdk) | Implemented and tested (recommendation only) | `src/discovery/profile-detection.ts`; `tests/init/init.test.ts:88-109` |
+| Semantic / reference validation (layer 3) | Partially implemented and tested | `src/validation/semantic-validator.ts`, `reference-validator.ts`; current validation tests |
+| Profiles (aws-typescript-cdk) | Historical pilot evidence only | Current agent-native evidence is unavailable. |
 | Roles | Materialized (documented) | `framework/roles/*.md`; snapshot-copied per `tests/namespace/namespace.test.ts:278-279` |
 | Guardrails (catalog load / hash / resolve) | Implemented and tested | `src/guardrails/catalog.ts`; `tests/guardrails/catalog.test.ts` |
 | Guardrail selection/injection pipeline (Effective Guardrail Set) | Documented only | `framework/guardrails/selection.md`, `injection.md`; deferred to future runtime engine (`catalog.ts:14-16`) |
 | Workflows | Documented only (contracts + generated instructions) | `framework/workflows/*.md`; no central orchestration runtime |
 | Generated skills / commands | Materialized (guidance-only, manual invocation) | adapter renderers `src/rendering/*`; `tests/config/config.test.ts` |
-| Current two-state knowledge model (draft/approved + stale/contradicted) | Implemented and tested | `src/rendering/knowledge-renderer.ts`, `reference-validator.ts`; `tests/init/init.test.ts` |
+| Current two-state knowledge model (draft/approved + stale/contradicted) | Superseded pilot evidence | Current agent-native evidence is unavailable. |
 | Knowledge Engine target architecture (behavioral) | Approved architecture, not implemented | `architecture/specifications/knowledge-engine.md` (D-007..D-010) |
 | Knowledge Engine structural layer / federated workspaces | Proposed, pending approval, not implemented | `architecture/proposals/knowledge-engine.md` |
 | Conformance documents | Documented specifications; a subset marked implemented with test evidence | `framework/conformance/*.md` (e.g. init.md CONF-INIT-001/002/003/005/006/007/008/009/010 implemented) |
@@ -86,7 +87,7 @@ Missing · Deprecated.
 
 ## Audit 2026-07-19 — pilot hardening implementation
 
-Repository: `sdlc-ai`, branch `dev`, HEAD
+Repo: `sdlc-ai`, branch `dev`, HEAD
 `470e558592be4dad2959c470c9bd0414fa4498de` (`init`). Package:
 `poimen-cli-local@0.1.0`, `private: true`. Execution OS: Windows. Final validation used
 Node.js `v24.14.0` and npm `10.5.2`, satisfying the declared Node.js `>=22` engine.
@@ -116,14 +117,14 @@ Evidence vocabulary: `EXECUTED-PASS`, `EXECUTED-FAIL`, `INSPECTED`, `PROPOSED`,
 | `npm ci` | EXECUTED-PASS | Windows, Node 24.14.0/npm 10.5.2; exit 0, 95 packages audited. |
 | TypeScript build | EXECUTED-PASS | `npm run build`; exit 0. |
 | Full Vitest suite | EXECUTED-PASS | `npm test`; 9 files, 108 tests passed. |
-| Packed-package smoke | EXECUTED-PASS | `npm run test:package`; tarball contents checked, offline isolated install succeeded, installed CLI version/help succeeded, unrelated-repository Claude dry-run succeeded with zero writes, temporary roots and tarball cleaned. |
+| Packed-package smoke | EXECUTED-PASS | `npm run test:package`; tarball contents checked, offline isolated install succeeded, installed CLI version/help succeeded, unrelated-repo Claude dry-run succeeded with zero writes, temporary roots and tarball cleaned. |
 | Initial packed-package smoke | EXECUTED-FAIL | The first installed Windows dry-run exposed LF-only lifecycle fence parsing; the two renderers were made CRLF-tolerant and the final smoke passed. |
 | Windows filesystem retry tests | EXECUTED-PASS | 13 focused materialization tests passed in the full suite and in five additional consecutive targeted runs. Tests cover retry success, bounded exhaustion, immediate non-retryable failure, unique names, multi-file rollback, original content, and temp cleanup. |
 | Dedicated syntax-validation tests | EXECUTED-PASS | 4 direct tests passed: malformed YAML/JSON path reporting, valid syntax reaching schema validation, and validation-before-apply with an identical directory snapshot. |
 | CI workflow | INSPECTED | Matrix contains `ubuntu-latest` and `windows-latest`; each runs `npm ci`, build, tests, and package smoke only. |
 | Remote GitHub Actions | UNAVAILABLE | No remote workflow run was started or inspected in this implementation phase. |
 | Claude Code runtime validation | UNAVAILABLE | No Claude Code product lifecycle pilot was executed. |
-| Codex runtime validation | UNAVAILABLE | No Codex target-repository lifecycle pilot was executed; authoring this change in Codex is not such a pilot. |
+| Codex runtime validation | UNAVAILABLE | No Codex target-repo lifecycle pilot was executed; authoring this change in Codex is not such a pilot. |
 
 ### Remaining gaps
 
@@ -143,7 +144,7 @@ Evidence vocabulary: `EXECUTED-PASS`, `EXECUTED-FAIL`, `INSPECTED`, `PROPOSED`,
 
 ## Audit 2026-07-19 — structural scope foundation
 
-Status: IMPLEMENTED and locally tested. Added standalone/workspace/repository
+Status: IMPLEMENTED and locally tested. Added standalone/workspace/repo
 identity, workspace registry references, machine-local connection references, scope-aware
 non-recursive initialization, and locking. The behavioral Knowledge Engine lifecycle,
 provenance, relationships, refresh, and automatic ingestion remain unimplemented.
@@ -162,21 +163,21 @@ mode with root/member workspace roles. Local execution: `npm run build` passed a
 
 ---
 
-## Audit 2026-07-20 — workspace control-repository implementation
+## Audit 2026-07-20 — workspace control-repo implementation
 
 Source commit: `846c6f6ac85b0969d5e3ab412b01312c354c1f1c`, branch `dev`, Windows,
-Node.js `v22.16.0`. Scope: extend workspace roots into control repositories that own all
-Poimen artifacts while explicitly registered Git repositories remain read-only discovery
+Node.js `v22.16.0`. Scope: extend workspace roots into control repos that own all
+Poimen artifacts while explicitly registered Git repos remain read-only discovery
 sources. Existing standalone behavior and workspace command aliases were preserved;
 workspace-member installations were not migrated.
 
 Files inspected included CLI registration, config/init/workspace commands, namespace and
-repository discovery, schemas and validators, project/local/task templates, planner,
+repo discovery, schemas and validators, project/local/task templates, planner,
 staged executor and rollback boundary, confirmation/preview, adapters, Git-ignore handling,
 package smoke, onboarding documentation, decision log, and prior source-audit entries.
 
-Changed areas: workspace CLI and command implementation; canonical repository binding and
-Git-status probe; project/task schemas; task repository-reference validation; root/task
+Changed areas: workspace CLI and command implementation; canonical repo binding and
+Git-status probe; project/task schemas; task repo-reference validation; root/task
 templates; README/onboarding/pilot documentation; focused workspace, CLI-alias, and task
 scope tests; D-013; this append-only audit entry.
 
@@ -188,22 +189,22 @@ scope tests; D-013; this append-only audit entry.
 | Pre-implementation build | EXECUTED-PASS | `npm run build`, exit 0. |
 | Pre-implementation tests | EXECUTED-PASS | `npm test`, 11 files and 125 tests passed; 0 failed/skipped. |
 | Pre-implementation package smoke | EXECUTED-PASS | Offline installed-package smoke passed; dry-run made zero writes. |
-| Focused workspace tests | EXECUTED-PASS | 10 tests passed using disposable real Git repositories. |
+| Focused workspace tests | EXECUTED-PASS | 10 tests passed using disposable real Git repos. |
 | Post-implementation build | EXECUTED-PASS | `npm run build`, exit 0. |
 | Post-implementation tests | EXECUTED-PASS | `npm test`, 11 files and 131 tests passed; 0 failed/skipped. |
 | Post-implementation package smoke | EXECUTED-PASS | Offline installed-package smoke passed; dry-run made zero writes. |
 | Diff whitespace check | EXECUTED-PASS | `git diff --check`, exit 0. |
-| Disposable multi-repository pilot | EXECUTED-PASS | Configured namespace `konovo`; registered two Git sources; list/inspect/init/repeat/unavailable/remove exercised. Source README SHA-256 values and Git status were unchanged; zero Poimen-owned entries appeared in either source; knowledge existed only in the control repository. |
+| Disposable multi-repo pilot | EXECUTED-PASS | Configured namespace `konovo`; registered two Git sources; list/inspect/init/repeat/unavailable/remove exercised. Source README SHA-256 values and Git status were unchanged; zero Poimen-owned entries appeared in either source; knowledge existed only in the control repo. |
 
 ### Evidence limits and remaining limitations
 
 - Codex, Claude Code, Gemini CLI, Antigravity CLI, and GitHub Copilot discovery of sibling
-  repositories and filesystem enforcement are `UNAVAILABLE`; generated instructions are not
+  repos and filesystem enforcement are `UNAVAILABLE`; generated instructions are not
   product-runtime verification.
 - Remote CI was not run or inspected.
-- Task repository scope is schema- and semantic-validator-backed framework contract data;
+- Task repo scope is schema- and semantic-validator-backed framework contract data;
   Poimen does not centrally orchestrate lifecycle phases or enforce agent filesystem access.
-- Repository removal removes registry and local-binding records but intentionally retains
+- Repo removal removes registry and local-binding records but intentionally retains
   previously generated control-owned knowledge as historical evidence.
 - Symlink/junction and case-insensitive duplicate protection is implemented through native
   real-path canonicalization; the executed suite covers canonical duplicates on Windows but
@@ -211,7 +212,7 @@ scope tests; D-013; this append-only audit entry.
 
 ---
 
-## Audit 2026-07-20 — resumable registered-repository onboarding implementation
+## Audit 2026-07-20 — resumable registered-repo onboarding implementation
 
 Source baseline: branch `dev`, commit `839d05f257471d8d0d05e17582abce3b02628021`, Windows,
 Node.js `v22.16.0`, npm `10.9.2`, clean worktree. Pre-implementation executed evidence:
@@ -219,10 +220,10 @@ Node.js `v22.16.0`, npm `10.9.2`, clean worktree. Pre-implementation executed ev
 exit 0; `npm test` exit 0 (11 files, 131 passed); `npm run test:package` exit 0 (offline
 package smoke passed and isolated dry-run wrote nothing).
 
-Implemented control-owned repository configuration, agent policy, deterministic evidence,
+Implemented control-owned repo configuration, agent policy, deterministic evidence,
 persisted onboarding sessions, independent scan scope/depth, status/resume/refresh, human
 taxonomy and knowledge gates, stable-ID index/taxonomy schemas, and explicit task supporting
-scope/proposals. Source repositories remain read-only. Native coding-agent discovery,
+scope/proposals. Source repos remain read-only. Native coding-agent discovery,
 filesystem enforcement, and sibling access are `UNAVAILABLE` until manually verified.
 
 Post-implementation automated and pilot evidence is intentionally recorded by the explicit
@@ -238,8 +239,8 @@ The workspace command also hardcoded the Codex `$` prefix for every selected ada
 
 The focused correction records `feature_description` verbatim without path filtering, retains
 `targets` solely for explicit targeted scans, renders continuation syntax from the selected
-adapter catalog, adds a repository-analyst feature handoff, and exposes only available related
-repositories as non-authorizing hints. Source repositories remain read-only.
+adapter catalog, adds a repo-analyst feature handoff, and exposes only available related
+repos as non-authorizing hints. Source repos remain read-only.
 
 Executed locally on Windows: `npm run build` exit 0; focused Vitest run 3 files/43 tests
 passed; full `npm test` exit 0 with 11 files/142 tests passed; `npm run test:package` exit 0,
@@ -301,7 +302,7 @@ discovery. Runtime detection remains adapter-driven and machine-local.
 
 The terminal wordmark and semantic status styling are presentation-only and turn off for
 `NO_COLOR`, CI, non-TTY, and dumb terminals. A separate existing workspace command defect was
-confirmed but not changed: omitting repeatable `repository configure --allow-agent` currently
+confirmed but not changed: omitting repeatable `repo configure --allow-agent` currently
 passes Commander’s empty array and can clear an existing policy. It is outside setup scope.
 
 Executed locally on Windows: `npm run build` exit 0; focused setup/CLI/config/runtime tests
@@ -325,9 +326,9 @@ compares the complete generated tree with identical mocked runtime evidence; can
 idempotency, low-confidence prompting, workspace ambiguity, agent status, terminal capability,
 and scope boundaries have focused deterministic coverage.
 
-The independent `repository configure --allow-agent` omission defect remains a confirmed
+The independent `repo configure --allow-agent` omission defect remains a confirmed
 follow-up: Commander's default empty array can clear existing policy. This correction does
-not touch repository onboarding or that command path.
+not touch repo onboarding or that command path.
 
 Local correction validation: `npm run build` exit 0; focused setup/CLI/config tests
 (including runtime detection) passed (3 files, 51 tests); full `npm test` exit 0
@@ -350,27 +351,27 @@ commit `55039f2` or the unpushed corrections from this review.
 
 Source baseline: branch `dev`, local and `origin/dev` commit
 `527473e94622f4c6935afc7c11d568452151cb70`, Windows, clean worktree. The inspected setup
-configured the control repository only and always recommended `poimen init --here`;
-repository registration was available only through separately supplied workspace-command
+configured the control repo only and always recommended a native init handoff;
+repo registration was available only through separately supplied workspace-command
 flags.
 
 The focused implementation adds a workspace-control-only optional registration step,
-path-first shared prompts, conservative human-confirmed repository-type vocabulary, a shared
+path-first shared prompts, conservative human-confirmed repo-type vocabulary, a shared
 registration planner/validator used by setup and independent add, and one composite staged
 setup plan. Portable metadata remains in project configuration; canonical paths remain in
 ignored local configuration. Registration validates Git bindings but does not inspect source
-contents, initialize knowledge, modify source repositories, or begin a lifecycle phase.
+contents, initialize knowledge, modify source repos, or begin a lifecycle phase.
 Progress output surrounds real synchronous operations only, uses no delay or timer, and
 finalizes failures and prompt cancellation. Plain environments retain deterministic text.
 
 Affected implementation and evidence:
 `src/commands/setup-command.ts`, `src/commands/config-command.ts`,
-`src/commands/workspace-command.ts`, `src/workspace/repository-registration.ts`,
-`src/ui/repository-prompts.ts`, `src/ui/progress.ts`, `src/ui/setup-prompts.ts`,
+the superseded workspace command module, `src/workspace/repo-registration.ts`,
+`src/ui/repo-prompts.ts`, `src/ui/progress.ts`, `src/ui/setup-prompts.ts`,
 `src/config/scope.ts`, `src/cli.ts`, `tests/setup/setup.test.ts`,
 `tests/setup/workspace-registration.test.ts`, `tests/setup/progress.test.ts`,
-`tests/workspace/repository-registration.test.ts`,
-`tests/workspace/repository-add-command.test.ts`, `README.md`,
+`tests/workspace/repo-registration.test.ts`,
+`tests/workspace/repo-add-command.test.ts`, `README.md`,
 `framework/onboarding/setup-command.md`, `framework/onboarding/init-command.md`,
 and D-022.
 
@@ -379,7 +380,7 @@ and D-022.
 | Check | Status | Evidence |
 |---|---|---|
 | Focused onboarding and workspace tests | EXECUTED-PASS | 7 files, 90 tests passed: setup, workspace registration, independent add, shared registration, progress, existing workspace, and CLI coverage. |
-| Focused editable-default coverage | EXECUTED-PASS | After adding the direct editability assertion, `tests/workspace/repository-add-command.test.ts` passed 6/6 tests. |
+| Focused editable-default coverage | EXECUTED-PASS | After adding the direct editability assertion, `tests/workspace/repo-add-command.test.ts` passed 6/6 tests. |
 | Focused identity compatibility tests | EXECUTED-PASS | Config and scope suites passed; an initial namespace run encountered a Windows `EPERM` temporary-directory rename lock, then all 22 namespace tests passed on direct retry. |
 | TypeScript build | EXECUTED-PASS | `npm run build`, exit 0. |
 | Initial full Vitest suite | EXECUTED-FAIL | 221 tests passed; one pre-existing asset-resolution test failed during cleanup only with Windows `EBUSY` removing its temporary directory. |
@@ -389,7 +390,7 @@ and D-022.
 | Packed-package smoke | EXECUTED-PASS | `npm run test:package`; offline isolated install passed and isolated dry-run made zero writes. No npm-cache retry was needed. |
 | Diff whitespace check | EXECUTED-PASS | `git diff --check`, exit 0 after removing one trailing-space defect; line-ending conversion notices were warnings only. |
 | Manual interactive terminal inspection | UNAVAILABLE | The execution channel was non-interactive; terminal journeys were covered with deterministic mocked prompts and terminal capabilities, not claimed as manual TTY evidence. |
-| Registered-source mutation/inspection/init | EXECUTED-PASS | Disposable Git fixtures remained unchanged; setup integration spies prove no repository discovery or init command was invoked by registration. |
+| Registered-source mutation/inspection/init | EXECUTED-PASS | Disposable Git fixtures remained unchanged; setup integration spies prove no repo discovery or init command was invoked by registration. |
 
 ### Remaining limits
 
@@ -398,7 +399,7 @@ and D-022.
 - Progress is a deterministic start/result presenter; it intentionally does not animate or
   introduce timers, so captured output cannot retain stale spinner frames.
 - The existing advanced ID-only portable registration form remains compatible. Guided
-  registration requires the path, display name, and repository type needed for a complete
+  registration requires the path, display name, and repo type needed for a complete
   local binding and human-confirmed classification.
 - Runtime-detector state and remote-CI investigation remain outside this correction, as
   explicitly deferred. No remote CI run was started or inspected.

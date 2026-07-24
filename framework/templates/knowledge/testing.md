@@ -29,7 +29,7 @@ Status: draft <!-- draft | approved | stale | contradicted — mirror in index.m
 
 ## Coverage expectations
 
-<!-- Repository conventions for what new work must cover; existing gaps stated
+<!-- Repo conventions for what new work must cover; existing gaps stated
      honestly. -->
 
 ## Known constraints

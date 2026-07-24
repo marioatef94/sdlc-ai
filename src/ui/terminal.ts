@@ -3,6 +3,7 @@ export type TerminalTone = "brand" | "success" | "active" | "warning" | "error" 
 export interface TerminalPresentation {
   line(tone: TerminalTone, text: string): string;
   wordmark(): string;
+  symbol(kind: "success" | "warning" | "error" | "pending" | "active"): string;
 }
 
 const CODES: Record<TerminalTone, string> = {
@@ -16,5 +17,18 @@ export function colorsEnabled(env: NodeJS.ProcessEnv = process.env, isTty = Bool
 /** Presentation-only terminal styling; business logic receives plain text. */
 export function createTerminalPresentation(enabled = colorsEnabled()): TerminalPresentation {
   const style = (tone: TerminalTone, text: string) => enabled ? `\u001b[${CODES[tone]}m${text}\u001b[0m` : text;
-  return { line: style, wordmark: () => style("brand", "POIMEN") };
+  const unicode = unicodeSymbolsEnabled();
+  const symbols = unicode
+    ? { success: "✓", warning: "!", error: "✕", pending: "◌", active: "…" }
+    : { success: "OK", warning: "WARN", error: "ERROR", pending: "PENDING", active: "..." };
+  return { line: style, wordmark: () => style("brand", "POIMEN"), symbol: (kind) => symbols[kind] };
+}
+
+export function unicodeSymbolsEnabled(
+  env: NodeJS.ProcessEnv = process.env,
+  isTty = Boolean(process.stdout.isTTY),
+  platform = process.platform,
+): boolean {
+  if (!isTty || env.POIMEN_PLAIN === "1") return false;
+  return platform !== "win32" || Boolean(env.WT_SESSION || env.TERM_PROGRAM);
 }

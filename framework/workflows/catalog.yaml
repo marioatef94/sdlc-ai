@@ -24,7 +24,7 @@ workflows:
   init:
     kind: adoption
     contract: .poimen/workflows/init.md
-    neutral_command: "poimen init --here"
+    neutral_command: "<native-poimen-init> --here"
     claude_invocation: "/{{commands.skill_prefix}}-init"
     codex_invocation: "${{commands.skill_prefix}}-init"
 

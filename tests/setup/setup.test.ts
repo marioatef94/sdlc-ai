@@ -13,7 +13,7 @@ import {
 import type { AgentDetection } from "../../src/config/local-config.js";
 import { colorsEnabled, createTerminalPresentation } from "../../src/ui/terminal.js";
 import { SetupPrompts } from "../../src/ui/setup-prompts.js";
-import type { RepositoryRegistrationPrompts } from "../../src/ui/repository-prompts.js";
+import type { RepoRegistrationPrompts } from "../../src/ui/repo-prompts.js";
 import { cleanup, makeDeps, makeRepo, snapshot, snapshotsEqual } from "../helpers.js";
 
 const dirs: string[] = [];
@@ -23,19 +23,19 @@ function prompts(overrides: Partial<Record<keyof SetupPrompts, any>> = {}): Setu
   return {
     agents: async () => ["claude-code"], namespace: async (value: string) => value,
     mode: async () => "standalone", workspaceRole: async () => "root",
-    repositoryId: async () => "setup-project", workspaceId: async () => "setup-workspace", ...overrides,
+    repoId: async () => "setup-project", workspaceId: async () => "setup-workspace", ...overrides,
   };
 }
 function exitPrompt(): Error { const error = new Error("User force closed the prompt"); error.name = "ExitPromptError"; return error; }
 function aborting(stage: keyof SetupPrompts): SetupPrompts { return prompts({ [stage]: async () => { throw exitPrompt(); } }); }
-function registrationPrompts(overrides: Partial<RepositoryRegistrationPrompts> = {}): RepositoryRegistrationPrompts {
+function registrationPrompts(overrides: Partial<RepoRegistrationPrompts> = {}): RepoRegistrationPrompts {
   return {
-    addRepositoriesNow: async () => false,
-    repositoryPath: async () => "",
-    repositoryId: async (value) => value ?? "source-repository",
-    repositoryDisplayName: async (value) => value ?? "Source Repository",
-    repositoryType: async (value) => value,
-    addAnotherRepository: async () => false,
+    addReposNow: async () => false,
+    repoPath: async () => "",
+    repoId: async (value) => value ?? "source-repo",
+    repoDisplayName: async (value) => value ?? "Source Repo",
+    repoType: async (value) => value,
+    addAnotherRepo: async () => false,
     ...overrides,
   };
 }
@@ -50,9 +50,9 @@ function services(detectRuntime: SetupServices["detectRuntime"]): SetupServices 
 }
 
 describe("poimen setup", () => {
-  it("configures a first-time standalone repository with the default namespace", async () => {
+  it("configures a first-time standalone repo with the default namespace", async () => {
     const root = repo(); const t = makeDeps({ probeVersion: () => ({ ok: true, output: "2.1.205 (Claude Code)" }) });
-    expect(await runSetupCommand(root, { dryRun: false }, t.deps, prompts({ repositoryId: async () => { throw new Error("high-confidence repository ID should not prompt"); } }))).toBe(0);
+    expect(await runSetupCommand(root, { dryRun: false }, t.deps, prompts({ repoId: async () => { throw new Error("high-confidence repo ID should not prompt"); } }))).toBe(0);
     const project = parseYaml(fs.readFileSync(path.join(root, ".poimen-project/project.yaml"), "utf8"));
     expect(project.namespace.id).toBe("poimen"); expect(project.mode).toBe("standalone");
     expect(project.ai_agents["claude-code"].enabled).toBe(true);
@@ -64,7 +64,7 @@ describe("poimen setup", () => {
     const p = prompts({ agents: async () => ["claude-code", "codex"], namespace: async () => "konovo", mode: async () => "workspace", workspaceRole: async () => "root", workspaceId: async () => "third-party-vendors" });
     expect(await runSetupCommand(root, { dryRun: false }, t.deps, p, undefined, undefined, registrationPrompts())).toBe(0);
     const project = parseYaml(fs.readFileSync(path.join(root, ".konovo-project/project.yaml"), "utf8"));
-    expect(project).toMatchObject({ namespace: { id: "konovo" }, mode: "workspace", repository: { id: "konovo-sdlc" }, workspace: { id: "third-party-vendors", role: "root" } });
+    expect(project).toMatchObject({ namespace: { id: "konovo" }, mode: "workspace", repo: { id: "konovo-sdlc" }, workspace: { id: "third-party-vendors", role: "root" } });
     expect(Object.keys(project.ai_agents)).toEqual(expect.arrayContaining(["claude-code", "codex"]));
   });
 
@@ -86,12 +86,12 @@ describe("poimen setup", () => {
     fs.writeFileSync(path.join(configRoot, "package.json"), JSON.stringify({ name: "konovo-sdlc" }));
     const p = prompts({ namespace: async () => "konovo", mode: async () => "workspace", workspaceRole: async () => "root", workspaceId: async () => "third-party-vendors" });
     expect(await runSetupCommand(setupRoot, { dryRun: false }, makeDeps().deps, p, undefined, undefined, registrationPrompts())).toBe(0);
-    expect(await runConfigCommand(configRoot, { agent: "claude-code", namespace: "konovo", mode: "workspace", workspaceRole: "root", repositoryId: "konovo-sdlc", workspaceId: "third-party-vendors", dryRun: false, yes: false }, makeDeps().deps)).toBe(0);
+    expect(await runConfigCommand(configRoot, { agent: ["claude-code"], namespace: "konovo", mode: "workspace", workspaceRole: "root", repoId: "konovo-sdlc", workspaceId: "third-party-vendors", dryRun: false, yes: false }, makeDeps().deps)).toBe(0);
     expect(snapshot(setupRoot)).toEqual(snapshot(configRoot));
   });
 
   it("preselects existing enabled agents and preserves the locked namespace", async () => {
-    const root = repo(); await runConfigCommand(root, { agent: "codex", namespace: "konovo", dryRun: false, yes: false }, makeDeps().deps);
+    const root = repo(); await runConfigCommand(root, { agent: ["codex"], namespace: "konovo", dryRun: false, yes: false }, makeDeps().deps);
     let choices: any[] = [];
     const p = prompts({ agents: async (received: any[]) => { choices = received; return ["codex"]; }, namespace: async () => { throw new Error("locked namespace must not prompt"); } });
     expect(await runSetupCommand(root, { dryRun: false }, makeDeps().deps, p, undefined, undefined, registrationPrompts())).toBe(0);
@@ -99,12 +99,12 @@ describe("poimen setup", () => {
     expect(fs.existsSync(path.join(root, ".poimen"))).toBe(false);
   });
 
-  it("preserves existing stable workspace identity over new repository evidence", async () => {
+  it("preserves existing stable workspace identity over new repo evidence", async () => {
     const root = repo("original-package");
-    await runConfigCommand(root, { agent: "claude-code", namespace: "konovo", mode: "workspace", workspaceRole: "root", repositoryId: "stable-repo", workspaceId: "stable-workspace", dryRun: false, yes: false }, makeDeps().deps);
+    await runConfigCommand(root, { agent: ["claude-code"], namespace: "konovo", mode: "workspace", workspaceRole: "root", repoId: "stable-repo", workspaceId: "stable-workspace", dryRun: false, yes: false }, makeDeps().deps);
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "conflicting-new-name" }));
     const before = snapshot(root);
-    const p = prompts({ agents: async () => ["claude-code"], namespace: async () => { throw new Error("namespace migration is outside setup"); }, mode: async () => { throw new Error("existing mode must be preserved"); }, workspaceRole: async () => { throw new Error("existing role must be preserved"); }, repositoryId: async () => { throw new Error("existing repository ID must win"); }, workspaceId: async () => { throw new Error("existing workspace ID must win"); } });
+    const p = prompts({ agents: async () => ["claude-code"], namespace: async () => { throw new Error("namespace migration is outside setup"); }, mode: async () => { throw new Error("existing mode must be preserved"); }, workspaceRole: async () => { throw new Error("existing role must be preserved"); }, repoId: async () => { throw new Error("existing repo ID must win"); }, workspaceId: async () => { throw new Error("existing workspace ID must win"); } });
     expect(await runSetupCommand(root, { dryRun: false }, makeDeps().deps, p, undefined, undefined, registrationPrompts())).toBe(0);
     expect(snapshot(root)).toEqual(before);
   });
@@ -140,10 +140,10 @@ describe("poimen setup", () => {
     expect(snapshotsEqual(before, snapshot(root))).toBe(true);
   });
 
-  it("handles Ctrl+C during repository identity, workspace identity, and final confirmation", async () => {
-    for (const scenario of ["repository", "workspace", "confirm"] as const) {
+  it("handles Ctrl+C during repo identity, workspace identity, and final confirmation", async () => {
+    for (const scenario of ["repo", "workspace", "confirm"] as const) {
       const root = makeRepo(); dirs.push(root); const before = snapshot(root); const t = makeDeps(scenario === "confirm" ? { confirm: async () => { throw exitPrompt(); } } : {});
-      const p = scenario === "repository" ? aborting("repositoryId") : scenario === "workspace"
+      const p = scenario === "repo" ? aborting("repoId") : scenario === "workspace"
         ? prompts({ mode: async () => "workspace", workspaceId: async () => { throw exitPrompt(); } }) : prompts();
       expect(await runSetupCommand(root, { dryRun: false }, t.deps, p)).toBe(1);
       expect(t.output).toContain("Setup cancelled."); expect(t.output).toContain("No files were changed.");
@@ -154,10 +154,10 @@ describe("poimen setup", () => {
   it("handles Ctrl+C during workspace role before configuration or materialization", async () => {
     const root = repo();
     await runConfigCommand(root, {
-      agent: "claude-code",
+      agent: ["claude-code"],
       mode: "workspace",
       workspaceRole: "root",
-      repositoryId: "setup-project",
+      repoId: "setup-project",
       workspaceId: "setup-workspace",
       dryRun: false,
       yes: false,
@@ -205,17 +205,17 @@ describe("poimen setup", () => {
     expect(snapshot(root)).toEqual(before);
   });
 
-  it("prompts before persisting low-confidence repository and workspace identities", async () => {
-    const root = makeRepo(); dirs.push(root); let repositoryDefault: string | undefined; let workspaceDefault: string | undefined;
-    const p = prompts({ repositoryId: async (value?: string) => { repositoryDefault = value; return "confirmed-repo"; }, mode: async () => "workspace", workspaceId: async (value?: string) => { workspaceDefault = value; return "confirmed-workspace"; } });
+  it("prompts before persisting low-confidence repo and workspace identities", async () => {
+    const root = makeRepo(); dirs.push(root); let repoDefault: string | undefined; let workspaceDefault: string | undefined;
+    const p = prompts({ repoId: async (value?: string) => { repoDefault = value; return "confirmed-repo"; }, mode: async () => "workspace", workspaceId: async (value?: string) => { workspaceDefault = value; return "confirmed-workspace"; } });
     await runSetupCommand(root, { dryRun: true }, makeDeps().deps, p, undefined, undefined, registrationPrompts());
-    expect(repositoryDefault).toBeTruthy(); expect(workspaceDefault).toBeTruthy();
+    expect(repoDefault).toBeTruthy(); expect(workspaceDefault).toBeTruthy();
     expect(fs.existsSync(path.join(root, ".poimen-project"))).toBe(false);
   });
 
   it("asks when multiple credible workspace connections make workspace identity ambiguous", async () => {
     const root = repo();
-    await runConfigCommand(root, { agent: "claude-code", mode: "workspace", workspaceRole: "member", repositoryId: "member-repo", workspaceId: "workspace-a", dryRun: false, yes: false }, makeDeps().deps);
+    await runConfigCommand(root, { agent: ["claude-code"], mode: "workspace", workspaceRole: "member", repoId: "member-repo", workspaceId: "workspace-a", dryRun: false, yes: false }, makeDeps().deps);
     const localPath = path.join(root, ".poimen-local/config.yaml");
     const original = fs.readFileSync(localPath, "utf8");
     fs.writeFileSync(localPath, original.replace("workspace_connections: {}", "workspace_connections:\n  workspace-a:\n    path: A\n  workspace-b:\n    path: B"));
@@ -246,11 +246,11 @@ describe("poimen setup", () => {
     )).toBe(0);
 
     const expected = new Map([
-      ["claude-code", "✓ Claude Code 2.1.205 detected"],
-      ["codex", "⚠ OpenAI Codex verification pending"],
-      ["gemini-cli", "⚠ Gemini CLI verification failed"],
-      ["antigravity-cli", "○ Antigravity CLI not available"],
-      ["github-copilot", "○ GitHub Copilot not available"],
+      ["claude-code", "Claude Code 2.1.205 detected"],
+      ["codex", "OpenAI Codex verification pending"],
+      ["gemini-cli", "Gemini CLI verification failed"],
+      ["antigravity-cli", "Antigravity CLI not available"],
+      ["github-copilot", "GitHub Copilot not available"],
     ]);
     for (const choice of choices) {
       expect(choice.name).toBe(expected.get(choice.value));

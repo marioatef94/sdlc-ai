@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { spawnSync } from "node:child_process";
 
-const repositoryRoot = path.resolve(import.meta.dirname, "..");
+const repoRoot = path.resolve(import.meta.dirname, "..");
 const npmCli = process.env.npm_execpath;
 if (!npmCli) throw new Error("npm_execpath is unavailable; run this script through npm run test:package");
 const temporaryRoots = [];
@@ -12,7 +12,7 @@ let tarballPath;
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, {
-    cwd: options.cwd ?? repositoryRoot,
+    cwd: options.cwd ?? repoRoot,
     encoding: "utf8",
     shell: false,
     env: { ...process.env, ...options.env },
@@ -50,7 +50,7 @@ try {
   if (!Array.isArray(packResult) || typeof packResult[0]?.filename !== "string") {
     throw new Error(`npm pack returned an unexpected result: ${packOutput}`);
   }
-  tarballPath = path.join(repositoryRoot, packResult[0].filename);
+  tarballPath = path.join(repoRoot, packResult[0].filename);
   const packedFiles = new Set(packResult[0].files.map((entry) => entry.path.replaceAll("\\", "/")));
   for (const required of ["package.json"]) {
     if (!packedFiles.has(required)) throw new Error(`Packed artifact is missing ${required}`);
@@ -73,12 +73,15 @@ try {
   const version = run(process.execPath, [binaryEntrypoint, "--version"], { cwd: installRoot }).trim();
   if (version !== "0.1.0") throw new Error(`Installed poimen --version returned ${JSON.stringify(version)}`);
   const help = run(process.execPath, [binaryEntrypoint, "--help"], { cwd: installRoot });
-  if (!help.includes("config") || !help.includes("init")) throw new Error("Installed poimen --help is incomplete");
+  if (!help.includes("setup") || !help.includes("config")) throw new Error("Installed poimen --help is incomplete");
+  for (const removed of ["\n  init ", "\n  workspace ", "\n  repo "]) {
+    if (help.includes(removed)) throw new Error(`Installed poimen --help exposes removed route: ${removed.trim()}`);
+  }
 
   const before = snapshot(targetRoot);
   const dryRun = run(process.execPath, [binaryEntrypoint, "config", "--agent", "claude-code", "--dry-run"], { cwd: targetRoot });
   const after = snapshot(targetRoot);
-  if (JSON.stringify(after) !== JSON.stringify(before)) throw new Error("config --dry-run modified the target repository");
+  if (JSON.stringify(after) !== JSON.stringify(before)) throw new Error("config --dry-run modified the target repo");
   const installedFramework = path.join(installRoot, "node_modules", "poimen-cli-local", "framework");
   if (!fs.existsSync(installedFramework)) throw new Error("Installed package has no framework directory");
 

@@ -1,6 +1,6 @@
 # Analysis: <task-id>
 
-<!-- Phase 2 artifact. Role: repository-analyst. Findings only — no scope lock,
+<!-- Phase 2 artifact. Role: repo-analyst. Findings only — no scope lock,
      no business answers, no solution design. Mandatory sections marked (M). -->
 
 ## Knowledge loaded (M)
@@ -10,7 +10,7 @@
 
 ## Knowledge validation result (M)
 
-<!-- From repository-context validation work or own verification. Claims checked:
+<!-- From repo-context validation work or own verification. Claims checked:
      ACCURATE | STALE | CONTRADICTED | UNVERIFIABLE, with evidence.
      Report staleness — do not silently fix or ignore. -->
 
@@ -28,17 +28,17 @@
 | Contracts (tables/events/queues/APIs) | | |
 | Tests | | |
 | Integrations | | |
-| Other repositories | | |
+| Other repos | | |
 
-<!-- Update manifest contracts[] / repositories.affected[] accordingly. -->
+<!-- Update manifest contracts[] / repos.affected[] accordingly. -->
 
 ## Reuse opportunities (M — may be "none found")
 
 <!-- Existing constructs/services/utilities/tests the change should build on. -->
 
-## External repositories (if any)
+## External repos (if any)
 
-<!-- Findings from external-repository analysis workers / the source-control
+<!-- Findings from external-repo analysis workers / the source-control
      integration, summarized. -->
 
 ## Unresolved questions (M)

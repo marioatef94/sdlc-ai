@@ -1,4 +1,4 @@
-<!-- Reusable adapter template - generated Copilot repository instructions.
+<!-- Reusable adapter template - generated Copilot repo instructions.
      Owner: github-copilot adapter. -->
 
 <!-- {{managed.marker_prefix}}:managed:start -->

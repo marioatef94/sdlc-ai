@@ -2,12 +2,12 @@ poimen:
   name: Poimen Engineering Framework
   version: 0.1.0
   # Maturity is stated per dimension; no dimension may claim more than the
-  # repository evidences.
+  # repo evidences.
   # Evidence for the pilot levels (2026-07-09): local TypeScript CLI
   # (poimen-cli-local, unpublished) implementing
   # `poimen config --agent <claude-code|codex|gemini-cli|antigravity-cli|github-copilot> [--dry-run]` and
-  # `poimen init --here [--dry-run|--refresh]`; local Vitest coverage and
-  # disposable-repository pilots executed. Integrations and delivery lifecycle
+  # the adapter-native init skill; local Vitest coverage and
+  # disposable-repo pilots executed. Integrations and delivery lifecycle
   # execution remain not implemented.
   maturity:
     framework_specification: draft

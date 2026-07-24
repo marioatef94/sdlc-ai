@@ -15,7 +15,7 @@ Locked vocabulary for all Poimen documentation and configuration. Do not use the
 
 | Term | Meaning |
 |---|---|
-| **AI coding agent** | A product that performs engineering work in a repository (user-facing term). |
+| **AI coding agent** | A product that performs engineering work in a repo (user-facing term). |
 | **Agent adapter** | Internal mapping of neutral Poimen behavior onto one AI coding agent's native files, invocation syntax, and capabilities. |
 | **Provider** | Supplies models or model access (Anthropic, OpenAI, Google, GitHub). Never used as a model name. |
 | **Model** | The concrete model ID or alias selected by the AI coding agent. Model names live only in machine-local state: mappings in `{{paths.local}}/config.yaml`, per-task execution history in `{{paths.local}}/tasks/<task-id>/runtime.yaml`; never in neutral governance and never in committed task artifacts. |
@@ -52,8 +52,8 @@ different Google coding agents; choose `gemini-cli` or `antigravity-cli` explici
 Neutral Poimen operations, in two groups that together form the complete Poimen flow:
 
 ```text
-Framework adoption (once per repository, not repeatable task phases):
-  poimen config - poimen init
+Framework adoption (once per repo, not repeatable task phases):
+  poimen config - adapter-native init handoff
 
 Per-change delivery lifecycle (repeatable per software change):
   poimen requirements - poimen analyze - poimen clarify - poimen plan -
@@ -66,7 +66,7 @@ Project maintenance (human-invoked framework upkeep):
 | Neutral operation | Claude Code | OpenAI Codex | Gemini CLI | Antigravity CLI | GitHub Copilot |
 |---|---|---|---|---|---|
 | `poimen config` | `/{{commands.skill_prefix}}-config` | `${{commands.skill_prefix}}-config` | `/{{commands.skill_prefix}}-config` | shared skill guidance | shared skill guidance |
-| `poimen init` | `/{{commands.skill_prefix}}-init` | `${{commands.skill_prefix}}-init` | `/{{commands.skill_prefix}}-init` | shared skill guidance | shared skill guidance |
+| Native init | `/{{commands.skill_prefix}}-init` | `${{commands.skill_prefix}}-init` | `/{{commands.skill_prefix}}-init` | shared skill guidance | shared skill guidance |
 | `poimen add-skill` | `/{{commands.skill_prefix}}-add-skill` | `${{commands.skill_prefix}}-add-skill` | `/{{commands.skill_prefix}}-add-skill` | shared skill guidance | shared skill guidance |
 | `poimen add-guardrail` | `/{{commands.skill_prefix}}-add-guardrail` | `${{commands.skill_prefix}}-add-guardrail` | `/{{commands.skill_prefix}}-add-guardrail` | shared skill guidance | shared skill guidance |
 | `poimen requirements` | `/{{commands.skill_prefix}}-requirements` | `${{commands.skill_prefix}}-requirements` | `/{{commands.skill_prefix}}-requirements` | shared skill guidance | shared skill guidance |
@@ -94,7 +94,7 @@ All Poimen workflows are human-invoked, always:
   no phase auto-starts another phase.
 - Antigravity CLI: shared skills are advisory/manual-only until official runtime docs
   expose a stronger project command or skill mechanism.
-- GitHub Copilot: shared skills and custom agents are advisory/manual-only; repository
+- GitHub Copilot: shared skills and custom agents are advisory/manual-only; repo
   instructions must preserve human phase-gate control.
 
 These are binding contracts on adapter materializers.
@@ -107,7 +107,7 @@ across three top-level directories:
 | Tier | Directory | Git | Contents |
 |---|---|---|---|
 | **Framework** | `.poimen/` | committed | Project-independent reusable framework, with neutral core contracts and optional coding-agent, provider, integration, and technology adapters: governance, guardrails, roles, integrations, adapters, onboarding, templates, profiles, `poimen.yaml`. |
-| **Project** | `{{paths.project}}/` | committed | The adopting repository's content: `project.yaml`, project `guardrails.md`, `knowledge/**`, and task artifacts `tasks/<task-id>/**`. |
+| **Project** | `{{paths.project}}/` | committed | The adopting repo's content: `project.yaml`, project `guardrails.md`, `knowledge/**`, and task artifacts `tasks/<task-id>/**`. |
 | **Local** | `{{paths.local}}/` | gitignored | Machine-local, never committed: `config.yaml`, per-task runtime records, and raw evidence. No secrets. |
 
 Nothing project-specific lives in `.poimen/`; nothing committed-worthy lives in
@@ -132,16 +132,16 @@ materializer_status:        not-implemented | partial | implemented
 runtime_validation_status:  not-applicable-at-framework-source-stage
 ```
 
-Runtime validation is recorded per adopting repository/machine
+Runtime validation is recorded per adopting repo/machine
 (`{{paths.local}}/config.yaml`) only after an agent is selected.
-# Workspace control-repository terms
+# Workspace control-repo terms
 
-- **Control repository:** a workspace root that owns all Poimen-generated artifacts.
-- **Registered repository:** an explicitly allowlisted, independent Git source repository.
+- **Control repo:** a workspace root that owns all Poimen-generated artifacts.
+- **Registered repo:** an explicitly allowlisted, independent Git source repo.
   Registration grants read scope for discovery, not silent write authority.
-- **Local binding:** an ignored, machine-specific mapping from repository ID to canonical
+- **Local binding:** an ignored, machine-specific mapping from repo ID to canonical
   filesystem path. Its observed state is unbound, missing, unreadable, not-git, or available.
-- **Repository classification:** human-asserted repository type, architecture type, business
+- **Repo classification:** human-asserted repo type, architecture type, business
   role, and deployment model. Workspace topology does not infer architecture.
 - **Initialization session:** a stable persisted record of an initial or refresh onboarding
   attempt, including source snapshot, scan controls, handoff, approvals, and results.

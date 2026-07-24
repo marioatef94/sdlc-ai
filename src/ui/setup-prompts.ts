@@ -6,7 +6,7 @@ export interface SetupPrompts {
   namespace(initial: string): Promise<string>;
   mode(initial: "standalone" | "workspace"): Promise<"standalone" | "workspace">;
   workspaceRole(initial: "root" | "member"): Promise<"root" | "member">;
-  repositoryId(initial?: string): Promise<string>;
+  repoId(initial?: string): Promise<string>;
   workspaceId(initial?: string): Promise<string>;
 }
 
@@ -16,20 +16,20 @@ export const interactiveSetupPrompts: SetupPrompts = {
     message: "Framework namespace — used for generated directories, skills, and framework-facing names",
     default: initial,
   }),
-  mode: (initial) => select({ message: "Repository mode", default: initial, choices: [
-    { value: "standalone", name: "Standalone repository" },
-    { value: "workspace", name: "Workspace control repository" },
+  mode: (initial) => select({ message: "Repo mode", default: initial, choices: [
+    { value: "standalone", name: "Standalone repo" },
+    { value: "workspace", name: "Workspace control repo" },
   ] }),
   workspaceRole: (initial) => select({ message: "Workspace role", default: initial, choices: [
-    { value: "root", name: "Control repository" },
+    { value: "root", name: "Control repo" },
     { value: "member", name: "Workspace member (compatibility mode)" },
   ] }),
-  repositoryId: (initial) => input({
-    message: "Repository ID — stable ID for this repository (lower-case kebab-case)",
+  repoId: (initial) => input({
+    message: "Repo ID — stable ID for this repo (lower-case kebab-case)",
     default: initial,
   }),
   workspaceId: (initial) => input({
-    message: "Workspace ID — stable ID shared by repositories in this workspace",
+    message: "Workspace ID — stable ID shared by repos in this workspace",
     default: initial,
   }),
 };

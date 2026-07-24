@@ -26,7 +26,7 @@
 #   id                 stable discriminant for materializer dispatch (never the path —
 #                      path is a namespace-token template, resolved per project)
 #   path               namespace-token template for the physical output path in the
-#                      adopting repository (e.g. "{{paths.project}}/project.yaml")
+#                      adopting repo (e.g. "{{paths.project}}/project.yaml")
 #   tier               shared | project | local
 #   owner              core (adapter-owned files are declared in descriptors)
 #   source_template    the .poimen/** template the content is produced from
@@ -87,7 +87,7 @@ outputs:
     schema: .poimen/schemas/project.schema.json
     notes: >
       Created on first configuration; later runs deep-merge policy changes;
-      divergent human edits report-conflict. Tracked repository policy — part
+      divergent human edits report-conflict. Tracked repo policy — part
       of the audit trail, so removing Poimen preserves it (deleting it would
       be a separate explicit human act outside materialization).
 

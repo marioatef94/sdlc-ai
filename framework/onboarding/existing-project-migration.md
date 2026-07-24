@@ -8,9 +8,9 @@ load: skill
 
 # Existing-Project Migration
 
-Generic rules for onboarding a repository that already has a working Poimen baseline.
+Generic rules for onboarding a repo that already has a working Poimen baseline.
 Migration is additive and idempotent. Project-specific migration records belong in the
-adopting repository's `{{paths.project}}/migrations/`, never in the reusable framework.
+adopting repo's `{{paths.project}}/migrations/`, never in the reusable framework.
 
 ## Preserve — never regenerate
 
@@ -48,7 +48,7 @@ them only after human approval.
 
 ## Migrating flat knowledge to the feature-oriented layout
 
-Repositories initialized before feature-oriented knowledge use the flat layout
+Repos initialized before feature-oriented knowledge use the flat layout
 (`knowledge/index.md` listing `architecture.md` / `domain.md` / `operations.md` /
 `testing.md` directly). The flat layout remains **fully supported**: init preserves a
 flat index verbatim and keeps reconciling the flat concern documents. Migration is a
@@ -81,5 +81,5 @@ deliberate, human-approved act — never performed silently by init or any workf
   **zero file changes**.
 - Reconciliation compares existing files against the descriptor and reports drift;
   fixes are previewed, not silently applied.
-- Conflicts between repository state and framework expectations: preserve valid existing
+- Conflicts between repo state and framework expectations: preserve valid existing
   behavior, record the conflict, make the smallest safe correction.

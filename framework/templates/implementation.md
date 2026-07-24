@@ -23,7 +23,7 @@
 <!-- Any difference between plan and implementation, however small, with reason.
      MATERIAL deviation: STOP implementation, record here, return to planning (PG-016). -->
 
-## Knowledge reconciliation (M when repository_knowledge_impact.required)
+## Knowledge reconciliation (M when repo_knowledge_impact.required)
 
 <!-- Which {{paths.project}}/knowledge docs were updated in this branch, and what changed. -->
 

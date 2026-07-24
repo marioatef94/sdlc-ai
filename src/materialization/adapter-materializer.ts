@@ -1,5 +1,5 @@
 import * as path from "node:path";
-import { AdapterDescriptor, FrameworkContext, GeneratedFileDecl, PlanEntry, TargetRepositoryContext } from "../types/index.js";
+import { AdapterDescriptor, FrameworkContext, GeneratedFileDecl, PlanEntry, TargetRepoContext } from "../types/index.js";
 import { NamespaceContext } from "../framework/namespace.js";
 import { managedMarkers, renderTokens } from "../framework/paths.js";
 import { readTextIfExists } from "../utils/filesystem.js";
@@ -14,7 +14,7 @@ import { renderCopilotWorker, renderGeminiWorker } from "../rendering/generic-wo
 
 const PORTABLE_SKILL_ADAPTERS = new Set(["codex", "gemini-cli", "antigravity-cli", "github-copilot"]);
 
-export function planAdapterFiles(ctx: FrameworkContext, target: TargetRepositoryContext, ns: NamespaceContext, descriptor: AdapterDescriptor): PlanEntry[] {
+export function planAdapterFiles(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext, descriptor: AdapterDescriptor): PlanEntry[] {
   const shared = PORTABLE_SKILL_ADAPTERS.has(descriptor.adapter.id) ? planSharedPortableSkills(ctx, target, ns) : [];
   if (descriptor.adapter.id === "claude-code") return planClaudeFiles(ctx, target, ns, descriptor);
   if (descriptor.adapter.id === "codex") return [...shared, ...descriptor.generated_files.map((decl) => planCodexFile(ctx, target, ns, decl))];
@@ -29,7 +29,7 @@ export function planAdapterFiles(ctx: FrameworkContext, target: TargetRepository
   }))];
 }
 
-function planSharedPortableSkills(ctx: FrameworkContext, target: TargetRepositoryContext, ns: NamespaceContext): PlanEntry[] {
+function planSharedPortableSkills(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext): PlanEntry[] {
   return portableWorkflowContracts(ctx).map((sourceContract) => {
     const rendered = renderPortableSkill(ctx, ns, sourceContract);
     const relPath = portableSkillPath(ctx, ns, sourceContract);
@@ -38,7 +38,7 @@ function planSharedPortableSkills(ctx: FrameworkContext, target: TargetRepositor
   });
 }
 
-function planCodexFile(ctx: FrameworkContext, target: TargetRepositoryContext, ns: NamespaceContext, decl: GeneratedFileDecl): PlanEntry {
+function planCodexFile(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext, decl: GeneratedFileDecl): PlanEntry {
   const resolvedPath = renderTokens(decl.path, ns, `adapter descriptor entry ${decl.path}`);
   const base = { path: resolvedPath, owner: "codex" };
   const existing = readTextIfExists(path.join(target.root, resolvedPath));
@@ -59,7 +59,7 @@ function planCodexFile(ctx: FrameworkContext, target: TargetRepositoryContext, n
   return { ...base, action: "CONFLICT", reason: `no implemented renderer dispatch for ${decl.renderer}` };
 }
 
-function planGeminiFile(ctx: FrameworkContext, target: TargetRepositoryContext, ns: NamespaceContext, decl: GeneratedFileDecl): PlanEntry {
+function planGeminiFile(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext, decl: GeneratedFileDecl): PlanEntry {
   const resolvedPath = renderTokens(decl.path, ns, `adapter descriptor entry ${decl.path}`);
   const base = { path: resolvedPath, owner: "gemini-cli" };
   const existing = readTextIfExists(path.join(target.root, resolvedPath));
@@ -81,7 +81,7 @@ function planGeminiFile(ctx: FrameworkContext, target: TargetRepositoryContext, 
   return { ...base, action: "CONFLICT", reason: `no implemented renderer dispatch for ${decl.renderer}` };
 }
 
-function planAntigravityFile(ctx: FrameworkContext, target: TargetRepositoryContext, ns: NamespaceContext, decl: GeneratedFileDecl): PlanEntry {
+function planAntigravityFile(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext, decl: GeneratedFileDecl): PlanEntry {
   const resolvedPath = renderTokens(decl.path, ns, `adapter descriptor entry ${decl.path}`);
   const base = { path: resolvedPath, owner: "antigravity-cli" };
   const existing = readTextIfExists(path.join(target.root, resolvedPath));
@@ -92,7 +92,7 @@ function planAntigravityFile(ctx: FrameworkContext, target: TargetRepositoryCont
   return { ...base, action: "CONFLICT", reason: `no implemented renderer dispatch for ${decl.renderer}` };
 }
 
-function planCopilotFile(ctx: FrameworkContext, target: TargetRepositoryContext, ns: NamespaceContext, decl: GeneratedFileDecl): PlanEntry {
+function planCopilotFile(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext, decl: GeneratedFileDecl): PlanEntry {
   const resolvedPath = renderTokens(decl.path, ns, `adapter descriptor entry ${decl.path}`);
   const base = { path: resolvedPath, owner: "github-copilot" };
   const existing = readTextIfExists(path.join(target.root, resolvedPath));

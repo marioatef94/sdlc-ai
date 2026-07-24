@@ -16,11 +16,11 @@ structural_layer: approved
 
 ## Structural scope model {#structural-scope-model}
 
-Poimen supports exactly `standalone`, `workspace`, and `repository` scopes. New
+Poimen supports exactly `standalone`, `workspace`, and `repo` scopes. New
 configuration records this identity in tracked project configuration and the runtime
 manifest; absent legacy scope is interpreted as standalone without implicit rewrite.
-Workspace scopes own cross-repository architecture, shared decisions, product workflows,
-orchestration, and a stable child registry. Repository scopes own implementation knowledge,
+Workspace scopes own cross-repo architecture, shared decisions, product workflows,
+orchestration, and a stable child registry. Repo scopes own implementation knowledge,
 local architecture, guardrails, tests, and evidence. Standalone owns both locally.
 
 Federation is reference-based and index-first. Child and parent paths are machine-local
@@ -35,7 +35,7 @@ not implemented** (see the "Current implementation vs. this specification" secti
 separate, **pending** proposal at `architecture/proposals/knowledge-engine.md` and is not
 part of this approved specification.
 
-This specification is agent-, model-, provider-, repository-, project-, and
+This specification is agent-, model-, provider-, repo-, project-, and
 technology-agnostic. It defines behavior and contracts, not code.
 
 ---
@@ -88,7 +88,7 @@ worker.
 A Knowledge Candidate may originate from any of these source classes:
 
 - humans
-- repository content
+- repo content
 - generated artifacts
 - decisions
 - tests and CI
@@ -127,7 +127,7 @@ Refresh keeps knowledge current without rescanning the world. It is:
 
 Refresh **must not**:
 
-- perform periodic full-repository rescans
+- perform periodic full-repo rescans
 - automatically overwrite Approved Knowledge
 
 ### Refresh outcomes
@@ -180,7 +180,7 @@ human approval.**
 
 **Facts:**
 
-- The current repository implements an **earlier two-state knowledge model**:
+- The current repo implements an **earlier two-state knowledge model**:
   knowledge items carry a `status` of `draft | approved | stale | contradicted` and a
   `trust` attribute; init generates only *draft* knowledge and never auto-approves
   (`src/rendering/knowledge-renderer.ts`, `src/validation/reference-validator.ts`,
@@ -202,13 +202,13 @@ resolved here):**
 
 Reconciliation of the behavioral and structural layers into a single implemented Knowledge
 Engine is future work, gated on approval of the structural proposal.
-# Registered-repository onboarding extension
+# Registered-repo onboarding extension
 
-The implemented workspace control-repository extension stores repository configuration,
+The implemented workspace control-repo extension stores repo configuration,
 evidence manifests, resumable initialization sessions, taxonomy proposals, modular knowledge
-indexes/items, and handoffs under the control repository's project tier. Stable knowledge IDs
-are independent of paths. Repository/task scope is resolved before index selection; indexes
-are read before bodies. Source repositories are evidence sources and receive no Poimen files.
+indexes/items, and handoffs under the control repo's project tier. Stable knowledge IDs
+are independent of paths. Repo/task scope is resolved before index selection; indexes
+are read before bodies. Source repos are evidence sources and receive no Poimen files.
 
 Initialization preparation is deterministic CLI behavior. Taxonomy proposal and detailed
 knowledge drafting are adapter-native analysis behavior with explicit human gates. This

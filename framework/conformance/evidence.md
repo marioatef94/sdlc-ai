@@ -13,7 +13,7 @@ Required future conformance tests for the evidence system
 (authority: `.poimen/governance/evidence-policy.md`). **Specifications only — none of
 these tests exist or run today.**
 
-Common preconditions unless stated otherwise: a configured, initialized repository with
+Common preconditions unless stated otherwise: a configured, initialized repo with
 a task in or past the testing phase.
 
 ---

@@ -19,7 +19,7 @@ Detailed command semantics: `{{paths.runtime}}/onboarding/config-command.md`.
 ## Purpose
 
 Explain configuration status to the human and the exact shell command required to
-configure (or reconfigure) this repository. Read existing tracked/local/runtime state
+configure (or reconfigure) this repo. Read existing tracked/local/runtime state
 honestly; never choose, infer, or change the project namespace or agent selection on the
 human's behalf.
 
@@ -31,7 +31,7 @@ workflow, never scheduled, and never runs the shell command on its own.
 
 ## Preconditions
 
-None — this skill may run in any repository state, configured or not, and reports
+None — this skill may run in any repo state, configured or not, and reports
 honestly either way.
 
 ## Inputs
@@ -54,7 +54,7 @@ action.
 
 ## Allowed reads
 
-Only the required context above and existing generated Poimen files. **Never repository
+Only the required context above and existing generated Poimen files. **Never repo
 source code.**
 
 ## Allowed writes (none — guidance only)
@@ -67,9 +67,9 @@ happens only via the human running the shell command directly.
 
 Choose or change the project namespace · perform initial or reconciliation
 materialization of any kind · write project, local, or runtime-manifest configuration ·
-select or enable an AI coding agent · inspect repository source code · create a task or
+select or enable an AI coding agent · inspect repo source code · create a task or
 start any lifecycle phase · store credentials or any secret value · run
-`poimen config` or `poimen init` on the human's behalf · deploy · merge.
+configuration or an agent-native skill on the human's behalf · deploy · merge.
 
 ## Required role
 
@@ -101,7 +101,7 @@ should run next.
 ## Phase-transition output
 
 Recommend the shell command for the human's next step (`poimen config --agent
-<agent-id> [--namespace <id>]`, or `poimen init --here` once configured). Recommendation
+<agent-id> [--namespace <id>]`, or the adapter-native init skill once configured). Recommendation
 only — never invoked by this skill.
 
 ## Stop condition

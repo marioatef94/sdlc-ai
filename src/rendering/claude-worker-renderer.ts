@@ -24,7 +24,7 @@ const TOOL_TABLE: Record<string, string[]> = {
   "evidence-runner": [...READ_ONLY, "Bash"],
   "playwright-test-agent": [...READ_ONLY, "Bash"],
   "atlassian-context-agent": [...READ_ONLY, "Edit", "Write"],
-  "github-repository-agent": [...READ_ONLY, "Edit", "Write", "Bash"],
+  "github-repo-agent": [...READ_ONLY, "Edit", "Write", "Bash"],
   "aws-evidence-agent": [...READ_ONLY, "Bash"],
   "figma-design-agent": [...READ_ONLY, "Edit", "Write"],
 };

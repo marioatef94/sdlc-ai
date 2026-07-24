@@ -1,4 +1,4 @@
-import { AdapterDescriptor, FrameworkContext, Plan, PlanEntry, TargetRepositoryContext } from "../types/index.js";
+import { AdapterDescriptor, FrameworkContext, Plan, PlanEntry, TargetRepoContext } from "../types/index.js";
 import { AgentDetection } from "../config/local-config.js";
 import { NamespaceContext } from "../framework/namespace.js";
 import { localPath, projectPath } from "../framework/paths.js";
@@ -13,7 +13,7 @@ import { ScopeIdentity } from "../config/scope.js";
 /** Full configuration plan: core outputs first, then adapter-native files. */
 export function buildConfigPlan(
   ctx: FrameworkContext,
-  target: TargetRepositoryContext,
+  target: TargetRepoContext,
   ns: NamespaceContext,
   descriptors: readonly AdapterDescriptor[],
   agentIds: readonly string[],

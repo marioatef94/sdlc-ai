@@ -87,7 +87,7 @@ function locatePackageRoot(startDir: string): string {
       throw new CliError(
         "Could not locate the installed Poimen package's framework/** assets.\n" +
           "Searched every ancestor directory of the running poimen module for one containing both " +
-          "package.json and framework/. This indicates a broken installation, not a target-repository problem.",
+          "package.json and framework/. This indicates a broken installation, not a target-repo problem.",
       );
     }
     dir = parent;

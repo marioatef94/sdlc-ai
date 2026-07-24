@@ -53,13 +53,13 @@ machine-local per `guardrails/injection.md`.
 
 ## Allowed reads
 
-Task artifacts · repository code · test output.
+Task artifacts · repo code · test output.
 
 ## Allowed writes
 
-Repository code and tests **within the approved plan's scope** ·
+Repo code and tests **within the approved plan's scope** ·
 `{{paths.project}}/tasks/<task-id>/implementation.md` · manifest phase status ·
-`{{paths.project}}/knowledge/**` only when `repository_knowledge_impact.required` and
+`{{paths.project}}/knowledge/**` only when `repo_knowledge_impact.required` and
 only for the listed documents (stable facts, in-branch).
 
 ## Prohibited actions

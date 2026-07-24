@@ -1,6 +1,6 @@
 # Poimen runtime-snapshot inventory — the machine-readable contract for what
 # gets copied (verbatim, after template-token rendering) into the target
-# repository's `.<namespace>/` runtime directory at materialization time.
+# repo's `.<namespace>/` runtime directory at materialization time.
 #
 # This is the COMPACT runtime snapshot generated workflows read on
 # invocation — not the full reusable framework source. Never includes: CLI

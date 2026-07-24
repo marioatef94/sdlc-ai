@@ -1,4 +1,4 @@
-# Repository knowledge index: <project-name>
+# Repo knowledge index: <project-name>
 
 <!-- Reusable framework template — defines the future generated file
      {{paths.project}}/knowledge/index.md: the ROOT KNOWLEDGE INDEX, the top of

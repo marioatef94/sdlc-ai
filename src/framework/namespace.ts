@@ -3,7 +3,7 @@ import { CliError } from "../types/index.js";
 /**
  * A first-configuration project namespace: controls the Poimen-owned
  * directories, generated instructions, managed markers, and coding-agent
- * skill prefixes materialized into a target repository. The engine identity
+ * skill prefixes materialized into a target repo. The engine identity
  * ("poimen") never changes; the namespace is the project-facing brand.
  */
 export interface NamespaceContext {
@@ -24,7 +24,7 @@ const NAMESPACE_SHAPE = /^[a-z][a-z0-9-]{1,31}$/;
 /**
  * Reserved identifiers: engine identity, native agent/tool directory names,
  * and generic filesystem names that would collide with well-known
- * repository conventions if used as a namespace.
+ * repo conventions if used as a namespace.
  */
 export const RESERVED_NAMESPACES: ReadonlySet<string> = new Set([
   "claude",
@@ -64,7 +64,7 @@ export const RESERVED_NAMESPACES: ReadonlySet<string> = new Set([
 
 /**
  * Validate a candidate namespace id (shape + reserved names only — this
- * check is pure and does not depend on any target repository). Throws
+ * check is pure and does not depend on any target repo). Throws
  * CliError with an actionable message on the first violation found.
  */
 export function validateNamespaceId(id: string): void {

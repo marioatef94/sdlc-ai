@@ -13,7 +13,7 @@ layer never implies passing a higher one; **JSON Schema validity alone does not 
 Poimen conformance.** The framework source ships these schemas and contracts as
 specifications; the **Poimen CLI implements this model** — it performs Layer 1 (syntax),
 Layer 2 (JSON Schema), and Layer 3 (semantic/reference) validation during `poimen config`
-and `poimen init`, failing before any write on violation. The generated project runtime
+and agent-native initialization, failing before any write on violation. The generated project runtime
 does not itself ship or execute a validator; a standalone conformance harness remains
 future work.
 

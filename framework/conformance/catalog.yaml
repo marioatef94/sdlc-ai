@@ -25,7 +25,7 @@ suites:
   init:
     id: init
     suite: .poimen/conformance/init.md
-    subject: initialization workflow (poimen init --here)
+    subject: adapter-native initialization workflow
     cases: 10
     status: partially-implemented
 

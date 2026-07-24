@@ -20,15 +20,16 @@ afterEach(() => {
 });
 
 describe("cli surface", () => {
-  it("poimen --help lists setup, config, and init", () => {
+  it("poimen --help lists only setup and config as public commands", () => {
     const res = runCli(["--help"], os.tmpdir());
     expect(res.status).toBe(0);
     expect(res.stdout).toContain("config");
     expect(res.stdout).toContain("setup");
-    expect(res.stdout).toContain("init");
+    expect(res.stdout).not.toMatch(/^\s+init\b/m);
+    expect(res.stdout).not.toMatch(/^\s+(workspace|repo)\b/m);
   });
 
-  it("poimen config --help and init --help document the flags", () => {
+  it("poimen setup and config help document only configuration flags", () => {
     const setup = runCli(["setup", "--help"], os.tmpdir());
     expect(setup.status).toBe(0);
     expect(setup.stdout).toContain("--dry-run");
@@ -37,10 +38,8 @@ describe("cli surface", () => {
     expect(c.stdout).toContain("--agent");
     expect(c.stdout).toContain("--dry-run");
     expect(c.stdout).toContain("--yes");
-    const i = runCli(["init", "--help"], os.tmpdir());
-    expect(i.status).toBe(0);
-    expect(i.stdout).toContain("--here");
-    expect(i.stdout).toContain("--refresh");
+    expect(c.stdout).toContain("--repo-id");
+    expect(c.stdout.toLowerCase()).not.toContain("precedence");
   });
 
   it("setup fails clearly without an interactive terminal and emits no ANSI sequences", () => {
@@ -57,16 +56,12 @@ describe("cli surface", () => {
     expect(workflow).not.toMatch(/\brun:\s+npm publish\b/i);
   });
 
-  it("workspace repository commands and compatibility aliases remain discoverable", () => {
-    const workspace = runCli(["workspace", "--help"], os.tmpdir());
-    expect(workspace.status).toBe(0);
-    expect(workspace.stdout).toContain("repository");
-    expect(workspace.stdout).toContain("add-repository");
-    expect(workspace.stdout).toContain("connect-repository");
-    expect(workspace.stdout).toContain("inspect-repository");
-    const repository = runCli(["workspace", "repository", "--help"], os.tmpdir());
-    expect(repository.status).toBe(0);
-    for (const command of ["add", "bind", "list", "show", "inspect", "init", "remove"]) expect(repository.stdout).toContain(command);
+  it("removed command routes are rejected", () => {
+    for (const args of [["init"], ["repo"], ["workspace"], ["connect", "workspace"]]) {
+      const result = runCli(args, os.tmpdir());
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain("unknown command");
+    }
   });
 
   it("poimen --version prints the documented package version", () => {
@@ -75,14 +70,14 @@ describe("cli surface", () => {
     expect(res.stdout.trim()).toBe("0.1.0");
   });
 
-  it("first config runs in a bare application repository containing no .poimen/** (or any Poimen path)", () => {
+  it("first config runs in a bare application repo containing no .poimen/** (or any Poimen path)", () => {
     const empty = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-empty-"));
     dirs.push(empty);
     expect(fs.existsSync(path.join(empty, ".poimen"))).toBe(false);
     const res = runCli(["config", "--agent", "claude-code", "--dry-run"], empty);
     expect(res.status).toBe(0);
     expect(res.stdout).toContain("Poimen configuration plan for agent");
-    // Framework assets came from the installed package, not from the target repository.
+    // Framework assets came from the installed package, not from the target repo.
     expect(fs.existsSync(path.join(empty, ".poimen"))).toBe(false);
     expect(fs.existsSync(path.join(empty, "framework"))).toBe(false);
   });
@@ -92,8 +87,8 @@ describe("cli surface", () => {
     dirs.push(repo);
     const before = snapshot(repo);
     const { deps } = makeDeps();
-    await expect(runConfigCommand(repo, { agent: "cursor", dryRun: false, yes: false }, deps)).rejects.toThrow(
-      /Unknown AI coding agent: "cursor"/,
+    await expect(runConfigCommand(repo, { agent: ["cursor"], dryRun: false, yes: false }, deps)).rejects.toThrow(
+      /Unknown AI coding agent: ["cursor"]/,
     );
     expect(snapshotsEqual(before, snapshot(repo))).toBe(true);
   });
@@ -103,8 +98,8 @@ describe("cli surface", () => {
     dirs.push(repo);
     const before = snapshot(repo);
     const { deps } = makeDeps();
-    await expect(runConfigCommand(repo, { agent: "openai", dryRun: false, yes: false }, deps)).rejects.toThrow(
-      /Unknown AI coding agent: "openai"/,
+    await expect(runConfigCommand(repo, { agent: ["openai"], dryRun: false, yes: false }, deps)).rejects.toThrow(
+      /Unknown AI coding agent: ["openai"]/,
     );
     expect(snapshotsEqual(before, snapshot(repo))).toBe(true);
   });
@@ -114,7 +109,7 @@ describe("cli surface", () => {
     dirs.push(repo);
     const before = snapshot(repo);
     const { deps, errors } = makeDeps();
-    const code = await runConfigCommand(repo, { agent: "antigravity", dryRun: false, yes: false }, deps);
+    const code = await runConfigCommand(repo, { agent: ["antigravity"], dryRun: false, yes: false }, deps);
     expect(code).toBe(1);
     expect(errors.join("\n")).toContain('The legacy "antigravity" adapter combined two different Google coding agents.');
     expect(errors.join("\n")).toContain("poimen config --agent gemini-cli");

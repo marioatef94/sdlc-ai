@@ -35,7 +35,7 @@ export function buildLocalConfig(ns: NamespaceContext, detections: Record<string
     }])),
     integrations: {},
     workspace_connections: {},
-    repository_connections: {},
+    repo_connections: {},
     runtime: { last_verified_at: Object.values(detections).some((det) => det.verificationStatus !== "pending") ? now : null },
   };
 }
@@ -71,7 +71,7 @@ export function reconcileLocalConfig(
     agents,
     integrations: (existing.integrations as Json) ?? {},
     workspace_connections: (existing.workspace_connections as Json) ?? {},
-    repository_connections: (existing.repository_connections as Json) ?? {},
+    repo_connections: (existing.repo_connections as Json) ?? {},
     runtime: unchanged ? ((existing.runtime as Json) ?? { last_verified_at: null }) : { last_verified_at: Object.values(detections).some((det) => det.verificationStatus !== "pending") ? now : null },
   } as Record<string, Json>;
 }

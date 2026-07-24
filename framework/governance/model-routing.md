@@ -27,18 +27,18 @@ state that availability is checked at runtime.
 | Phase | Default | Escalate when |
 |---|---|---|
 | Requirements | balanced-engineering | fragmented/contradictory sources → deep-reasoning |
-| Analysis | balanced-engineering | high ambiguity or multi-repository impact → deep-reasoning / frontier-long-horizon |
+| Analysis | balanced-engineering | high ambiguity or multi-repo impact → deep-reasoning / frontier-long-horizon |
 | Clarification | balanced-engineering | contested scope, many stakeholders → deep-reasoning |
 | Plan | deep-reasoning | financial impact, security impact, or multi-repo critical change → frontier-long-horizon |
 | Readiness validation | deep-reasoning (independent) | critical work → frontier-long-horizon |
 | Implementation | balanced-engineering | per-task risk → deep-reasoning/frontier; mechanical subtasks → fast-bounded-worker |
 | Testing | balanced-engineering | unexplained or ambiguous failures → deep-reasoning |
-| Review | deep-reasoning (fresh context) | critical or cross-repository change → frontier-long-horizon |
+| Review | deep-reasoning (fresh context) | critical or cross-repo change → frontier-long-horizon |
 
 ## Routing factors
 
 Selection weighs: business risk · technical complexity · requirement ambiguity · number
-of repositories · financial/balance impact · security impact · reversibility · context
+of repos · financial/balance impact · security impact · reversibility · context
 size · expected autonomy · cost · speed.
 
 Rules:

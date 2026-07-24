@@ -33,7 +33,7 @@ Dynamic discovery inspects **lightweight sources only** to build a candidate lis
 - metadata (feature-document frontmatter: status, trust, triggers, owner, freshness)
 - headings (document section structure, when a candidate needs disambiguation)
 - changed paths (files the task touches, mapped against path triggers)
-- lightweight repository information (directory names, config file names — never bulk
+- lightweight repo information (directory names, config file names — never bulk
   file contents)
 
 Heavy loading happens later, only for selected candidates. Discovery itself must never
@@ -43,12 +43,12 @@ context-policy.md loading categories).
 
 ## Hierarchical knowledge discovery
 
-For a repository-scoped workspace task, resolve `repositories.primary` and explicit
-`repositories.supporting` first. Read only that repository's YAML index under
-`{{paths.project}}/knowledge/repositories/<id>/index.yaml`; match stable IDs, summaries,
+For a repo-scoped workspace task, resolve `repos.primary` and explicit
+`repos.supporting` first. Read only that repo's YAML index under
+`{{paths.project}}/knowledge/repos/<id>/index.yaml`; match stable IDs, summaries,
 triggers, relationships, and changed paths, then load selected bodies. A registered
-relationship is not task scope. Another repository may be proposed through a scope-expansion
-record, but is not loaded until a human approves it. This repository-index route coexists
+relationship is not task scope. Another repo may be proposed through a scope-expansion
+record, but is not loaded until a human approves it. This repo-index route coexists
 with the standalone service-index route below.
 
 Knowledge candidates are discovered through the hierarchy — never by scanning the
@@ -72,7 +72,7 @@ Rules:
   matches no topic or path trigger is never descended into.
 - The root index stays small (always-loaded budget: ≤ ~150 lines — see
   context-policy.md); breadth lives in service indexes, depth in feature metadata.
-- The flat legacy knowledge layout (a repository initialized before feature-oriented
+- The flat legacy knowledge layout (a repo initialized before feature-oriented
   knowledge) discovers identically, with the root index serving directly as the
   candidate index and no service hop.
 

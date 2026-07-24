@@ -110,11 +110,11 @@ export interface FrameworkContext {
 }
 
 /**
- * The target application repository being configured/initialized. Kept
+ * The target application repo being configured/initialized. Kept
  * separate from FrameworkContext: package asset paths and target output
  * paths are never combined in one root field.
  */
-export interface TargetRepositoryContext {
+export interface TargetRepoContext {
   root: string;
 }
 

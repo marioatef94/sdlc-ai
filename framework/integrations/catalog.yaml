@@ -1,7 +1,7 @@
 # Poimen integration catalog — the available reusable integration capability
 # and provider definitions. A catalog entry means a framework definition
 # exists; it never implies the capability is enabled, connected,
-# authenticated, available, or verified in any repository — the future
+# authenticated, available, or verified in any repo — the future
 # configuration workflow records enablement (project.yaml) and machine state
 # lives in .poimen-local/config.yaml (see .poimen/onboarding/verification.md).
 #

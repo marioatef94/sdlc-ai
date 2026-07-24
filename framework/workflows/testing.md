@@ -54,7 +54,7 @@ machine-local per `guardrails/injection.md`.
 
 ## Allowed reads
 
-Repository code and tests · task artifacts · test/command output · approved
+Repo code and tests · task artifacts · test/command output · approved
 integration evidence sources.
 
 ## Allowed writes

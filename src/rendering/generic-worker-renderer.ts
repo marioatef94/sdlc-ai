@@ -20,7 +20,7 @@ const GEMINI_TOOLS: Record<string, string[]> = {
   "evidence-runner": ["read_file", "search", "run_shell_command"],
   "playwright-test-agent": ["read_file", "search", "run_shell_command"],
   "atlassian-context-agent": ["read_file", "search"],
-  "github-repository-agent": ["read_file", "search"],
+  "github-repo-agent": ["read_file", "search"],
   "aws-evidence-agent": ["read_file", "search", "run_shell_command"],
   "figma-design-agent": ["read_file", "search"],
 };
@@ -34,7 +34,7 @@ const COPILOT_TOOLS: Record<string, string[]> = {
   "evidence-runner": ["read", "terminal"],
   "playwright-test-agent": ["read", "terminal"],
   "atlassian-context-agent": ["read"],
-  "github-repository-agent": ["read"],
+  "github-repo-agent": ["read"],
   "aws-evidence-agent": ["read", "terminal"],
   "figma-design-agent": ["read"],
 };

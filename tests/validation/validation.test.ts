@@ -9,7 +9,7 @@ import {
   validateAdapterReferences,
   validateProjectMembership,
   validateTaskGuardrailReferences,
-  validateTaskRepositoryReferences,
+  validateTaskRepoReferences,
 } from "../../src/validation/semantic-validator.js";
 import { runConfigCommand } from "../../src/commands/config-command.js";
 import { ValidationFailure } from "../../src/types/index.js";
@@ -19,13 +19,13 @@ afterEach(() => {
   while (dirs.length) cleanup(dirs.pop()!);
 });
 
-describe("workspace task repository scope", () => {
-  const project = { mode: "workspace", workspace: { role: "root", repositories: [{ id: "service-a" }, { id: "service-b" }] } };
+describe("workspace task repo scope", () => {
+  const project = { mode: "workspace", workspace: { role: "root", repos: [{ id: "service-a" }, { id: "service-b" }] } };
   it("accepts explicit registered scope and rejects missing, unknown, or duplicate IDs", () => {
-    expect(() => validateTaskRepositoryReferences(project, { repositories: { primary: "service-a", affected: [{ name: "service-b" }] } })).not.toThrow();
-    expect(() => validateTaskRepositoryReferences(project, { repositories: { primary: "", affected: [] } })).toThrow("explicit primary");
-    expect(() => validateTaskRepositoryReferences(project, { repositories: { primary: "unknown", affected: [] } })).toThrow("unknown primary");
-    expect(() => validateTaskRepositoryReferences(project, { repositories: { primary: "service-a", affected: [{ name: "service-b" }, { name: "service-b" }] } })).toThrow("unique");
+    expect(() => validateTaskRepoReferences(project, { repos: { primary: "service-a", affected: [{ name: "service-b" }] } })).not.toThrow();
+    expect(() => validateTaskRepoReferences(project, { repos: { primary: "", affected: [] } })).toThrow("explicit primary");
+    expect(() => validateTaskRepoReferences(project, { repos: { primary: "unknown", affected: [] } })).toThrow("unknown primary");
+    expect(() => validateTaskRepoReferences(project, { repos: { primary: "service-a", affected: [{ name: "service-b" }, { name: "service-b" }] } })).toThrow("unique");
   });
 });
 
@@ -69,7 +69,7 @@ describe("schema validation (layer 2)", () => {
     );
     const before = snapshot(r);
     const { deps } = makeDeps();
-    await expect(runConfigCommand(r, { agent: "claude-code", dryRun: false, yes: true }, deps)).rejects.toThrow(
+    await expect(runConfigCommand(r, { agent: ["claude-code"], dryRun: false, yes: true }, deps)).rejects.toThrow(
       ValidationFailure,
     );
     expect(snapshotsEqual(before, snapshot(r))).toBe(true);
@@ -122,7 +122,7 @@ describe("semantic validation (layer 3)", () => {
     dirs.push(packageRoot);
     const before = snapshot(r);
     const { deps } = makeDeps();
-    await expect(runConfigCommand(r, { agent: "claude-code", dryRun: false, yes: true }, deps, ctx)).rejects.toThrow(
+    await expect(runConfigCommand(r, { agent: ["claude-code"], dryRun: false, yes: true }, deps, ctx)).rejects.toThrow(
       /adapter-renderer-resolution: missing/,
     );
     expect(snapshotsEqual(before, snapshot(r))).toBe(true);
@@ -136,7 +136,7 @@ describe("semantic validation (layer 3)", () => {
     dirs.push(packageRoot);
     const before = snapshot(r);
     const { deps } = makeDeps();
-    await expect(runConfigCommand(r, { agent: "claude-code", dryRun: false, yes: true }, deps, ctx)).rejects.toThrow(
+    await expect(runConfigCommand(r, { agent: ["claude-code"], dryRun: false, yes: true }, deps, ctx)).rejects.toThrow(
       /adapter-source-contract-resolution: missing/,
     );
     expect(snapshotsEqual(before, snapshot(r))).toBe(true);

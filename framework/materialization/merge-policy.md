@@ -10,7 +10,7 @@ load: skill
 
 Binding rules for the future configuration and initialization workflows (and the
 not-yet-implemented materializers) when they create, update, or remove generated files
-in an adopting repository. This is a specification of future behavior — nothing is
+in an adopting repo. This is a specification of future behavior — nothing is
 materialized at the framework-source stage.
 
 Declarations: core outputs in `.poimen/materialization/core.yaml`; adapter-native

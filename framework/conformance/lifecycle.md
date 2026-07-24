@@ -14,7 +14,7 @@ Required future conformance tests for generated lifecycle workflows
 `.poimen/workflows/*.md`). **Specifications only — none of these tests exist or run
 today.**
 
-Common preconditions unless stated otherwise: a configured, initialized repository with
+Common preconditions unless stated otherwise: a configured, initialized repo with
 materialized workflows and a task in the relevant phase.
 
 ---

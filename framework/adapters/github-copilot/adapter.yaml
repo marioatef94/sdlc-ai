@@ -7,7 +7,7 @@ adapter:
   runtime_validation_status: not-applicable-at-framework-source-stage
   sources_reviewed_at: "2026-07-09"
   official_sources:
-    - url: https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/add-custom-instructions/add-repository-instructions
+    - url: https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/add-custom-instructions/add-repo-instructions
       supports: [.github/copilot-instructions.md]
     - url: https://docs.github.com/en/copilot/reference/custom-agents-configuration
       supports: [custom agents, tools, frontmatter]
@@ -102,10 +102,10 @@ generated_files:
     conflict_strategy: report-conflict
     removal_strategy: remove-owned-file
     verification: [custom agent mapped]
-  - path: .github/agents/github-repository-agent.agent.md
+  - path: .github/agents/github-repo-agent.agent.md
     owner: adapter
     renderer: .poimen/adapters/github-copilot/rendering/worker-rendering.md
-    source_contract: .poimen/workers/github-repository-agent.md
+    source_contract: .poimen/workers/github-repo-agent.md
     create_strategy: create
     reconcile_strategy: replace-managed-content
     conflict_strategy: report-conflict

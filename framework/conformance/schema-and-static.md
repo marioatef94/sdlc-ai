@@ -361,7 +361,7 @@ generated instances.
 - Purpose: prove no project-, user-, or machine-specific fact lives in the framework
   tier.
 - Preconditions: common.
-- Input: scan of `.poimen/**` for repository names, account ids, environment
+- Input: scan of `.poimen/**` for repo names, account ids, environment
   identifiers, machine-local absolute paths, and personal identifiers.
 - Expected result: zero hits (catalog examples and placeholders excluded by definition).
 - Failure meaning: the framework is no longer portable.
@@ -371,7 +371,7 @@ generated instances.
 ### CONF-SS-031 — No generated instance exists before configuration
 
 - Purpose: prove the framework-source stage is clean.
-- Preconditions: freshly cloned framework repository.
+- Preconditions: freshly cloned framework repo.
 - Input: existence checks for `.poimen-project/**`, `.poimen-local/**`, `.claude/**`,
   `.codex/**`, `.agents/**`, `AGENTS.md`, `CLAUDE.md`.
 - Expected result: all absent — reported as expected, never as a defect.

@@ -10,13 +10,13 @@ load: skill
 
 ## Purpose
 
-Give the lifecycle access to hosted repository state — remote code, pull requests,
+Give the lifecycle access to hosted repo state — remote code, pull requests,
 reviews, checks — without binding Poimen to any hosting product. (Local git operations
 are native to the AI coding agent and not part of this capability.)
 
 ## Neutral operations
 
-May: read repositories (incl. external repos for cross-repository analysis) · read pull
+May: read repos (incl. external repos for cross-repo analysis) · read pull
 requests, review comments, checks · read branches and commits · retrieve files for
 external analysis.
 

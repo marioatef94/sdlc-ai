@@ -1,5 +1,5 @@
 import * as path from "node:path";
-import { AdapterDescriptor, FrameworkContext, GeneratedFileDecl, PlanEntry, TargetRepositoryContext } from "../types/index.js";
+import { AdapterDescriptor, FrameworkContext, GeneratedFileDecl, PlanEntry, TargetRepoContext } from "../types/index.js";
 import { readTextIfExists } from "../utils/filesystem.js";
 import { appendSection, findSection, replaceSection } from "./managed-sections.js";
 import { deepMergeOwned, Json, jsonEquals, stableStringifyJson } from "./merge-engine.js";
@@ -16,11 +16,11 @@ import { ownedSettingsKeys, renderClaudeRootSection } from "../rendering/claude-
  * paths may contain namespace tokens (e.g. skill paths use
  * {{commands.skill_prefix}}) — resolved here via renderTokens() before use.
  */
-export function planClaudeFiles(ctx: FrameworkContext, target: TargetRepositoryContext, ns: NamespaceContext, descriptor: AdapterDescriptor): PlanEntry[] {
+export function planClaudeFiles(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext, descriptor: AdapterDescriptor): PlanEntry[] {
   return descriptor.generated_files.map((decl) => planClaudeFile(ctx, target, ns, decl));
 }
 
-function planClaudeFile(ctx: FrameworkContext, target: TargetRepositoryContext, ns: NamespaceContext, decl: GeneratedFileDecl): PlanEntry {
+function planClaudeFile(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext, decl: GeneratedFileDecl): PlanEntry {
   const resolvedPath = renderTokens(decl.path, ns, `adapter descriptor entry ${decl.path}`);
   const base = { path: resolvedPath, owner: "claude-code" };
   const existing = readTextIfExists(path.join(target.root, resolvedPath));

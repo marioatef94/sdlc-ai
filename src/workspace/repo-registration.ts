@@ -4,19 +4,19 @@ import type { NamespaceContext } from "../framework/namespace.js";
 import { localPath, projectPath } from "../framework/paths.js";
 import { serializeLocalConfig } from "../config/local-config.js";
 import { serializeProjectConfig } from "../config/project-config.js";
-import { assertRepositoryId, normalizeId, readCompleteCurrentIdentity, validateIdentity } from "../config/scope.js";
-import type { FrameworkContext, Plan, PlanEntry, TargetRepositoryContext } from "../types/index.js";
+import { assertRepoId, normalizeId, readCompleteCurrentIdentity, validateIdentity } from "../config/scope.js";
+import type { FrameworkContext, Plan, PlanEntry, TargetRepoContext } from "../types/index.js";
 import { CliError, ValidationFailure } from "../types/index.js";
 import { readTextIfExists } from "../utils/filesystem.js";
 import { SchemaValidator } from "../validation/schema-validator.js";
 import { validateLocalMembership, validateProjectMembership } from "../validation/semantic-validator.js";
 import {
-  assertBindableRepository,
-  probeRepository,
-  type RepositoryProbe,
-} from "./repository-binding.js";
+  assertBindableRepo,
+  probeRepo,
+  type RepoProbe,
+} from "./repo-binding.js";
 
-export const repositoryTypeChoices = [
+export const repoTypeChoices = [
   { value: "service", label: "Service" },
   { value: "web-application", label: "Web application" },
   { value: "mobile-application", label: "Mobile application" },
@@ -28,22 +28,22 @@ export const repositoryTypeChoices = [
   { value: "unspecified", label: "Other/unspecified" },
 ] as const;
 
-export type RepositoryType = typeof repositoryTypeChoices[number]["value"];
+export type RepoType = typeof repoTypeChoices[number]["value"];
 
-export interface RepositoryRegistrationInput {
+export interface RepoRegistrationInput {
   path: string;
   id: string;
   displayName: string;
-  repositoryType: RepositoryType;
+  repoType: RepoType;
 }
 
-export interface PreparedRepositoryRegistration {
-  input: RepositoryRegistrationInput;
+export interface PreparedRepoRegistration {
+  input: RepoRegistrationInput;
   canonicalPath: string;
-  probe: RepositoryProbe & { state: "available"; canonicalPath: string };
+  probe: RepoProbe & { state: "available"; canonicalPath: string };
 }
 
-export interface RepositoryRegistrationDefaults {
+export interface RepoRegistrationDefaults {
   resolvedPath: string;
   id?: string;
   displayName: string;
@@ -51,15 +51,15 @@ export interface RepositoryRegistrationDefaults {
 
 export interface RegistrationComposition {
   plan: Plan;
-  registrations: PreparedRepositoryRegistration[];
+  registrations: PreparedRepoRegistration[];
   project: any;
   local: any;
 }
 
-export function inferRepositoryRegistrationDefaults(
+export function inferRepoRegistrationDefaults(
   controlRoot: string,
   configuredPath: string,
-): RepositoryRegistrationDefaults {
+): RepoRegistrationDefaults {
   const resolvedPath = path.resolve(controlRoot, configuredPath.trim());
   const folder = path.basename(resolvedPath);
   return {
@@ -77,82 +77,82 @@ export function readableName(value: string): string {
     .replace(/\b\p{L}/gu, (letter) => letter.toLocaleUpperCase("en-US"));
 }
 
-export function prepareRepositoryRegistrations(
+export function prepareRepoRegistrations(
   controlRoot: string,
   project: any,
   local: any,
-  inputs: readonly RepositoryRegistrationInput[],
+  inputs: readonly RepoRegistrationInput[],
 ): {
   project: any;
   local: any;
-  registrations: PreparedRepositoryRegistration[];
+  registrations: PreparedRepoRegistration[];
 } {
   const identity = readCompleteCurrentIdentity(project);
   if (!identity || identity.mode !== "workspace" || identity.workspaceRole !== "root") {
-    throw new CliError("Repository registration requires a workspace control repository. No files were changed.");
+    throw new CliError("Repo registration requires a workspace control repo. No files were changed.");
   }
 
   const candidateProject = structuredClone(project);
   const candidateLocal = structuredClone(local);
-  const repositories = [...(candidateProject.workspace?.repositories ?? [])];
-  const knownIds = new Set<string>(repositories.map((entry: any) => entry.id));
-  const canonicalPaths = canonicalRepositoryPaths(controlRoot, candidateLocal);
-  const prepared: PreparedRepositoryRegistration[] = [];
+  const repos = [...(candidateProject.workspace?.repos ?? [])];
+  const knownIds = new Set<string>(repos.map((entry: any) => entry.id));
+  const canonicalPaths = canonicalRepoPaths(controlRoot, candidateLocal);
+  const prepared: PreparedRepoRegistration[] = [];
 
   for (const raw of inputs) {
-    const input: RepositoryRegistrationInput = {
+    const input: RepoRegistrationInput = {
       path: raw.path.trim(),
       id: raw.id.trim(),
       displayName: raw.displayName.trim(),
-      repositoryType: raw.repositoryType,
+      repoType: raw.repoType,
     };
-    assertRepositoryId(input.id);
+    assertRepoId(input.id);
     if (knownIds.has(input.id)) {
-      throw new CliError(`Repository "${input.id}" is already registered. Choose a different repository ID. No files were changed.`);
+      throw new CliError(`Repo "${input.id}" is already registered. Choose a different repo ID. No files were changed.`);
     }
     if (!input.displayName) {
-      throw new CliError("Repository display name is required. No files were changed.");
+      throw new CliError("Repo display name is required. No files were changed.");
     }
-    if (!repositoryTypeChoices.some((choice) => choice.value === input.repositoryType)) {
-      throw new CliError(`Unsupported repository type "${input.repositoryType}". No files were changed.`);
+    if (!repoTypeChoices.some((choice) => choice.value === input.repoType)) {
+      throw new CliError(`Unsupported repo type "${input.repoType}". No files were changed.`);
     }
 
-    const probe = assertBindableRepository(controlRoot, input.path, canonicalPaths);
+    const probe = assertBindableRepo(controlRoot, input.path, canonicalPaths);
     canonicalPaths.push(probe.canonicalPath);
     knownIds.add(input.id);
-    repositories.push({
+    repos.push({
       id: input.id,
       display_name: input.displayName,
       enabled: true,
       classification: {
-        repository_type: input.repositoryType,
+        repo_type: input.repoType,
         source: "human",
         status: "confirmed",
       },
     });
-    candidateLocal.repository_connections = {
-      ...(candidateLocal.repository_connections ?? {}),
+    candidateLocal.repo_connections = {
+      ...(candidateLocal.repo_connections ?? {}),
       [input.id]: { path: probe.canonicalPath },
     };
     prepared.push({ input, canonicalPath: probe.canonicalPath, probe });
   }
 
-  candidateProject.workspace.repositories = repositories;
+  candidateProject.workspace.repos = repos;
   return { project: candidateProject, local: candidateLocal, registrations: prepared };
 }
 
-export function canonicalRepositoryPaths(controlRoot: string, local: any): string[] {
-  return Object.values<any>(local?.repository_connections ?? {})
-    .map((connection) => probeRepository(controlRoot, connection.path).canonicalPath)
+export function canonicalRepoPaths(controlRoot: string, local: any): string[] {
+  return Object.values<any>(local?.repo_connections ?? {})
+    .map((connection) => probeRepo(controlRoot, connection.path).canonicalPath)
     .filter((value): value is string => Boolean(value));
 }
 
-export function validateRepositoryRegistrationPath(
+export function validateRepoRegistrationPath(
   controlRoot: string,
   configuredPath: string,
   existingCanonicalPaths: string[],
-): RepositoryProbe & { state: "available"; canonicalPath: string } {
-  return assertBindableRepository(controlRoot, configuredPath.trim(), existingCanonicalPaths);
+): RepoProbe & { state: "available"; canonicalPath: string } {
+  return assertBindableRepo(controlRoot, configuredPath.trim(), existingCanonicalPaths);
 }
 
 export function validateWorkspaceRegistrationDocuments(
@@ -175,19 +175,19 @@ export function validateWorkspaceRegistrationDocuments(
   if (!identity) {
     throw new ValidationFailure(["complete current operating identity is required"], "Workspace validation failed");
   }
-  const registered = new Set((project.workspace?.repositories ?? []).map((entry: any) => entry.id));
-  for (const id of Object.keys(local.repository_connections ?? {})) {
+  const registered = new Set((project.workspace?.repos ?? []).map((entry: any) => entry.id));
+  for (const id of Object.keys(local.repo_connections ?? {})) {
     if (!registered.has(id)) {
-      throw new ValidationFailure([`repository binding "${id}" is not registered`], "Workspace validation failed");
+      throw new ValidationFailure([`repo binding "${id}" is not registered`], "Workspace validation failed");
     }
   }
 }
 
-export function composeRepositoryRegistrations(
-  target: TargetRepositoryContext,
+export function composeRepoRegistrations(
+  target: TargetRepoContext,
   ns: NamespaceContext,
   plan: Plan,
-  inputs: readonly RepositoryRegistrationInput[],
+  inputs: readonly RepoRegistrationInput[],
 ): RegistrationComposition {
   if (inputs.length === 0) {
     const project = readEffectiveDocument(target, plan, projectPath(ns, "project.yaml"));
@@ -199,13 +199,13 @@ export function composeRepositoryRegistrations(
   const localRel = localPath(ns, "config.yaml");
   const project = readEffectiveDocument(target, plan, projectRel);
   const local = readEffectiveDocument(target, plan, localRel);
-  const prepared = prepareRepositoryRegistrations(target.root, project, local, inputs);
+  const prepared = prepareRepoRegistrations(target.root, project, local, inputs);
   const entries = plan.entries.map((entry) => {
     if (entry.path === projectRel) {
-      return documentEntry(target, entry, serializeProjectConfig(prepared.project), "workspace source-repository registration");
+      return documentEntry(target, entry, serializeProjectConfig(prepared.project), "workspace source-repo registration");
     }
     if (entry.path === localRel) {
-      return documentEntry(target, entry, serializeLocalConfig(prepared.local), "machine-local source-repository bindings");
+      return documentEntry(target, entry, serializeLocalConfig(prepared.local), "machine-local source-repo bindings");
     }
     return entry;
   });
@@ -217,7 +217,7 @@ export function composeRepositoryRegistrations(
   };
 }
 
-function readEffectiveDocument(target: TargetRepositoryContext, plan: Plan, relPath: string): any {
+function readEffectiveDocument(target: TargetRepoContext, plan: Plan, relPath: string): any {
   const entry = plan.entries.find((candidate) => candidate.path === relPath);
   if (!entry) throw new CliError(`Configuration plan is missing ${relPath}. No files were changed.`);
   if (entry.action === "CONFLICT") throw new CliError(`Configuration plan conflicts at ${relPath}. No files were changed.`);
@@ -227,7 +227,7 @@ function readEffectiveDocument(target: TargetRepositoryContext, plan: Plan, relP
 }
 
 function documentEntry(
-  target: TargetRepositoryContext,
+  target: TargetRepoContext,
   original: PlanEntry,
   desiredContent: string,
   reason: string,

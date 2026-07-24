@@ -81,7 +81,7 @@ Guardrail Set, task guardrail references, and runtime injection (authorities:
 - Purpose: prove a delivery-phase execution computes selection at invocation (kernel
   always included; inputs beyond phase alone), records references in the manifest, and
   never recomputes mid-phase.
-- Preconditions: a configured, initialized repository with an active task; a lifecycle
+- Preconditions: a configured, initialized repo with an active task; a lifecycle
   phase executed by an agent through a generated skill.
 - Expected result: after the execution, `manifest.yaml → guardrails` carries the
   selection with the current catalog version/hash; a catalog change during the phase

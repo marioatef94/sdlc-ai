@@ -3,16 +3,16 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { spawnSync } from "node:child_process";
 import {
-  inferRepositoryRegistrationDefaults,
-  prepareRepositoryRegistrations,
-  repositoryTypeChoices,
-} from "../../src/workspace/repository-registration.js";
+  inferRepoRegistrationDefaults,
+  prepareRepoRegistrations,
+  repoTypeChoices,
+} from "../../src/workspace/repo-registration.js";
 import { cleanup, makeRepo, snapshot } from "../helpers.js";
 
 const dirs: string[] = [];
 afterEach(() => { while (dirs.length) cleanup(dirs.pop()!); });
 
-function gitRepository(name: string): string {
+function gitRepo(name: string): string {
   const root = makeRepo(); dirs.push(root);
   spawnSync("git", ["init", "-q", root], { shell: false });
   fs.writeFileSync(path.join(root, "README.md"), `# ${name}\n`);
@@ -23,17 +23,17 @@ function workspaceDocuments() {
   return {
     project: {
       mode: "workspace",
-      repository: { id: "control-repository" },
-      workspace: { id: "platform", role: "root", repositories: [] },
+      repo: { id: "control-repo" },
+      workspace: { id: "platform", role: "root", repos: [] },
     },
-    local: { repository_connections: {} },
+    local: { repo_connections: {} },
   };
 }
 
-describe("shared workspace repository registration", () => {
+describe("shared workspace repo registration", () => {
   it("infers editable ID and display-name defaults from path-first input", () => {
     const control = makeRepo(); dirs.push(control);
-    const defaults = inferRepositoryRegistrationDefaults(
+    const defaults = inferRepoRegistrationDefaults(
       control,
       path.join("..", "Apollo-External_API"),
     );
@@ -43,92 +43,92 @@ describe("shared workspace repository registration", () => {
     expect(defaults.resolvedPath).toBe(path.resolve(control, "..", "Apollo-External_API"));
   });
 
-  it.each(["relative", "absolute"] as const)("accepts a valid %s Git repository path", (kind) => {
+  it.each(["relative", "absolute"] as const)("accepts a valid %s Git repo path", (kind) => {
     const control = makeRepo(); dirs.push(control);
-    const source = gitRepository("Source");
+    const source = gitRepo("Source");
     const docs = workspaceDocuments();
     const configuredPath = kind === "relative" ? path.relative(control, source) : source;
 
-    const prepared = prepareRepositoryRegistrations(control, docs.project, docs.local, [{
+    const prepared = prepareRepoRegistrations(control, docs.project, docs.local, [{
       path: configuredPath,
       id: "source-service",
       displayName: "Source Service",
-      repositoryType: "service",
+      repoType: "service",
     }]);
 
     expect(prepared.registrations[0]?.canonicalPath).toBe(fs.realpathSync.native(source));
-    expect(prepared.project.workspace.repositories[0]).toEqual({
+    expect(prepared.project.workspace.repos[0]).toEqual({
       id: "source-service",
       display_name: "Source Service",
       enabled: true,
       classification: {
-        repository_type: "service",
+        repo_type: "service",
         source: "human",
         status: "confirmed",
       },
     });
     expect(JSON.stringify(prepared.project)).not.toContain(fs.realpathSync.native(source));
-    expect(prepared.local.repository_connections["source-service"].path).toBe(fs.realpathSync.native(source));
+    expect(prepared.local.repo_connections["source-service"].path).toBe(fs.realpathSync.native(source));
   });
 
   it("rejects missing and non-Git paths with actionable zero-write errors", () => {
     const control = makeRepo(); dirs.push(control);
     const plain = makeRepo(); dirs.push(plain);
     const docs = workspaceDocuments();
-    const input = { id: "source-service", displayName: "Source Service", repositoryType: "service" as const };
+    const input = { id: "source-service", displayName: "Source Service", repoType: "service" as const };
 
-    expect(() => prepareRepositoryRegistrations(control, docs.project, docs.local, [{
+    expect(() => prepareRepoRegistrations(control, docs.project, docs.local, [{
       ...input,
       path: path.join(control, "missing"),
     }])).toThrow(/path is missing/i);
-    expect(() => prepareRepositoryRegistrations(control, docs.project, docs.local, [{
+    expect(() => prepareRepoRegistrations(control, docs.project, docs.local, [{
       ...input,
       path: plain,
     }])).toThrow(/not-git/i);
-    expect(docs.project.workspace.repositories).toEqual([]);
-    expect(docs.local.repository_connections).toEqual({});
+    expect(docs.project.workspace.repos).toEqual([]);
+    expect(docs.local.repo_connections).toEqual({});
   });
 
-  it("rejects duplicate repository IDs and duplicate canonical paths across a batch", () => {
+  it("rejects duplicate repo IDs and duplicate canonical paths across a batch", () => {
     const control = makeRepo(); dirs.push(control);
-    const first = gitRepository("First");
-    const second = gitRepository("Second");
+    const first = gitRepo("First");
+    const second = gitRepo("Second");
     const docs = workspaceDocuments();
 
-    expect(() => prepareRepositoryRegistrations(control, docs.project, docs.local, [
-      { path: first, id: "duplicate", displayName: "First", repositoryType: "service" },
-      { path: second, id: "duplicate", displayName: "Second", repositoryType: "library" },
+    expect(() => prepareRepoRegistrations(control, docs.project, docs.local, [
+      { path: first, id: "duplicate", displayName: "First", repoType: "service" },
+      { path: second, id: "duplicate", displayName: "Second", repoType: "library" },
     ])).toThrow(/already registered/i);
-    expect(() => prepareRepositoryRegistrations(control, docs.project, docs.local, [
-      { path: first, id: "first", displayName: "First", repositoryType: "service" },
-      { path: path.join(first, "."), id: "second", displayName: "Second", repositoryType: "library" },
-    ])).toThrow(/canonical Git repository/i);
+    expect(() => prepareRepoRegistrations(control, docs.project, docs.local, [
+      { path: first, id: "first", displayName: "First", repoType: "service" },
+      { path: path.join(first, "."), id: "second", displayName: "Second", repoType: "library" },
+    ])).toThrow(/canonical Git repo/i);
   });
 
   it("rejects invalid identifiers without silently normalizing the entered value", () => {
     const control = makeRepo(); dirs.push(control);
-    const source = gitRepository("Source");
+    const source = gitRepo("Source");
     const docs = workspaceDocuments();
 
-    expect(() => prepareRepositoryRegistrations(control, docs.project, docs.local, [{
+    expect(() => prepareRepoRegistrations(control, docs.project, docs.local, [{
       path: source,
       id: "Source Service",
       displayName: "Source Service",
-      repositoryType: "service",
+      repoType: "service",
     }])).toThrow(/lower-case kebab-case/i);
   });
 
-  it("does not modify or initialize registered repository source", () => {
+  it("does not modify or initialize registered repo source", () => {
     const control = makeRepo(); dirs.push(control);
-    const source = gitRepository("Source");
+    const source = gitRepo("Source");
     const before = snapshot(source);
     const docs = workspaceDocuments();
 
-    prepareRepositoryRegistrations(control, docs.project, docs.local, [{
+    prepareRepoRegistrations(control, docs.project, docs.local, [{
       path: source,
       id: "source-service",
       displayName: "Source Service",
-      repositoryType: "service",
+      repoType: "service",
     }]);
 
     expect(snapshot(source)).toEqual(before);
@@ -137,7 +137,7 @@ describe("shared workspace repository registration", () => {
   });
 
   it("uses a conservative UI vocabulary without changing the schema into an enum", () => {
-    expect(repositoryTypeChoices.map((choice) => choice.value)).toEqual([
+    expect(repoTypeChoices.map((choice) => choice.value)).toEqual([
       "service",
       "web-application",
       "mobile-application",

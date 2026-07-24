@@ -4,7 +4,6 @@ import * as path from "node:path";
 import { parse as parseYaml } from "yaml";
 import { cleanup, makeDeps, makeRepo, snapshot, snapshotsEqual } from "../helpers.js";
 import { runConfigCommand } from "../../src/commands/config-command.js";
-import { runInitCommand } from "../../src/commands/init-command.js";
 import { validateNamespaceId, RESERVED_NAMESPACES, deriveDisplayName } from "../../src/framework/namespace.js";
 
 const dirs: string[] = [];
@@ -20,13 +19,7 @@ function repo(): string {
 
 async function applyConfig(r: string, overrides: Record<string, unknown> = {}, namespace?: string) {
   const t = makeDeps(overrides);
-  const code = await runConfigCommand(r, { agent: "claude-code", dryRun: false, yes: false, namespace }, t.deps);
-  return { code, ...t };
-}
-
-async function runInit(r: string, opts: Partial<{ dryRun: boolean; refresh: boolean; yes: boolean }> = {}, depOverrides = {}) {
-  const t = makeDeps(depOverrides);
-  const code = await runInitCommand(r, { here: true, dryRun: false, refresh: false, yes: false, ...opts }, t.deps);
+  const code = await runConfigCommand(r, { agent: ["claude-code"], dryRun: false, yes: false, namespace }, t.deps);
   return { code, ...t };
 }
 
@@ -125,7 +118,7 @@ describe("namespace locking", () => {
     const { code, errors } = await applyConfig(r, {}, "acme");
     expect(code).toBe(1);
     const text = errors.join("\n");
-    expect(text).toContain('This repository is configured with namespace "konovo".');
+    expect(text).toContain('This repo is configured with namespace "konovo".');
     expect(text).toContain("Changing the namespace after first configuration is not supported.");
     expect(text).toContain("A dedicated namespace migration workflow is required.");
     expect(text).toContain("No files were changed.");
@@ -152,16 +145,6 @@ describe("namespace locking", () => {
     expect(snapshotsEqual(after, snapshot(r))).toBe(true);
   });
 
-  it("init never changes the namespace, even if one were somehow passed", async () => {
-    const r = repo();
-    await applyConfig(r, {}, "konovo");
-    const before = parseYaml(fs.readFileSync(path.join(r, ".konovo", "manifest.yaml"), "utf8"));
-    const { code } = await runInit(r);
-    expect(code).toBe(0);
-    const after = parseYaml(fs.readFileSync(path.join(r, ".konovo", "manifest.yaml"), "utf8"));
-    expect(after.namespace).toEqual(before.namespace);
-  });
-
   it("a manifest/path mismatch is treated as a conflict", async () => {
     const r = repo();
     await applyConfig(r, {}, "konovo");
@@ -173,7 +156,7 @@ describe("namespace locking", () => {
     const manifestPath = path.join(r, ".konovo", "manifest.yaml");
     const text = fs.readFileSync(manifestPath, "utf8").replace(/id: konovo/, "id: mismatched");
     fs.writeFileSync(manifestPath, text);
-    const { code, errors } = await runInit(r);
+    const { code, errors } = await applyConfig(r);
     expect(code).toBe(1);
     expect(errors.join("\n")).toContain("Namespace conflict");
   });
@@ -184,7 +167,7 @@ describe("namespace locking", () => {
     fs.cpSync(path.join(r, ".konovo"), path.join(r, ".acme"), { recursive: true });
     const manifestPath = path.join(r, ".acme", "manifest.yaml");
     fs.writeFileSync(manifestPath, fs.readFileSync(manifestPath, "utf8").replace(/konovo/g, "acme"));
-    const { code, errors } = await runInit(r);
+    const { code, errors } = await applyConfig(r);
     expect(code).toBe(1);
     expect(errors.join("\n")).toContain("Namespace conflict");
     expect(errors.join("\n")).toContain("Multiple runtime manifests");
@@ -195,7 +178,7 @@ describe("namespace locking", () => {
     const before = snapshot(r);
     const t = makeDeps();
     await expect(
-      runConfigCommand(r, { agent: "claude-code", dryRun: false, yes: false, namespace: "Not Valid" }, t.deps),
+      runConfigCommand(r, { agent: ["claude-code"], dryRun: false, yes: false, namespace: "Not Valid" }, t.deps),
     ).rejects.toThrow(/Invalid namespace/);
     expect(snapshotsEqual(before, snapshot(r))).toBe(true);
   });
@@ -258,15 +241,12 @@ describe("namespace rendering", () => {
     expect(gitignore).not.toContain(".poimen-local");
   });
 
-  it("repeated config and init produce no diff", async () => {
+  it("repeated config produces no diff", async () => {
     const r = repo();
     await applyConfig(r, {}, "konovo");
-    await runInit(r);
     const after = snapshot(r);
     const cfg2 = await applyConfig(r, {}, "konovo");
     expect(cfg2.code).toBe(0);
-    const init2 = await runInit(r);
-    expect(init2.code).toBe(0);
     expect(snapshotsEqual(after, snapshot(r))).toBe(true);
   });
 

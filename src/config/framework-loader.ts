@@ -34,7 +34,7 @@ function loadJsonFile(assets: FrameworkAssetContext, relPath: string): object {
 /**
  * Load and syntax-validate the framework sources the pilot consumes.
  * Assets are resolved from the installed package (never from the target
- * repository / cwd); pass `assets` explicitly to inject an isolated fixture
+ * repo / cwd); pass `assets` explicitly to inject an isolated fixture
  * in tests.
  */
 export function loadFramework(assets: FrameworkAssetContext = loadFrameworkAssets()): FrameworkContext {

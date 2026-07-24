@@ -14,7 +14,7 @@
 
 Requirements compliance · architecture · regression risk · security · financial/balance
 logic · error handling · idempotency · retries · observability · tests/evidence honesty ·
-cross-repository contracts · knowledge reconciliation · silent scope expansion.
+cross-repo contracts · knowledge reconciliation · silent scope expansion.
 
 ## Findings (M — may be empty)
 

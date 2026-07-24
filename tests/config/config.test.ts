@@ -22,7 +22,7 @@ function repo(): string {
 
 async function applyConfig(r: string, overrides = {}, agent = "claude-code") {
   const t = makeDeps(overrides);
-  const code = await runConfigCommand(r, { agent, dryRun: false, yes: false }, t.deps);
+  const code = await runConfigCommand(r, { agent: [agent], dryRun: false, yes: false }, t.deps);
   return { code, ...t };
 }
 
@@ -31,7 +31,7 @@ describe("poimen config", () => {
     const r = repo();
     const before = snapshot(r);
     const { deps, output } = makeDeps();
-    const code = await runConfigCommand(r, { agent: "claude-code", dryRun: true, yes: false }, deps);
+    const code = await runConfigCommand(r, { agent: ["claude-code"], dryRun: true, yes: false }, deps);
     expect(code).toBe(0);
     expect(output.join("\n")).toContain("Dry run: no files were changed.");
     expect(snapshotsEqual(before, snapshot(r))).toBe(true);
@@ -40,7 +40,7 @@ describe("poimen config", () => {
   it("dry-run preview contains the exact generated files (descriptor-driven)", async () => {
     const r = repo();
     const { deps, output } = makeDeps();
-    await runConfigCommand(r, { agent: "claude-code", dryRun: true, yes: false }, deps);
+    await runConfigCommand(r, { agent: ["claude-code"], dryRun: true, yes: false }, deps);
     const text = output.join("\n");
     for (const p of [
       ".poimen-project/project.yaml",
@@ -111,12 +111,12 @@ describe("poimen config", () => {
     expect(skill).toContain("## Prohibited actions");
     expect(skill).toContain("phase_result");
     const initSkill = fs.readFileSync(path.join(r, ".claude/skills/poimen-init/SKILL.md"), "utf8");
-    expect(initSkill).toContain("Without `repository=<id>`");
-    expect(initSkill).toContain("create or update only the resolved session's declared proposed");
-    expect(initSkill).toContain("update only that exact");
-    expect(initSkill).toContain("Modify a registered source repository");
+    expect(initSkill).toContain("repo --id <registered-repo-id>");
+    expect(initSkill).toContain("Two independent human confirmations");
+    expect(initSkill).toContain("exact cross-location mutation plan");
+    expect(initSkill).toContain("No duplicated detailed knowledge");
     expect(initSkill).toContain("start requirements");
-    expect(initSkill).toContain("stops immediately after\n`taxonomy-proposed`");
+    expect(initSkill).toContain("stop for human review");
     // Workers carry the three-line return contract and untrusted-input handling.
     const worker = fs.readFileSync(path.join(r, ".claude/agents/integrations/atlassian-context-agent.md"), "utf8");
     expect(worker).toContain("STATUS:");
@@ -218,7 +218,7 @@ describe("poimen config", () => {
   it("Gemini CLI root guidance honors a custom namespace display name", async () => {
     const r = repo();
     const t = makeDeps({ probeVersion: () => ({ ok: false, output: "not installed in test" }) });
-    const code = await runConfigCommand(r, { agent: "gemini-cli", namespace: "konovo", dryRun: false, yes: false }, t.deps);
+    const code = await runConfigCommand(r, { agent: ["gemini-cli"], namespace: "konovo", dryRun: false, yes: false }, t.deps);
     expect(code).toBe(0);
     const root = fs.readFileSync(path.join(r, "GEMINI.md"), "utf8");
     expect(root).toContain("Execute Konovo lifecycle phases");
@@ -256,7 +256,7 @@ describe("poimen config", () => {
     const r = repo();
     for (const agent of ["claude-code", "codex", "gemini-cli", "antigravity-cli", "github-copilot"]) {
       const t = makeDeps({ probeVersion: () => ({ ok: false, output: "not installed in test" }) });
-      const code = await runConfigCommand(r, { agent, dryRun: false, yes: false }, t.deps);
+      const code = await runConfigCommand(r, { agent: [agent], dryRun: false, yes: false }, t.deps);
       expect(code, agent).toBe(0);
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
@@ -452,7 +452,7 @@ describe("poimen config", () => {
     const { code, errors, output } = await applyConfig(r);
     expect(code).toBe(1);
     expect(output.join("\n")).toContain("CONFLICT");
-    expect(output.join("\n")).toContain("No conflicting file was modified.");
+    expect(output.join("\n")).toContain("existing file differs from the fresh render");
     expect(errors.join("\n")).toContain("Nothing was applied");
     expect(snapshotsEqual(before, snapshot(r))).toBe(true);
   });
@@ -462,14 +462,14 @@ describe("poimen config", () => {
     await applyConfig(r);
     const after = snapshot(r);
     const t2 = makeDeps();
-    const dry = await runConfigCommand(r, { agent: "claude-code", dryRun: true, yes: false }, t2.deps);
+    const dry = await runConfigCommand(r, { agent: ["claude-code"], dryRun: true, yes: false }, t2.deps);
     expect(dry).toBe(0);
     const actions = t2.output.join("\n");
     expect(actions).not.toContain("CREATE");
     expect(actions).not.toContain("UPDATE ");
     expect(actions).not.toContain("CONFLICT");
     const t3 = makeDeps();
-    const again = await runConfigCommand(r, { agent: "claude-code", dryRun: false, yes: false }, t3.deps);
+    const again = await runConfigCommand(r, { agent: ["claude-code"], dryRun: false, yes: false }, t3.deps);
     expect(again).toBe(0);
     expect(t3.output.join("\n")).toContain("No changes required.");
     expect(snapshotsEqual(after, snapshot(r))).toBe(true);

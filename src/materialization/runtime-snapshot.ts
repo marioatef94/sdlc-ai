@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse as parseYaml } from "yaml";
-import { FrameworkContext, PlanEntry, TargetRepositoryContext } from "../types/index.js";
+import { FrameworkContext, PlanEntry, TargetRepoContext } from "../types/index.js";
 import { NamespaceContext } from "../framework/namespace.js";
 import { renderTokens, runtimePath } from "../framework/paths.js";
 import { readTextIfExists } from "../utils/filesystem.js";
@@ -43,7 +43,7 @@ function resolveIncludedFiles(ctx: FrameworkContext, inventory: RuntimeInventory
   return files;
 }
 
-function planFrameworkFile(ctx: FrameworkContext, target: TargetRepositoryContext, ns: NamespaceContext, relFile: string, reason: string): PlanEntry {
+function planFrameworkFile(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext, relFile: string, reason: string): PlanEntry {
   const raw = ctx.readText(relFile);
   const ext = path.extname(relFile);
   const rendered = RENDERED_EXTENSIONS.has(ext) ? renderTokens(raw, ns, relFile) : raw;
@@ -61,7 +61,7 @@ function planFrameworkFile(ctx: FrameworkContext, target: TargetRepositoryContex
  */
 export function planRuntimeSnapshot(
   ctx: FrameworkContext,
-  target: TargetRepositoryContext,
+  target: TargetRepoContext,
   ns: NamespaceContext,
   manifestRelPath: string,
   manifestContent: string,

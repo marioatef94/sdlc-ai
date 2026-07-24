@@ -24,16 +24,16 @@ related_specification: architecture/specifications/knowledge-engine.md (behavior
 ## Purpose
 
 Propose the structural model for how Poimen knowledge is organized, owned, discovered, and
-integrated into context — across a single repository and across multiple repositories.
+integrated into context — across a single repo and across multiple repos.
 This is a summary of the standing structural proposal; it deliberately does **not** decide
 the open questions in the final section.
 
 ## Proposed concepts (for discussion, not approved)
 
-- **Standalone repository** — one repository owns one Poimen scope.
-- **Federated workspace** — a workspace scope over multiple child repository scopes.
-- **Workspace and repository responsibilities** — the workspace owns system-level and
-  cross-repository knowledge; each child owns its own detailed knowledge; the parent knows
+- **Standalone repo** — one repo owns one Poimen scope.
+- **Federated workspace** — a workspace scope over multiple child repo scopes.
+- **Workspace and repo responsibilities** — the workspace owns system-level and
+  cross-repo knowledge; each child owns its own detailed knowledge; the parent knows
   about children by reference, not duplication.
 - **Scope hierarchy** — Scope → Component → Feature → Knowledge category.
 - **Component** — a human-approved, independently understandable project area (service,
@@ -71,7 +71,7 @@ These are **not** silently resolved:
 2. **Hierarchy ordering** — the proposal orders Component → Feature → Knowledge category,
    while the current on-disk tree is `<service>/<category>/<feature>.md`. Logical vs.
    directory ordering is undecided.
-3. **Scope declaration** — how `standalone | workspace | repository` is declared and
+3. **Scope declaration** — how `standalone | workspace | repo` is declared and
    discovered; exact CLI surface. (Undecided.)
 4. **Ownership vocabulary overlap** — structural ownership relationships
    (authoritative / referenced / derived / inherited) vs. the behavioral spec's semantic

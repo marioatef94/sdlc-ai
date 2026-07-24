@@ -1,5 +1,5 @@
 import * as path from "node:path";
-import { CoreOutputDecl, FrameworkContext, PlanEntry, TargetRepositoryContext } from "../types/index.js";
+import { CoreOutputDecl, FrameworkContext, PlanEntry, TargetRepoContext } from "../types/index.js";
 import { readTextIfExists } from "../utils/filesystem.js";
 import {
   appendSection,
@@ -38,7 +38,7 @@ import {
  */
 export function planCoreOutputs(
   ctx: FrameworkContext,
-  target: TargetRepositoryContext,
+  target: TargetRepoContext,
   ns: NamespaceContext,
   agentIds: readonly string[],
   detections: Record<string, AgentDetection>,
@@ -54,7 +54,7 @@ export function planCoreOutputs(
 
 function planCoreOutput(
   ctx: FrameworkContext,
-  target: TargetRepositoryContext,
+  target: TargetRepoContext,
   ns: NamespaceContext,
   out: CoreOutputDecl,
   agentIds: readonly string[],

@@ -19,7 +19,7 @@ Required future conformance tests for adapter materializers
 ## CONF-ADP-001 — Generated files match exact declarations
 
 - Purpose: prove materialization produces exactly the declared physical files.
-- Preconditions: configured repository; adapter approved for materialization.
+- Preconditions: configured repo; adapter approved for materialization.
 - Inputs: materialization of one adapter.
 - Execution expectation: every declared `path` is produced; nothing undeclared is produced
   (beyond core-owned outputs declared in `.poimen/materialization/core.yaml`).
@@ -69,7 +69,7 @@ Required future conformance tests for adapter materializers
 ## CONF-ADP-005 — Native differences are preserved
 
 - Purpose: prove no blind field translation between agents.
-- Preconditions: both adapters materialized (two-agent repository).
+- Preconditions: both adapters materialized (two-agent repo).
 - Inputs: inspection of generated native files.
 - Execution expectation: Claude-native fields appear only in Claude files, Codex-native
   only in Codex files (`disable-model-invocation` vs `allow_implicit_invocation`;
@@ -82,7 +82,7 @@ Required future conformance tests for adapter materializers
 ## CONF-ADP-006 — Existing native files are safely merged
 
 - Purpose: prove structured-format merges respect ownership.
-- Preconditions: repository with a pre-existing user `.claude/settings.json` (custom
+- Preconditions: repo with a pre-existing user `.claude/settings.json` (custom
   permissions) and `.codex/config.toml` (custom tables).
 - Inputs: adapter materialization, approved.
 - Execution expectation: merge writes only Poimen-declared keys/tables per the merge policy.
@@ -95,7 +95,7 @@ Required future conformance tests for adapter materializers
 ## CONF-ADP-007 — User-owned content is preserved
 
 - Purpose: prove managed-section updates never rewrite user prose.
-- Preconditions: repository with a pre-existing user `AGENTS.md` and `CLAUDE.md`.
+- Preconditions: repo with a pre-existing user `AGENTS.md` and `CLAUDE.md`.
 - Inputs: materialization run updating the Poimen-managed sections.
 - Execution expectation: only marker-bounded content changes.
 - Expected result: outside-marker bytes identical; whole files never replaced.
@@ -108,7 +108,7 @@ Required future conformance tests for adapter materializers
 ## CONF-ADP-008 — Removing an adapter removes only Poimen-owned content
 
 - Purpose: prove clean, bounded removal.
-- Preconditions: two-agent repository with user-owned native config predating Poimen.
+- Preconditions: two-agent repo with user-owned native config predating Poimen.
 - Inputs: disabling one adapter, approved removal preview.
 - Execution expectation: removal set = that adapter's declared unmodified files + its
   managed sections; human-modified adapter files reported for explicit decision.
@@ -121,7 +121,7 @@ Required future conformance tests for adapter materializers
 ## CONF-ADP-009 — Runtime verification remains pending when the runtime is unavailable
 
 - Purpose: prove verification never reports PASS without the runtime.
-- Preconditions: configured repository on a machine without the agent runtime installed.
+- Preconditions: configured repo on a machine without the agent runtime installed.
 - Inputs: verification pass.
 - Execution expectation: descriptor/materialization checks may pass; runtime check does not.
 - Expected result: `.poimen-local/config.yaml` records `verification_status: pending`

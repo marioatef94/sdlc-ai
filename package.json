@@ -2,7 +2,7 @@
   "name": "poimen-cli-local",
   "version": "0.1.0",
   "private": true,
-  "description": "Agent-agnostic CLI for configuring and initializing the Poimen AI-assisted engineering delivery framework.",
+  "description": "Agent-agnostic CLI for configuring Poimen workspaces, AI coding agents, and repos.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/marioatef94/sdlc-ai.git"

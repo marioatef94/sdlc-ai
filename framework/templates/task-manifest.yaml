@@ -22,11 +22,11 @@ source:
   traceability_status: ""           # complete | partial | missing
   traceability_warning_raised: false
 
-repositories:
-  primary: ""                       # stable repository ID; explicit in workspace mode
+repos:
+  primary: ""                       # stable repo ID; explicit in workspace mode
   affected: []
   # Each affected entry:
-  # - name: ""                      # stable repository ID (legacy field name retained)
+  # - name: ""                      # stable repo ID (legacy field name retained)
   #   role: ""                      # current-owner | consumer | provider | schema-owner | integration | other
   #   access: ""                    # read-only-analysis | read-write
   #   change_expected: ""           # true | false | unknown
@@ -79,7 +79,7 @@ capabilities:
   required: []
   used: []
 
-repository_knowledge_impact:
+repo_knowledge_impact:
   required: false
   affected_documents: []
   reason: ""

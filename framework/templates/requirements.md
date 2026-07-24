@@ -27,7 +27,7 @@
 
 ## Dependencies (M)
 
-<!-- Known dependencies: other tasks, services, repositories, data, decisions. -->
+<!-- Known dependencies: other tasks, services, repos, data, decisions. -->
 
 ## Implementation ideas (explicitly NOT requirements)
 
@@ -36,7 +36,7 @@
 ## Initial risk assessment (M)
 
 - Classification: low | medium | high | critical — reason:
-- Likely affected domains / services / repositories:
+- Likely affected domains / services / repos:
 - Money/balance path touched? yes | no | unknown
 
 ## Open questions (M — may be empty)

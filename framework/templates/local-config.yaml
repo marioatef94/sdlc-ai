@@ -55,7 +55,7 @@ integrations: {}
 
 # Local-only federation references. Paths never belong in tracked project.yaml.
 workspace_connections: {}
-repository_connections: {}
+repo_connections: {}
 
 runtime:
   # Machine-specific: when the last full verification pass ran on this machine.

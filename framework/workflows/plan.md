@@ -51,13 +51,13 @@ planned operations and enabled profiles). Record references in the task manifest
 
 ## Allowed reads
 
-Task artifacts · repository code for design verification · knowledge via index
-triggers · cross-repository findings via workers.
+Task artifacts · repo code for design verification · knowledge via index
+triggers · cross-repo findings via workers.
 
 ## Allowed writes
 
 `{{paths.project}}/tasks/<task-id>/plan.md`; manifest updates (risk,
-`repository_knowledge_impact`, plan-approval record) only.
+`repo_knowledge_impact`, plan-approval record) only.
 
 ## Prohibited actions
 
@@ -72,14 +72,14 @@ implementation · modify knowledge · deploy · merge.
 ## Required workers
 
 `readiness-validator` — **mandatory, independent of the plan author**. Optional:
-`cross-repo-impact-analyst` for multi-repository changes. The readiness validator's
+`cross-repo-impact-analyst` for multi-repo changes. The readiness validator's
 concrete execution is recorded machine-locally under the runtime phase id
 `readiness-validation` (`{{paths.local}}/tasks/<task-id>/runtime.yaml`); its result is
 committed in `plan.md` and the manifest `phases.readiness_validation` status.
 
 ## Required integrations
 
-`source-control` on demand for cross-repository verification.
+`source-control` on demand for cross-repo verification.
 
 ## Artifact ownership
 

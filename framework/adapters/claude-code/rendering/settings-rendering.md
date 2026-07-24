@@ -13,7 +13,7 @@ load: skill
 Deterministic rules for the two Claude-native non-skill outputs. A materializer must
 not invent native structure beyond these rules.
 
-## CLAUDE.md (repository root)
+## CLAUDE.md (repo root)
 
 Source template: `.poimen/adapters/claude-code/templates/CLAUDE.md`.
 

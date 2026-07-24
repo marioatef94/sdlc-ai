@@ -25,10 +25,10 @@
 - Migration/backfill:
 - **Rollback path** (mandatory for high-risk; name the kill-switch or revert strategy):
 
-## Repository knowledge impact (M)
+## Repo knowledge impact (M)
 
 ```yaml
-repository_knowledge_impact:
+repo_knowledge_impact:
   required: true | false
   affected_documents: []
   reason: ""
@@ -42,9 +42,9 @@ repository_knowledge_impact:
 | # | Task | Traces to | Validation (how we prove it) | Capability profile |
 |---|---|---|---|---|
 
-## Cross-repository coordination (if applicable)
+## Cross-repo coordination (if applicable)
 
-<!-- From cross-repository impact analysis: change order, separate PRs, cross-service
+<!-- From cross-repo impact analysis: change order, separate PRs, cross-service
      testing, coordinated rollback, ownership risks. -->
 
 ## Readiness validation (M — performed by an independent validator, NOT the plan author)
@@ -56,7 +56,7 @@ DETAILS: …
 ```
 
 Checklist verified: requirement coverage · task justification · architectural
-consistency · cross-repository impact recorded · no unapproved assumptions · rollback
+consistency · cross-repo impact recorded · no unapproved assumptions · rollback
 for high-risk · test/evidence expectations per task · knowledge impact recorded ·
 no scope expansion.
 

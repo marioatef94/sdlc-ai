@@ -66,9 +66,9 @@ workers:
     provider: atlassian
     default_capability: fast-bounded-worker
 
-  github-repository-agent:
+  github-repo-agent:
     group: integrations
-    contract: .poimen/workers/github-repository-agent.md
+    contract: .poimen/workers/github-repo-agent.md
     integration_capability: source-control
     provider: github
     default_capability: fast-bounded-worker

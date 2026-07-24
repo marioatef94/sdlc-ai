@@ -5,8 +5,8 @@ export default defineConfig({
     include: ["tests/**/*.test.ts"],
     testTimeout: 60_000,
     hookTimeout: 60_000,
-    // Tests copy the framework tree into isolated temp repositories; never
-    // run against the implementation repository itself.
+    // Tests copy the framework tree into isolated temp repos; never
+    // run against the implementation repo itself.
     pool: "threads",
   },
 });

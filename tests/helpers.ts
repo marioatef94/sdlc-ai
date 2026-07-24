@@ -12,9 +12,9 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const FRAMEWORK_SRC = path.resolve(HERE, "..", "framework");
 
 /**
- * Create an isolated, empty temporary target application repository. Framework
+ * Create an isolated, empty temporary target application repo. Framework
  * assets are never copied in here: config/init must work against a bare
- * application repository, loading reusable definitions from the installed
+ * application repo, loading reusable definitions from the installed
  * package instead.
  */
 export function makeRepo(): string {

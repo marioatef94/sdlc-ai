@@ -84,7 +84,7 @@ function findManifestMismatch(root: string, candidate: ManifestCandidate): strin
 }
 
 /**
- * Discover the locked namespace for a target repository: inspects the
+ * Discover the locked namespace for a target repo: inspects the
  * immediate hidden-directory candidates of `targetRoot` for a valid runtime
  * manifest (engine.id === "poimen"). Exactly one valid manifest is required;
  * zero is "not-configured"; more than one, or one whose declared identity

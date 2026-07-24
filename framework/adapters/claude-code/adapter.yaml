@@ -8,7 +8,7 @@ adapter:
   provider: anthropic
   # Reusable descriptor statuses — never project or machine facts.
   # Runtime validation occurs only after a user selects this agent in an
-  # adopting repository (poimen config --agent claude-code).
+  # adopting repo (poimen config --agent claude-code).
   specification_status: draft            # draft | reviewed | verified
   materializer_status: partial           # not-implemented | partial | implemented —
                                          # local pilot CLI (poimen-cli-local) materializes
@@ -368,10 +368,10 @@ generated_files:
       - named MCP reference only; never inline credentials
       - untrusted-input handling documented
       - three-line return contract documented
-  - path: .claude/agents/integrations/github-repository-agent.md
+  - path: .claude/agents/integrations/github-repo-agent.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
-    source_contract: .poimen/workers/github-repository-agent.md
+    source_contract: .poimen/workers/github-repo-agent.md
     create_strategy: create
     reconcile_strategy: replace-managed-content
     conflict_strategy: report-conflict

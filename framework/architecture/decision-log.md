@@ -156,7 +156,7 @@ implementation_status: not-implemented
 ```
 
 **Approved Architecture — Not Implemented.** Trigger-based, lazy, incremental,
-evidence-driven refresh; stable identity; smallest-affected-scope-first; no full-repository
+evidence-driven refresh; stable identity; smallest-affected-scope-first; no full-repo
 rescans; no automatic overwrite of approved knowledge. Full text in the specification.
 
 ## D-010 — Knowledge relationships
@@ -191,14 +191,14 @@ architecture_ref: architecture/specifications/knowledge-engine.md#structural-sco
 implementation_status: implemented by this change, subject to test evidence
 ```
 
-Poimen supports standalone, workspace, and repository scopes, defaulting to standalone.
-Workspace ownership is cross-repository architecture, workflows, shared decisions, and
-orchestration; repository ownership is implementation, local architecture, knowledge,
+Poimen supports standalone, workspace, and repo scopes, defaulting to standalone.
+Workspace ownership is cross-repo architecture, workflows, shared decisions, and
+orchestration; repo ownership is implementation, local architecture, knowledge,
 guardrails, tests, and evidence. Machine-local paths remain local-only. Federation is
 reference-based and index-first, recursive bulk loading is prohibited by default, and
 scope identity changes require an explicit migration workflow.
 
-## D-012 — Repository operating mode, default workspace role, and inferred identities
+## D-012 — Repo operating mode, default workspace role, and inferred identities
 
 ```yaml
 id: D-012
@@ -211,8 +211,8 @@ architecture_ref: architecture/specifications/knowledge-engine.md#structural-sco
 implementation_status: implemented by this change, subject to test evidence
 ```
 
-Poimen operates in `standalone` or `workspace` mode. Workspace repositories are
-`root` (the default) or `member`. Repository IDs are persisted and may be inferred
+Poimen operates in `standalone` or `workspace` mode. Workspace repos are
+`root` (the default) or `member`. Repo IDs are persisted and may be inferred
 deterministically with previewed evidence; workspace IDs are persisted in workspace mode
 and are inferred only from sufficient evidence. The generic scope ID is removed. Earlier
 structural forms remain compatibility-readable without implicit rewrite, and identity
@@ -225,7 +225,7 @@ topology, registry, discovery, context integration) is **pending human approval*
 recorded as a proposal, not a decision: `architecture/proposals/knowledge-engine.md`.
 Federated workspace support is proposed and not implemented.
 
-## D-013 — Workspace-owned multi-repository configuration
+## D-013 — Workspace-owned multi-repo configuration
 
 ```yaml
 id: D-013
@@ -233,24 +233,24 @@ category: workspace
 type: structural
 status: approved
 date: 2026-07-20
-supersedes: D-012 in its new-registration member-repository topology
+supersedes: D-012 in its new-registration member-repo topology
 implementation_status: implemented, subject to local and product-runtime evidence
 ```
 
-Poimen supports a workspace root as a control repository that owns all generated framework,
+Poimen supports a workspace root as a control repo that owns all generated framework,
 project, knowledge, task, evidence, adapter, and local-state artifacts. Registered source
-repositories remain independent Git repositories. Portable repository IDs and metadata live
+repos remain independent Git repos. Portable repo IDs and metadata live
 in shared project configuration; canonical machine-specific paths live only in ignored local
 configuration.
 
 Registration grants explicit read scope for discovery and analysis, not silent write
-authority. Repository-specific lifecycle contracts require an explicit repository ID and
-multi-repository scope requires explicit human approval. Generated contracts and adapter
+authority. Repo-specific lifecycle contracts require an explicit repo ID and
+multi-repo scope requires explicit human approval. Generated contracts and adapter
 guidance do not constitute product-runtime enforcement evidence. Existing standalone
 operation remains supported. Existing workspace-member installations remain compatibility-
 readable and are not silently migrated.
 
-## D-014 — Resumable repository onboarding
+## D-014 — Resumable repo onboarding
 
 ```yaml
 id: D-014
@@ -261,21 +261,21 @@ date: 2026-07-20
 implementation_status: implemented, subject to testing and native-agent evidence
 ```
 
-Repository init is one resumable CLI–agent–human onboarding workflow. The CLI prepares
+Repo init is one resumable CLI–agent–human onboarding workflow. The CLI prepares
 deterministic evidence and an adapter-native handoff; native-agent analysis proposes a
 taxonomy; taxonomy and final knowledge each require explicit human approval. Generated
 contracts do not prove product-runtime enforcement.
 
-## D-015 — Modular evidence-backed repository knowledge
+## D-015 — Modular evidence-backed repo knowledge
 
-Repository knowledge is modular, stable-ID-based, index-first, and evidence-backed. Index
+Repo knowledge is modular, stable-ID-based, index-first, and evidence-backed. Index
 metadata selects bodies without recursive bulk loading. Approved IDs do not change through
 filename changes without an explicit migration.
 
 ## D-016 — Topology, classification, and task scope are distinct
 
-Workspace topology does not determine application architecture. Human-confirmed repository
-classification is preserved. Task primary/supporting repositories are explicit, and
+Workspace topology does not determine application architecture. Human-confirmed repo
+classification is preserved. Task primary/supporting repos are explicit, and
 relationships only support a proposed human-approved scope expansion.
 
 ## D-017 — Independent scan controls and refresh
@@ -295,12 +295,12 @@ date: 2026-07-20
 implementation_status: implemented, subject to validation evidence
 ```
 
-`--feature` is a semantic description for bounded repository-analyst discovery and is never
+`--feature` is a semantic description for bounded repo-analyst discovery and is never
 a filesystem selector. `--target` is the explicit path/file/knowledge-ID/concern mechanism.
-Feature discovery may identify multiple paths but may not silently widen repository scope.
+Feature discovery may identify multiple paths but may not silently widen repo scope.
 Continuation syntax is rendered from the selected adapter catalog rather than hardcoded.
 
-## D-019 — Repository-addressed continuation with durable internal sessions
+## D-019 — Repo-addressed continuation with durable internal sessions
 
 ```yaml
 id: D-019
@@ -312,7 +312,7 @@ implementation_status: implemented, subject to validation evidence
 ```
 
 Initialization sessions remain durable safety and traceability records, but normal users
-address a repository rather than a session. Automatic resolution is permitted only for
+address a repo rather than a session. Automatic resolution is permitted only for
 exactly one compatible active session; ambiguity is never resolved silently. Session IDs are
 advanced disambiguation and automation inputs. Standalone status guidance and prepared
 workspace continuation are explicit modes of the same native init workflow.
@@ -352,13 +352,13 @@ implementation_status: implemented, subject to human review
 `poimen setup` is the recommended interactive first-run experience; `poimen config` remains
 the deterministic advanced and automation interface. Both use the same configuration,
 validation, inference, preview, materialization, and persistence services. Setup performs
-configuration only: it does not scan repositories, initialize knowledge, register application
-repositories, configure integrations, or start lifecycle phases.
+configuration only: it does not scan repos, initialize knowledge, register application
+repos, configure integrations, or start lifecycle phases.
 
 Setup asks only when values cannot be resolved from current configuration or safe inference,
 requires a consolidated preview and explicit confirmation, and preserves runtime evidence in
 machine-local state. Terminal colors are semantic and optional; `NO_COLOR`, CI, non-color
-terminals, and non-interactive output remain readable. Repository onboarding and HTML journey
+terminals, and non-interactive output remain readable. Repo onboarding and HTML journey
 work remain deferred.
 
 Correction note (2026-07-23): the accepted decision is unchanged. Implementation now handles
@@ -366,7 +366,7 @@ prompt aborts as zero-write cancellation, labels effective setup values separate
 planned file changes, requires prompts for low-confidence identity fallbacks, and restores
 the previously deleted internal CI workflow. GitHub execution remains pending until pushed.
 
-## D-022 — Optional workspace repository registration during setup
+## D-022 — Optional workspace repo registration during setup
 
 ```yaml
 id: D-022
@@ -377,21 +377,21 @@ date: 2026-07-23
 implementation_status: implemented, subject to human review
 ```
 
-Workspace control-repository setup offers optional source-repository registration before its
+Workspace control-repo setup offers optional source-repo registration before its
 consolidated review and apply. A user may skip registration and later run
-`poimen workspace repository add`. Registration remains separate from repository
-initialization and does not inspect, initialize, or modify source repositories.
+the superseded workspace CLI pilot. Registration remains separate from repo
+initialization and does not inspect, initialize, or modify source repos.
 
 Setup and the independent add command share inference, binding validation, duplicate
-protection, repository-type vocabulary, planning, persistence, and post-validation.
+protection, repo-type vocabulary, planning, persistence, and post-validation.
 Configuration and selected registrations form one prevalidated staged plan, and completion
 guidance is mode-aware. Standalone onboarding remains lightweight and workspace-member
 compatibility mode does not gain registry ownership.
 
 Implementation evidence:
 `src/commands/setup-command.ts`, `src/commands/config-command.ts`,
-`src/commands/workspace-command.ts`, `src/workspace/repository-registration.ts`,
-`src/ui/repository-prompts.ts`, `src/ui/progress.ts`, `src/ui/setup-prompts.ts`,
+the superseded workspace command module, `src/workspace/repo-registration.ts`,
+`src/ui/repo-prompts.ts`, `src/ui/progress.ts`, `src/ui/setup-prompts.ts`,
 `src/config/scope.ts`, `src/cli.ts`, `tests/setup/workspace-registration.test.ts`,
-`tests/workspace/repository-registration.test.ts`,
-`tests/workspace/repository-add-command.test.ts`, and `tests/setup/progress.test.ts`.
+`tests/workspace/repo-registration.test.ts`,
+`tests/workspace/repo-add-command.test.ts`, and `tests/setup/progress.test.ts`.

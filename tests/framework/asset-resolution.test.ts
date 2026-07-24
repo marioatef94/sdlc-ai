@@ -45,7 +45,7 @@ describe("package asset resolver", () => {
   });
 
   it("never uses the current working directory to locate framework assets", () => {
-    // A target application repository that happens to contain its own
+    // A target application repo that happens to contain its own
     // package.json (and even a same-named, but incomplete, framework/
     // directory) must never be mistaken for the reusable framework source.
     // If cwd were consulted, resolution would pick up this decoy directory

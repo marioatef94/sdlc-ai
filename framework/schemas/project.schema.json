@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://poimen.dev/schemas/project.schema.json",
   "title": "Poimen project configuration ({{paths.project}}/project.yaml)",
-  "description": "Schema for the future generated tracked project configuration. Template: .poimen/templates/project.yaml. Tracked repository policy only — never local runtime state, never credentials. Unknown fields are rejected (additionalProperties: false) at every level this schema defines. This schema validates SHAPE AND SYNTAX ONLY (layer 2 of {{paths.runtime}}/validation/README.md): key patterns do NOT prove catalog membership — agent, capability, provider, and profile ids are enforced against their catalogs by cross-document semantic validation ({{paths.runtime}}/validation/catalog-membership.yaml). JSON Schema validity alone does not prove Poimen conformance. The framework source ships this schema as a validation contract; the Poimen CLI validates instances (syntax, JSON Schema, and semantic/reference) during config/init. The generated project runtime ships no validator.",
+  "description": "Schema for the future generated tracked project configuration. Template: .poimen/templates/project.yaml. Tracked repo policy only — never local runtime state, never credentials. Unknown fields are rejected (additionalProperties: false) at every level this schema defines. This schema validates SHAPE AND SYNTAX ONLY (layer 2 of {{paths.runtime}}/validation/README.md): key patterns do NOT prove catalog membership — agent, capability, provider, and profile ids are enforced against their catalogs by cross-document semantic validation ({{paths.runtime}}/validation/catalog-membership.yaml). JSON Schema validity alone does not prove Poimen conformance. The framework source ships this schema as a validation contract; the Poimen CLI validates instances (syntax, JSON Schema, and semantic/reference) during config/init. The generated project runtime ships no validator.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -10,7 +10,7 @@
     "poimen",
     "namespace",
     "mode",
-    "repository",
+    "repo",
     "onboarding",
     "ai_agents",
     "capabilities",
@@ -19,8 +19,8 @@
   ],
   "properties": {
     "mode": { "enum": ["standalone", "workspace"] },
-    "repository": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" } } },
-    "workspace": { "type": "object", "additionalProperties": false, "required": ["id", "role"], "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" }, "role": { "enum": ["root", "member"] }, "repositories": { "type": "array", "items": { "$ref": "#/$defs/workspaceRepository" } } } },
+    "repo": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" } } },
+    "workspace": { "type": "object", "additionalProperties": false, "required": ["id", "role"], "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" }, "role": { "enum": ["root", "member"] }, "repos": { "type": "array", "items": { "$ref": "#/$defs/workspaceRepo" } } } },
     "schema_version": {
       "type": "integer",
       "const": 1
@@ -172,18 +172,18 @@
   "allOf": [
     { "if": { "properties": { "mode": { "const": "standalone" } } }, "then": { "not": { "required": ["workspace"] } } },
     { "if": { "properties": { "mode": { "const": "workspace" } } }, "then": { "required": ["workspace"] } },
-    { "if": { "properties": { "mode": { "const": "workspace" }, "workspace": { "properties": { "role": { "const": "member" } }, "required": ["role"] } } }, "then": { "properties": { "workspace": { "not": { "required": ["repositories"] } } } } }
+    { "if": { "properties": { "mode": { "const": "workspace" }, "workspace": { "properties": { "role": { "const": "member" } }, "required": ["role"] } } }, "then": { "properties": { "workspace": { "not": { "required": ["repos"] } } } } }
   ],
   "$defs": {
-    "workspaceRepository": {
+    "workspaceRepo": {
       "type": "object", "additionalProperties": false, "required": ["id"],
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" }, "display_name": { "type": "string" }, "role": { "type": "string" }, "enabled": { "type": "boolean" },
-        "classification": { "oneOf": [{ "type": "string", "minLength": 1 }, { "type": "object", "additionalProperties": false, "required": ["source", "status"], "properties": { "repository_type": { "type": "string" }, "architecture_type": { "type": "string" }, "business_role": { "type": "string" }, "deployment_model": { "type": "string" }, "source": { "const": "human" }, "status": { "const": "confirmed" } } }] },
+        "classification": { "oneOf": [{ "type": "string", "minLength": 1 }, { "type": "object", "additionalProperties": false, "required": ["source", "status"], "properties": { "repo_type": { "type": "string" }, "architecture_type": { "type": "string" }, "business_role": { "type": "string" }, "deployment_model": { "type": "string" }, "source": { "const": "human" }, "status": { "const": "confirmed" } } }] },
         "ownership": { "type": "object", "additionalProperties": false, "required": ["owner", "source", "status"], "properties": { "owner": { "type": "string", "minLength": 1 }, "source": { "const": "human" }, "status": { "const": "confirmed" } } },
-        "agents": { "type": "object", "additionalProperties": false, "required": ["allowed"], "properties": { "allowed": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" } }, "preferred": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" } } },
+        "agents": { "type": "object", "additionalProperties": false, "required": ["allowed"], "properties": { "allowed": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" } } } },
         "knowledge": { "type": "object", "additionalProperties": false, "required": ["initialization_status"], "properties": { "initialization_status": { "enum": ["registered", "evidence-prepared", "taxonomy-proposed", "taxonomy-approved", "knowledge-drafted", "knowledge-reviewed", "initialized", "incomplete", "blocked", "stale", "conflicted"] } } },
-        "relationships": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["repository_id", "status"], "properties": { "repository_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" }, "status": { "enum": ["proposed", "approved", "rejected"] } } } },
+        "relationships": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["repo_id", "status"], "properties": { "repo_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" }, "status": { "enum": ["proposed", "approved", "rejected"] } } } },
         "verified_commands": { "type": "object", "additionalProperties": false, "properties": { "build": { "type": "string" }, "test": { "type": "string" } } }
       }
     },

@@ -76,7 +76,7 @@
       }
     },
     "workspace_connections": { "$ref": "#/$defs/connections" },
-    "repository_connections": { "$ref": "#/$defs/connections" },
+    "repo_connections": { "$ref": "#/$defs/connections" },
     "runtime": {
       "type": "object",
       "additionalProperties": false,
