@@ -25,6 +25,10 @@ Each `.poimen/adapters/<agent-id>/adapter.yaml` describes:
 6. Subagent / custom-agent paths and format.
 7. Settings and permission/sandbox mappings.
 8. MCP configuration paths and verification commands.
+9. Honest MCP host capabilities: discovery, connection verification, per-session
+   activation, persistent enable/disable, tool allowlists, deferred loading, and measurable
+   context overhead.
+10. Native argument-hint support or the documented usage/help fallback.
 
 9. Hooks support.
 10. Model configuration behavior.

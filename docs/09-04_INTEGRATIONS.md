@@ -1,6 +1,20 @@
 # Integration Capabilities and Providers Snapshot
 > Source snapshot generated from the uploaded framework archive. Each section preserves its original relative path.
 
+## Approved integration-management contract — 2026-07-24
+
+`poimen setup` may configure optional provider-neutral capabilities; skipping integrations
+never blocks setup. `poimen config --manage-integrations` adds or edits policy and records
+non-secret connection/verification facts. Poimen owns capability, provider, allowed agents,
+activation, required/optional classification, permissions, fallback, reference, and
+verification evidence. The native AI coding agent owns MCP installation, authentication,
+credentials, native permissions, and user/enterprise settings.
+
+Every agent-native task inspects only MCPs configured for the active agent and renders
+`MCP | STATUS | RECOMMENDATION | REASON`. Required unavailable/no-fallback blocks;
+optional fallback warns. Poimen never disables MCPs automatically or claims unmeasured
+token savings.
+
 ---
 
 ## Source: `.konovo/integrations/browser-testing/capability.md`

@@ -7,6 +7,7 @@ import { CliError, type Deps } from "./types/index.js";
 import { interactiveConfirm, stdinIsInteractive } from "./ui/confirmation.js";
 import { probeVersion } from "./utils/process-detection.js";
 import { isoNow } from "./utils/timestamps.js";
+import { interactiveIntegrationPrompts } from "./ui/integration-prompts.js";
 
 const require = createRequire(import.meta.url);
 const pkg = require("../package.json") as { version: string };
@@ -32,7 +33,9 @@ program
   .description("Configure Poimen, a workspace, AI coding agents, and repos")
   .option("--dry-run", "preview the complete setup without writing", false)
   .action(async (opts: { dryRun: boolean }) => {
-    process.exitCode = await runSetupCommand(process.cwd(), opts, deps);
+    process.exitCode = await runSetupCommand(
+      process.cwd(), opts, deps, undefined, undefined, undefined, undefined, interactiveIntegrationPrompts,
+    );
   });
 
 program
@@ -50,6 +53,8 @@ program
   .option("--repo-id <id>", "stable repo identity")
   .option("--workspace-id <id>", "stable workspace identity")
   .option("--manage-repos", "interactively register workspace repos", false)
+  .option("--manage-integrations", "interactively configure and verify integrations", false)
+  .option("--manage-models", "interactively configure machine-local model mappings", false)
   .option("--dry-run", "preview changes without writing", false)
   .option("--yes", "approve the reviewed configuration changes", false)
   .action(async (opts: {
@@ -60,6 +65,8 @@ program
     repoId?: string;
     workspaceId?: string;
     manageRepos: boolean;
+    manageIntegrations: boolean;
+    manageModels: boolean;
     dryRun: boolean;
     yes: boolean;
   }) => {

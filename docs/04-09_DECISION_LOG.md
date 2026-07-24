@@ -63,7 +63,7 @@ another specification-only toolkit.
 
 ### D-008 — Repo terminology only
 
-**Date:** 2026-07-24  
+**Date:** 2026-07-24
 **Status:** Accepted
 
 Use `repo` everywhere in the public product and source. Remove the former long-form
@@ -73,7 +73,7 @@ removed term.
 
 ### D-009 — Minimal CLI boundary and agent-native repo knowledge
 
-**Date:** 2026-07-24  
+**Date:** 2026-07-24
 **Status:** Accepted
 
 The end-user CLI surface is limited to:
@@ -101,7 +101,7 @@ repo-initialization route is part of the CLI; repo registration remains availabl
 
 ### D-010 — No selection precedence
 
-**Date:** 2026-07-24  
+**Date:** 2026-07-24
 **Status:** Accepted
 
 Remove the selection-precedence concept completely. Configuration may record multiple
@@ -111,7 +111,7 @@ session in which the user invokes the skill.
 
 ### D-011 — GitHub Spec Kit as product reference baseline
 
-**Date:** 2026-07-24  
+**Date:** 2026-07-24
 **Status:** Accepted
 
 Use the current official GitHub Spec Kit as Poimen's primary reference for public docs,
@@ -121,6 +121,97 @@ from CLI initialization/configuration to agent-native commands or skills.
 Poimen adopts the interaction principles, not Spec Kit's product semantics or code
 verbatim. Approved Poimen design documents must provide sufficient implementation
 detail so downstream agents do not repeat this research.
+
+### D-012 — Integration ownership boundary
+
+**Date:** 2026-07-24
+**Status:** Accepted
+
+**Current state:** Neutral capability and local-state schemas existed, but setup/config did
+not manage them. **Problem:** Poimen could not configure integrations without risking
+ownership confusion. **Options considered:** Poimen-owned MCP/authentication; native-agent
+ownership; split ownership. **Decision:** Poimen owns capability policy, non-secret
+references, and verification evidence; native agents own installation, authentication,
+credentials, and native permissions. **Trade-offs:** Portable policy and safer secrets at
+the cost of native follow-up steps. **Consequences:** No automatic MCP mutation or secret
+storage. **Affected sources:** integration schemas, setup/config, verification guidance.
+**Validation:** schema, no-secret, setup/config integration tests. **Public-repo impact:**
+tracked policy is portable; machine connection state remains gitignored.
+
+### D-013 — Task-specific MCP readiness
+
+**Date:** 2026-07-24
+**Status:** Accepted
+
+**Current state:** Phase activation guidance existed but generated skills lacked a standard
+readiness section. **Problem:** Enabled integrations could be over-activated or falsely
+reported. **Options considered:** activate all; never recommend; relevance-based readiness.
+**Decision:** Inspect only active-agent MCPs and classify them as Required, Recommended,
+Optional, Not needed, or Unavailable. **Trade-offs:** Smaller tool surface with additional
+preflight logic. **Consequences:** Required unavailable/no-fallback blocks; optional
+fallback warns; disable/tool-allowlist advice is session-only and never automatic.
+**Affected sources:** MCP readiness governance, generated skills, adapter capability matrix.
+**Validation:** readiness classification tests. **Public-repo impact:** no credentials or
+machine measurements are committed.
+
+### D-014 — Native argument guidance with honest fallbacks
+
+**Date:** 2026-07-24
+**Status:** Accepted
+
+**Current state:** Init skills documented target forms but lacked complete native hints.
+**Problem:** Missing arguments could accidentally begin analysis. **Options considered:**
+invent uniform autocomplete; prose only; native metadata plus help fallback. **Decision:**
+Use Claude argument hints, Gemini argument forwarding, and portable usage/help for Codex
+and adapters without verified hint support. **Trade-offs:** Adapter UX differs honestly.
+**Consequences:** Invalid/missing arguments show usage and stop. **Affected sources:**
+workflow renderers and init contract. **Validation:** generated-adapter tests.
+**Public-repo impact:** generated metadata contains no machine state.
+
+### D-015 — Formal init scan modes
+
+**Date:** 2026-07-24
+**Status:** Accepted
+
+**Current state:** Scan examples were informal. **Problem:** Partial scans could be
+ambiguous or overstate coverage. **Options considered:** default full scan; inferred mode;
+explicit validated mode. **Decision:** Require full, business, technical, feature, changed,
+or paths; validate mode-specific arguments and boundaries. **Trade-offs:** More explicit
+input for safer bounded analysis. **Consequences:** Only genuinely complete `full` scans
+may record full coverage. **Affected sources:** init workflow/conformance and scan validator.
+**Validation:** every-mode and invalid-argument tests. **Public-repo impact:** coverage is
+precise and auditable.
+
+### D-016 — Contextual agent/model recommendations without precedence
+
+**Date:** 2026-07-24
+**Status:** Accepted
+
+**Current state:** Capability profiles and local model mappings existed separately.
+**Problem:** handoffs lacked evidence-based concrete recommendations. **Options considered:**
+preferred agent; hardcoded models; all suitable verified mappings. **Decision:** Show every
+suitable enabled agent, neutral profile, verified local model when available, reason, and
+native command. **Trade-offs:** No forced winner; unresolved mappings remain explicit.
+**Consequences:** No preferred-agent state and no unverified model recommendation.
+**Affected sources:** model routing, next-step renderer, local config. **Validation:**
+multi-agent/unverified-mapping tests. **Public-repo impact:** commercial model IDs remain
+machine-local.
+
+### D-017 — Six-stage setup and state-first config journey
+
+**Date:** 2026-07-24
+**Status:** Accepted
+
+**Current state:** Setup used mixed stage labels and config primarily exposed flags.
+**Problem:** Context, state, decisions, preview, confirmation, result, and next step were
+not consistently visible. **Options considered:** cosmetic restyle; command families;
+two-command information-architecture redesign. **Decision:** Keep only setup/config; setup
+uses Namespace, Workspace, AI coding agents, Repos, Integrations, Review and apply; config
+shows state before management. **Trade-offs:** More structured output and prompts.
+**Consequences:** exact tables, narrow rendering, plain fallback, consistent `--yes`.
+**Affected sources:** CLI UI, onboarding docs, tests. **Validation:** CLI, table, narrow,
+plain-output, and legacy-route tests. **Public-repo impact:** documentation stays aligned
+without adding compatibility commands.
 
 ## New decision template
 

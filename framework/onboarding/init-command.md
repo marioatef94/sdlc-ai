@@ -14,9 +14,13 @@ enabled AI coding agent. There is no CLI init route.
 ## Native forms
 
 ```text
-<native-poimen-init> repo --id <registered-repo-id>
-<native-poimen-init> --here
+<native-poimen-init> [repo --id <repo-id> | --here] --scan <mode> [mode options]
 ```
+
+Modes are `full`, `business`, `technical`, `feature --feature <name>`, `changed
+[--base <ref>]`, and `paths --path <path>...`. There is no implicit scan default.
+Missing or invalid arguments show help and stop before analysis. Partial scans record
+precise bounded coverage and never mark the complete repo initialized.
 
 Adapters render their own syntax. Claude Code uses
 `/{{commands.skill_prefix}}-init`; OpenAI Codex uses

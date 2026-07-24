@@ -23,6 +23,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "prebuild": "node scripts/clean-dist.mjs",
     "build": "tsc -p tsconfig.json",
     "prepack": "npm run build",
     "test:package": "node scripts/package-smoke.mjs",

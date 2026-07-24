@@ -112,6 +112,15 @@
               "type": ["string", "null"],
               "description": "Selected provider id from the integration catalog, or null — membership enforced by semantic validation (check: project-provider-membership)."
             },
+            "agents": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" }
+            },
+            "fallback": {
+              "type": ["string", "null"],
+              "description": "Non-secret fallback description, if one is approved."
+            },
             "permissions": {
               "type": "object",
               "description": "Project policy per supported operation; may be stricter than {{paths.runtime}}/onboarding/verification.md defaults, never looser.",

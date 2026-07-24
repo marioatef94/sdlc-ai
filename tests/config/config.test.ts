@@ -112,6 +112,10 @@ describe("poimen config", () => {
     expect(skill).toContain("phase_result");
     const initSkill = fs.readFileSync(path.join(r, ".claude/skills/poimen-init/SKILL.md"), "utf8");
     expect(initSkill).toContain("repo --id <registered-repo-id>");
+    expect(initSkill).toContain('argument-hint: "[repo --id <repo-id> | --here] --scan <mode> [mode options]"');
+    expect(initSkill).toContain("--feature <name>");
+    expect(initSkill).toContain("## MCP readiness");
+    expect(initSkill).toContain("## Recommended next step");
     expect(initSkill).toContain("Two independent human confirmations");
     expect(initSkill).toContain("exact cross-location mutation plan");
     expect(initSkill).toContain("No duplicated detailed knowledge");
@@ -165,6 +169,10 @@ describe("poimen config", () => {
     expect(skill).toContain("Codex: $poimen-plan");
     expect(skill).toContain("Slash-command agents: /poimen-plan");
     expect(skill).toContain("Do not auto-start this workflow from another workflow.");
+    expect(skill).toContain("## MCP readiness");
+    const init = fs.readFileSync(path.join(r, ".agents/skills/poimen-init/SKILL.md"), "utf8");
+    expect(init).toContain("## Usage");
+    expect(init).toContain("<poimen-init> --help");
     const policy = parseYaml(fs.readFileSync(path.join(r, ".agents/skills/poimen-plan/agents/openai.yaml"), "utf8"));
     expect(policy.policy.allow_implicit_invocation).toBe(false);
     const maintenance = fs.readFileSync(path.join(r, ".agents/skills/poimen-add-skill/SKILL.md"), "utf8");
@@ -205,6 +213,9 @@ describe("poimen config", () => {
     const cmd = fs.readFileSync(path.join(r, ".gemini/commands/poimen-plan.toml"), "utf8");
     expect(cmd).toContain(".agents/skills/poimen-plan/SKILL.md");
     expect(cmd).toContain("Do not execute shell commands merely to load Poimen context.");
+    const initCommand = fs.readFileSync(path.join(r, ".gemini/commands/poimen-init.toml"), "utf8");
+    expect(initCommand).toContain("{{args}}");
+    expect(initCommand).toContain("show the skill usage and stop before analysis");
     const addSkillCmd = fs.readFileSync(path.join(r, ".gemini/commands/poimen-add-skill.toml"), "utf8");
     expect(addSkillCmd).toContain(".agents/skills/poimen-add-skill/SKILL.md");
     expect(addSkillCmd).toContain(".poimen/workflows/add-skill.md");

@@ -34,7 +34,8 @@ export function renderNativeHandoff(
   out: (line: string) => void,
 ): void {
   const rows: NativeHandoff[] = agentIds.map((id) => {
-    const command = nativeInitCommand(ctx, ns, id);
+    const baseCommand = nativeInitCommand(ctx, ns, id);
+    const command = baseCommand ? `${baseCommand} --scan full` : undefined;
     return {
       agent: String(ctx.adapterCatalog[id]?.product ?? id),
       command: command ?? "—",

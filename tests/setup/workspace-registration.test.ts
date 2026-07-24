@@ -13,6 +13,8 @@ import {
 import { runSetupCommand, type SetupServices } from "../../src/commands/setup-command.js";
 import type { SetupPrompts } from "../../src/ui/setup-prompts.js";
 import type { RepoRegistrationPrompts } from "../../src/ui/repo-prompts.js";
+import type { IntegrationPrompts } from "../../src/ui/integration-prompts.js";
+import type { IntegrationConfigurationInput } from "../../src/integrations/configuration.js";
 import type { RepoRegistrationInput } from "../../src/workspace/repo-registration.js";
 import { cleanup, makeDeps, makeRepo, snapshot } from "../helpers.js";
 
@@ -79,6 +81,24 @@ function setupServices(overrides: Partial<SetupServices> = {}): SetupServices {
   };
 }
 
+function integrationPrompts(input: IntegrationConfigurationInput, runtime = false): IntegrationPrompts {
+  return {
+    configureNow: async () => true,
+    capability: async () => input.capability,
+    provider: async () => input.provider,
+    agents: async () => input.agents,
+    enabled: async () => input.enabled,
+    activation: async () => input.activation,
+    classification: async () => input.classification,
+    connectionReference: async () => input.connectionReference ?? "",
+    connected: async () => runtime && input.connected === true,
+    authenticated: async () => runtime && input.authenticated === true,
+    available: async () => runtime && input.available === true,
+    verified: async () => runtime && input.verified === true,
+    addAnother: async () => false,
+  };
+}
+
 function project(root: string) {
   return parseYaml(fs.readFileSync(path.join(root, ".poimen-project/project.yaml"), "utf8"));
 }
@@ -88,6 +108,73 @@ function local(root: string) {
 }
 
 describe("workspace-aware setup registration", () => {
+  it("setup can configure an optional integration without storing credentials", async () => {
+    const root = controlRepo();
+    const input: IntegrationConfigurationInput = {
+      capability: "source-control",
+      provider: "github",
+      agents: ["claude-code"],
+      enabled: true,
+      activation: "on-demand",
+      classification: "optional",
+      permissions: {},
+      connectionReference: "work-github-mcp",
+    };
+    expect(await runSetupCommand(
+      root, { dryRun: false }, makeDeps().deps, setupPrompts("standalone"), undefined,
+      setupServices(), registrationPrompts([]), integrationPrompts(input),
+    )).toBe(0);
+    expect(project(root).capabilities["source-control"]).toMatchObject({
+      configured: true,
+      enabled: true,
+      provider: "github",
+      agents: ["claude-code"],
+    });
+    expect(local(root).integrations["source-control"]).toMatchObject({
+      connected: false,
+      verified: false,
+      connection_reference: "work-github-mcp",
+    });
+    expect(JSON.stringify({ project: project(root), local: local(root) })).not.toMatch(/token|password|secret/i);
+  });
+
+  it("config can edit integration state without collapsing configured, enabled, connected, and verified", async () => {
+    const root = controlRepo();
+    await runSetupCommand(
+      root, { dryRun: false }, makeDeps().deps, setupPrompts("standalone"), undefined,
+      setupServices(), registrationPrompts([]),
+    );
+    const input: IntegrationConfigurationInput = {
+      capability: "source-control",
+      provider: "github",
+      agents: ["claude-code"],
+      enabled: true,
+      activation: "on-demand",
+      classification: "optional",
+      permissions: {},
+      connectionReference: "verified-github",
+      connected: true,
+      authenticated: true,
+      available: true,
+      verified: true,
+    };
+    expect(await runConfigCommand(
+      root,
+      { agent: [], manageIntegrations: true, dryRun: false, yes: false },
+      makeDeps().deps,
+      undefined,
+      registrationPrompts([]),
+      integrationPrompts(input, true),
+    )).toBe(0);
+    expect(project(root).capabilities["source-control"]).toMatchObject({ configured: true, enabled: true });
+    expect(local(root).integrations["source-control"]).toMatchObject({
+      connected: true,
+      authenticated: true,
+      available: true,
+      verified: true,
+    });
+  });
+
   it("standalone setup never offers repo registration and renders native handoff", async () => {
     const root = controlRepo(); const t = makeDeps();
     const repoPrompts = registrationPrompts([], {
@@ -198,7 +285,7 @@ describe("workspace-aware setup registration", () => {
 
     expect(await runConfigCommand(
       root,
-      { agent: [], manageRepos: true, dryRun: false, yes: true },
+      { agent: [], manageRepos: true, dryRun: false, yes: false },
       config.deps,
       undefined,
       registrationPrompts([input]),

@@ -14,10 +14,11 @@ afterEach(() => {
 describe("CLI design system", () => {
   it("defines every canonical table schema", () => {
     expect(TABLE_HEADERS.repos).toEqual(["REPO ID", "NAME", "TYPE", "BINDING"]);
-    expect(TABLE_HEADERS.agents).toEqual(["AI CODING AGENT", "ENABLED", "AVAILABILITY", "VERIFICATION"]);
-    expect(TABLE_HEADERS.workspace).toEqual(["WORKSPACE ID", "ROLE", "CONTROL REPO", "STATUS"]);
-    expect(TABLE_HEADERS.integrations).toEqual(["CAPABILITY", "PROVIDER", "STATE", "VERIFICATION"]);
-    expect(TABLE_HEADERS.models).toEqual(["AI CODING AGENT", "CAPABILITY", "MODEL", "SOURCE"]);
+    expect(TABLE_HEADERS.agents).toEqual(["AI CODING AGENT", "STATUS", "AVAILABILITY"]);
+    expect(TABLE_HEADERS.workspace).toEqual(["WORKSPACE ID", "ROLE", "NAMESPACE"]);
+    expect(TABLE_HEADERS.integrations).toEqual(["CAPABILITY", "PROVIDER", "AGENTS", "STATUS"]);
+    expect(TABLE_HEADERS.mcpReadiness).toEqual(["MCP", "STATUS", "RECOMMENDATION", "REASON"]);
+    expect(TABLE_HEADERS.models).toEqual(["AI CODING AGENT", "CAPABILITY", "RESOLVED MODEL", "REASON"]);
     expect(TABLE_HEADERS.mutations).toEqual(["ACTION", "SCOPE", "PATH", "REASON"]);
     expect(TABLE_HEADERS.validation).toEqual(["CHECK", "STATUS", "DETAIL"]);
     expect(TABLE_HEADERS.handoff).toEqual(["AI CODING AGENT", "COMMAND", "STATUS"]);

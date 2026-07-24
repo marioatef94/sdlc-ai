@@ -34,6 +34,7 @@ export function renderClaudeSkill(ctx: FrameworkContext, ns: NamespaceContext, s
     `name: ${skillName}`,
     `description: ${JSON.stringify(description)}`,
     "disable-model-invocation: true",
+    ...(workflowId === "init" ? ['argument-hint: "[repo --id <repo-id> | --here] --scan <mode> [mode options]"'] : []),
     "---",
     // "poimen:generated" is engine provenance (like the poimen: key in
     // project.yaml) — always the engine id, never the project namespace.
@@ -45,7 +46,11 @@ export function renderClaudeSkill(ctx: FrameworkContext, ns: NamespaceContext, s
     "",
     purpose,
     "",
-    ...(workflowId === "init" ? ["## Invocation ownership", "", getSection(contract, "Invocation ownership"), "", "## Inputs", "", getSection(contract, "Inputs"), ""] : []),
+    ...(workflowId === "init" ? [
+      "## Invocation ownership", "", getSection(contract, "Invocation ownership"), "",
+      "## Usage", "", getSection(contract, "Usage"), "",
+      "## Inputs", "", getSection(contract, "Inputs"), "",
+    ] : []),
     "## Preconditions",
     "",
     getSection(contract, "Preconditions"),
@@ -74,7 +79,15 @@ export function renderClaudeSkill(ctx: FrameworkContext, ns: NamespaceContext, s
     "",
     getSection(contract, "Guardrail selection"),
     "",
-    ...(workflowId === "init" ? ["## Required role", "", getSection(contract, "Required role"), "", "## Required workers", "", getSection(contract, "Required workers"), ""] : []),
+    "## MCP readiness",
+    "",
+    "Inspect only integrations configured for the active AI coding agent. Render `MCP | STATUS | RECOMMENDATION | REASON`. Follow governance/mcp-readiness.md; never activate or disable an MCP automatically and never claim use without execution evidence.",
+    "",
+    ...(workflowId === "init" ? [
+      "## Coverage rules", "", getSection(contract, "Coverage rules"), "",
+      "## Required role", "", getSection(contract, "Required role"), "",
+      "## Required workers", "", getSection(contract, "Required workers"), "",
+    ] : []),
     "## Procedure",
     "",
     "1. Verify every precondition above; if any fails, stop and report BLOCKED.",
@@ -111,6 +124,10 @@ export function renderClaudeSkill(ctx: FrameworkContext, ns: NamespaceContext, s
     "## Failure behavior",
     "",
     getSection(contract, "Failure behavior"),
+    "",
+    "## Recommended next step",
+    "",
+    "Show every suitable configured AI coding agent, required neutral capability profile, verified machine-local model mapping when available, reason, and exact adapter-native command. If no verified mapping exists, say: `Model recommendation unavailable. Configure or verify model mappings through poimen config.` Never select or persist a preferred agent and never start the recommendation automatically.",
     "",
   ];
   return renderTokens(lines.join("\n"), ns, sourceContract);

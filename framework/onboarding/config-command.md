@@ -9,7 +9,9 @@ load: on-demand
 # Config command
 
 `poimen config` with no edit options displays the current configuration as workspace,
-AI-coding-agent, and registered-repo tables. Saved display names are rendered verbatim.
+AI-coding-agent, model-mapping, registered-repo, and integration tables. Saved display
+names are rendered verbatim. It presents current state before these management areas:
+Workspace, AI coding agents, Model mappings, Repos, Integrations, and Verification.
 
 Edits use the same setup-owned journey:
 
@@ -26,6 +28,12 @@ registry or machine-local binding is written.
 
 Repo management appends to the existing configuration. It does not replace existing
 registrations or introduce another CLI command.
+
+`poimen config --manage-integrations` adds or edits provider-neutral capability policy and
+records non-secret native connection/verification facts. Config never installs,
+authenticates, enables, disables, or changes native MCP permissions. `--yes` may skip only
+the reviewed Poimen file confirmation; it never broadens filesystem, integration, MCP, or
+authentication authority.
 
 Multiple agents may be enabled. Availability and verification are machine facts. No
 agent-selection precedence exists.

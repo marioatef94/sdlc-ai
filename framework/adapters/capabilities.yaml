@@ -18,6 +18,13 @@ adapters:
     mcp:
       project_file: ".mcp.json"
       user_file: "~/.claude.json"
+      discovery: supported
+      connection_verification: supported
+      per_session_activation: supported
+      persistent_enable_disable: supported
+      tool_allowlists: supported
+      deferred_tool_loading: supported
+      measurable_context_overhead: not-exposed
     runtime:
       command: "claude"
       verification: pending
@@ -43,6 +50,13 @@ adapters:
     mcp:
       project_file: ".codex/config.toml"
       user_file: null
+      discovery: supported
+      connection_verification: supported
+      per_session_activation: supported
+      persistent_enable_disable: supported
+      tool_allowlists: supported
+      deferred_tool_loading: supported
+      measurable_context_overhead: not-exposed
     runtime:
       command: "codex"
       verification: pending
@@ -68,6 +82,13 @@ adapters:
     mcp:
       project_file: ".gemini/settings.json"
       user_file: "~/.gemini/settings.json"
+      discovery: supported
+      connection_verification: supported
+      per_session_activation: not-verified
+      persistent_enable_disable: supported
+      tool_allowlists: not-verified
+      deferred_tool_loading: not-verified
+      measurable_context_overhead: not-exposed
     runtime:
       command: "gemini"
       verification: pending
@@ -93,6 +114,13 @@ adapters:
     mcp:
       project_file: ".agents/mcp_config.json"
       user_file: "~/.gemini/antigravity-cli"
+      discovery: not-verified
+      connection_verification: not-verified
+      per_session_activation: not-verified
+      persistent_enable_disable: supported
+      tool_allowlists: not-verified
+      deferred_tool_loading: not-verified
+      measurable_context_overhead: not-exposed
     runtime:
       command: "agy"
       verification: pending
@@ -118,6 +146,13 @@ adapters:
     mcp:
       project_file: null
       user_file: null
+      discovery: not-verified
+      connection_verification: not-verified
+      per_session_activation: not-verified
+      persistent_enable_disable: not-supported-by-adapter
+      tool_allowlists: not-verified
+      deferred_tool_loading: not-verified
+      measurable_context_overhead: not-exposed
     runtime:
       command: "copilot"
       verification: pending

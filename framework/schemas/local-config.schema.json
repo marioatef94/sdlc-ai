@@ -44,6 +44,21 @@
               "patternProperties": {
                 "^[a-z][a-z0-9-]*$": { "type": "string" }
               }
+            },
+            "model_mapping_verification": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^[a-z][a-z0-9-]*$": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["status", "verified_at"],
+                  "properties": {
+                    "status": { "enum": ["pending", "passed", "failed"] },
+                    "verified_at": { "$ref": "#/$defs/nullableTimestamp" }
+                  }
+                }
+              }
             }
           }
         }

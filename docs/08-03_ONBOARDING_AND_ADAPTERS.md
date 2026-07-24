@@ -1,6 +1,16 @@
 # Onboarding and Agent Adapters Snapshot
 > Source snapshot generated from the uploaded framework archive. Each section preserves its original relative path.
 
+The approved journey is Namespace → Workspace → AI coding agents → Repos → Integrations →
+Review and apply. Config shows current workspace, agent, model, repo, integration, and
+verification state before management. Only `poimen setup` and `poimen config` are public
+CLI commands.
+
+Agent-native init requires an explicit `full`, `business`, `technical`, `feature`,
+`changed`, or `paths` scan mode. Bounded scans never produce full-repo coverage. Generated
+skills show task-scoped MCP readiness and contextual next steps without preferred-agent
+state.
+
 ---
 
 ## Accepted onboarding contract — 2026-07-24

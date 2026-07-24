@@ -67,5 +67,5 @@ export function snapshotsEqual(a: Map<string, string>, b: Map<string, string>): 
 }
 
 export function cleanup(dir: string): void {
-  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 }

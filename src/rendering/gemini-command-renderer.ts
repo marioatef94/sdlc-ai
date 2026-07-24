@@ -13,6 +13,9 @@ export function renderGeminiCommand(ctx: FrameworkContext, ns: NamespaceContext,
   const description = `${ns.displayName} ${workflowId}: ${firstSentence(getSection(contract, "Purpose"))}`;
   const prompt = [
     `Run the ${ns.displayName} ${workflowId} workflow only because the human invoked /${commandName}.`,
+    ...(workflowId === "init" ? [
+      "Treat {{args}} as the human-supplied arguments. If they are missing or invalid, show the skill usage and stop before analysis.",
+    ] : []),
     `Load ${skillPath} and ${runtimePath(ns, sourceContract.replace(/^\.poimen\//, ""))}.`,
     "Follow the loaded workflow exactly.",
     "Do not execute shell commands merely to load Poimen context.",
@@ -23,7 +26,7 @@ export function renderGeminiCommand(ctx: FrameworkContext, ns: NamespaceContext,
     `# poimen:generated source=${sourceContract} renderer=gemini-cli/command-rendering`,
     `name = ${JSON.stringify(commandName)}`,
     `description = ${JSON.stringify(description)}`,
-    `prompt = ${tomlMultiline(renderTokens(prompt, ns, sourceContract))}`,
+    `prompt = ${tomlMultiline(renderTokens(prompt.replaceAll("{{args}}", "__POIMEN_NATIVE_ARGS__"), ns, sourceContract).replaceAll("__POIMEN_NATIVE_ARGS__", "{{args}}"))}`,
     "",
   ].join("\n");
 }

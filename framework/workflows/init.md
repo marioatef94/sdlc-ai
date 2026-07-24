@@ -23,8 +23,7 @@ AI coding-agent session, then stop for human review.
 Human-invoked only, using one adapter-native form:
 
 ```text
-<native-poimen-init> repo --id <registered-repo-id>
-<native-poimen-init> --here
+<native-poimen-init> [repo --id <repo-id> | --here] --scan <mode> [mode options]
 ```
 
 The active agent is the session in which the human invokes this skill. No selection
@@ -33,6 +32,21 @@ precedence is stored or inferred.
 ## Inputs
 
 Exactly one target form is required: `repo --id <registered-repo-id>` or `--here`.
+The scan mode is required; there is no implicit default:
+
+| Mode | Scope | Required options |
+|---|---|---|
+| `full` | Complete allowed repo scope | None |
+| `business` | Business-domain knowledge | None |
+| `technical` | Technical knowledge | None |
+| `feature` | One named business capability or feature | `--feature <name>` |
+| `changed` | Changes from a selected baseline | Optional `--base <ref>` and an existing compatible knowledge baseline |
+| `paths` | Explicit files/directories | One or more `--path <path>` values |
+
+Do not infer a feature from a directory name. Validate every path and enforce the resolved
+repo boundary. If `changed` has no compatible baseline, stop and recommend `full`,
+`business`, or `technical`. Missing/invalid arguments show concise usage, examples, modes,
+and required options, then stop before analysis.
 `repo --id` resolves a control-workspace registration and its machine-local binding.
 `--here` resolves the current configured repo. Refresh is inferred from existing knowledge
 state and must never overwrite approved knowledge silently.
@@ -47,7 +61,9 @@ planned write; and no lifecycle phase is started by this adoption workflow.
 
 Load the project configuration, local bindings, runtime manifest, adapter descriptor,
 knowledge placement policy, current knowledge indexes/status, repo-analyst role, and this
-contract. Load source content only after the first confirmation.
+contract. Load `governance/mcp-readiness.md`, configured integrations for the active agent,
+and verified machine-local model mappings. Load source content only after the first
+confirmation.
 
 ## Guardrail selection
 
@@ -89,7 +105,8 @@ No worker may widen the displayed repo, scan, evidence, exclusion, or write boun
 
 ## Required integrations
 
-None.
+Inspect only MCPs configured for the active AI coding agent. Render
+`MCP | STATUS | RECOMMENDATION | REASON` and follow `governance/mcp-readiness.md`.
 
 ## Artifact ownership
 
@@ -100,20 +117,49 @@ only catalog, relationship, routing, status, and authoritative-reference records
 
 Two independent human confirmations are mandatory and default to No:
 
-1. Before analysis, show target, scan scope, boundaries, exclusions, current agent, and
-   possible write locations. Cancel writes nothing and performs no semantic analysis.
+1. Before analysis, show target, scan mode, exact scope, boundaries, exclusions, current
+   agent, verified model mapping (or the unavailable message), MCP readiness, coverage
+   implications, and possible write locations. Cancel writes nothing and performs no
+   semantic analysis.
 2. After analysis, show the exact cross-location mutation plan. Cancel writes nothing.
 
 ## Exit criteria
 
-The target and boundaries were resolved; both confirmations were recorded; outputs were
-validated; source content was not modified; detailed knowledge was not duplicated; and the
-workflow stopped for human review.
+The target and boundaries were resolved; scan-mode arguments were validated; both
+confirmations were recorded; outputs were validated; source content was not modified;
+detailed knowledge was not duplicated; partial scans recorded precise partial coverage;
+and the workflow stopped for human review.
 
 ## Phase-transition output
 
-Report initialization status and recommend human review only. This adoption workflow does
+Report initialization status and precise coverage, then render `Recommended next step`.
+Show every suitable configured AI coding agent, the neutral capability profile, a concrete
+model only when its machine-local mapping is verified, a reason, and the exact native
+command. Otherwise show: `Model recommendation unavailable. Configure or verify model
+mappings through poimen config.` Recommend human review only; this adoption workflow does
 not advance a product-delivery lifecycle phase.
+
+## Coverage rules
+
+Only `full` may produce complete-repo coverage, and only when every allowed path was
+actually inspected and validated. `business`, `technical`, `feature`, `changed`, and
+`paths` always record bounded coverage and must never mark the complete repo initialized.
+Examples:
+
+```text
+Repo knowledge status: Partially initialized
+Coverage: Feature — authentication
+```
+
+## Usage
+
+```text
+<poimen-init> repo --id <repo-id> --scan full
+<poimen-init> repo --id <repo-id> --scan feature --feature authentication
+<poimen-init> --here --scan technical
+<poimen-init> --here --scan paths --path src/auth --path src/users
+<poimen-init> --help
+```
 
 ## Stop condition
 

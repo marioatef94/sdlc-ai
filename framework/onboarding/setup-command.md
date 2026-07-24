@@ -20,8 +20,17 @@ load: on-demand
 The journey is:
 
 ```text
-collect -> validate -> review -> confirm -> apply -> validate
+[1/6] Namespace
+[2/6] Workspace
+[3/6] AI coding agents
+[4/6] Repos
+[5/6] Integrations
+[6/6] Review and apply
 ```
+
+Each stage follows context → current state → required decisions → preview → confirmation
+→ result → recommended next step. Setup states exactly: `No source code will be analyzed
+during setup.` Integrations are optional and may be skipped without blocking setup.
 
 No file is written before the default-No apply confirmation. Cancellation writes nothing.
 The review separates tracked changes from machine-local bindings and states explicitly that
