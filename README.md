@@ -18,6 +18,8 @@ business or technical knowledge, store credentials, or start a lifecycle phase.
 
 `config` shows the current configuration when invoked without flags. Configuration edits
 use the same collect, validate, review, confirm, apply, and post-write validation pattern.
+From a workspace control repo, `poimen config --manage-repos` interactively registers
+additional repos without replacing the existing workspace registry or local bindings.
 
 ## Repo knowledge
 

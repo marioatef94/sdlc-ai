@@ -66,6 +66,10 @@ describe("shared workspace repo registration", () => {
         source: "human",
         status: "confirmed",
       },
+      knowledge: {
+        initialization_status: "registered",
+        placement_policy: "target-repo",
+      },
     });
     expect(JSON.stringify(prepared.project)).not.toContain(fs.realpathSync.native(source));
     expect(prepared.local.repo_connections["source-service"].path).toBe(fs.realpathSync.native(source));
@@ -116,6 +120,33 @@ describe("shared workspace repo registration", () => {
       displayName: "Source Service",
       repoType: "service",
     }])).toThrow(/lower-case kebab-case/i);
+  });
+
+  it("rejects invalid repo type, knowledge placement, and enabled values", () => {
+    const control = makeRepo(); dirs.push(control);
+    const source = gitRepo("Source");
+    const docs = workspaceDocuments();
+    const valid = {
+      path: source,
+      id: "source-service",
+      displayName: "Source Service",
+      repoType: "service" as const,
+    };
+
+    expect(() => prepareRepoRegistrations(control, docs.project, docs.local, [{
+      ...valid,
+      repoType: "unknown" as any,
+    }])).toThrow(/unsupported repo type/i);
+    expect(() => prepareRepoRegistrations(control, docs.project, docs.local, [{
+      ...valid,
+      knowledgePlacementPolicy: "somewhere" as any,
+    }])).toThrow(/unsupported knowledge-placement policy/i);
+    expect(() => prepareRepoRegistrations(control, docs.project, docs.local, [{
+      ...valid,
+      enabled: "yes" as any,
+    }])).toThrow(/enabled state must be true or false/i);
+    expect(docs.project.workspace.repos).toEqual([]);
+    expect(docs.local.repo_connections).toEqual({});
   });
 
   it("does not modify or initialize registered repo source", () => {

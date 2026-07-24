@@ -49,6 +49,7 @@ program
   .option("--workspace-role <role>", "workspace role: root or member")
   .option("--repo-id <id>", "stable repo identity")
   .option("--workspace-id <id>", "stable workspace identity")
+  .option("--manage-repos", "interactively register workspace repos", false)
   .option("--dry-run", "preview changes without writing", false)
   .option("--yes", "approve the reviewed configuration changes", false)
   .action(async (opts: {
@@ -58,6 +59,7 @@ program
     workspaceRole?: "root" | "member";
     repoId?: string;
     workspaceId?: string;
+    manageRepos: boolean;
     dryRun: boolean;
     yes: boolean;
   }) => {

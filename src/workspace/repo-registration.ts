@@ -30,11 +30,20 @@ export const repoTypeChoices = [
 
 export type RepoType = typeof repoTypeChoices[number]["value"];
 
+export const knowledgePlacementChoices = [
+  { value: "target-repo", label: "Target repo (detailed knowledge)" },
+  { value: "control-repo-routing-only", label: "Control repo (routing metadata only)" },
+] as const;
+
+export type KnowledgePlacementPolicy = typeof knowledgePlacementChoices[number]["value"];
+
 export interface RepoRegistrationInput {
   path: string;
   id: string;
   displayName: string;
   repoType: RepoType;
+  knowledgePlacementPolicy?: KnowledgePlacementPolicy;
+  enabled?: boolean;
 }
 
 export interface PreparedRepoRegistration {
@@ -105,6 +114,8 @@ export function prepareRepoRegistrations(
       id: raw.id.trim(),
       displayName: raw.displayName.trim(),
       repoType: raw.repoType,
+      knowledgePlacementPolicy: raw.knowledgePlacementPolicy ?? "target-repo",
+      enabled: raw.enabled ?? true,
     };
     assertRepoId(input.id);
     if (knownIds.has(input.id)) {
@@ -116,6 +127,12 @@ export function prepareRepoRegistrations(
     if (!repoTypeChoices.some((choice) => choice.value === input.repoType)) {
       throw new CliError(`Unsupported repo type "${input.repoType}". No files were changed.`);
     }
+    if (!knowledgePlacementChoices.some((choice) => choice.value === input.knowledgePlacementPolicy)) {
+      throw new CliError(`Unsupported knowledge-placement policy "${input.knowledgePlacementPolicy}". No files were changed.`);
+    }
+    if (typeof input.enabled !== "boolean") {
+      throw new CliError("Repo enabled state must be true or false. No files were changed.");
+    }
 
     const probe = assertBindableRepo(controlRoot, input.path, canonicalPaths);
     canonicalPaths.push(probe.canonicalPath);
@@ -123,11 +140,15 @@ export function prepareRepoRegistrations(
     repos.push({
       id: input.id,
       display_name: input.displayName,
-      enabled: true,
+      enabled: input.enabled,
       classification: {
         repo_type: input.repoType,
         source: "human",
         status: "confirmed",
+      },
+      knowledge: {
+        initialization_status: "registered",
+        placement_policy: input.knowledgePlacementPolicy,
       },
     });
     candidateLocal.repo_connections = {

@@ -28,11 +28,13 @@ The setup review previews every tracked and local mutation before one explicit a
 confirmation. Setup registers and configures repos; it does not inspect source code,
 infer business or technical facts, or generate repo knowledge.
 
-`poimen config` shows or changes setup-owned configuration. It does not initialize repo
-knowledge or start a lifecycle phase.
+`poimen config` shows or changes setup-owned configuration. From a workspace control
+repo, `poimen config --manage-repos` can register repos later, including when registration
+was skipped during setup. It does not initialize repo knowledge or start a lifecycle
+phase.
 
-No other repo-management or init operation is exposed through the CLI. In particular,
-do not expose any CLI repo-management or initialization route.
+No other command or repo-initialization operation is exposed through the CLI. Repo
+registration remains part of the setup/configuration surface only.
 
 ### Agent-native repo initialization
 

@@ -95,8 +95,9 @@ the Poimen init skill. The supported target forms are:
 <poimen-init-skill> --here
 ```
 
-The adapter renders the native invocation syntax for each supported agent. There is no
-No other repo-management or initialization route is part of the CLI.
+The adapter renders the native invocation syntax for each supported agent. No other
+repo-initialization route is part of the CLI; repo registration remains available through
+`poimen setup` and `poimen config`.
 
 ### D-010 — No selection precedence
 

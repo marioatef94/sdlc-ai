@@ -23,6 +23,16 @@ import { readTextIfExists } from "../utils/filesystem.js";
 import { ScopeIdentity, assertRepoId, assertWorkspaceId, readCompleteCurrentIdentity, inferRepoId, inferWorkspaceId, readNormalizedOperatingIdentity, validateIdentity, workspaceInference } from "../config/scope.js";
 import { emitDataTable } from "../ui/data-table.js";
 import { renderNativeHandoff } from "../ui/native-handoff.js";
+import {
+  collectRepoRegistration,
+  interactiveRepoRegistrationPrompts,
+  type RepoRegistrationPrompts,
+} from "../ui/repo-prompts.js";
+import {
+  composeRepoRegistrations,
+  validateWorkspaceRegistrationDocuments,
+  type RepoRegistrationInput,
+} from "../workspace/repo-registration.js";
 
 export interface ConfigOptions {
   agent: string[];
@@ -35,6 +45,8 @@ export interface ConfigOptions {
   workspaceRole?: "root" | "member";
   repoId?: string;
   workspaceId?: string;
+  /** Open the interactive workspace repo-registration journey. */
+  manageRepos?: boolean;
 }
 
 export interface ConfigurationOptions extends Omit<ConfigOptions, "agent"> {
@@ -57,7 +69,11 @@ export async function runConfigCommand(
   opts: ConfigOptions,
   deps: Deps,
   ctxOverride?: FrameworkContext,
+  repoPrompts: RepoRegistrationPrompts = interactiveRepoRegistrationPrompts,
 ): Promise<number> {
+  if (opts.manageRepos) {
+    return runRepoManagement(cwd, opts, deps, ctxOverride, repoPrompts);
+  }
   const mutating = opts.agent.length > 0 || opts.namespace !== undefined || opts.mode !== undefined ||
     opts.workspaceRole !== undefined || opts.repoId !== undefined || opts.workspaceId !== undefined ||
     opts.dryRun || opts.yes;
@@ -70,6 +86,90 @@ export async function runConfigCommand(
     }
   }
   return runConfigurationCommand(cwd, { ...opts, agents, presentation: "config" }, deps, ctxOverride);
+}
+
+async function runRepoManagement(
+  cwd: string,
+  opts: ConfigOptions,
+  deps: Deps,
+  ctxOverride: FrameworkContext | undefined,
+  prompts: RepoRegistrationPrompts,
+): Promise<number> {
+  if (!deps.isInteractive()) {
+    deps.err("Repo management requires an interactive terminal.");
+    deps.err("No files were changed.");
+    return 1;
+  }
+  const ctx = ctxOverride ?? loadFramework();
+  const target: TargetRepoContext = { root: path.resolve(cwd) };
+  const discovery = discoverNamespace(target.root);
+  if (discovery.status !== "configured") {
+    deps.err("ERROR  Poimen is not configured");
+    deps.err("");
+    deps.err("Next:");
+    deps.err("  Run poimen setup");
+    return 1;
+  }
+  const ns = discovery.ns;
+  const projectRel = projectPath(ns, "project.yaml");
+  const localRel = localPath(ns, "config.yaml");
+  const manifestRel = runtimePath(ns, "manifest.yaml");
+  const project = parseYaml(fs.readFileSync(path.join(target.root, projectRel), "utf8")) as any;
+  const local = parseYaml(fs.readFileSync(path.join(target.root, localRel), "utf8")) as any;
+  const manifest = parseYaml(fs.readFileSync(path.join(target.root, manifestRel), "utf8")) as any;
+
+  const plan: Plan = { entries: [
+    { path: projectRel, action: "NO_CHANGE", owner: "core", reason: "workspace repo registry" },
+    { path: localRel, action: "NO_CHANGE", owner: "core", reason: "machine-local repo bindings" },
+  ] };
+  const inputs: RepoRegistrationInput[] = [];
+  while (true) {
+    inputs.push(await collectRepoRegistration(target.root, project, local, inputs, prompts, deps));
+    if (!await prompts.addAnotherRepo(false)) break;
+  }
+
+  const composition = composeRepoRegistrations(target, ns, plan, inputs);
+  validateWorkspaceRegistrationDocuments(ctx, ns, composition.project, composition.local, manifest);
+
+  deps.out("Poimen repo-management plan");
+  deps.out("");
+  renderRepoTable(composition.project.workspace?.repos ?? [], composition.local, deps.out);
+  for (const registration of composition.registrations) {
+    deps.out("");
+    deps.out(`Repo ID: ${registration.input.id}`);
+    deps.out(`Display name: ${registration.input.displayName}`);
+    deps.out(`Local path: ${registration.canonicalPath}`);
+    deps.out(`Repo type: ${registration.input.repoType}`);
+    deps.out(`Knowledge placement: ${registration.input.knowledgePlacementPolicy}`);
+    deps.out(`Enabled: ${registration.input.enabled ? "Yes" : "No"}`);
+  }
+  deps.out("");
+  renderPreview(composition.plan, deps.out);
+  deps.out("");
+
+  if (opts.dryRun) {
+    deps.out("Dry run: no files were changed.");
+    return 0;
+  }
+  if (planHasConflicts(composition.plan)) {
+    deps.err("Unresolved conflicts exist. Nothing was applied.");
+    return 1;
+  }
+  const approved = await deps.confirm("Save these configuration changes? [y/N]");
+  if (!approved) {
+    deps.out("Configuration cancelled.");
+    deps.out("No files were changed.");
+    return 1;
+  }
+
+  const written = applyPlan(target, composition.plan);
+  const writtenProject = parseYaml(fs.readFileSync(path.join(target.root, projectRel), "utf8"));
+  const writtenLocal = parseYaml(fs.readFileSync(path.join(target.root, localRel), "utf8"));
+  validateWorkspaceRegistrationDocuments(ctx, ns, writtenProject, writtenLocal, manifest);
+  deps.out(`Applied ${written} file change(s).`);
+  deps.out(`${composition.registrations.length} ${composition.registrations.length === 1 ? "source repo" : "source repos"} registered.`);
+  deps.out("Post-apply validation: workspace registry and local repo bindings match their schemas.");
+  return 0;
 }
 
 export async function runConfigurationCommand(
@@ -191,6 +291,13 @@ function showConfiguration(cwd: string, deps: Deps, ctxOverride?: FrameworkConte
 
   const repos = project.workspace?.repos ?? [];
   deps.out("");
+  renderRepoTable(repos, local, deps.out);
+  deps.out("");
+  deps.out(`${repos.length} ${repos.length === 1 ? "repo" : "repos"}`);
+  return 0;
+}
+
+function renderRepoTable(repos: any[], local: any, out: (line: string) => void): void {
   emitDataTable<{ id: string; name: string; type: string; binding: string }>(repos.map((repo: any) => ({
     id: repo.id,
     name: repo.display_name ?? repo.id,
@@ -201,10 +308,7 @@ function showConfiguration(cwd: string, deps: Deps, ctxOverride?: FrameworkConte
     { header: "NAME", value: (row) => row.name },
     { header: "TYPE", value: (row) => row.type },
     { header: "BINDING", value: (row) => row.binding },
-  ], deps.out);
-  deps.out("");
-  deps.out(`${repos.length} ${repos.length === 1 ? "repo" : "repos"}`);
-  return 0;
+  ], out);
 }
 
 function readEnabledAgents(cwd: string): string[] {

@@ -5,11 +5,13 @@ import { assertRepoId } from "../config/scope.js";
 import {
   canonicalRepoPaths,
   inferRepoRegistrationDefaults,
+  knowledgePlacementChoices,
   prepareRepoRegistrations,
   repoTypeChoices,
   validateRepoRegistrationPath,
   type RepoRegistrationInput,
   type RepoType,
+  type KnowledgePlacementPolicy,
 } from "../workspace/repo-registration.js";
 import { createProgressPresenter } from "./progress.js";
 
@@ -19,6 +21,8 @@ export interface RepoRegistrationPrompts {
   repoId(initial?: string): Promise<string>;
   repoDisplayName(initial?: string): Promise<string>;
   repoType(initial: RepoType): Promise<RepoType>;
+  knowledgePlacementPolicy?(initial: KnowledgePlacementPolicy): Promise<KnowledgePlacementPolicy>;
+  repoEnabled?(initial: boolean): Promise<boolean>;
   addAnotherRepo(initial: boolean): Promise<boolean>;
 }
 
@@ -49,6 +53,18 @@ export const interactiveRepoRegistrationPrompts: RepoRegistrationPrompts = {
       value: choice.value,
       name: choice.label,
     })),
+  }),
+  knowledgePlacementPolicy: (initial) => select({
+    message: "Knowledge placement",
+    default: initial,
+    choices: knowledgePlacementChoices.map((choice) => ({
+      value: choice.value,
+      name: choice.label,
+    })),
+  }),
+  repoEnabled: (initial) => confirm({
+    message: "Enable this repo?",
+    default: initial,
   }),
   addAnotherRepo: (initial) => confirm({
     message: "Add another repo?",
@@ -112,5 +128,7 @@ export async function collectRepoRegistration(
     if (!displayName) deps.err("Display name is required. The entered value was preserved for correction.");
   }
   const repoType = await prompts.repoType("unspecified");
-  return { path: configuredPath, id, displayName, repoType };
+  const knowledgePlacementPolicy = await prompts.knowledgePlacementPolicy?.("target-repo") ?? "target-repo";
+  const enabled = await prompts.repoEnabled?.(true) ?? true;
+  return { path: configuredPath, id, displayName, repoType, knowledgePlacementPolicy, enabled };
 }

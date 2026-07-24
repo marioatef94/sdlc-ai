@@ -7,6 +7,7 @@ import {
   applyPreparedPlan,
   postValidateConfiguration,
   prepareConfigurationCommand,
+  runConfigCommand,
   validatePreparedConfiguration,
 } from "../../src/commands/config-command.js";
 import { runSetupCommand, type SetupServices } from "../../src/commands/setup-command.js";
@@ -55,10 +56,12 @@ function registrationPrompts(
     repoPath: async () => entries[index]?.path ?? "",
     repoId: async (value) => entries[index]?.id ?? value ?? "",
     repoDisplayName: async (value) => entries[index]?.displayName ?? value ?? "",
-    repoType: async () => {
-      const type = entries[index]?.repoType ?? "unspecified";
+    repoType: async () => entries[index]?.repoType ?? "unspecified",
+    knowledgePlacementPolicy: async () => entries[index]?.knowledgePlacementPolicy ?? "target-repo",
+    repoEnabled: async () => {
+      const enabled = entries[index]?.enabled ?? true;
       index += 1;
-      return type;
+      return enabled;
     },
     addAnotherRepo: async () => index < entries.length,
     ...overrides,
@@ -110,6 +113,101 @@ describe("workspace-aware setup registration", () => {
     expect(t.output.join("\n")).not.toContain("poimen workspace");
   });
 
+  it("can register a repo through config after registration was skipped during setup", async () => {
+    const root = controlRepo();
+    const source = sourceRepo("Later Source");
+    const setup = makeDeps();
+    expect(await runSetupCommand(
+      root,
+      { dryRun: false },
+      setup.deps,
+      setupPrompts("workspace"),
+      undefined,
+      setupServices(),
+      registrationPrompts([]),
+    )).toBe(0);
+    expect(project(root).workspace.repos).toEqual([]);
+
+    const beforeProject = project(root);
+    const beforeLocal = local(root);
+    const confirm = vi.fn(async () => true);
+    const config = makeDeps({ confirm });
+    const input: RepoRegistrationInput = {
+      path: source,
+      id: "later-source",
+      displayName: "Later Source",
+      repoType: "library",
+      knowledgePlacementPolicy: "control-repo-routing-only",
+      enabled: false,
+    };
+    expect(await runConfigCommand(
+      root,
+      { agent: [], manageRepos: true, dryRun: false, yes: false },
+      config.deps,
+      undefined,
+      registrationPrompts([input]),
+    )).toBe(0);
+
+    const afterProject = project(root);
+    const afterLocal = local(root);
+    expect(afterProject.workspace.repos).toContainEqual({
+      id: "later-source",
+      display_name: "Later Source",
+      enabled: false,
+      classification: { repo_type: "library", source: "human", status: "confirmed" },
+      knowledge: {
+        initialization_status: "registered",
+        placement_policy: "control-repo-routing-only",
+      },
+    });
+    expect(afterLocal.repo_connections["later-source"].path).toBe(fs.realpathSync.native(source));
+    expect(afterProject.ai_agents).toEqual(beforeProject.ai_agents);
+    expect(afterProject.onboarding).toEqual(beforeProject.onboarding);
+    expect(afterLocal.agents).toEqual(beforeLocal.agents);
+    expect(config.output.join("\n")).toContain("REPO ID");
+    expect(config.output.join("\n")).toContain("Knowledge placement: control-repo-routing-only");
+    expect(config.output.join("\n")).toContain("Enabled: No");
+    expect(config.output.join("\n")).toContain("ACTION");
+    expect(config.output.join("\n")).toContain("source repo registered");
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(confirm).toHaveBeenCalledWith("Save these configuration changes? [y/N]");
+  });
+
+  it("config repo management writes nothing when its preview is rejected", async () => {
+    const root = controlRepo();
+    const source = sourceRepo("Rejected Source");
+    await runSetupCommand(
+      root,
+      { dryRun: false },
+      makeDeps().deps,
+      setupPrompts("workspace"),
+      undefined,
+      setupServices(),
+      registrationPrompts([]),
+    );
+    const before = snapshot(root);
+    const config = makeDeps({ confirm: async () => false });
+    const input: RepoRegistrationInput = {
+      path: source,
+      id: "rejected-source",
+      displayName: "Rejected Source",
+      repoType: "service",
+      knowledgePlacementPolicy: "target-repo",
+      enabled: true,
+    };
+
+    expect(await runConfigCommand(
+      root,
+      { agent: [], manageRepos: true, dryRun: false, yes: true },
+      config.deps,
+      undefined,
+      registrationPrompts([input]),
+    )).toBe(1);
+    expect(snapshot(root)).toEqual(before);
+    expect(config.output).toContain("Configuration cancelled.");
+    expect(config.output).toContain("No files were changed.");
+  });
+
   it("workspace member compatibility mode never offers control-repo registration", async () => {
     const root = controlRepo(); const t = makeDeps();
     const repoPrompts = registrationPrompts([], {
@@ -138,6 +236,10 @@ describe("workspace-aware setup registration", () => {
       display_name: "External API",
       enabled: true,
       classification: { repo_type: "service", source: "human", status: "confirmed" },
+      knowledge: {
+        initialization_status: "registered",
+        placement_policy: "target-repo",
+      },
     });
     expect(JSON.stringify(project(root))).not.toContain(fs.realpathSync.native(source));
     expect(local(root).repo_connections["external-api"].path).toBe(fs.realpathSync.native(source));
