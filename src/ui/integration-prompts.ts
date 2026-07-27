@@ -1,10 +1,12 @@
 import { checkbox, confirm, input, select } from "@inquirer/prompts";
-import type { FrameworkContext } from "../types/index.js";
+import { CliError, type FrameworkContext } from "../types/index.js";
 import type {
   ActivationPolicy,
   IntegrationBindingInput,
   IntegrationConfigurationInput,
 } from "../integrations/configuration.js";
+import { compatibleTransports } from "../integrations/configuration.js";
+import type { CustomCapabilityInput, CustomProviderInput } from "../integrations/custom-authoring.js";
 import { poimenPromptTheme, question, requireSelection, selection } from "./prompt-theme.js";
 
 export type IntegrationAction =
@@ -22,6 +24,7 @@ export interface IntegrationPrompts {
   action?(): Promise<IntegrationAction>;
   capability(choices: { value: string; name: string }[]): Promise<string>;
   provider(choices: { value: string; name: string }[]): Promise<string>;
+  agent?(choices: { value: string; name: string }[]): Promise<string>;
   agents(choices: { value: string; name: string; checked?: boolean }[]): Promise<string[]>;
   enabled(initial: boolean): Promise<boolean>;
   activation(initial: ActivationPolicy): Promise<ActivationPolicy>;
@@ -30,11 +33,16 @@ export interface IntegrationPrompts {
   permission?(
     operation: string,
     initial: "allowed" | "approval-required" | "prohibited",
+    minimum?: "allowed" | "approval-required" | "prohibited",
   ): Promise<"allowed" | "approval-required" | "prohibited">;
   fallbackType?(initial?: string): Promise<string>;
   fallbackDescription?(initial?: string): Promise<string>;
   mapExisting?(initial: boolean): Promise<boolean>;
   transport?(choices: { value: string; name: string }[]): Promise<string>;
+  bindingAction?(hasBinding: boolean): Promise<"bind" | "change" | "unbind">;
+  verificationScope?(): Promise<"all" | "capability" | "binding">;
+  customProvider?(ctx: FrameworkContext): Promise<CustomProviderInput>;
+  customCapability?(ctx: FrameworkContext): Promise<CustomCapabilityInput>;
   connectionReference(initial?: string): Promise<string>;
   /** Retained in the injectable test interface only; interactive flows never ask these. */
   connected?(initial: boolean): Promise<boolean>;
@@ -66,6 +74,7 @@ export const interactiveIntegrationPrompts: IntegrationPrompts = {
   }),
   capability: (choices) => select({ message: selection("Capability"), choices, theme: poimenPromptTheme }),
   provider: (choices) => select({ message: selection("Provider"), choices, theme: poimenPromptTheme }),
+  agent: (choices) => select({ message: selection("AI coding agent"), choices, theme: poimenPromptTheme }),
   agents: (choices) => checkbox({
     message: selection("Which enabled AI coding agents may use this capability"),
     choices,
@@ -89,16 +98,19 @@ export const interactiveIntegrationPrompts: IntegrationPrompts = {
     default: initial,
     theme: poimenPromptTheme,
   }),
-  permission: (operation, initial) => select({
+  permission: (operation, initial, minimum = "allowed") => {
+    const rank = { allowed: 0, "approval-required": 1, prohibited: 2 };
+    return select<"allowed" | "approval-required" | "prohibited">({
     message: selection(`Permission for ${operation}`),
     default: initial,
     choices: [
-      { value: "allowed", name: "Allowed" },
-      { value: "approval-required", name: "Approval required" },
-      { value: "prohibited", name: "Prohibited" },
-    ],
+      { value: "allowed" as const, name: "Allowed" },
+      { value: "approval-required" as const, name: "Approval required" },
+      { value: "prohibited" as const, name: "Prohibited" },
+    ].filter((choice) => rank[choice.value as keyof typeof rank] >= rank[minimum]),
     theme: poimenPromptTheme,
-  }),
+    });
+  },
   fallbackType: (initial) => input({
     message: question("Fallback type"),
     default: initial,
@@ -117,6 +129,96 @@ export const interactiveIntegrationPrompts: IntegrationPrompts = {
     theme: poimenPromptTheme,
   }),
   transport: (choices) => select({ message: selection("Transport"), choices, theme: poimenPromptTheme }),
+  bindingAction: (hasBinding) => select({
+    message: selection("Binding action"),
+    choices: hasBinding ? [
+      { value: "change", name: "Change binding" },
+      { value: "unbind", name: "Unbind" },
+    ] : [{ value: "bind", name: "Bind" }],
+    theme: poimenPromptTheme,
+  }),
+  verificationScope: () => select({
+    message: selection("Verification scope"),
+    choices: [
+      { value: "all", name: "All configured bindings" },
+      { value: "capability", name: "One capability" },
+      { value: "binding", name: "One capability and agent binding" },
+    ],
+    theme: poimenPromptTheme,
+  }),
+  customProvider: async (ctx) => {
+    const capability = await interactiveIntegrationPrompts.capability(Object.keys(ctx.integrationCatalog)
+      .map((value) => ({ value, name: display(value) })));
+    const id = await input({ message: question("Custom provider ID"), required: true, theme: poimenPromptTheme });
+    const displayName = await input({ message: question("Display name (optional)"), theme: poimenPromptTheme });
+    const supportedTransports = await checkbox({
+      message: selection("Supported transports"),
+      choices: ["native-integration", "cli", "mcp", "api"].map((value) => ({ value, name: display(value) })),
+      required: true,
+      validate: requireSelection,
+      theme: poimenPromptTheme,
+    });
+    const contractMarkdown = await input({
+      message: question("Provider contract Markdown (leave blank for a safe starter contract)"),
+      theme: poimenPromptTheme,
+    });
+    const confirmed = await confirm({
+      message: question("Confirm that no executable verifier is being supplied"),
+      default: false,
+      theme: poimenPromptTheme,
+    });
+    if (!confirmed) throw new CliError("Custom provider authoring cancelled. No files were changed.");
+    return { capability, id, displayName, supportedTransports, contractMarkdown };
+  },
+  customCapability: async () => {
+    const askList = async (label: string) => (await input({
+      message: question(`${label} (comma separated)`), required: true, theme: poimenPromptTheme,
+    })).split(",").map((value) => value.trim()).filter(Boolean);
+    const id = await input({ message: question("Capability ID"), required: true, theme: poimenPromptTheme });
+    const purpose = await input({ message: question("Purpose"), required: true, theme: poimenPromptTheme });
+    const neutralOperations = await askList("Neutral operations");
+    const prohibitedOperations = await askList("Prohibited operations");
+    const readBoundaries = await askList("Read boundaries");
+    const writeBoundaries = await askList("Write boundaries");
+    const defaultPermissions: CustomCapabilityInput["defaultPermissions"] = {};
+    for (const operation of [...new Set([...neutralOperations, ...prohibitedOperations])]) {
+      defaultPermissions[operation] = await interactiveIntegrationPrompts.permission!(operation, "prohibited");
+    }
+    const fallback = {
+      type: await interactiveIntegrationPrompts.fallbackType!(),
+      description: await interactiveIntegrationPrompts.fallbackDescription!(),
+    };
+    const normalizedEvidence = await askList("Normalized evidence fields");
+    const contextLoadingPolicy = await input({
+      message: question("Context-loading policy"), required: true, theme: poimenPromptTheme,
+    });
+    const securityBehavior = await input({
+      message: question("Security behavior"), required: true, theme: poimenPromptTheme,
+    });
+    const providers: CustomCapabilityInput["providers"] = [];
+    do {
+      const providerId = await input({ message: question("Provider ID"), required: true, theme: poimenPromptTheme });
+      const providerDisplayName = await input({ message: question("Provider display name (optional)"), theme: poimenPromptTheme });
+      const supportedTransports = await checkbox({
+        message: selection("Provider supported transports"),
+        choices: ["native-integration", "cli", "mcp", "api"].map((value) => ({ value, name: display(value) })),
+        required: true,
+        validate: requireSelection,
+        theme: poimenPromptTheme,
+      });
+      providers.push({ id: providerId, displayName: providerDisplayName, supportedTransports });
+    } while (await confirm({ message: question("Add another provider"), default: false, theme: poimenPromptTheme }));
+    const confirmed = await confirm({
+      message: question("Confirm that no executable verifier is being supplied"),
+      default: false,
+      theme: poimenPromptTheme,
+    });
+    if (!confirmed) throw new CliError("Custom capability authoring cancelled. No files were changed.");
+    return {
+      id, purpose, neutralOperations, prohibitedOperations, readBoundaries, writeBoundaries,
+      defaultPermissions, fallback, normalizedEvidence, contextLoadingPolicy, securityBehavior, providers,
+    };
+  },
   connectionReference: (initial) => input({
     message: question("Non-secret native connection reference (optional)"),
     default: initial,
@@ -165,7 +267,11 @@ export async function collectIntegrationConfiguration(
   if (advancedPolicy && await prompts.customizePolicy?.(false)) {
     if (prompts.permission) {
       for (const [operation, initial] of Object.entries<any>(permissions)) {
-        permissions[operation] = await prompts.permission(operation, initial);
+        permissions[operation] = await prompts.permission(
+          operation,
+          initial,
+          capabilityEntry.default_permissions?.[operation] ?? initial,
+        );
       }
     }
     if (prompts.fallbackType && prompts.fallbackDescription) {
@@ -187,27 +293,19 @@ export async function collectIntegrationConfiguration(
         ? await prompts.provider(capabilityEntry.providers.map(({ id }) => ({ value: id, name: display(id) })))
         : provider;
       const bindingProviderEntry = capabilityEntry.providers.find(({ id }) => id === bindingProvider)!;
-      const transports = bindingProviderEntry.supported_transports ?? ["native-integration"];
+      const transports = compatibleTransports(bindingProviderEntry, agent);
+      if (!transports.length) throw new Error(`No verified compatible transport is available for ${agent}/${capability}/${bindingProvider}.`);
       const transport = prompts.transport
         ? await prompts.transport(transports.map((value: string) => ({ value, name: display(value) })))
         : previous.transport ?? transports[0]!;
       const connectionReference = (await prompts.connectionReference(previous.connection_reference ?? undefined)).trim() || null;
       bindings.push({ agent, provider: bindingProvider, transport, connectionReference });
     }
-  } else {
-    for (const agent of agents) {
-      bindings.push({
-        agent,
-        provider,
-        transport: providerEntry.supported_transports?.[0] ?? "native-integration",
-        connectionReference: null,
-      });
-    }
   }
   return {
     capability,
     provider,
-    providers: [...new Set(bindings.map((binding) => binding.provider))],
+    providers: bindings.length ? [...new Set(bindings.map((binding) => binding.provider))] : [provider],
     agents,
     enabled,
     activation,

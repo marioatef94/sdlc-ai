@@ -78,6 +78,14 @@ and concise non-secret evidence. A check that cannot run remains pending or unav
 Manual declarations are `user-reported`, never automated evidence. Custom integrations
 default to `manual-review-required`.
 
+An explicit verification action always creates a latest attempt, including after `failed`,
+`passed`, or `unavailable`. The current-result fields are replaced by that attempt and the
+evidence states when it supersedes the prior current result; Poimen does not imply a
+verification history. A successful `claude mcp get <connection-reference>` proves only the
+facts explicitly present in trustworthy output. A connected response alone records
+`connected: true` but leaves authentication, availability, provider/capability matching, and
+complete verification unproved.
+
 Separation of facts (never collapsed): a **configured** integration is not necessarily
 enabled; an **enabled** integration is not necessarily connected; a **connected**
 integration is not necessarily verified. Runtime states (`connected`, `authenticated`,
@@ -97,6 +105,15 @@ active phase, never permanent project configuration.
 Default behavior per lifecycle phase. Project policy (`project.yaml` per-capability
 `permissions`, e.g. `capabilities["issue-tracker"].permissions`) may be stricter; it
 may never be looser.
+
+The restriction order is `allowed < approval-required < prohibited`. Every trusted default
+operation must remain present, unknown operations are rejected, and an override may move only
+to the right. Both interactive choices and composition/semantic validation enforce this.
+
+Provider-wide `supported_transports` is not binding compatibility. A binding also requires a
+declared `supported_bindings[agent]` transport for the exact
+agent/capability/provider/transport combination. Undeclared combinations are unavailable and
+blocked; custom providers do not inherit compatibility from built-ins.
 
 | Phase | Issue tracker | Source control | Cloud | Design | Browser testing |
 |---|---|---|---|---|---|

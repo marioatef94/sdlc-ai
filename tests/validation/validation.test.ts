@@ -108,7 +108,11 @@ describe("semantic validation (layer 3)", () => {
           "antigravity-cli": { enabled: true },
           "github-copilot": { enabled: true },
         },
-        capabilities: { "issue-tracker": { enabled: false, provider: "atlassian" } },
+        capabilities: { "issue-tracker": {
+          enabled: false,
+          provider: "atlassian",
+          permissions: ctx.integrationCatalog["issue-tracker"]!.default_permissions,
+        } },
         profiles: { enabled: ["aws-typescript-cdk"] },
       }),
     ).not.toThrow();

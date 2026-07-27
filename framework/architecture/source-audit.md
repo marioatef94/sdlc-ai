@@ -403,3 +403,76 @@ and D-022.
   local binding and human-confirmed classification.
 - Runtime-detector state and remote-CI investigation remain outside this correction, as
   explicitly deferred. No remote CI run was started or inspected.
+
+---
+
+## Audit 2026-07-27 — integration-management focused correction
+
+Source baseline: branch `dev`, commit `2e42c7fbc17355c64df0acb96ae994e77dbe9d25`.
+The worktree already contained the integration correction when inspected; those changes were
+preserved and completed in place. The repo-local `.poimen-project/project.yaml` and `.poimen/`
+control directories referenced by `AGENTS.md` were absent, so no generated task manifest,
+expanded guardrail selection, or project knowledge index was available for inspection.
+
+### Current-state findings
+
+- **INSPECTED** — integration management now has focused configure, edit-policy, bind/change/
+  unbind, scoped verify, disable, remove, custom-provider, and custom-capability flows.
+- **INSPECTED** — custom definitions are project-scoped YAML and Markdown, cannot define
+  executable verifiers, default to manual review, reject built-in collisions, and confine
+  contract paths to the active project integration directory.
+- **INSPECTED** — permission overrides preserve or strengthen trusted defaults; required and
+  known operations are validated in composition and persisted semantic validation.
+- **INSPECTED** — bindings require exact agent/capability/provider/transport compatibility;
+  changes reset current verification state and explicit verification retries prior failures.
+- **INSPECTED** — integration writes are reread and schema-, semantic-, verification-integrity-,
+  identity-, and workspace-validated; supported writes roll back on persisted validation failure.
+- **INSPECTED** — setup lists status only for detected agents and summarizes unavailable catalog
+  entries without exposing them as choices.
+- **INSPECTED** — D-023 and D-024 use the authoritative `approved` decision status without
+  changing their substance.
+
+### Files changed
+
+`README.md`; `framework/adapters/adapter-contract.md`;
+`framework/architecture/decision-log.md`; this immutable audit entry;
+`framework/conformance/config.md`; `framework/integrations/catalog.yaml`;
+`framework/onboarding/config-command.md`; `framework/onboarding/verification.md`;
+`framework/schemas/integration-extension-catalog.schema.json`;
+`src/commands/config-command.ts`; `src/commands/setup-command.ts`;
+`src/integrations/configuration.ts`; `src/integrations/custom-authoring.ts`;
+`src/integrations/project-catalog.ts`; `src/integrations/verification.ts`;
+`src/materialization/executor.ts`; `src/types/index.ts`;
+`src/ui/integration-prompts.ts`; `src/validation/semantic-validator.ts`;
+`tests/integrations/configuration.test.ts`;
+`tests/integrations/custom-authoring.test.ts`;
+`tests/integrations/post-write-validation.test.ts`; `tests/setup/setup.test.ts`;
+and `tests/validation/validation.test.ts`.
+
+### Validation evidence
+
+| Command or inspection | Status | Exact outcome |
+|---|---|---|
+| `npm ci` | EXECUTED-PASS | Exit 0; 94 packages installed, 95 audited, 0 vulnerabilities. |
+| Initial focused integration/setup/validation run | EXECUTED-FAIL | 61/62 tests passed; the Windows junction fixture attempted to create a link before its parent directory existed, so production validation was not reached. |
+| Focused integration/setup/validation run after fixture correction | EXECUTED-PASS | 5 files, 63 tests passed. |
+| `npm run build` | EXECUTED-PASS | Exit 0; `tsc -p tsconfig.json` completed without diagnostics. |
+| `npm test` | EXECUTED-PASS | Exit 0; 22 files, 226 tests passed. |
+| `npm run test:package` | EXECUTED-PASS | Offline packed install passed; isolated dry-run made zero writes. |
+| Final `git diff --check` | EXECUTED-PASS | Exit 0 after this audit append; line-ending conversion notices only. |
+| Native interactive `poimen setup` and `poimen config --integration` journeys | UNAVAILABLE | The execution channel was non-interactive; prompt journeys used deterministic injected prompts and disposable repositories. |
+| Native MCP/CLI/plugin/API configuration and real authentication checks | UNAVAILABLE | Not executed; no native configuration or credentials were modified. |
+| Remote CI | UNAVAILABLE | No workflow was started or inspected for this uncommitted worktree. |
+
+### Evidence limitations and remaining limitations
+
+- Automated tests exercised disposable-repo authoring, cancellation, dry-run, ownership
+  boundaries, compatibility, verification transitions, path traversal/junction rejection, and
+  persisted rollback; they are not evidence of native interactive rendering.
+- Native Claude MCP output semantics were tested with deterministic command evidence only. No
+  real connection, authentication, provider identity, capability coverage, or operation
+  permission was claimed.
+- Custom providers without explicit `supported_bindings` remain conservatively unavailable for
+  binding; project declarations do not infer native agent support.
+- No commit, push, publication, pull request, deployment, merge, or native integration mutation
+  was performed.

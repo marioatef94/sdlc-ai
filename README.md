@@ -22,7 +22,12 @@ use the same collect, validate, review, confirm, apply, and post-write validatio
 From a workspace control repo, `poimen config --manage-repos` interactively registers
 additional repos without replacing the existing workspace registry or local bindings.
 `poimen config --integration` opens action-based integration management for
-provider-neutral policy, per-agent non-secret bindings, and evidence-based verification.
+provider-neutral policy, per-agent non-secret bindings, scoped evidence-based verification,
+and project-scoped declarative custom providers/capabilities. Each action has a focused
+preview: policy editing does not ask for connection details; bind/change/unbind touches only
+the selected Poimen-owned local binding; disable preserves bindings; remove deletes only
+Poimen policy and bindings. Custom definitions are YAML/Markdown only, remain under the
+active project integration directory, and always require manual review.
 Poimen never stores credentials or automatically
 changes MCP installation, authentication, activation, or permissions.
 

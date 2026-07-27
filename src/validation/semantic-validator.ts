@@ -1,4 +1,5 @@
 import { AdapterDescriptor, FrameworkContext, ValidationFailure } from "../types/index.js";
+import { compatibleTransports } from "../integrations/configuration.js";
 
 /**
  * Layer 3: cross-document semantic validation, implementing the checks of
@@ -27,6 +28,22 @@ export function validateProjectMembership(ctx: FrameworkContext, project: any): 
       for (const agent of cap?.allowed_agents ?? cap?.agents ?? []) {
         if (!project.ai_agents?.[agent]?.enabled) {
           problems.push(`project-integration-agent-membership: agent "${agent}" is not enabled for capability "${capId}"`);
+        }
+      }
+      const defaults = catalogCap.default_permissions ?? {};
+      const permissions = cap?.permissions ?? {};
+      for (const operation of Object.keys(permissions)) {
+        if (!(operation in defaults)) {
+          problems.push(`project-integration-permission-membership: unknown operation "${operation}" for capability "${capId}"`);
+        }
+      }
+      for (const [operation, baseline] of Object.entries<string>(defaults)) {
+        const value = permissions[operation];
+        const rank: Record<string, number> = { allowed: 0, "approval-required": 1, prohibited: 2 };
+        if (value == null) {
+          problems.push(`project-integration-permission-membership: required operation "${operation}" is missing for capability "${capId}"`);
+        } else if ((rank[value] ?? -1) < (rank[baseline] ?? -1)) {
+          problems.push(`project-integration-permission-non-weakening: permission "${operation}" cannot be weakened from "${baseline}" to "${value}"`);
         }
       }
     }
@@ -107,6 +124,8 @@ export function validateLocalMembership(ctx: FrameworkContext, local: any): void
         problems.push(`local-integration-provider-membership: unknown provider "${binding.provider}" for capability "${capId}"`);
       } else if (!(provider.supported_transports ?? []).includes(binding.transport)) {
         problems.push(`local-integration-transport-membership: unsupported transport "${binding.transport}" for "${capId}/${binding.provider}"`);
+      } else if (!compatibleTransports(provider, agentId).includes(binding.transport)) {
+        problems.push(`local-integration-binding-membership: unsupported combination "${agentId}/${capId}/${binding.provider}/${binding.transport}"`);
       }
       if (binding.verification_status === "passed" &&
           (!binding.connected || !binding.authenticated || !binding.available ||

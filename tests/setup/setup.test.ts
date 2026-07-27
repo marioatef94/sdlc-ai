@@ -309,6 +309,9 @@ describe("poimen setup", () => {
     expect(choices.find((choice) => choice.value === "gemini-cli")?.checked).toBe(false);
     expect(choices.find((choice) => choice.value === "antigravity-cli")).toBeUndefined();
     expect(choices.find((choice) => choice.value === "github-copilot")).toBeUndefined();
+    expect(t.output.join("\n")).not.toContain("Antigravity CLI not available");
+    expect(t.output.join("\n")).not.toContain("GitHub Copilot not available");
+    expect(t.output.join("\n")).toContain("2 supported AI coding agents were not detected.");
     expect(t.output.join("\n")).not.toContain("\u001b[");
   });
 

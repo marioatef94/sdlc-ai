@@ -345,7 +345,7 @@ runtime verification failure remains pending and never blocks configuration mate
 id: D-021
 category: onboarding
 type: behavioral
-status: accepted
+status: approved
 date: 2026-07-23
 implementation_status: implemented, subject to human review
 ```
@@ -362,7 +362,7 @@ machine-local state. Terminal colors are semantic and optional; `NO_COLOR`, CI, 
 terminals, and non-interactive output remain readable. Repo onboarding and HTML journey
 work remain deferred.
 
-Correction note (2026-07-23): the accepted decision is unchanged. Implementation now handles
+Correction note (2026-07-23): the approved decision is unchanged. Implementation now handles
 prompt aborts as zero-write cancellation, labels effective setup values separately from
 planned file changes, requires prompts for low-confidence identity fallbacks, and restores
 the previously deleted internal CI workflow. GitHub execution remains pending until pushed.
@@ -373,7 +373,7 @@ the previously deleted internal CI workflow. GitHub execution remains pending un
 id: D-022
 category: onboarding
 type: behavioral
-status: accepted
+status: approved
 date: 2026-07-23
 implementation_status: implemented, subject to human review
 ```
@@ -403,7 +403,7 @@ the superseded workspace command module, `src/workspace/repo-registration.ts`,
 id: D-023
 category: integrations
 type: structural
-status: accepted
+status: approved
 date: 2026-07-26
 implementation_status: implemented, subject to validation evidence
 ```
@@ -419,13 +419,19 @@ management uses `poimen config --integration`; the former option is removed rath
 retained as an alias. Poimen does not install, authenticate, enable, disable, or mutate
 native agent integrations.
 
+Project permission policy may only preserve or strengthen trusted framework defaults in the
+order `allowed < approval-required < prohibited`. Provider transport support is necessary
+but insufficient for a binding: an explicit agent/capability/provider/transport compatibility
+entry is also required. Project-scoped contract paths are normalized relative Markdown files
+confined to the active project integration directory.
+
 ## D-024 — Current AI coding-agent adapter scope and display naming
 
 ```yaml
 id: D-024
 category: adapters
 type: foundational
-status: accepted
+status: approved
 date: 2026-07-26
 supersedes: D-003
 implementation_status: implemented, subject to validation evidence

@@ -45,6 +45,49 @@ export interface IntegrationComposition {
   configured: IntegrationConfigurationInput[];
 }
 
+export interface IntegrationPolicyEditInput {
+  capability: string;
+  enabled: boolean;
+  activation: ActivationPolicy;
+  classification: ProjectRequirement;
+  agents: string[];
+  permissions: Record<string, "allowed" | "approval-required" | "prohibited">;
+  fallback: string | { type: string; description: string } | null;
+}
+
+const PERMISSION_RANK = { allowed: 0, "approval-required": 1, prohibited: 2 } as const;
+
+export function compatibleTransports(provider: any, agent: string): string[] {
+  const declared = provider?.supported_bindings?.[agent];
+  if (!Array.isArray(declared)) return [];
+  return declared.filter((transport: string) => provider.supported_transports?.includes(transport));
+}
+
+export function assertPermissionNonWeakening(capability: string, trusted: any, proposed: any): void {
+  const defaults = trusted?.default_permissions ?? {};
+  const required = Object.keys(defaults);
+  for (const operation of Object.keys(proposed ?? {})) {
+    if (!(operation in defaults)) {
+      throw new CliError(`Unknown permission operation "${operation}" for "${capability}". No files were changed.`);
+    }
+  }
+  for (const operation of required) {
+    if (!(operation in (proposed ?? {}))) {
+      throw new CliError(`Required permission "${operation}" is missing for "${capability}". No files were changed.`);
+    }
+    const baseline = defaults[operation] as keyof typeof PERMISSION_RANK;
+    const value = proposed[operation] as keyof typeof PERMISSION_RANK;
+    if (!(value in PERMISSION_RANK)) {
+      throw new CliError(`Invalid permission "${value}" for "${operation}". No files were changed.`);
+    }
+    if (PERMISSION_RANK[value] < PERMISSION_RANK[baseline]) {
+      throw new CliError(
+        `Permission "${operation}" cannot be weakened from "${baseline}" to "${value}". No files were changed.`,
+      );
+    }
+  }
+}
+
 export function composeIntegrationPolicyAction(
   target: TargetRepoContext,
   ns: NamespaceContext,
@@ -78,6 +121,82 @@ export function composeIntegrationPolicyAction(
     local: nextLocal,
     configured: [],
   };
+}
+
+export function composeIntegrationPolicyEdit(
+  ctx: FrameworkContext,
+  target: TargetRepoContext,
+  ns: NamespaceContext,
+  plan: Plan,
+  raw: IntegrationPolicyEditInput,
+): IntegrationComposition {
+  const projectRel = projectPath(ns, "project.yaml");
+  const localRel = localPath(ns, "config.yaml");
+  const nextProject = structuredClone(effectiveDocument(target, plan, projectRel));
+  const nextLocal = structuredClone(effectiveDocument(target, plan, localRel));
+  const policy = nextProject.capabilities?.[raw.capability];
+  const catalog = ctx.integrationCatalog[raw.capability];
+  if (!policy || !catalog) throw new CliError(`Integration "${raw.capability}" is not configured. No files were changed.`);
+  const enabledAgents = new Set(Object.entries<any>(nextProject.ai_agents ?? {})
+    .filter(([, value]) => value?.enabled).map(([id]) => id));
+  const agents = [...new Set(raw.agents)];
+  if (!agents.length || agents.some((agent) => !enabledAgents.has(agent))) {
+    throw new CliError(`Integration "${raw.capability}" must allow enabled AI coding agents only. No files were changed.`);
+  }
+  assertPermissionNonWeakening(raw.capability, catalog, raw.permissions);
+  policy.enabled = raw.enabled;
+  policy.activation = raw.enabled ? raw.activation : "disabled";
+  policy.project_requirement = raw.classification;
+  policy.allowed_agents = agents;
+  policy.permissions = structuredClone(raw.permissions);
+  policy.fallback = normalizeFallback(raw.fallback, catalog.default_fallback);
+  const bindings = nextLocal.integrations?.[raw.capability]?.bindings;
+  if (bindings) {
+    for (const agent of Object.keys(bindings)) if (!agents.includes(agent)) delete bindings[agent];
+  }
+  return compositionFromDocuments(target, ns, plan, nextProject, nextLocal, "edit integration policy");
+}
+
+export function composeIntegrationBinding(
+  ctx: FrameworkContext,
+  target: TargetRepoContext,
+  ns: NamespaceContext,
+  plan: Plan,
+  capability: string,
+  agent: string,
+  action: "bind" | "change" | "unbind",
+  binding?: Omit<IntegrationBindingInput, "agent">,
+): IntegrationComposition {
+  const project = structuredClone(effectiveDocument(target, plan, projectPath(ns, "project.yaml")));
+  const local = structuredClone(effectiveDocument(target, plan, localPath(ns, "config.yaml")));
+  const policy = project.capabilities?.[capability];
+  if (!policy) throw new CliError(`Integration "${capability}" is not configured. No files were changed.`);
+  if (!(policy.allowed_agents ?? []).includes(agent) || !project.ai_agents?.[agent]?.enabled) {
+    throw new CliError(`Agent "${agent}" is not enabled and allowed for "${capability}". No files were changed.`);
+  }
+  local.integrations ??= {};
+  local.integrations[capability] ??= { bindings: {} };
+  local.integrations[capability].bindings ??= {};
+  if (action === "unbind") {
+    delete local.integrations[capability].bindings[agent];
+  } else {
+    if (!binding) throw new CliError("Binding details are required. No files were changed.");
+    const provider = ctx.integrationCatalog[capability]?.providers.find((entry: any) => entry.id === binding.provider);
+    if (!provider || !(policy.providers ?? []).includes(binding.provider)) {
+      throw new CliError(`Provider "${binding.provider}" is not configured for "${capability}". No files were changed.`);
+    }
+    if (!compatibleTransports(provider, agent).includes(binding.transport)) {
+      throw new CliError(
+        `Binding "${agent}/${capability}/${binding.provider}/${binding.transport}" is not a verified compatible combination. No files were changed.`,
+      );
+    }
+    const reference = binding.connectionReference?.trim() || null;
+    if (reference && looksSecret(reference)) {
+      throw new CliError("Connection reference looks like credential material. Store only a non-secret native connection name. No files were changed.");
+    }
+    local.integrations[capability].bindings[agent] = pendingBinding(binding.provider, binding.transport, reference);
+  }
+  return compositionFromDocuments(target, ns, plan, project, local, `${action} one Poimen-owned agent binding`);
 }
 
 export function composeIntegrationVerification(
@@ -129,7 +248,13 @@ export function composeIntegrationConfiguration(
     if (!defaultProviderEntry) {
       throw new CliError(`Provider "${provider}" does not support capability "${capability}". No files were changed.`);
     }
-    const selectedProviders = [...new Set(raw.providers ?? raw.bindings?.map((binding) => binding.provider) ?? [provider])];
+    const selectedProviders = [...new Set(
+      raw.providers?.length
+        ? raw.providers
+        : raw.bindings?.length
+          ? raw.bindings.map((binding) => binding.provider)
+          : [provider],
+    )];
     if (!selectedProviders.length || selectedProviders.some((id) => !catalog.providers.some((entry: any) => entry.id === id))) {
       throw new CliError(`Integration "${capability}" references an unsupported provider. No files were changed.`);
     }
@@ -149,6 +274,7 @@ export function composeIntegrationConfiguration(
     if (Object.keys(permissions).length === 0) {
       throw new CliError(`Integration "${capability}" has no trusted permission defaults. No files were changed.`);
     }
+    assertPermissionNonWeakening(capability, catalog, permissions);
     const fallback = normalizeFallback(raw.fallback, catalog.default_fallback);
     if (raw.classification === "required" && !fallback) {
       throw new CliError(`Required integration "${capability}" needs a valid fallback policy. No files were changed.`);
@@ -173,7 +299,7 @@ export function composeIntegrationConfiguration(
     const requestedBindings = raw.bindings ?? agents.map((agent) => ({
       agent,
       provider,
-      transport: defaultProviderEntry.supported_transports?.[0] ?? "native-integration",
+      transport: compatibleTransports(defaultProviderEntry, agent)[0] ?? "unavailable",
       connectionReference: raw.connectionReference,
     }));
     const bindings: Record<string, any> = { ...(existingState.bindings ?? {}) };
@@ -187,6 +313,11 @@ export function composeIntegrationConfiguration(
       const bindingProviderEntry = catalog.providers.find((entry: any) => entry.id === binding.provider)!;
       if (!(bindingProviderEntry.supported_transports ?? []).includes(binding.transport)) {
         throw new CliError(`Transport "${binding.transport}" is not supported by provider "${binding.provider}". No files were changed.`);
+      }
+      if (!compatibleTransports(bindingProviderEntry, binding.agent).includes(binding.transport)) {
+        throw new CliError(
+          `Binding "${binding.agent}/${capability}/${binding.provider}/${binding.transport}" is not a verified compatible combination. No files were changed.`,
+        );
       }
       const reference = binding.connectionReference?.trim() || null;
       if (reference && looksSecret(reference)) {
@@ -289,6 +420,28 @@ function updatedEntry(target: TargetRepoContext, original: PlanEntry, desiredCon
   const current = readTextIfExists(path.join(target.root, original.path));
   const action = current === undefined ? "CREATE" : current === desiredContent ? "NO_CHANGE" : "UPDATE";
   return { ...original, action, reason, ...(action === "NO_CHANGE" ? { desiredContent: undefined } : { desiredContent }) };
+}
+
+function compositionFromDocuments(
+  target: TargetRepoContext,
+  ns: NamespaceContext,
+  plan: Plan,
+  project: any,
+  local: any,
+  reason: string,
+): IntegrationComposition {
+  const projectRel = projectPath(ns, "project.yaml");
+  const localRel = localPath(ns, "config.yaml");
+  return {
+    plan: { entries: plan.entries.map((entry) => entry.path === projectRel
+      ? updatedEntry(target, entry, serializeProjectConfig(project), reason)
+      : entry.path === localRel
+        ? updatedEntry(target, entry, serializeLocalConfig(local), reason)
+        : entry) },
+    project,
+    local,
+    configured: [],
+  };
 }
 
 export function looksSecret(value: string): boolean {

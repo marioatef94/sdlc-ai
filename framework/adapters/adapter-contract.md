@@ -25,6 +25,11 @@ Copilot, the binding remains `pending`, `unavailable`, or
 `manual-review-required`; it is never marked passed from a prompt answer. Project-scoped
 custom definitions cannot add executable verifiers.
 
+Provider contracts declare transport support per adapter through `supported_bindings` (or an
+equivalent normalized field). General provider transport support is never copied across
+agents. Adapter descriptors and reviewed capability matrices are the evidence source; where
+native support has not been verified the combination is omitted and binding is blocked.
+
 ## What Every Adapter Descriptor Defines
 
 Each `.poimen/adapters/<agent-id>/adapter.yaml` describes:

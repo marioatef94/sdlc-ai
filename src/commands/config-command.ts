@@ -11,7 +11,7 @@ import {
 } from "../validation/semantic-validator.js";
 import { buildConfigPlan, planHasConflicts, planWrites, validatePlannedContent } from "../materialization/planner.js";
 import { planRuntimeSnapshot } from "../materialization/runtime-snapshot.js";
-import { applyPlan } from "../materialization/executor.js";
+import { applyPlan, applyPlanWithValidation } from "../materialization/executor.js";
 import { renderPreview } from "../ui/preview.js";
 import { AgentDetection } from "../config/local-config.js";
 import { DEFAULT_NAMESPACE_ID, NamespaceContext, buildNamespaceContext, validateNamespaceId } from "../framework/namespace.js";
@@ -40,8 +40,11 @@ import {
 } from "../ui/integration-prompts.js";
 import {
   composeIntegrationConfiguration,
+  composeIntegrationBinding,
+  composeIntegrationPolicyEdit,
   composeIntegrationPolicyAction,
   composeIntegrationVerification,
+  compatibleTransports,
   type IntegrationConfigurationInput,
 } from "../integrations/configuration.js";
 import { verifyIntegrationBindings } from "../integrations/verification.js";
@@ -52,6 +55,7 @@ import {
 } from "../ui/model-prompts.js";
 import { composeModelMappings, type ModelMappingInput } from "../models/configuration.js";
 import { withProjectIntegrationCatalog } from "../integrations/project-catalog.js";
+import { composeCustomCapability, composeCustomProvider } from "../integrations/custom-authoring.js";
 
 export interface ConfigOptions {
   agent: string[];
@@ -205,27 +209,112 @@ async function runIntegrationManagement(
   ] };
   const action = await prompts.action?.() ?? "configure";
   if (action === "custom-provider" || action === "custom-capability") {
-    deps.out(`Declare the custom integration in ${projectPath(ns, "integrations/catalog.yaml")}.`);
-    deps.out("Definitions are YAML/Markdown data only; project code and executable verifiers are prohibited.");
-    deps.out("No files were changed.");
+    const customPlan = action === "custom-provider"
+      ? composeCustomProvider(ctx, target, ns, await requiredPrompt(prompts.customProvider, "custom provider")(ctx))
+      : composeCustomCapability(ctx, target, ns, await requiredPrompt(prompts.customCapability, "custom capability")(ctx));
+    deps.out("Preview");
+    renderPreview(customPlan, deps.out);
+    if (opts.dryRun) return (deps.out("Dry run: no files were changed."), 0);
+    const approved = opts.yes
+      ? (deps.out("Confirmation skipped via --yes; no executable verifier is permitted."), true)
+      : await deps.confirm("Save these declarative custom integration files? [y/N]");
+    if (!approved) return (deps.out("Configuration cancelled."), deps.out("No files were changed."), 1);
+    const written = applyPlanWithValidation(target, customPlan, () => {
+      const persistedCtx = withProjectIntegrationCatalog(ctxOverride ?? loadFramework(), target.root, ns);
+      validatePersistedIntegration(target, ns, persistedCtx);
+    });
+    deps.out("Result");
+    deps.out(`Applied and validated ${written} declarative YAML/Markdown file change(s).`);
+    deps.out("Custom integrations require manual review and cannot provide automated verification logic.");
     return 0;
   }
   deps.out("Required user decisions");
   let composition;
   if (action === "verify") {
+    const scope = await prompts.verificationScope?.() ?? "all";
+    let selected: { capability?: string; agent?: string } | undefined;
+    if (scope !== "all") {
+      const configured = Object.keys(project.capabilities ?? {});
+      const capability = await prompts.capability(configured.map((value) => ({ value, name: value })));
+      selected = { capability };
+      if (scope === "binding") {
+        const bindings = Object.keys(local.integrations?.[capability]?.bindings ?? {});
+        if (!bindings.length) throw new CliError(`Integration "${capability}" has no configured bindings. No files were changed.`);
+        selected.agent = await requiredPrompt(prompts.agent, "agent")(
+          bindings.map((value) => ({ value, name: String(ctx.adapterCatalog[value]?.product ?? value) })),
+        );
+      }
+    }
     composition = composeIntegrationVerification(
       target,
       ns,
       base,
-      verifyIntegrationBindings(ctx, local, deps, deps.now()),
+      verifyIntegrationBindings(ctx, local, deps, deps.now(), selected),
     );
   } else if (action === "disable" || action === "remove") {
     const configured = Object.keys(project.capabilities ?? {});
     const capability = await prompts.capability(configured.map((value) => ({ value, name: value })));
     composition = composeIntegrationPolicyAction(target, ns, base, capability, action);
+  } else if (action === "bind") {
+    const configured = Object.keys(project.capabilities ?? {});
+    const capability = await prompts.capability(configured.map((value) => ({ value, name: value })));
+    const policy = project.capabilities[capability];
+    const allowed = (policy.allowed_agents ?? []).filter((agent: string) => project.ai_agents?.[agent]?.enabled);
+    const agent = await requiredPrompt(prompts.agent, "agent")(
+      allowed.map((value: string) => ({ value, name: String(ctx.adapterCatalog[value]?.product ?? value) })),
+    );
+    const hasBinding = Boolean(local.integrations?.[capability]?.bindings?.[agent]);
+    const bindingAction = await requiredPrompt(prompts.bindingAction, "binding action")(hasBinding);
+    if (bindingAction === "unbind") {
+      composition = composeIntegrationBinding(ctx, target, ns, base, capability, agent, "unbind");
+    } else {
+      const providers = ctx.integrationCatalog[capability]!.providers.filter((provider: any) =>
+        (policy.providers ?? []).includes(provider.id) && compatibleTransports(provider, agent).length);
+      if (!providers.length) throw new CliError(`No verified compatible provider is available for "${capability}/${agent}". No files were changed.`);
+      const provider = await prompts.provider(providers.map((entry: any) => ({ value: entry.id, name: entry.display_name ?? entry.id })));
+      const providerEntry = providers.find((entry: any) => entry.id === provider)!;
+      const transport = await requiredPrompt(prompts.transport, "transport")(
+        compatibleTransports(providerEntry, agent).map((value) => ({ value, name: value })),
+      );
+      const reference = await prompts.connectionReference(
+        local.integrations?.[capability]?.bindings?.[agent]?.connection_reference ?? undefined,
+      );
+      composition = composeIntegrationBinding(ctx, target, ns, base, capability, agent, bindingAction, {
+        provider, transport, connectionReference: reference,
+      });
+    }
+  } else if (action === "edit-policy") {
+    const configured = Object.keys(project.capabilities ?? {});
+    const capability = await prompts.capability(configured.map((value) => ({ value, name: value })));
+    const policy = project.capabilities[capability];
+    const catalog = ctx.integrationCatalog[capability];
+    if (!catalog) throw new CliError(`Unknown integration capability "${capability}". No files were changed.`);
+    const allowed = await prompts.agents(agents.map((value) => ({
+      value, name: String(ctx.adapterCatalog[value]?.product ?? value),
+      checked: (policy.allowed_agents ?? []).includes(value),
+    })));
+    const enabled = await prompts.enabled(policy.enabled);
+    const activation = enabled ? await prompts.activation(policy.activation ?? "on-demand") : "disabled";
+    const classification = await prompts.classification(policy.project_requirement ?? "optional");
+    const permissions = structuredClone(policy.permissions ?? catalog.default_permissions);
+    for (const [operation, initial] of Object.entries<any>(permissions)) {
+      if (prompts.permission) permissions[operation] = await prompts.permission(
+        operation, initial, catalog.default_permissions[operation],
+      );
+    }
+    let fallback = structuredClone(policy.fallback ?? catalog.default_fallback);
+    if (prompts.fallbackType && prompts.fallbackDescription) {
+      fallback = {
+        type: await prompts.fallbackType(fallback?.type),
+        description: await prompts.fallbackDescription(fallback?.description),
+      };
+    }
+    composition = composeIntegrationPolicyEdit(ctx, target, ns, base, {
+      capability, enabled, activation, classification, agents: allowed, permissions, fallback,
+    });
   } else {
     while (true) {
-      inputs.push(await collectIntegrationConfiguration(ctx, agents, prompts, true, project, local));
+      inputs.push(await collectIntegrationConfiguration(ctx, agents, prompts, false, project, local));
       if (!await prompts.addAnother(false)) break;
     }
     composition = composeIntegrationConfiguration(ctx, target, ns, base, inputs, deps.now());
@@ -249,7 +338,10 @@ async function runIntegrationManagement(
     deps.out("No files were changed.");
     return 1;
   }
-  const written = applyPlan(target, composition.plan);
+  const written = applyPlanWithValidation(target, composition.plan, () => {
+    const persistedCtx = withProjectIntegrationCatalog(ctxOverride ?? loadFramework(), target.root, ns);
+    validatePersistedIntegration(target, ns, persistedCtx);
+  });
   deps.out("Result");
   deps.out(`Applied ${written} file change(s).`);
   deps.out("No credentials, MCP installation, authentication, or native permissions were changed.");
@@ -257,6 +349,25 @@ async function runIntegrationManagement(
   deps.out("Recommended next step");
   deps.out("Complete any missing installation/authentication in the selected native AI coding agent, then rerun verification.");
   return 0;
+}
+
+function requiredPrompt<T extends (...args: any[]) => Promise<any>>(
+  prompt: T | undefined,
+  label: string,
+): T {
+  if (!prompt) throw new CliError(`The ${label} prompt is unavailable. No files were changed.`);
+  return prompt;
+}
+
+function validatePersistedIntegration(
+  target: TargetRepoContext,
+  ns: NamespaceContext,
+  ctx: FrameworkContext,
+): void {
+  const project = parseYaml(fs.readFileSync(path.join(target.root, projectPath(ns, "project.yaml")), "utf8"));
+  const local = parseYaml(fs.readFileSync(path.join(target.root, localPath(ns, "config.yaml")), "utf8"));
+  const manifest = parseYaml(fs.readFileSync(path.join(target.root, runtimePath(ns, "manifest.yaml")), "utf8"));
+  validateWorkspaceRegistrationDocuments(ctx, ns, project, local, manifest);
 }
 
 async function runRepoManagement(

@@ -26,6 +26,12 @@ Common preconditions unless stated otherwise: a clean repo containing only
   capability and agent.
 - Cancellation and dry-run produce zero writes. Manual declarations cannot produce a
   passed verification result.
+- Project permissions preserve or strengthen every trusted default operation; unknown,
+  missing, or weakened operations fail before writes.
+- Bindings require exact agent/capability/provider/transport membership. Custom contracts
+  are existing regular Markdown files confined to the active project integration directory.
+- Integration success follows persisted reread plus schema, semantic, verification-integrity,
+  and identity validation; failed validation rolls back managed changes.
 
 ---
 

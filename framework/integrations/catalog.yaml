@@ -29,6 +29,10 @@ capabilities:
       - id: atlassian
         provider_contract: .poimen/integrations/issue-tracker/providers/atlassian.md
         supported_transports: [native-integration, cli, mcp, api]
+        supported_bindings:
+          claude-code: [mcp]
+          codex: [mcp]
+          gemini-cli: [mcp]
 
   source-control:
     id: source-control
@@ -50,6 +54,10 @@ capabilities:
       - id: github
         provider_contract: .poimen/integrations/source-control/providers/github.md
         supported_transports: [native-integration, cli, mcp, api]
+        supported_bindings:
+          claude-code: [mcp]
+          codex: [mcp]
+          gemini-cli: [mcp]
 
   cloud:
     id: cloud
@@ -69,6 +77,10 @@ capabilities:
       - id: aws
         provider_contract: .poimen/integrations/cloud/providers/aws.md
         supported_transports: [cli, mcp, api]
+        supported_bindings:
+          claude-code: [mcp]
+          codex: [mcp]
+          gemini-cli: [mcp]
 
   design:
     id: design
@@ -85,6 +97,10 @@ capabilities:
       - id: figma
         provider_contract: .poimen/integrations/design/providers/figma.md
         supported_transports: [mcp, api]
+        supported_bindings:
+          claude-code: [mcp]
+          codex: [mcp]
+          gemini-cli: [mcp]
 
   browser-testing:
     id: browser-testing
@@ -101,3 +117,7 @@ capabilities:
       - id: playwright
         provider_contract: .poimen/integrations/browser-testing/providers/playwright.md
         supported_transports: [cli, mcp]
+        supported_bindings:
+          claude-code: [mcp]
+          codex: [mcp]
+          gemini-cli: [mcp]

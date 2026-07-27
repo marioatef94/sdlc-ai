@@ -178,7 +178,8 @@ async function runSetupWizard(
     }),
     "AI coding-agent detection completed",
   );
-  for (const { presentation } of detections) {
+  for (const { detection, presentation } of detections) {
+    if (!detection.available) continue;
     deps.out(terminal.line(presentation.tone, presentation.text));
   }
   deps.out("");

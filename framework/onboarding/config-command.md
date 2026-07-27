@@ -35,6 +35,25 @@ authenticates, enables, disables, or changes native MCP permissions. `--yes` may
 the reviewed Poimen file confirmation; it never broadens filesystem, integration, MCP, or
 authentication authority.
 
+The actions are deliberately separate:
+
+- Configure a built-in integration loads trusted permission, fallback, activation, and
+  requirement defaults; advanced policy is asked only when explicitly selected.
+- Edit policy changes tracked enablement, activation, requirement, allowed agents,
+  non-weakening permissions, and fallback. It never asks for transport or connection data.
+- Bind/change/unbind changes only one Poimen-owned local agent binding. Unbind preserves the
+  tracked allowed-agent policy and never changes native configuration.
+- Verify targets all bindings, one capability, or one capability/agent binding. Previous
+  failure is never a reason to skip a new explicit attempt.
+- Disable writes only `enabled: false` and `activation: disabled`; bindings are preserved.
+- Remove deletes the selected tracked Poimen policy and its Poimen-owned local bindings only.
+- Add custom provider/capability authors declarative catalog YAML and starter Markdown
+  contracts under `{{paths.project}}/integrations/`.
+
+Every action follows collect → validate → preview → explicit confirmation → atomic apply →
+persisted reread → schema/semantic/integrity validation → result. Dry-run and cancellation
+write nothing. Success is printed only after persisted validation passes.
+
 Multiple agents may be enabled. Availability and verification are machine facts. No
 agent-selection precedence exists.
 

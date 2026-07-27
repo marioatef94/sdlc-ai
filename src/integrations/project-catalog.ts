@@ -58,6 +58,7 @@ export function withProjectIntegrationCatalog(
     extension,
     `Custom integration catalog validation failed: ${rel}`,
   );
+  validateContractPaths(extension, path.dirname(file));
   const merged = structuredClone(ctx.integrationCatalog);
 
   for (const [capabilityId, capability] of Object.entries<any>(extension.capabilities ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
@@ -111,6 +112,20 @@ function validateProviders(capability: string, providers: any): void {
         provider.supported_transports.some((value: unknown) => !["native-integration", "cli", "mcp", "api"].includes(String(value)))) {
       throw new CliError(`Custom provider "${provider.id}" has invalid supported_transports. No files were changed.`);
     }
+    if (provider.supported_bindings != null) {
+      if (!provider.supported_bindings || typeof provider.supported_bindings !== "object" ||
+          Array.isArray(provider.supported_bindings) || Object.keys(provider.supported_bindings).length === 0) {
+        throw new CliError(`Custom provider "${provider.id}" has invalid supported_bindings. No files were changed.`);
+      }
+      for (const [agent, transports] of Object.entries<any>(provider.supported_bindings)) {
+        if (!Array.isArray(transports) || transports.length === 0 ||
+            transports.some((transport: unknown) => !provider.supported_transports.includes(transport))) {
+          throw new CliError(
+            `Custom provider "${provider.id}" has invalid compatibility for agent "${agent}". No files were changed.`,
+          );
+        }
+      }
+    }
   }
 }
 
@@ -143,5 +158,45 @@ function rejectExecutableContent(value: unknown, rel: string, key = ""): void {
 function assertId(value: unknown, kind: string): asserts value is string {
   if (typeof value !== "string" || !ID.test(value)) {
     throw new CliError(`Invalid custom ${kind} ID "${String(value)}". No files were changed.`);
+  }
+}
+
+function validateContractPaths(extension: any, integrationRoot: string): void {
+  const paths: Array<{ field: string; value: unknown }> = [];
+  for (const capability of Object.values<any>(extension.capabilities ?? {})) {
+    if (capability.capability_contract != null) {
+      paths.push({ field: "capability_contract", value: capability.capability_contract });
+    }
+    for (const provider of capability.providers ?? []) {
+      if (provider.provider_contract != null) {
+        paths.push({ field: "provider_contract", value: provider.provider_contract });
+      }
+    }
+  }
+  for (const providers of Object.values<any>(extension.providers ?? {})) {
+    for (const provider of providers ?? []) {
+      if (provider.provider_contract != null) {
+        paths.push({ field: "provider_contract", value: provider.provider_contract });
+      }
+    }
+  }
+  const rootReal = fs.realpathSync(integrationRoot);
+  for (const contract of paths) {
+    if (typeof contract.value !== "string" || path.isAbsolute(contract.value) ||
+        contract.value.includes("\\") || contract.value.split("/").includes("..") ||
+        !contract.value.endsWith(".md")) {
+      throw new CliError(
+        `Custom ${contract.field} must be a normalized relative Markdown path inside the project integration directory. No files were changed.`,
+      );
+    }
+    const absolute = path.resolve(integrationRoot, contract.value);
+    if (!(absolute === rootReal || absolute.startsWith(rootReal + path.sep)) || !fs.existsSync(absolute)) {
+      throw new CliError(`Custom ${contract.field} does not resolve to an existing internal file: ${contract.value}. No files were changed.`);
+    }
+    const stat = fs.statSync(absolute);
+    const real = fs.realpathSync(absolute);
+    if (!stat.isFile() || !(real === rootReal || real.startsWith(rootReal + path.sep))) {
+      throw new CliError(`Custom ${contract.field} escapes the project integration directory: ${contract.value}. No files were changed.`);
+    }
   }
 }

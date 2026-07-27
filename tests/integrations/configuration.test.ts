@@ -3,7 +3,14 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse as parseYaml, stringify as yaml } from "yaml";
 import { runConfigCommand } from "../../src/commands/config-command.js";
-import { composeIntegrationConfiguration, type IntegrationConfigurationInput } from "../../src/integrations/configuration.js";
+import {
+  assertPermissionNonWeakening,
+  composeIntegrationBinding,
+  composeIntegrationConfiguration,
+  composeIntegrationPolicyAction,
+  composeIntegrationPolicyEdit,
+  type IntegrationConfigurationInput,
+} from "../../src/integrations/configuration.js";
 import { buildNamespaceContext } from "../../src/framework/namespace.js";
 import { loadFramework } from "../../src/config/framework-loader.js";
 import { cleanup, makeDeps, makeRepo, snapshot } from "../helpers.js";
@@ -46,7 +53,7 @@ describe("integration configuration integrity", () => {
       loadFramework(), { root }, buildNamespaceContext("poimen"), base(),
       [{ ...input(["claude-code", "codex"]), bindings: [
         { agent: "claude-code", provider: "github", transport: "mcp", connectionReference: "github-work" },
-        { agent: "codex", provider: "github", transport: "cli", connectionReference: "gh-default" },
+        { agent: "codex", provider: "github", transport: "mcp", connectionReference: "gh-default" },
       ] }], "2026-07-26T00:00:00Z",
     );
     expect(result.project.capabilities["source-control"].permissions).toMatchObject({
@@ -56,7 +63,7 @@ describe("integration configuration integrity", () => {
     });
     expect(Object.keys(result.local.integrations["source-control"].bindings)).toEqual(["claude-code", "codex"]);
     expect(result.local.integrations["source-control"].bindings.codex).toMatchObject({
-      transport: "cli",
+      transport: "mcp",
       connection_reference: "gh-default",
       verification_status: "pending",
     });
@@ -92,8 +99,9 @@ describe("integration configuration integrity", () => {
       [input()], "2026-07-26T00:00:00Z",
     );
     expect(result.local.integrations["source-control"].bindings["claude-code"]).toMatchObject({
-      verification_status: "manual-review-required",
-      verification_source: "legacy-reconciled",
+      transport: "mcp",
+      verification_status: "pending",
+      verification_source: "none",
     });
   });
 
@@ -130,7 +138,7 @@ describe("integration configuration integrity", () => {
     })).toThrow(/lacks automated evidence/);
   });
 
-  it("marks passed only when the trusted Claude native inspector executes successfully", () => {
+  it("records only the native connection fact proved by the Claude inspector", () => {
     const local = {
       agents: { "claude-code": { available: true } },
       integrations: { "source-control": { bindings: { "claude-code": {
@@ -157,11 +165,141 @@ describe("integration configuration integrity", () => {
     );
     expect(verified.integrations["source-control"].bindings["claude-code"]).toMatchObject({
       connected: true,
-      authenticated: true,
-      available: true,
-      verification_status: "passed",
+      authenticated: false,
+      available: false,
+      verification_status: "pending",
       verification_source: "automated",
-      verification_evidence: "verifier: claude:mcp:get",
+      verification_evidence: "Native Claude MCP connection was found and reported connected. Authentication, provider identity, capability coverage, and policy permission were not proven.",
     });
+  });
+
+  it("enforces permission non-weakening for every built-in capability", () => {
+    const ctx = loadFramework();
+    for (const capability of ["source-control", "issue-tracker", "cloud", "design", "browser-testing"]) {
+      const defaults = ctx.integrationCatalog[capability]!.default_permissions;
+      expect(() => assertPermissionNonWeakening(capability, ctx.integrationCatalog[capability], defaults)).not.toThrow();
+      const allowed = Object.entries<string>(defaults).find(([, value]) => value === "allowed");
+      if (allowed) {
+        expect(() => assertPermissionNonWeakening(capability, ctx.integrationCatalog[capability], {
+          ...defaults, [allowed[0]]: "approval-required",
+        })).not.toThrow();
+      }
+      const approval = Object.entries<string>(defaults).find(([, value]) => value === "approval-required");
+      if (approval) {
+        expect(() => assertPermissionNonWeakening(capability, ctx.integrationCatalog[capability], {
+          ...defaults, [approval[0]]: "allowed",
+        })).toThrow(/cannot be weakened/);
+      }
+      const prohibited = Object.entries<string>(defaults).find(([, value]) => value === "prohibited");
+      if (prohibited) {
+        expect(() => assertPermissionNonWeakening(capability, ctx.integrationCatalog[capability], {
+          ...defaults, [prohibited[0]]: "approval-required",
+        })).toThrow(/cannot be weakened/);
+      }
+    }
+  });
+
+  it("keeps policy editing separate from binding and unbinding", async () => {
+    const root = await configured(["claude-code", "codex"]);
+    let configuredState = composeIntegrationConfiguration(
+      loadFramework(), { root }, buildNamespaceContext("poimen"), base(),
+      [{ ...input(["claude-code", "codex"]), bindings: [] }], "2026-07-26T00:00:00Z",
+    );
+    for (const entry of configuredState.plan.entries) {
+      if (entry.desiredContent) fs.writeFileSync(path.join(root, entry.path), entry.desiredContent);
+    }
+    const binding = composeIntegrationBinding(
+      loadFramework(), { root }, buildNamespaceContext("poimen"), base(),
+      "source-control", "claude-code", "bind",
+      { provider: "github", transport: "mcp", connectionReference: "github-work" },
+    );
+    expect(binding.plan.entries.find((entry) => entry.path.endsWith("project.yaml"))?.action).toBe("NO_CHANGE");
+    expect(binding.local.integrations["source-control"].bindings["claude-code"].verification_status).toBe("pending");
+    for (const entry of binding.plan.entries) if (entry.desiredContent) fs.writeFileSync(path.join(root, entry.path), entry.desiredContent);
+    const edited = composeIntegrationPolicyEdit(
+      loadFramework(), { root }, buildNamespaceContext("poimen"), base(), {
+        capability: "source-control", enabled: true, activation: "manual-only",
+        classification: "optional", agents: ["claude-code"],
+        permissions: loadFramework().integrationCatalog["source-control"]!.default_permissions,
+        fallback: loadFramework().integrationCatalog["source-control"]!.default_fallback,
+      },
+    );
+    expect(edited.local.integrations["source-control"].bindings["claude-code"]).toBeDefined();
+    expect(edited.project.capabilities["source-control"].allowed_agents).toEqual(["claude-code"]);
+    for (const entry of edited.plan.entries) if (entry.desiredContent) fs.writeFileSync(path.join(root, entry.path), entry.desiredContent);
+    const unbound = composeIntegrationBinding(
+      loadFramework(), { root }, buildNamespaceContext("poimen"), base(),
+      "source-control", "claude-code", "unbind",
+    );
+    expect(unbound.local.integrations["source-control"].bindings["claude-code"]).toBeUndefined();
+    expect(unbound.project.capabilities["source-control"].allowed_agents).toEqual(["claude-code"]);
+  });
+
+  it("disables tracked policy without removing local bindings, and removal deletes only Poimen records", async () => {
+    const root = await configured();
+    const configuredState = composeIntegrationConfiguration(
+      loadFramework(), { root }, buildNamespaceContext("poimen"), base(),
+      [input()], "2026-07-26T00:00:00Z",
+    );
+    for (const entry of configuredState.plan.entries) {
+      if (entry.desiredContent) fs.writeFileSync(path.join(root, entry.path), entry.desiredContent);
+    }
+    const disabled = composeIntegrationPolicyAction(
+      { root }, buildNamespaceContext("poimen"), base(), "source-control", "disable",
+    );
+    expect(disabled.project.capabilities["source-control"]).toMatchObject({
+      enabled: false,
+      activation: "disabled",
+    });
+    expect(disabled.local.integrations["source-control"].bindings["claude-code"]).toBeDefined();
+
+    const removed = composeIntegrationPolicyAction(
+      { root }, buildNamespaceContext("poimen"), base(), "source-control", "remove",
+    );
+    expect(removed.project.capabilities["source-control"]).toBeUndefined();
+    expect(removed.local.integrations["source-control"]).toBeUndefined();
+    expect(removed.project.ai_agents["claude-code"]).toBeDefined();
+    expect(removed.local.agents["claude-code"]).toBeDefined();
+  });
+
+  it("rejects unsupported combinations across every catalog agent", async () => {
+    const root = await configured(["claude-code", "codex", "gemini-cli", "antigravity-cli", "github-copilot"]);
+    const provider = loadFramework().integrationCatalog["source-control"]!.providers[0]!;
+    expect(provider.supported_bindings).toEqual({
+      "claude-code": ["mcp"], codex: ["mcp"], "gemini-cli": ["mcp"],
+    });
+    for (const agent of ["antigravity-cli", "github-copilot"]) {
+      expect(() => composeIntegrationConfiguration(
+        loadFramework(), { root }, buildNamespaceContext("poimen"), base(),
+        [{ ...input([agent]), bindings: [
+          { agent, provider: "github", transport: "mcp", connectionReference: "github-work" },
+        ] }], "2026-07-26T00:00:00Z",
+      )).toThrow(/not a verified compatible combination/);
+    }
+  });
+
+  it.each([
+    ["pending", false, "", "failed"],
+    ["failed", true, "Status: connected\nAuthenticated: true\nAvailable: true\nProvider: github\nCapability: source-control", "passed"],
+    ["failed", false, "", "failed"],
+    ["passed", false, "", "failed"],
+    ["unavailable", true, "Status: connected\nAuthenticated: true\nAvailable: true\nProvider: github\nCapability: source-control", "passed"],
+  ])("retries verification transition %s -> %s", (initial, ok, output, expected) => {
+    const local = {
+      agents: { "claude-code": { available: true } },
+      integrations: { "source-control": { bindings: { "claude-code": {
+        provider: "github", transport: "mcp", connection_reference: "github-work",
+        connected: initial === "passed", authenticated: initial === "passed", available: initial === "passed",
+        verification_status: initial, verified_at: null, verification_source: "none",
+        verification_evidence: null,
+      } } } },
+    };
+    const result = verifyIntegrationBindings(
+      loadFramework(), local, { probeVersion: () => ({ ok, output }) }, "2026-07-27T00:00:00Z",
+    );
+    expect(result.integrations["source-control"].bindings["claude-code"].verification_status).toBe(expected);
+    if (initial !== "pending") {
+      expect(result.integrations["source-control"].bindings["claude-code"].verification_evidence).toContain("supersedes");
+    }
   });
 });
