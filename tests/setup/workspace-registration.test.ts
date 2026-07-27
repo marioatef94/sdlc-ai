@@ -220,7 +220,7 @@ describe("workspace-aware setup registration", () => {
 
     expect(await runSetupCommand(root, { dryRun: false }, t.deps, setupPrompts("standalone"), undefined, setupServices(), repoPrompts)).toBe(0);
 
-    expect(t.output.join("\n")).toContain("/poimen-init repo --id <repo-id>");
+    expect(t.output.join("\n")).toContain("/poimen-init --here");
     expect(t.output.join("\n")).not.toContain("poimen workspace");
   });
 
@@ -289,8 +289,9 @@ describe("workspace-aware setup registration", () => {
     expect(afterProject.onboarding).toEqual(beforeProject.onboarding);
     expect(afterLocal.agents).toEqual(beforeLocal.agents);
     expect(config.output.join("\n")).toContain("REPO ID");
-    expect(config.output.join("\n")).toContain("Knowledge placement: control-repo-routing-only");
-    expect(config.output.join("\n")).toContain("Enabled: No");
+    expect(config.output.join("\n")).toContain("Knowledge placement");
+    expect(config.output.join("\n")).toContain("control-repo-routing-only");
+    expect(config.output.join("\n")).toMatch(/Enabled\s+No/);
     expect(config.output.join("\n")).toContain("ACTION");
     expect(config.output.join("\n")).toContain("source repo registered");
     expect(confirm).toHaveBeenCalledOnce();
@@ -328,8 +329,7 @@ describe("workspace-aware setup registration", () => {
       registrationPrompts([input]),
     )).toBe(1);
     expect(snapshot(root)).toEqual(before);
-    expect(config.output).toContain("Configuration cancelled.");
-    expect(config.output).toContain("No files were changed.");
+    expect(config.output).toContain("Configuration cancelled. No files were changed.");
   });
 
   it("workspace member compatibility mode never offers control-repo registration", async () => {
@@ -434,8 +434,7 @@ describe("workspace-aware setup registration", () => {
 
       expect(await runSetupCommand(root, { dryRun: false }, t.deps, setupPrompts("workspace"), undefined, setupServices(), prompts)).toBe(1);
       expect(snapshot(root)).toEqual(before);
-      expect(t.output).toContain("Setup cancelled.");
-      expect(t.output).toContain("No files were changed.");
+      expect(t.output).toContain("Setup cancelled. No files were changed.");
       expect(t.errors).toEqual([]);
     },
   );

@@ -1,7 +1,7 @@
 # Poimen CLI Design System
 
 **Status:** Approved implementation specification  
-**Date:** 2026-07-24  
+**Date:** 2026-07-24 (reconciled 2026-07-27 with the implemented CLI under D-018)  
 **Primary reference:** GitHub Spec Kit  
 **Applies to:** `poimen setup`, `poimen config`, help, errors, and agent-native handoff
 
@@ -78,11 +78,11 @@ Preferred interactive symbols:
 
 | Meaning | UTF-8 TTY | Plain fallback |
 |---|---:|---:|
-| Selected item | `â¯` | `>` |
-| Success | `âœ“` | `OK` |
+| Selected item | `❯` | `>` |
+| Success | `✓` | `OK` |
 | Warning | `!` | `WARN` |
-| Error | `âœ—` | `ERROR` |
-| Pending | `â—‹` | `PENDING` |
+| Error | `✗` | `ERROR` |
+| Pending | `○` | `PENDING` |
 | Active progress | spinner | `...` |
 
 Never depend on emoji. Detect encoding capability and fall back without failing.
@@ -124,12 +124,12 @@ Keep the rendered banner at most 72 columns wide. Do not use large ASCII art.
 ### Step model
 
 ```text
-1/6 Framework
+1/6 Namespace
 2/6 Workspace
 3/6 AI coding agents
 4/6 Repos
-5/6 Review
-6/6 Apply
+5/6 Integrations
+6/6 Review and apply
 ```
 
 Rules:
@@ -142,14 +142,14 @@ Rules:
 - Do not write incrementally. Collect, validate, review, then apply once.
 - On cancellation, write nothing.
 
-### Step 1 â€” Framework
+### Step 1 — Namespace
 
 Collect:
 
 - Namespace/brand identity, defaulting to `poimen`.
 - Confirm that namespace customization is allowed only before any Poimen state exists.
 
-### Step 2 â€” Workspace
+### Step 2 — Workspace
 
 Collect:
 
@@ -159,7 +159,7 @@ Collect:
 
 Show portable values separately from local paths.
 
-### Step 3 â€” AI coding agents
+### Step 3 — AI coding agents
 
 Use a multi-select list:
 
@@ -177,7 +177,7 @@ The catalog may show supported agents, but only selected agents become enabled.
 Availability is informational and must come from an actual verification check.
 Do not ask for or store agent-selection precedence.
 
-### Step 4 â€” Repos
+### Step 4 — Repos
 
 For each repo collect:
 
@@ -193,20 +193,25 @@ Initial repo type choices:
 |---|---|
 | `service` | Service |
 | `web-application` | Web application |
-| `desktop-application` | Desktop application |
 | `mobile-application` | Mobile application |
-| `monolith` | Monolith |
 | `library` | Library/package |
-| `design-system` | Design system |
 | `infrastructure` | Infrastructure |
+| `design-system` | Design system |
 | `documentation` | Documentation |
-| `other` | Other |
+| `monolith` | Monolith |
+| `unspecified` | Other/unspecified |
 
 Do not infer architecture style from the repo type. A monolith can still contain a web
 application; capture architecture separately only if Poimen has an approved field for
 it.
 
-### Step 5 â€” Review
+### Step 5 — Integrations
+
+One opt-in question (default No). Selected capabilities collect only the
+provider and optional non-secret binding references; policy detail is
+deferred to `poimen config --integration`.
+
+### Step 6 — Review and apply
 
 Use compact sections in this order:
 
@@ -236,17 +241,17 @@ Apply this setup? [y/N]
 
 Default must be No.
 
-### Step 6 â€” Apply
+### Apply reporting
 
-Show one progress line per material stage. Update a line in place in a TTY; print one
-completed line per stage when redirected.
+Apply is reported as one truthful progress pair (start line, completed line)
+around the actual apply-and-validate operation; per-stage lines are printed
+only for stages that independently executed. The two-line (start/finish)
+presentation is the accepted baseline for both TTY and redirected output;
+in-place updates are a possible future decision.
 
 ```text
-âœ“ Validate configuration
-âœ“ Write tracked framework files
-âœ“ Write local bindings
-âœ“ Materialize enabled agent adapters
-âœ“ Validate generated state
+… Applying and validating Poimen setup changes
+✓ Setup changes applied and validated
 ```
 
 Never report success before post-write validation completes.
@@ -256,7 +261,7 @@ Never report success before post-write validation completes.
 Successful setup output:
 
 ```text
-âœ“ Poimen setup completed
+✓ Poimen setup completed
 
 Workspace     third-party-vendors
 Control repo  konovo-sdlc
@@ -303,7 +308,7 @@ partner-portal-fe       Partner Portal FE      Web application    Available
 2 repos
 ```
 
-Edits use the same collect â†’ validate â†’ review â†’ apply flow as setup. Do not re-run
+Edits use the same collect → validate → review → apply flow as setup. Do not re-run
 first-time explanations unless the user requests help.
 
 ## 9. Canonical table headers
@@ -314,26 +319,51 @@ All human-readable tables must include headers.
 |---|---|
 | Registered repos | `REPO ID`, `NAME`, `TYPE`, `BINDING` |
 | AI coding agents | `AI CODING AGENT`, `ENABLED`, `AVAILABILITY`, `VERIFICATION` |
-| Workspace | `WORKSPACE ID`, `ROLE`, `CONTROL REPO`, `STATUS` |
-| Integrations | `CAPABILITY`, `PROVIDER`, `STATE`, `VERIFICATION` |
-| Model mappings | `AI CODING AGENT`, `CAPABILITY`, `MODEL`, `SOURCE` |
+| Integrations | `CAPABILITY`, `PROVIDER`, `AGENT`, `POLICY`, `CONNECTION` |
+| Model mappings | `AI CODING AGENT`, `CAPABILITY`, `MODEL`, `STATUS` |
 | Planned file mutations | `ACTION`, `SCOPE`, `PATH`, `REASON` |
 | Validation | `CHECK`, `STATUS`, `DETAIL` |
-| Native handoff | `AI CODING AGENT`, `COMMAND`, `STATUS` |
+| Native handoff | `AI CODING AGENT`, `COMMAND`, `MODEL` |
+
+Identity is presented as an aligned key-value block (Mode, Repo ID,
+Workspace ID, Role, Namespace), not a table. Status cells carry one fact
+each from the canonical vocabulary: `Enabled`/`Disabled`,
+`Available`/`Not detected`, `Verified`/`Pending`/`Failed`, `Not bound`,
+`Not configured`, `Verified (attested)` for user-attested model mappings,
+and `BLOCKED` for unappliable plan entries. Compound cells such as
+"Enabled, Pending binding" are not allowed.
 
 Header rules:
 
 - Uppercase headers.
 - Stable ordering.
 - Left-align text.
-- Use `â€”` for an intentionally empty human-readable value; never use it in JSON/YAML.
+- Use `—` for an intentionally empty human-readable value; never use it in JSON/YAML.
 - Preserve saved display names and acronyms (`API`, `FE`, `UI`, `CLI`, `SDK`).
 - Add a short count after collection tables: `2 repos`.
 - Do not silently hide columns because values are unknown; show an honest state.
 
 ## 10. Mutation preview
 
-Group changes by ownership boundary:
+The default human view is a grouped summary by state boundary with
+sentence-form totals; the flat file-level table is available on demand
+("Review the full file list?"), and is always printed for dry-run and
+non-interactive output. Blocked entries are always listed in full. No-op
+plans collapse to totals plus one sentence; the unchanged ledger is never
+dumped.
+
+```text
+Planned changes
+  Tracked framework contracts   .poimen/            96 to create
+  Tracked project state         .poimen-project/     2 to create
+  Local bindings                .poimen-local/       1 to create
+  Agent materializations        .claude/ .codex/    30 to create
+  Managed root files            AGENTS.md CLAUDE.md  2 to create
+
+  132 files to create, 0 to update.
+```
+
+File-level detail groups by ownership boundary:
 
 ```text
 Tracked changes
@@ -348,7 +378,8 @@ ACTION    SCOPE       PATH                                  REASON
 CREATE    Local       .konovo-local/config.yaml             Local bindings
 ```
 
-Allowed actions: `CREATE`, `UPDATE`, `REMOVE`, `UNCHANGED`.
+Allowed actions: `CREATE`, `UPDATE`, `REMOVE`, `UNCHANGED`, `BLOCKED`
+(the human rendering of internal `CONFLICT`/`NOT_IMPLEMENTED` states).
 
 If removal is possible, list every affected path and require explicit confirmation.
 
@@ -382,9 +413,16 @@ ERROR  <short problem>
 
 <one-sentence cause when known>
 
+State:
+  <files-changed fact, e.g. "No files were changed.">
+
 Next:
   <exact corrective command or action>
 ```
+
+The State block is emitted by the shared error presenter and never embedded
+in message text. Cancellation always reads
+`<Command> cancelled. No files were changed.`
 
 Example:
 
@@ -393,8 +431,11 @@ ERROR  Repo path is unavailable
 
 The local binding for apollo-external-api does not resolve on this machine.
 
+State:
+  No files were changed.
+
 Next:
-  Run poimen config and update the repo path binding.
+  poimen config --manage-repos
 ```
 
 Do not print a stack trace unless debug mode is explicitly enabled.
@@ -453,19 +494,14 @@ to satisfy this document; record it as a follow-up decision.
 
 ## 16. Implementation architecture
 
-Use shared presentation components:
+Use the shared presentation modules under `src/ui/`:
 
-- `Console`
-- `Theme`
-- `Banner`
-- `StepTracker`
-- `SelectionPrompt`
-- `ConfirmationPrompt`
-- `SummaryPanel`
-- `DataTable`
-- `MutationTable`
-- `Status`
-- `ErrorPresenter`
+- `terminal.ts` (tones, symbols, capability gating)
+- `prompt-theme.ts` (prompt grammar, count(), checkbox instructions)
+- `presenters/` (`error`, `cancel`, `result`)
+- `views/` (`preview`, `agents`, `integrations`, `repos`, `models`,
+  `next-step`, `dashboard`)
+- `data-table.ts` (canonical tables and the narrow vertical fallback)
 
 Commands provide structured view models; renderers own styling. Business logic must not
 emit ad-hoc ANSI strings.
@@ -476,6 +512,8 @@ plain-text, and structured renderers must consume the same data.
 ## 17. Validation checklist
 
 - Golden/snapshot tests for help, setup review, config dashboard, errors, and completion.
+- A glyph-leak test: no raw status glyph literal outside `src/ui/terminal.ts`
+  (input-parsing code is explicitly exempt).
 - TTY and non-TTY tests.
 - `NO_COLOR` test.
 - Windows UTF-8/fallback test.

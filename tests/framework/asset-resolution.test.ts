@@ -58,7 +58,7 @@ describe("package asset resolver", () => {
 
     const res = runCli(["config", "--agent", "claude-code", "--dry-run"], target);
     expect(res.status).toBe(0);
-    expect(res.stdout).toContain("Poimen configuration plan for agent");
+    expect(res.stdout).toContain("Poimen configuration plan for");
     // The decoy directory was never touched or extended.
     expect(fs.readdirSync(path.join(target, "framework"))).toEqual(["decoy.yaml"]);
   });

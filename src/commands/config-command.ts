@@ -12,7 +12,17 @@ import {
 import { buildConfigPlan, planHasConflicts, planWrites, validatePlannedContent } from "../materialization/planner.js";
 import { planRuntimeSnapshot } from "../materialization/runtime-snapshot.js";
 import { applyPlan, applyPlanWithValidation } from "../materialization/executor.js";
-import { renderPreview } from "../ui/preview.js";
+import { renderPreviewWithDisclosure } from "../ui/views/preview.js";
+import { renderCancelled } from "../ui/presenters/cancel.js";
+import { renderError, renderNotConfigured } from "../ui/presenters/error.js";
+import { renderNoOp, renderSuccess } from "../ui/presenters/result.js";
+import { count } from "../ui/prompt-theme.js";
+import { createTerminalPresentation } from "../ui/terminal.js";
+import { renderDashboard } from "../ui/views/dashboard.js";
+import { renderIntegrationsTable } from "../ui/views/integrations.js";
+import { renderModelsTable } from "../ui/views/models.js";
+import { renderNextStep } from "../ui/views/next-step.js";
+import { renderRepoTable } from "../ui/views/repos.js";
 import { AgentDetection } from "../config/local-config.js";
 import { DEFAULT_NAMESPACE_ID, NamespaceContext, buildNamespaceContext, validateNamespaceId } from "../framework/namespace.js";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
@@ -21,8 +31,6 @@ import { buildRuntimeManifest, serializeRuntimeManifest } from "../config/manife
 import { loadCliPackageInfo } from "../utils/cli-package.js";
 import { readTextIfExists } from "../utils/filesystem.js";
 import { ScopeIdentity, assertRepoId, assertWorkspaceId, readCompleteCurrentIdentity, inferRepoId, inferWorkspaceId, readNormalizedOperatingIdentity, validateIdentity, workspaceInference } from "../config/scope.js";
-import { emitDataTable } from "../ui/data-table.js";
-import { renderNativeHandoff } from "../ui/native-handoff.js";
 import {
   collectRepoRegistration,
   interactiveRepoRegistrationPrompts,
@@ -131,13 +139,16 @@ async function runModelManagement(
   prompts: ModelMappingPrompts,
 ): Promise<number> {
   if (!deps.isInteractive()) {
-    deps.err("Model mapping management requires an interactive terminal.");
+    renderError(deps, { what: "Model mapping management requires an interactive terminal" });
     return 1;
   }
   let ctx = ctxOverride ?? loadFramework();
   const target: TargetRepoContext = { root: path.resolve(cwd) };
   const discovery = discoverNamespace(target.root);
-  if (discovery.status !== "configured") throw new CliError("Poimen is not configured. Run poimen setup.");
+  if (discovery.status !== "configured") {
+    renderNotConfigured(deps);
+    return 1;
+  }
   const ns = discovery.ns;
   ctx = withProjectIntegrationCatalog(ctx, target.root, ns);
   const projectRel = projectPath(ns, "project.yaml");
@@ -145,8 +156,10 @@ async function runModelManagement(
   const project = parseYaml(fs.readFileSync(path.join(target.root, projectRel), "utf8")) as any;
   const local = parseYaml(fs.readFileSync(path.join(target.root, localRel), "utf8")) as any;
   const agents = Object.entries<any>(project.ai_agents ?? {}).filter(([, state]) => state?.enabled).map(([id]) => id);
+  deps.out("Poimen configuration — model mappings");
+  deps.out("");
   deps.out("Current state");
-  renderModelTable(ctx, project, local, deps.out);
+  renderModelsTable(ctx, project, local, deps.out);
   const inputs: ModelMappingInput[] = [];
   do {
     inputs.push(await collectModelMapping(agents, prompts));
@@ -156,19 +169,24 @@ async function runModelManagement(
     { path: localRel, action: "NO_CHANGE", owner: "core", reason: "machine-local model mappings" },
   ] };
   const composition = composeModelMappings(target, ns, base, inputs, deps.now());
+  deps.out("");
   deps.out("Preview");
-  renderModelTable(ctx, composition.project, composition.local, deps.out);
-  renderPreview(composition.plan, deps.out);
+  renderModelsTable(ctx, composition.project, composition.local, deps.out);
+  deps.out("");
+  await renderPreviewWithDisclosure(composition.plan, ns, deps, {
+    forceDetail: opts.dryRun || opts.yes,
+    interactive: !opts.dryRun && !opts.yes,
+  });
   if (opts.dryRun) return (deps.out("Dry run: no files were changed."), 0);
   const approved = opts.yes
     ? (deps.out("Confirmation skipped via --yes; no model availability is inferred."), true)
     : await deps.confirm("Save these configuration changes? [y/N]");
-  if (!approved) return (deps.out("Configuration cancelled."), deps.out("No files were changed."), 1);
+  if (!approved) return (renderCancelled(deps, "Configuration"), 1);
   const written = applyPlan(target, composition.plan);
-  deps.out("Result");
-  deps.out(`Applied ${written} machine-local file change(s).`);
-  deps.out("Recommended next step");
-  deps.out("Use only mappings marked Verified in contextual Poimen recommendations.");
+  deps.out(`Applied ${count(written, "machine-local file change")}.`);
+  deps.out("");
+  deps.out("Next");
+  deps.out("Use only mappings marked Verified (attested) in Poimen recommendations.");
   return 0;
 }
 
@@ -180,14 +198,16 @@ async function runIntegrationManagement(
   prompts: IntegrationPrompts,
 ): Promise<number> {
   if (!deps.isInteractive()) {
-    deps.err("Integration management requires an interactive terminal.");
-    deps.err("No files were changed.");
+    renderError(deps, { what: "Integration management requires an interactive terminal" });
     return 1;
   }
   let ctx = ctxOverride ?? loadFramework();
   const target: TargetRepoContext = { root: path.resolve(cwd) };
   const discovery = discoverNamespace(target.root);
-  if (discovery.status !== "configured") throw new CliError("Poimen is not configured. Run poimen setup.");
+  if (discovery.status !== "configured") {
+    renderNotConfigured(deps);
+    return 1;
+  }
   const ns = discovery.ns;
   ctx = withProjectIntegrationCatalog(ctx, target.root, ns);
   const projectRel = projectPath(ns, "project.yaml");
@@ -199,9 +219,10 @@ async function runIntegrationManagement(
   const agents = Object.entries<any>(project.ai_agents ?? {}).filter(([, state]) => state?.enabled).map(([id]) => id);
   const inputs: IntegrationConfigurationInput[] = [];
 
-  deps.out("Poimen configuration");
+  deps.out("Poimen configuration — integrations");
+  deps.out("");
   deps.out("Current state");
-  renderIntegrationTable(project, local, deps.out);
+  renderIntegrationsTable(project, local, deps.out);
   deps.out("");
   const base: Plan = { entries: [
     { path: projectRel, action: "NO_CHANGE", owner: "core", reason: "integration capability policy" },
@@ -213,22 +234,27 @@ async function runIntegrationManagement(
       ? composeCustomProvider(ctx, target, ns, await requiredPrompt(prompts.customProvider, "custom provider")(ctx))
       : composeCustomCapability(ctx, target, ns, await requiredPrompt(prompts.customCapability, "custom capability")(ctx));
     deps.out("Preview");
-    renderPreview(customPlan, deps.out);
+    await renderPreviewWithDisclosure(customPlan, ns, deps, {
+      forceDetail: opts.dryRun || opts.yes,
+      interactive: !opts.dryRun && !opts.yes,
+    });
     if (opts.dryRun) return (deps.out("Dry run: no files were changed."), 0);
     const approved = opts.yes
       ? (deps.out("Confirmation skipped via --yes; no executable verifier is permitted."), true)
       : await deps.confirm("Save these declarative custom integration files? [y/N]");
-    if (!approved) return (deps.out("Configuration cancelled."), deps.out("No files were changed."), 1);
+    if (!approved) return (renderCancelled(deps, "Configuration"), 1);
     const written = applyPlanWithValidation(target, customPlan, () => {
       const persistedCtx = withProjectIntegrationCatalog(ctxOverride ?? loadFramework(), target.root, ns);
       validatePersistedIntegration(target, ns, persistedCtx);
     });
-    deps.out("Result");
-    deps.out(`Applied and validated ${written} declarative YAML/Markdown file change(s).`);
-    deps.out("Custom integrations require manual review and cannot provide automated verification logic.");
+    deps.out(`Applied and validated ${count(written, "declarative YAML/Markdown file change")}.`);
+    deps.out("");
+    deps.out("Next");
+    deps.out("Edit the generated starter files to refine operations, permissions,");
+    deps.out("and contracts. Custom integrations require manual review and cannot");
+    deps.out("provide automated verification logic.");
     return 0;
   }
-  deps.out("Required user decisions");
   let composition;
   if (action === "verify") {
     const scope = await prompts.verificationScope?.() ?? "all";
@@ -239,7 +265,7 @@ async function runIntegrationManagement(
       selected = { capability };
       if (scope === "binding") {
         const bindings = Object.keys(local.integrations?.[capability]?.bindings ?? {});
-        if (!bindings.length) throw new CliError(`Integration "${capability}" has no configured bindings. No files were changed.`);
+        if (!bindings.length) throw new CliError(`Integration "${capability}" has no configured bindings.`);
         selected.agent = await requiredPrompt(prompts.agent, "agent")(
           bindings.map((value) => ({ value, name: String(ctx.adapterCatalog[value]?.product ?? value) })),
         );
@@ -270,7 +296,7 @@ async function runIntegrationManagement(
     } else {
       const providers = ctx.integrationCatalog[capability]!.providers.filter((provider: any) =>
         (policy.providers ?? []).includes(provider.id) && compatibleTransports(provider, agent).length);
-      if (!providers.length) throw new CliError(`No verified compatible provider is available for "${capability}/${agent}". No files were changed.`);
+      if (!providers.length) throw new CliError(`No verified compatible provider is available for "${capability}/${agent}".`);
       const provider = await prompts.provider(providers.map((entry: any) => ({ value: entry.id, name: entry.display_name ?? entry.id })));
       const providerEntry = providers.find((entry: any) => entry.id === provider)!;
       const transport = await requiredPrompt(prompts.transport, "transport")(
@@ -288,7 +314,7 @@ async function runIntegrationManagement(
     const capability = await prompts.capability(configured.map((value) => ({ value, name: value })));
     const policy = project.capabilities[capability];
     const catalog = ctx.integrationCatalog[capability];
-    if (!catalog) throw new CliError(`Unknown integration capability "${capability}". No files were changed.`);
+    if (!catalog) throw new CliError(`Unknown integration capability "${capability}".`);
     const allowed = await prompts.agents(agents.map((value) => ({
       value, name: String(ctx.adapterCatalog[value]?.product ?? value),
       checked: (policy.allowed_agents ?? []).includes(value),
@@ -323,9 +349,12 @@ async function runIntegrationManagement(
 
   deps.out("");
   deps.out("Preview");
-  renderIntegrationTable(composition.project, composition.local, deps.out);
+  renderIntegrationsTable(composition.project, composition.local, deps.out);
   deps.out("");
-  renderPreview(composition.plan, deps.out);
+  await renderPreviewWithDisclosure(composition.plan, ns, deps, {
+    forceDetail: opts.dryRun || opts.yes,
+    interactive: !opts.dryRun && !opts.yes,
+  });
   if (opts.dryRun) {
     deps.out("Dry run: no files were changed.");
     return 0;
@@ -334,20 +363,21 @@ async function runIntegrationManagement(
     ? (deps.out("Confirmation skipped via --yes; integration scope and native permissions are unchanged."), true)
     : await deps.confirm("Save these configuration changes? [y/N]");
   if (!approved) {
-    deps.out("Configuration cancelled.");
-    deps.out("No files were changed.");
+    renderCancelled(deps, "Configuration");
     return 1;
   }
   const written = applyPlanWithValidation(target, composition.plan, () => {
     const persistedCtx = withProjectIntegrationCatalog(ctxOverride ?? loadFramework(), target.root, ns);
     validatePersistedIntegration(target, ns, persistedCtx);
   });
-  deps.out("Result");
-  deps.out(`Applied ${written} file change(s).`);
+  deps.out(`Applied ${count(written, "file change")}.`);
   deps.out("No credentials, MCP installation, authentication, or native permissions were changed.");
   deps.out("");
-  deps.out("Recommended next step");
-  deps.out("Complete any missing installation/authentication in the selected native AI coding agent, then rerun verification.");
+  deps.out("Next");
+  deps.out("Complete any missing installation or authentication in the selected");
+  deps.out("native AI coding agent, then rerun verification:");
+  deps.out("");
+  deps.out("  poimen config --integration");
   return 0;
 }
 
@@ -355,7 +385,7 @@ function requiredPrompt<T extends (...args: any[]) => Promise<any>>(
   prompt: T | undefined,
   label: string,
 ): T {
-  if (!prompt) throw new CliError(`The ${label} prompt is unavailable. No files were changed.`);
+  if (!prompt) throw new CliError(`The ${label} prompt is unavailable.`);
   return prompt;
 }
 
@@ -378,18 +408,14 @@ async function runRepoManagement(
   prompts: RepoRegistrationPrompts,
 ): Promise<number> {
   if (!deps.isInteractive()) {
-    deps.err("Repo management requires an interactive terminal.");
-    deps.err("No files were changed.");
+    renderError(deps, { what: "Repo management requires an interactive terminal" });
     return 1;
   }
   let ctx = ctxOverride ?? loadFramework();
   const target: TargetRepoContext = { root: path.resolve(cwd) };
   const discovery = discoverNamespace(target.root);
   if (discovery.status !== "configured") {
-    deps.err("ERROR  Poimen is not configured");
-    deps.err("");
-    deps.err("Next:");
-    deps.err("  Run poimen setup");
+    renderNotConfigured(deps);
     return 1;
   }
   const ns = discovery.ns;
@@ -413,20 +439,23 @@ async function runRepoManagement(
   const composition = composeRepoRegistrations(target, ns, plan, inputs);
   validateWorkspaceRegistrationDocuments(ctx, ns, composition.project, composition.local, manifest);
 
-  deps.out("Poimen repo-management plan");
+  deps.out("Poimen configuration — repos");
   deps.out("");
   renderRepoTable(composition.project.workspace?.repos ?? [], composition.local, deps.out);
   for (const registration of composition.registrations) {
     deps.out("");
-    deps.out(`Repo ID: ${registration.input.id}`);
-    deps.out(`Display name: ${registration.input.displayName}`);
-    deps.out(`Local path: ${registration.canonicalPath}`);
-    deps.out(`Repo type: ${registration.input.repoType}`);
-    deps.out(`Knowledge placement: ${registration.input.knowledgePlacementPolicy}`);
-    deps.out(`Enabled: ${registration.input.enabled ? "Yes" : "No"}`);
+    deps.out(`  Repo ID               ${registration.input.id}`);
+    deps.out(`  Display name          ${registration.input.displayName}`);
+    deps.out(`  Local path            ${registration.canonicalPath}`);
+    deps.out(`  Repo type             ${registration.input.repoType}`);
+    deps.out(`  Knowledge placement   ${registration.input.knowledgePlacementPolicy}`);
+    deps.out(`  Enabled               ${registration.input.enabled ? "Yes" : "No"}`);
   }
   deps.out("");
-  renderPreview(composition.plan, deps.out);
+  await renderPreviewWithDisclosure(composition.plan, ns, deps, {
+    forceDetail: opts.dryRun || opts.yes,
+    interactive: !opts.dryRun && !opts.yes,
+  });
   deps.out("");
 
   if (opts.dryRun) {
@@ -434,15 +463,17 @@ async function runRepoManagement(
     return 0;
   }
   if (planHasConflicts(composition.plan)) {
-    deps.err("Unresolved conflicts exist. Nothing was applied.");
+    renderError(deps, {
+      what: "Unresolved conflicts exist",
+      why: "Blocked entries are listed in the preview above. Nothing was applied.",
+    });
     return 1;
   }
   const approved = opts.yes
     ? (deps.out("Confirmation skipped via --yes; repo scope and filesystem permissions are unchanged."), true)
     : await deps.confirm("Save these configuration changes? [y/N]");
   if (!approved) {
-    deps.out("Configuration cancelled.");
-    deps.out("No files were changed.");
+    renderCancelled(deps, "Configuration");
     return 1;
   }
 
@@ -450,12 +481,13 @@ async function runRepoManagement(
   const writtenProject = parseYaml(fs.readFileSync(path.join(target.root, projectRel), "utf8"));
   const writtenLocal = parseYaml(fs.readFileSync(path.join(target.root, localRel), "utf8"));
   validateWorkspaceRegistrationDocuments(ctx, ns, writtenProject, writtenLocal, manifest);
-  deps.out(`Applied ${written} file change(s).`);
-  deps.out(`${composition.registrations.length} ${composition.registrations.length === 1 ? "source repo" : "source repos"} registered.`);
+  deps.out(`Applied ${count(written, "file change")}.`);
+  deps.out(`${count(composition.registrations.length, "source repo")} registered.`);
   deps.out("Post-apply validation: workspace registry and local repo bindings match their schemas.");
   deps.out("");
-  deps.out("Recommended next step");
-  deps.out("Initialize or refresh repo knowledge from an enabled AI coding agent after model mappings are verified.");
+  deps.out("Next");
+  deps.out("Initialize or refresh repo knowledge from an enabled AI coding agent");
+  deps.out("after model mappings are verified.");
   return 0;
 }
 
@@ -469,15 +501,17 @@ export async function runConfigurationCommand(
   if (!prepared) return 1;
   const { ctx, target, ns, descriptors, detections, plan } = prepared;
 
-  let planHeading = "Planned file changes\n--------------------";
   if (opts.presentation !== "setup") {
-    const agentIds = descriptors.map((current) => current.adapter.id).join(", ");
-    const plural = descriptors.length === 1 ? "" : "s";
-    planHeading = `Poimen configuration plan for agent${plural} "${agentIds}" (framework ${ctx.frameworkVersion}, namespace "${ns.id}"):`;
+    const products = descriptors.map((current) => String(current.adapter.product)).join(", ");
+    deps.out(`Poimen configuration plan for ${products} (framework ${ctx.frameworkVersion}, namespace "${ns.id}"):`);
+  } else {
+    deps.out("Planned file changes");
   }
-  deps.out(planHeading);
   deps.out("");
-  renderPreview(plan, deps.out);
+  await renderPreviewWithDisclosure(plan, ns, deps, {
+    forceDetail: opts.dryRun || opts.yes || !deps.isInteractive(),
+    interactive: deps.isInteractive() && !opts.yes && !opts.dryRun,
+  });
   deps.out("");
 
   if (opts.dryRun) {
@@ -485,14 +519,20 @@ export async function runConfigurationCommand(
     return 0;
   }
   if (planHasConflicts(plan)) {
-    deps.err("Unresolved conflicts exist. Nothing was applied (atomic apply requires a conflict-free plan).");
+    renderError(deps, {
+      what: "Unresolved conflicts exist",
+      why: "Nothing was applied; an atomic apply requires a conflict-free plan.",
+    });
     return 1;
   }
+  const terminal = createTerminalPresentation();
   const writes = planWrites(plan);
   if (writes.length === 0) {
-    deps.out("Configuration is already up to date. No changes required.");
-    if (opts.presentation === "setup") deps.out("✓ Poimen setup completed");
-    if (opts.presentation === "setup") renderCompletionHandoff(prepared, deps);
+    renderNoOp(deps, `All ${count(plan.entries.length, "managed file")} already match. No changes required.`);
+    if (opts.presentation === "setup") {
+      renderSuccess(terminal, deps, "Poimen setup completed");
+      renderCompletionHandoff(prepared, deps);
+    }
     return 0;
   }
 
@@ -501,23 +541,27 @@ export async function runConfigurationCommand(
     approved = true;
     deps.out("Confirmation skipped via --yes (documented automation flag).");
   } else if (!deps.isInteractive()) {
-    deps.err("This terminal is not interactive; approval cannot be assumed.");
-    deps.err("Re-run in an interactive terminal, or pass --yes to approve explicitly.");
-    deps.err("No files were changed.");
+    renderError(deps, {
+      what: "This terminal is not interactive; approval cannot be assumed",
+      next: [
+        "Rerun in an interactive terminal, or approve explicitly:",
+        "",
+        `  poimen config ${prepared.descriptors.map((d) => `--agent ${d.adapter.id}`).join(" ")} --yes`,
+      ],
+    });
     return 1;
   } else {
     approved = await deps.confirm("Apply these Poimen configuration changes? [y/N]");
   }
   if (!approved) {
-    deps.out(opts.presentation === "setup" ? "Setup cancelled." : "Configuration cancelled.");
-    deps.out("No files were changed.");
+    renderCancelled(deps, opts.presentation === "setup" ? "Setup" : "Configuration");
     return 1;
   }
 
   const written = applyPreparedConfiguration(prepared, deps);
   deps.out("");
-  if (opts.presentation === "setup") deps.out("✓ Poimen setup completed");
-  else deps.out(`Applied ${written} file change(s).`);
+  if (opts.presentation === "setup") renderSuccess(terminal, deps, "Poimen setup completed");
+  else deps.out(`Applied ${count(written, "file change")}.`);
   for (const current of descriptors) {
     if (!detections[current.adapter.id]!.installed) deps.out(`${current.adapter.product} runtime was not detected (verification_status: pending); materialization does not require it.`);
   }
@@ -526,128 +570,32 @@ export async function runConfigurationCommand(
 }
 
 function showConfiguration(cwd: string, deps: Deps, ctxOverride?: FrameworkContext): number {
-  let ctx = ctxOverride ?? loadFramework();
+  const ctx = ctxOverride ?? loadFramework();
   const discovery = discoverNamespace(path.resolve(cwd));
   if (discovery.status !== "configured") {
-    deps.err("ERROR  Poimen is not configured");
-    deps.err("");
-    deps.err("Next:");
-    deps.err("  Run poimen setup");
+    renderNotConfigured(deps);
     return 1;
   }
   const project = parseYaml(fs.readFileSync(path.join(cwd, projectPath(discovery.ns, "project.yaml")), "utf8")) as any;
   const localFile = path.join(cwd, localPath(discovery.ns, "config.yaml"));
   const local = fs.existsSync(localFile) ? parseYaml(fs.readFileSync(localFile, "utf8")) as any : {};
   const identity = readNormalizedOperatingIdentity(project);
-  const workspaceId = identity?.workspaceId ?? "—";
-  const role = identity?.mode === "workspace"
-    ? identity.workspaceRole === "root" ? "Control" : "Member"
-    : "Standalone";
 
-  deps.out("Poimen configuration");
-  deps.out("");
-  emitDataTable([{
-    workspaceId,
-    role,
-    controlRepo: identity?.repoId ?? "—",
-    status: identity ? "Valid" : "Invalid",
-  }], [
-    { header: "WORKSPACE ID", value: (row) => row.workspaceId },
-    { header: "ROLE", value: (row) => row.role },
-    { header: "NAMESPACE", value: () => discovery.ns.id },
-  ], deps.out);
-
-  const agentRows = Object.entries<any>(project.ai_agents ?? {}).map(([id, value]) => {
-    const state = local.agents?.[id] ?? {};
-    return {
-      product: String(ctx.adapterCatalog[id]?.product ?? id),
-      enabled: value?.enabled ? "Yes" : "No",
-      availability: state.available ? "Available" : "Unavailable",
-      verification: state.verification_status === "passed" ? "Verified" :
-        state.verification_status === "failed" ? "Failed" : "Pending",
-    };
-  });
-  deps.out("");
-  emitDataTable(agentRows, [
-    { header: "AI CODING AGENT", value: (row) => row.product },
-    { header: "STATUS", value: (row) => row.enabled === "Yes" ? "Enabled" : "Disabled" },
-    { header: "AVAILABILITY", value: (row) => row.availability },
-  ], deps.out);
-
-  const repos = project.workspace?.repos ?? [];
-  deps.out("");
-  renderRepoTable(repos, local, deps.out);
-  deps.out("");
-  deps.out(`${repos.length} ${repos.length === 1 ? "repo" : "repos"}`);
-  deps.out("");
-  renderIntegrationTable(project, local, deps.out);
-  deps.out("");
-  renderModelTable(ctx, project, local, deps.out);
-  deps.out("");
-  deps.out("Manage:");
-  deps.out("  Workspace | AI coding agents | Model mappings | Repos | Integrations | Verification");
+  renderDashboard({
+    ctx: withProjectIntegrationCatalog(ctx, path.resolve(cwd), discovery.ns),
+    ns: discovery.ns,
+    identity: identity ? {
+      mode: identity.mode,
+      repoId: identity.repoId ?? "—",
+      ...(identity.mode === "workspace"
+        ? { workspaceId: identity.workspaceId, workspaceRole: identity.workspaceRole }
+        : {}),
+    } : undefined,
+    project,
+    local,
+    knowledgeInitialized: fs.existsSync(path.join(cwd, projectPath(discovery.ns, "knowledge"))),
+  }, deps.out);
   return 0;
-}
-
-function renderRepoTable(repos: any[], local: any, out: (line: string) => void): void {
-  emitDataTable<{ id: string; name: string; type: string; binding: string }>(repos.map((repo: any) => ({
-    id: repo.id,
-    name: repo.display_name ?? repo.id,
-    type: displayRepoType(repo.classification?.repo_type),
-    binding: local.repo_connections?.[repo.id]?.path ? "Available" : "Not configured",
-  })), [
-    { header: "REPO ID", value: (row) => row.id },
-    { header: "NAME", value: (row) => row.name },
-    { header: "TYPE", value: (row) => row.type },
-    { header: "BINDING", value: (row) => row.binding },
-  ], out);
-}
-
-function renderIntegrationTable(project: any, local: any, out: (line: string) => void): void {
-  emitDataTable(Object.entries<any>(project.capabilities ?? {}).flatMap(([capability, policy]) => {
-    const state = local.integrations?.[capability] ?? {};
-    const bindings = Object.entries<any>(state.bindings ?? {});
-    if (bindings.length === 0) {
-      return [{
-        capability,
-        provider: (policy.providers ?? [policy.provider]).filter(Boolean).join(", ") || "-",
-        agents: (policy.allowed_agents ?? policy.agents ?? []).join(", ") || "-",
-        status: policy.enabled ? "Enabled, Pending binding" : "Disabled",
-      }];
-    }
-    return bindings.map(([agent, binding]) => ({
-      capability,
-      provider: binding.provider,
-      agents: agent,
-      status: `${policy.enabled ? "Enabled" : "Disabled"}, ${binding.verification_status ?? "Pending"}`,
-    }));
-  }), [
-    { header: "CAPABILITY", value: (row) => row.capability },
-    { header: "PROVIDER", value: (row) => row.provider },
-    { header: "AGENTS", value: (row) => row.agents },
-    { header: "STATUS", value: (row) => row.status },
-  ], out);
-}
-
-function renderModelTable(ctx: FrameworkContext, project: any, local: any, out: (line: string) => void): void {
-  const rows = Object.entries<any>(project.ai_agents ?? {}).flatMap(([id, policy]) => {
-    if (!policy?.enabled) return [];
-    return Object.entries<string>(local.agents?.[id]?.model_mapping ?? {}).map(([capability, model]) => ({
-      agent: String(ctx.adapterCatalog[id]?.product ?? id),
-      capability,
-      model: local.agents?.[id]?.model_mapping_verification?.[capability]?.status === "passed" ? model : "-",
-      reason: local.agents?.[id]?.model_mapping_verification?.[capability]?.status === "passed"
-        ? "Verified machine-local mapping"
-        : "Mapping is not verified",
-    }));
-  });
-  emitDataTable(rows, [
-    { header: "AI CODING AGENT", value: (row) => row.agent },
-    { header: "CAPABILITY", value: (row) => row.capability },
-    { header: "RESOLVED MODEL", value: (row) => row.model },
-    { header: "REASON", value: (row) => row.reason },
-  ], out);
-  if (!rows.length) out("Model recommendation unavailable. Configure or verify model mappings through poimen config.");
 }
 
 function readEnabledAgents(cwd: string): string[] {
@@ -661,36 +609,17 @@ function readEnabledAgents(cwd: string): string[] {
     .map(([id]) => id);
 }
 
-function displayRepoType(value: unknown): string {
-  if (typeof value !== "string" || !value) return "Other";
-  return value.split("-").map((word) => word === "api" ? "API" : word === "fe" ? "FE" :
-    `${word.charAt(0).toUpperCase()}${word.slice(1)}`).join(" ");
-}
-
 function renderCompletionHandoff(prepared: PreparedConfiguration, deps: Pick<Deps, "out">): void {
+  const projectText = readTextIfExists(path.join(prepared.target.root, projectPath(prepared.ns, "project.yaml")));
+  const localText = readTextIfExists(path.join(prepared.target.root, localPath(prepared.ns, "config.yaml")));
   deps.out("");
-  deps.out("Repo knowledge has not been initialized.");
-  deps.out("");
-  deps.out("Recommended next step");
-  deps.out("");
-  deps.out("Initialize repo knowledge from an enabled AI coding agent.");
-  emitDataTable(prepared.descriptors.map((descriptor) => ({
-    agent: descriptor.adapter.product,
-    capability: "frontier-long-horizon",
-    model: "Unavailable",
-    reason: "Model recommendation unavailable; configure or verify model mappings through poimen config.",
-  })), [
-    { header: "AI CODING AGENT", value: (row) => row.agent },
-    { header: "CAPABILITY", value: (row) => row.capability },
-    { header: "RESOLVED MODEL", value: (row) => row.model },
-    { header: "REASON", value: (row) => row.reason },
-  ], deps.out);
-  deps.out("");
-  renderNativeHandoff(
+  renderNextStep(
     prepared.ctx,
     prepared.ns,
-    prepared.descriptors.map((descriptor) => descriptor.adapter.id),
+    projectText ? parseYaml(projectText) : {},
+    localText ? parseYaml(localText) : {},
     deps.out,
+    { target: prepared.scope.mode === "workspace" && prepared.scope.workspaceRole === "root" ? "registered" : "here" },
   );
 }
 
@@ -707,14 +636,16 @@ export function prepareConfigurationCommand(
   if (agents.length === 0) throw new CliError("Select at least one AI coding agent.");
 
   if (agents.includes("antigravity")) {
-    deps.err('The legacy "antigravity" adapter combined two different Google coding agents.');
-    deps.err("");
-    deps.err("Select one explicitly:");
-    deps.err("");
-    deps.err("  poimen config --agent gemini-cli");
-    deps.err("  poimen config --agent antigravity-cli");
-    deps.err("");
-    deps.err("No files were changed.");
+    renderError(deps, {
+      what: 'The legacy "antigravity" adapter is ambiguous',
+      why: "It combined two different Google coding agents.",
+      next: [
+        "Select one explicitly:",
+        "",
+        "  poimen config --agent gemini-cli",
+        "  poimen config --agent antigravity-cli",
+      ],
+    });
     return undefined;
   }
 
@@ -750,7 +681,14 @@ export function validatePreparedConfiguration(prepared: PreparedConfiguration): 
 
 export function applyPreparedConfiguration(prepared: PreparedConfiguration, deps: Deps): number {
   const written = applyPreparedPlan(prepared);
-  postValidateConfiguration(prepared, deps);
+  try {
+    postValidateConfiguration(prepared, deps);
+  } catch (error) {
+    if (error instanceof CliError) {
+      error.state = "Managed files were written before post-apply validation failed. Rerunning reconciles them idempotently.";
+    }
+    throw error;
+  }
   return written;
 }
 
@@ -771,8 +709,7 @@ function resolveNamespace(target: TargetRepoContext, opts: Pick<ConfigurationOpt
   const discovery = discoverNamespace(target.root);
 
   if (discovery.status === "conflict") {
-    deps.err(`Namespace conflict: ${discovery.reason}`);
-    deps.err("No files were changed.");
+    renderError(deps, { what: `Namespace conflict: ${discovery.reason}` });
     return undefined;
   }
 
@@ -780,10 +717,10 @@ function resolveNamespace(target: TargetRepoContext, opts: Pick<ConfigurationOpt
     if (opts.namespace !== undefined) {
       validateNamespaceId(opts.namespace); // surfaces invalid input even if it would also be rejected as a change
       if (opts.namespace !== discovery.ns.id) {
-        deps.err(`This repo is configured with namespace "${discovery.ns.id}".`);
-        deps.err("Changing the namespace after first configuration is not supported.");
-        deps.err("A dedicated namespace migration workflow is required.");
-        deps.err("No files were changed.");
+        renderError(deps, {
+          what: `This repo is configured with namespace "${discovery.ns.id}"`,
+          why: "Changing the namespace after first configuration is not supported; a dedicated namespace migration workflow is required.",
+        });
         return undefined;
       }
     }
@@ -807,7 +744,7 @@ function resolveNamespace(target: TargetRepoContext, opts: Pick<ConfigurationOpt
  */
 function assertNoNamespaceCollision(target: TargetRepoContext, ns: NamespaceContext): void {
   if (fs.existsSync(path.join(target.root, ns.runtimeDir))) {
-    throw new CliError(`Namespace "${ns.id}" collides with an existing path: ${ns.runtimeDir} already exists in this repo. No files were changed.`);
+    throw new CliError(`Namespace "${ns.id}" collides with an existing path: ${ns.runtimeDir} already exists in this repo.`);
   }
 }
 
@@ -906,15 +843,15 @@ function resolveIdentity(target: TargetRepoContext, ns: NamespaceContext, opts: 
   let existingLocal: any;
   try { existingLocal = localText ? parseYaml(localText) : undefined; } catch { existingLocal = undefined; }
   const memberResult = role === "member" && !opts.workspaceId ? workspaceInference(existingLocal) : undefined;
-  if (memberResult?.status === "ambiguous") throw new CliError(`Workspace ID could not be inferred unambiguously.\nCandidates:\n${memberResult.candidates.map((c) => `- ${c.value} — ${c.evidence}`).join("\n")}\nPass --workspace-id <id>.\nNo files were changed.`);
+  if (memberResult?.status === "ambiguous") throw new CliError(`Workspace ID could not be inferred unambiguously.\nCandidates:\n${memberResult.candidates.map((c) => `- ${c.value} — ${c.evidence}`).join("\n")}\nPass --workspace-id <id>.`);
   const workspace = mode === "workspace" ? (opts.workspaceId ? { value: opts.workspaceId, evidence: "explicit --workspace-id", confidence: "high" as const } : memberResult?.status === "resolved" ? memberResult.candidate : inferWorkspaceId(target.root, role!, repo.value, existingProject, existingLocal)) : undefined;
   if (mode === "workspace" && !workspace) throw new CliError("Workspace ID is ambiguous for a workspace member. Pass --workspace-id <id>.");
   if (workspace) assertWorkspaceId(workspace.value);
   if (opts.yes && !deps.isInteractive() && ((inferredRepo && repo.confidence !== "high") || (!!workspace && opts.workspaceId === undefined && workspace.confidence !== "high"))) {
-    throw new CliError(`Non-interactive configuration cannot approve a medium-confidence inferred identity. Re-run with an explicit --repo-id or --workspace-id. No files were changed.`);
+    throw new CliError(`Non-interactive configuration cannot approve a medium-confidence inferred identity. Re-run with an explicit --repo-id or --workspace-id.`);
   }
   const desired: ScopeIdentity = { mode, repoId: repo.value, ...(mode === "workspace" ? { workspaceId: workspace!.value, workspaceRole: role! } : {}) };
-  if (current && (current.mode !== desired.mode || current.repoId !== desired.repoId || current.workspaceId !== desired.workspaceId || current.workspaceRole !== desired.workspaceRole)) throw new CliError("Changing operating identity after first configuration is not supported. A dedicated migration workflow is required. No files were changed.");
+  if (current && (current.mode !== desired.mode || current.repoId !== desired.repoId || current.workspaceId !== desired.workspaceId || current.workspaceRole !== desired.workspaceRole)) throw new CliError("Changing operating identity after first configuration is not supported. A dedicated migration workflow is required.");
   deps.out("Operating identity preview:");
   deps.out(`  Repo ID: ${repo.value}`); deps.out(`  Evidence: ${repo.evidence}`); deps.out(`  Confidence: ${repo.confidence}` + (repo.fallback ? " (fallback)" : ""));
   if (workspace) {
@@ -932,13 +869,10 @@ function blockLegacyConfiguration(target: TargetRepoContext, ns: NamespaceContex
   let project: unknown;
   try { project = parseYaml(text); } catch { return false; }
   if (readNormalizedOperatingIdentity(project)?.source !== "legacy") return false;
-  deps.err("Legacy Poimen structural configuration was detected.");
-  deps.err("");
-  deps.err("The configuration was read for compatibility, but this command will not");
-  deps.err("silently migrate it to the current operating model.");
-  deps.err("");
-  deps.err("An explicit migration workflow is required.");
-  deps.err("");
-  deps.err("No files were changed.");
+  renderError(deps, {
+    what: "Legacy Poimen structural configuration was detected",
+    why: "The configuration was read for compatibility, but this command will not silently migrate it to the current operating model.",
+    next: ["An explicit migration workflow is required."],
+  });
   return true;
 }

@@ -84,7 +84,7 @@ describe("cli surface", () => {
     expect(fs.existsSync(path.join(empty, ".poimen"))).toBe(false);
     const res = runCli(["config", "--agent", "claude-code", "--dry-run"], empty);
     expect(res.status).toBe(0);
-    expect(res.stdout).toContain("Poimen configuration plan for agent");
+    expect(res.stdout).toContain("Poimen configuration plan for");
     // Framework assets came from the installed package, not from the target repo.
     expect(fs.existsSync(path.join(empty, ".poimen"))).toBe(false);
     expect(fs.existsSync(path.join(empty, "framework"))).toBe(false);
@@ -119,7 +119,8 @@ describe("cli surface", () => {
     const { deps, errors } = makeDeps();
     const code = await runConfigCommand(repo, { agent: ["antigravity"], dryRun: false, yes: false }, deps);
     expect(code).toBe(1);
-    expect(errors.join("\n")).toContain('The legacy "antigravity" adapter combined two different Google coding agents.');
+    expect(errors.join("\n")).toContain('The legacy "antigravity" adapter is ambiguous');
+    expect(errors.join("\n")).toContain("It combined two different Google coding agents.");
     expect(errors.join("\n")).toContain("poimen config --agent gemini-cli");
     expect(errors.join("\n")).toContain("poimen config --agent antigravity-cli");
     expect(snapshotsEqual(before, snapshot(repo))).toBe(true);

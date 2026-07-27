@@ -7,7 +7,9 @@ describe("Poimen prompt presentation", () => {
   it("uses trailing English punctuation and removes the library question-mark prefix", () => {
     expect(question("Repo ID")).toBe("Repo ID?");
     expect(question("Workspace ID?")).toBe("Workspace ID?");
-    expect(selection("Select one or more AI coding agents")).toBe("Select one or more AI coding agents:");
+    expect(question("Repo mode:")).toBe("Repo mode?");
+    expect(selection("Select the AI coding agents to configure")).toBe("Select the AI coding agents to configure.");
+    expect(selection("Select the repo mode.")).toBe("Select the repo mode.");
     expect(poimenPromptTheme.prefix).toBe("");
     expect(`${poimenPromptTheme.prefix}${question("Repo ID")}`).not.toMatch(/^\?/);
   });

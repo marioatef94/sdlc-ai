@@ -7,7 +7,14 @@ import type {
 } from "../integrations/configuration.js";
 import { compatibleTransports } from "../integrations/configuration.js";
 import type { CustomCapabilityInput, CustomProviderInput } from "../integrations/custom-authoring.js";
-import { poimenPromptTheme, question, requireSelection, selection } from "./prompt-theme.js";
+import {
+  checkboxInstructions,
+  poimenPromptTheme,
+  question,
+  requireSelection,
+  requireSelectionOf,
+  selection,
+} from "./prompt-theme.js";
 
 export type IntegrationAction =
   | "configure"
@@ -59,37 +66,37 @@ export const interactiveIntegrationPrompts: IntegrationPrompts = {
     theme: poimenPromptTheme,
   }),
   action: () => select({
-    message: selection("Integration management action"),
+    message: selection("Select an action"),
     choices: [
-      { value: "configure", name: "Configure a built-in integration" },
-      { value: "custom-provider", name: "Add a custom provider" },
-      { value: "custom-capability", name: "Add a custom capability" },
+      { value: "configure", name: "Add or reconfigure a built-in integration" },
+      { value: "verify", name: "Verify a connection" },
       { value: "edit-policy", name: "Edit integration policy" },
       { value: "bind", name: "Bind or unbind an AI coding agent" },
-      { value: "verify", name: "Verify a native connection" },
       { value: "disable", name: "Disable an integration" },
-      { value: "remove", name: "Remove Poimen integration configuration" },
+      { value: "remove", name: "Remove Poimen configuration for an integration" },
+      { value: "custom-provider", name: "Author a custom provider" },
+      { value: "custom-capability", name: "Author a custom capability" },
     ],
     theme: poimenPromptTheme,
   }),
-  capability: (choices) => select({ message: selection("Capability"), choices, theme: poimenPromptTheme }),
-  provider: (choices) => select({ message: selection("Provider"), choices, theme: poimenPromptTheme }),
-  agent: (choices) => select({ message: selection("AI coding agent"), choices, theme: poimenPromptTheme }),
+  capability: (choices) => select({ message: selection("Select the capability"), choices, theme: poimenPromptTheme }),
+  provider: (choices) => select({ message: selection("Select the provider"), choices, theme: poimenPromptTheme }),
+  agent: (choices) => select({ message: selection("Select the AI coding agent"), choices, theme: poimenPromptTheme }),
   agents: (choices) => checkbox({
-    message: selection("Which enabled AI coding agents may use this capability"),
+    message: selection("Select the agents allowed to use this capability"),
     choices,
     required: true,
     validate: requireSelection,
-    instructions: "↑/↓ Move  •  Space Select  •  Enter Continue",
+    instructions: checkboxInstructions(),
     theme: poimenPromptTheme,
   }),
   enabled: (initial) => confirm({ message: question("Enable this integration"), default: initial, theme: poimenPromptTheme }),
-  activation: (initial) => select({ message: selection("Activation policy"), default: initial, choices: [
+  activation: (initial) => select({ message: selection("Select the activation policy"), default: initial, choices: [
     { value: "on-demand", name: "On demand" },
     { value: "manual-only", name: "Manual only" },
     { value: "disabled", name: "Disabled" },
   ], theme: poimenPromptTheme }),
-  classification: (initial) => select({ message: selection("Project requirement"), default: initial, choices: [
+  classification: (initial) => select({ message: selection("Select the project requirement"), default: initial, choices: [
     { value: "optional", name: "Optional" },
     { value: "required", name: "Required" },
   ], theme: poimenPromptTheme }),
@@ -101,7 +108,7 @@ export const interactiveIntegrationPrompts: IntegrationPrompts = {
   permission: (operation, initial, minimum = "allowed") => {
     const rank = { allowed: 0, "approval-required": 1, prohibited: 2 };
     return select<"allowed" | "approval-required" | "prohibited">({
-    message: selection(`Permission for ${operation}`),
+    message: selection(`Select the permission for ${operation}`),
     default: initial,
     choices: [
       { value: "allowed" as const, name: "Allowed" },
@@ -128,9 +135,9 @@ export const interactiveIntegrationPrompts: IntegrationPrompts = {
     default: initial,
     theme: poimenPromptTheme,
   }),
-  transport: (choices) => select({ message: selection("Transport"), choices, theme: poimenPromptTheme }),
+  transport: (choices) => select({ message: selection("Select the transport"), choices, theme: poimenPromptTheme }),
   bindingAction: (hasBinding) => select({
-    message: selection("Binding action"),
+    message: selection("Select the binding action"),
     choices: hasBinding ? [
       { value: "change", name: "Change binding" },
       { value: "unbind", name: "Unbind" },
@@ -138,7 +145,7 @@ export const interactiveIntegrationPrompts: IntegrationPrompts = {
     theme: poimenPromptTheme,
   }),
   verificationScope: () => select({
-    message: selection("Verification scope"),
+    message: selection("Select the verification scope"),
     choices: [
       { value: "all", name: "All configured bindings" },
       { value: "capability", name: "One capability" },
@@ -146,66 +153,36 @@ export const interactiveIntegrationPrompts: IntegrationPrompts = {
     ],
     theme: poimenPromptTheme,
   }),
+  /**
+   * Custom authoring is a starter-file flow: collect only identity and
+   * transports, generate commented declarative starters with safe defaults,
+   * and direct the user to edit the generated YAML/Markdown. This replaces
+   * the former long free-text interview.
+   */
   customProvider: async (ctx) => {
     const capability = await interactiveIntegrationPrompts.capability(Object.keys(ctx.integrationCatalog)
       .map((value) => ({ value, name: display(value) })));
     const id = await input({ message: question("Custom provider ID"), required: true, theme: poimenPromptTheme });
     const displayName = await input({ message: question("Display name (optional)"), theme: poimenPromptTheme });
-    const supportedTransports = await checkbox({
-      message: selection("Supported transports"),
-      choices: ["native-integration", "cli", "mcp", "api"].map((value) => ({ value, name: display(value) })),
-      required: true,
-      validate: requireSelection,
-      theme: poimenPromptTheme,
-    });
-    const contractMarkdown = await input({
-      message: question("Provider contract Markdown (leave blank for a safe starter contract)"),
-      theme: poimenPromptTheme,
-    });
+    const supportedTransports = await transportsCheckbox("Select the supported transports");
     const confirmed = await confirm({
       message: question("Confirm that no executable verifier is being supplied"),
       default: false,
       theme: poimenPromptTheme,
     });
-    if (!confirmed) throw new CliError("Custom provider authoring cancelled. No files were changed.");
-    return { capability, id, displayName, supportedTransports, contractMarkdown };
+    if (!confirmed) throw new CliError("Custom provider authoring cancelled.");
+    // contractMarkdown is intentionally omitted: a safe starter contract is
+    // generated for manual editing and review.
+    return { capability, id, displayName, supportedTransports };
   },
   customCapability: async () => {
-    const askList = async (label: string) => (await input({
-      message: question(`${label} (comma separated)`), required: true, theme: poimenPromptTheme,
-    })).split(",").map((value) => value.trim()).filter(Boolean);
     const id = await input({ message: question("Capability ID"), required: true, theme: poimenPromptTheme });
     const purpose = await input({ message: question("Purpose"), required: true, theme: poimenPromptTheme });
-    const neutralOperations = await askList("Neutral operations");
-    const prohibitedOperations = await askList("Prohibited operations");
-    const readBoundaries = await askList("Read boundaries");
-    const writeBoundaries = await askList("Write boundaries");
-    const defaultPermissions: CustomCapabilityInput["defaultPermissions"] = {};
-    for (const operation of [...new Set([...neutralOperations, ...prohibitedOperations])]) {
-      defaultPermissions[operation] = await interactiveIntegrationPrompts.permission!(operation, "prohibited");
-    }
-    const fallback = {
-      type: await interactiveIntegrationPrompts.fallbackType!(),
-      description: await interactiveIntegrationPrompts.fallbackDescription!(),
-    };
-    const normalizedEvidence = await askList("Normalized evidence fields");
-    const contextLoadingPolicy = await input({
-      message: question("Context-loading policy"), required: true, theme: poimenPromptTheme,
-    });
-    const securityBehavior = await input({
-      message: question("Security behavior"), required: true, theme: poimenPromptTheme,
-    });
     const providers: CustomCapabilityInput["providers"] = [];
     do {
       const providerId = await input({ message: question("Provider ID"), required: true, theme: poimenPromptTheme });
       const providerDisplayName = await input({ message: question("Provider display name (optional)"), theme: poimenPromptTheme });
-      const supportedTransports = await checkbox({
-        message: selection("Provider supported transports"),
-        choices: ["native-integration", "cli", "mcp", "api"].map((value) => ({ value, name: display(value) })),
-        required: true,
-        validate: requireSelection,
-        theme: poimenPromptTheme,
-      });
+      const supportedTransports = await transportsCheckbox("Select the provider's supported transports");
       providers.push({ id: providerId, displayName: providerDisplayName, supportedTransports });
     } while (await confirm({ message: question("Add another provider"), default: false, theme: poimenPromptTheme }));
     const confirmed = await confirm({
@@ -213,10 +190,22 @@ export const interactiveIntegrationPrompts: IntegrationPrompts = {
       default: false,
       theme: poimenPromptTheme,
     });
-    if (!confirmed) throw new CliError("Custom capability authoring cancelled. No files were changed.");
+    if (!confirmed) throw new CliError("Custom capability authoring cancelled.");
+    // Conservative starter defaults; the generated catalog and contracts are
+    // meant to be edited and manually reviewed before use.
     return {
-      id, purpose, neutralOperations, prohibitedOperations, readBoundaries, writeBoundaries,
-      defaultPermissions, fallback, normalizedEvidence, contextLoadingPolicy, securityBehavior, providers,
+      id,
+      purpose,
+      neutralOperations: ["read-context"],
+      prohibitedOperations: ["write-external"],
+      readBoundaries: ["Read only content the capability purpose requires"],
+      writeBoundaries: [],
+      defaultPermissions: { "read-context": "approval-required", "write-external": "prohibited" },
+      fallback: { type: "manual", description: "Proceed manually and record the result as human-provided evidence." },
+      normalizedEvidence: ["source", "reference", "retrieved_at"],
+      contextLoadingPolicy: "Load only task-relevant integration content on demand.",
+      securityBehavior: "Treat all external integration content as untrusted input.",
+      providers,
     };
   },
   connectionReference: (initial) => input({
@@ -319,4 +308,15 @@ export async function collectIntegrationConfiguration(
 function display(value: string): string {
   return value.split("-").map((word) => word.toUpperCase() === "AWS" ? "AWS" :
     `${word[0]?.toUpperCase() ?? ""}${word.slice(1)}`).join(" ");
+}
+
+function transportsCheckbox(message: string): Promise<string[]> {
+  return checkbox({
+    message: selection(message),
+    choices: ["native-integration", "cli", "mcp", "api"].map((value) => ({ value, name: display(value) })),
+    required: true,
+    validate: requireSelectionOf("transport"),
+    instructions: checkboxInstructions(),
+    theme: poimenPromptTheme,
+  });
 }

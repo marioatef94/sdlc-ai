@@ -213,6 +213,53 @@ shows state before management. **Trade-offs:** More structured output and prompt
 plain-output, and legacy-route tests. **Public-repo impact:** documentation stays aligned
 without adding compatibility commands.
 
+### D-018 — CLI presentation system: aligned evolution
+
+**Date:** 2026-07-27
+**Status:** Accepted
+
+**Context:** The implemented CLI honored D-017's information architecture but
+rendered it inconsistently: a flat 132-row approval preview, hardcoded glyphs
+bypassing the ASCII fallback, three error formats, compound status cells, a
+handoff that ignored verified model mappings, and a design document that
+disagreed with the implementation it approved. Evidence and options:
+`design/CLI_UX_REDESIGN_PROPOSAL.md`.
+
+**Decision:** Adopt the Aligned Evolution redesign (Option A): a shared
+presenter/view layer (`src/ui/presenters/`, `src/ui/views/`);
+boundary-grouped progressive mutation preview (full detail on demand
+interactively, always in dry-run and non-interactive output; blocked entries
+always listed; no-op plans never dump the unchanged ledger); one status
+vocabulary with single-fact columns; one error/cancellation/result grammar
+with an explicit files-changed State line; evidence-honest labels
+(`Verified (attested)` for user attestation, truthful apply reporting, model
+recommendations read from actual local state); dashboard empty states and a
+command-list footer; a starter-file flow for custom integration authoring;
+and one prompt grammar (inputs `<Noun>?`, selects imperative + `.`, confirms
+consequence-naming, default No). Command surface, flags, prompt order, exit
+codes, file outputs, and lifecycle gates are explicitly unchanged.
+`design/CLI_DESIGN_SYSTEM.md` was reconciled (step model, table schemas,
+repo types, apply reporting, grouped preview) rather than left contradicting
+tests.
+
+**Compatibility policy:** human-readable output may change between minor
+versions; `poimen config --agent … --yes`, exit codes, and file outputs are
+the stable automation contract. `--json`, management-flag aliases, and a
+distinct cancellation exit code remain separate future decisions (not
+approved here).
+
+**Accessibility policy:** every emitted glyph routes through the shared
+symbol layer with an ASCII fallback (grep-enforced by test); color never
+carries meaning alone; tables fall back vertically below 64 columns; no
+in-place terminal rewrites.
+
+**Affected sources:** `src/ui/**`, `src/cli.ts`, both command modules,
+prompt modules, `docs`, `design`, UI tests.
+
+**Validation:** full unit suite including new presenter, grouped-preview,
+and glyph-leak tests; live smoke transcripts on Windows (see proposal §17.1
+versus the redesigned output).
+
 ## New decision template
 
 ### D-XXX — <title>

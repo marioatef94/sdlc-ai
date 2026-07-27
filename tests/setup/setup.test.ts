@@ -64,7 +64,9 @@ describe("poimen setup", () => {
     )).toBe(1);
     expect(prompted).toBe(false);
     expect(snapshot(root)).toEqual(before);
-    expect(t.errors.join("\n")).toContain("No supported AI coding agents were detected.");
+    expect(t.errors.join("\n")).toContain("ERROR  No supported AI coding agents were detected");
+    expect(t.errors.join("\n")).toContain("No files were changed.");
+    expect(t.errors.join("\n")).toContain("poimen setup");
   });
 
   it.each([
@@ -96,7 +98,8 @@ describe("poimen setup", () => {
     const root = repo(); const before = snapshot(root); const t = makeDeps();
     expect(await runSetupCommand(root, { dryRun: false }, t.deps, prompts({ agents: async () => [] }))).toBe(1);
     expect(snapshot(root)).toEqual(before);
-    expect(t.errors).toContain("Select at least one detected AI coding agent.");
+    expect(t.errors).toContain("ERROR  Select at least one detected AI coding agent");
+    expect(t.errors.join("\n")).toContain("No files were changed.");
   });
 
   it("configures a first-time standalone repo with the default namespace", async () => {
@@ -120,7 +123,7 @@ describe("poimen setup", () => {
   it("does not write on cancellation or dry-run", async () => {
     const cancelled = repo(); const before = snapshot(cancelled); const t = makeDeps({ confirm: async () => false });
     expect(await runSetupCommand(cancelled, { dryRun: false }, t.deps, prompts())).toBe(1);
-    expect(t.output).toContain("Setup cancelled."); expect(t.output).toContain("No files were changed.");
+    expect(t.output).toContain("Setup cancelled. No files were changed.");
     expect(t.errors).toEqual([]); expect(snapshotsEqual(before, snapshot(cancelled))).toBe(true);
     const dry = repo(); const dryBefore = snapshot(dry);
     expect(await runSetupCommand(dry, { dryRun: true }, makeDeps().deps, prompts())).toBe(0);
@@ -185,7 +188,7 @@ describe("poimen setup", () => {
   it.each(["agents", "namespace", "mode"] as const)("handles Ctrl+C cancellation during %s with zero writes", async (stage) => {
     const root = repo(); const before = snapshot(root); const t = makeDeps();
     expect(await runSetupCommand(root, { dryRun: false }, t.deps, aborting(stage))).toBe(1);
-    expect(t.output).toContain("Setup cancelled."); expect(t.output).toContain("No files were changed.");
+    expect(t.output).toContain("Setup cancelled. No files were changed.");
     expect(snapshotsEqual(before, snapshot(root))).toBe(true);
   });
 
@@ -195,7 +198,7 @@ describe("poimen setup", () => {
       const p = scenario === "repo" ? aborting("repoId") : scenario === "workspace"
         ? prompts({ mode: async () => "workspace", workspaceId: async () => { throw exitPrompt(); } }) : prompts();
       expect(await runSetupCommand(root, { dryRun: false }, t.deps, p)).toBe(1);
-      expect(t.output).toContain("Setup cancelled."); expect(t.output).toContain("No files were changed.");
+      expect(t.output).toContain("Setup cancelled. No files were changed.");
       expect(t.errors).toEqual([]); expect(snapshotsEqual(before, snapshot(root))).toBe(true);
     }
   });
@@ -237,8 +240,7 @@ describe("poimen setup", () => {
 
     expect(isPromptCancellation(exitPrompt())).toBe(true);
     expect(prepareConfiguration).not.toHaveBeenCalled();
-    expect(t.output).toContain("Setup cancelled.");
-    expect(t.output).toContain("No files were changed.");
+    expect(t.output).toContain("Setup cancelled. No files were changed.");
     expect(t.errors).toEqual([]);
     expect(snapshot(root)).toEqual(before);
   });

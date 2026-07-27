@@ -164,6 +164,13 @@ export interface Deps {
 }
 
 export class CliError extends Error {
+  /**
+   * Files-changed fact shown in the error presenter's State block. Defaults
+   * to "No files were changed." — every CliError thrown before an apply.
+   * Post-apply failure paths overwrite it with the honest partial state.
+   */
+  public state?: string = "No files were changed.";
+
   constructor(
     message: string,
     public readonly exitCode: number = 1,

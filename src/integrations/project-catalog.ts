@@ -42,14 +42,14 @@ export function withProjectIntegrationCatalog(
   rejectExecutableContent(extension, rel);
   for (const capabilityId of Object.keys(extension.capabilities ?? {})) {
     if (ctx.integrationCatalog[capabilityId]) {
-      throw new CliError(`Custom capability "${capabilityId}" collides with a built-in ID. No files were changed.`);
+      throw new CliError(`Custom capability "${capabilityId}" collides with a built-in ID.`);
     }
   }
   for (const [capabilityId, providers] of Object.entries<any>(extension.providers ?? {})) {
     const builtInProviders = new Set((ctx.integrationCatalog[capabilityId]?.providers ?? []).map((entry: any) => entry.id));
     for (const provider of Array.isArray(providers) ? providers : []) {
       if (builtInProviders.has(provider?.id)) {
-        throw new CliError(`Custom provider "${provider.id}" collides in capability "${capabilityId}". No files were changed.`);
+        throw new CliError(`Custom provider "${provider.id}" collides in capability "${capabilityId}".`);
       }
     }
   }
@@ -64,11 +64,11 @@ export function withProjectIntegrationCatalog(
   for (const [capabilityId, capability] of Object.entries<any>(extension.capabilities ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
     assertId(capabilityId, "capability");
     if (merged[capabilityId]) {
-      throw new CliError(`Custom capability "${capabilityId}" collides with a built-in ID. No files were changed.`);
+      throw new CliError(`Custom capability "${capabilityId}" collides with a built-in ID.`);
     }
     for (const field of REQUIRED_CAPABILITY_FIELDS) {
       if (capability?.[field] == null) {
-        throw new CliError(`Custom capability "${capabilityId}" is missing "${field}". No files were changed.`);
+        throw new CliError(`Custom capability "${capabilityId}" is missing "${field}".`);
       }
     }
     validateProviders(capabilityId, capability.providers);
@@ -84,13 +84,13 @@ export function withProjectIntegrationCatalog(
   for (const [capabilityId, providers] of Object.entries<any>(extension.providers ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
     const capability = merged[capabilityId];
     if (!capability) {
-      throw new CliError(`Custom providers reference unknown capability "${capabilityId}". No files were changed.`);
+      throw new CliError(`Custom providers reference unknown capability "${capabilityId}".`);
     }
     validateProviders(capabilityId, providers);
     const known = new Set(capability.providers.map((entry: any) => entry.id));
     for (const provider of providers) {
       if (known.has(provider.id)) {
-        throw new CliError(`Custom provider "${provider.id}" collides in capability "${capabilityId}". No files were changed.`);
+        throw new CliError(`Custom provider "${provider.id}" collides in capability "${capabilityId}".`);
       }
       capability.providers.push({ ...provider, custom: true, verification_policy: "manual-review-required" });
       known.add(provider.id);
@@ -101,27 +101,27 @@ export function withProjectIntegrationCatalog(
 
 function validateProviders(capability: string, providers: any): void {
   if (!Array.isArray(providers) || providers.length === 0) {
-    throw new CliError(`Custom capability "${capability}" must declare at least one provider. No files were changed.`);
+    throw new CliError(`Custom capability "${capability}" must declare at least one provider.`);
   }
   const ids = new Set<string>();
   for (const provider of providers) {
     assertId(provider?.id, "provider");
-    if (ids.has(provider.id)) throw new CliError(`Duplicate custom provider "${provider.id}". No files were changed.`);
+    if (ids.has(provider.id)) throw new CliError(`Duplicate custom provider "${provider.id}".`);
     ids.add(provider.id);
     if (!Array.isArray(provider.supported_transports) || provider.supported_transports.length === 0 ||
         provider.supported_transports.some((value: unknown) => !["native-integration", "cli", "mcp", "api"].includes(String(value)))) {
-      throw new CliError(`Custom provider "${provider.id}" has invalid supported_transports. No files were changed.`);
+      throw new CliError(`Custom provider "${provider.id}" has invalid supported_transports.`);
     }
     if (provider.supported_bindings != null) {
       if (!provider.supported_bindings || typeof provider.supported_bindings !== "object" ||
           Array.isArray(provider.supported_bindings) || Object.keys(provider.supported_bindings).length === 0) {
-        throw new CliError(`Custom provider "${provider.id}" has invalid supported_bindings. No files were changed.`);
+        throw new CliError(`Custom provider "${provider.id}" has invalid supported_bindings.`);
       }
       for (const [agent, transports] of Object.entries<any>(provider.supported_bindings)) {
         if (!Array.isArray(transports) || transports.length === 0 ||
             transports.some((transport: unknown) => !provider.supported_transports.includes(transport))) {
           throw new CliError(
-            `Custom provider "${provider.id}" has invalid compatibility for agent "${agent}". No files were changed.`,
+            `Custom provider "${provider.id}" has invalid compatibility for agent "${agent}".`,
           );
         }
       }
@@ -133,7 +133,7 @@ function validatePermissions(capability: string, permissions: any): void {
   if (!permissions || typeof permissions !== "object" || Array.isArray(permissions) ||
       Object.keys(permissions).length === 0 ||
       Object.values(permissions).some((value) => !["allowed", "approval-required", "prohibited"].includes(String(value)))) {
-    throw new CliError(`Custom capability "${capability}" has invalid default_permissions. No files were changed.`);
+    throw new CliError(`Custom capability "${capability}" has invalid default_permissions.`);
   }
 }
 
@@ -146,10 +146,10 @@ function rejectExecutableContent(value: unknown, rel: string, key = ""): void {
   for (const [childKey, child] of Object.entries(value)) {
     if (/^(?:command|commands|script|scripts|hook|hooks|executable|verifier|javascript|typescript|shell)(?:_|$)/i.test(childKey) ||
         /(?:_command|_script|_hook|_verifier)$/i.test(childKey)) {
-      throw new CliError(`Executable custom integration field "${childKey}" is prohibited in ${rel}. No files were changed.`);
+      throw new CliError(`Executable custom integration field "${childKey}" is prohibited in ${rel}.`);
     }
     if (typeof child === "string" && /\.(?:js|cjs|mjs|ts|sh|ps1|bat|cmd)$/i.test(child.trim())) {
-      throw new CliError(`Executable custom integration reference "${child}" is prohibited in ${rel}. No files were changed.`);
+      throw new CliError(`Executable custom integration reference "${child}" is prohibited in ${rel}.`);
     }
     rejectExecutableContent(child, rel, childKey);
   }
@@ -157,7 +157,7 @@ function rejectExecutableContent(value: unknown, rel: string, key = ""): void {
 
 function assertId(value: unknown, kind: string): asserts value is string {
   if (typeof value !== "string" || !ID.test(value)) {
-    throw new CliError(`Invalid custom ${kind} ID "${String(value)}". No files were changed.`);
+    throw new CliError(`Invalid custom ${kind} ID "${String(value)}".`);
   }
 }
 
@@ -186,17 +186,17 @@ function validateContractPaths(extension: any, integrationRoot: string): void {
         contract.value.includes("\\") || contract.value.split("/").includes("..") ||
         !contract.value.endsWith(".md")) {
       throw new CliError(
-        `Custom ${contract.field} must be a normalized relative Markdown path inside the project integration directory. No files were changed.`,
+        `Custom ${contract.field} must be a normalized relative Markdown path inside the project integration directory.`,
       );
     }
     const absolute = path.resolve(integrationRoot, contract.value);
     if (!(absolute === rootReal || absolute.startsWith(rootReal + path.sep)) || !fs.existsSync(absolute)) {
-      throw new CliError(`Custom ${contract.field} does not resolve to an existing internal file: ${contract.value}. No files were changed.`);
+      throw new CliError(`Custom ${contract.field} does not resolve to an existing internal file: ${contract.value}.`);
     }
     const stat = fs.statSync(absolute);
     const real = fs.realpathSync(absolute);
     if (!stat.isFile() || !(real === rootReal || real.startsWith(rootReal + path.sep))) {
-      throw new CliError(`Custom ${contract.field} escapes the project integration directory: ${contract.value}. No files were changed.`);
+      throw new CliError(`Custom ${contract.field} escapes the project integration directory: ${contract.value}.`);
     }
   }
 }

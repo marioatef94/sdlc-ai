@@ -98,7 +98,7 @@ export function prepareRepoRegistrations(
 } {
   const identity = readCompleteCurrentIdentity(project);
   if (!identity || identity.mode !== "workspace" || identity.workspaceRole !== "root") {
-    throw new CliError("Repo registration requires a workspace control repo. No files were changed.");
+    throw new CliError("Repo registration requires a workspace control repo.");
   }
 
   const candidateProject = structuredClone(project);
@@ -119,19 +119,19 @@ export function prepareRepoRegistrations(
     };
     assertRepoId(input.id);
     if (knownIds.has(input.id)) {
-      throw new CliError(`Repo "${input.id}" is already registered. Choose a different repo ID. No files were changed.`);
+      throw new CliError(`Repo "${input.id}" is already registered. Choose a different repo ID.`);
     }
     if (!input.displayName) {
-      throw new CliError("Repo display name is required. No files were changed.");
+      throw new CliError("Repo display name is required.");
     }
     if (!repoTypeChoices.some((choice) => choice.value === input.repoType)) {
-      throw new CliError(`Unsupported repo type "${input.repoType}". No files were changed.`);
+      throw new CliError(`Unsupported repo type "${input.repoType}".`);
     }
     if (!knowledgePlacementChoices.some((choice) => choice.value === input.knowledgePlacementPolicy)) {
-      throw new CliError(`Unsupported knowledge-placement policy "${input.knowledgePlacementPolicy}". No files were changed.`);
+      throw new CliError(`Unsupported knowledge-placement policy "${input.knowledgePlacementPolicy}".`);
     }
     if (typeof input.enabled !== "boolean") {
-      throw new CliError("Repo enabled state must be true or false. No files were changed.");
+      throw new CliError("Repo enabled state must be true or false.");
     }
 
     const probe = assertBindableRepo(controlRoot, input.path, canonicalPaths);
@@ -240,10 +240,10 @@ export function composeRepoRegistrations(
 
 function readEffectiveDocument(target: TargetRepoContext, plan: Plan, relPath: string): any {
   const entry = plan.entries.find((candidate) => candidate.path === relPath);
-  if (!entry) throw new CliError(`Configuration plan is missing ${relPath}. No files were changed.`);
-  if (entry.action === "CONFLICT") throw new CliError(`Configuration plan conflicts at ${relPath}. No files were changed.`);
+  if (!entry) throw new CliError(`Configuration plan is missing ${relPath}.`);
+  if (entry.action === "CONFLICT") throw new CliError(`Configuration plan conflicts at ${relPath}.`);
   const text = entry.desiredContent ?? readTextIfExists(path.join(target.root, relPath));
-  if (!text) throw new CliError(`Configuration plan did not produce ${relPath}. No files were changed.`);
+  if (!text) throw new CliError(`Configuration plan did not produce ${relPath}.`);
   return parseYaml(text);
 }
 

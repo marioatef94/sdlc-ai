@@ -118,9 +118,9 @@ describe("namespace locking", () => {
     const { code, errors } = await applyConfig(r, {}, "acme");
     expect(code).toBe(1);
     const text = errors.join("\n");
-    expect(text).toContain('This repo is configured with namespace "konovo".');
-    expect(text).toContain("Changing the namespace after first configuration is not supported.");
-    expect(text).toContain("A dedicated namespace migration workflow is required.");
+    expect(text).toContain('This repo is configured with namespace "konovo"');
+    expect(text).toContain("Changing the namespace after first configuration is not supported");
+    expect(text).toContain("a dedicated namespace migration workflow is required.");
     expect(text).toContain("No files were changed.");
     expect(snapshotsEqual(before, snapshot(r))).toBe(true);
   });
@@ -131,7 +131,7 @@ describe("namespace locking", () => {
     const after = snapshot(r);
     const { code, output } = await applyConfig(r, {}, "konovo");
     expect(code).toBe(0);
-    expect(output.join("\n")).toContain("already up to date");
+    expect(output.join("\n")).toContain("already match. No changes required.");
     expect(snapshotsEqual(after, snapshot(r))).toBe(true);
   });
 

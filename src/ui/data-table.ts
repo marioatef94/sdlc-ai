@@ -10,14 +10,13 @@ export interface DataTableOptions {
 
 export const TABLE_HEADERS = {
   repos: ["REPO ID", "NAME", "TYPE", "BINDING"],
-  agents: ["AI CODING AGENT", "STATUS", "AVAILABILITY"],
-  workspace: ["WORKSPACE ID", "ROLE", "NAMESPACE"],
-  integrations: ["CAPABILITY", "PROVIDER", "AGENTS", "STATUS"],
+  agents: ["AI CODING AGENT", "ENABLED", "AVAILABILITY", "VERIFICATION"],
+  integrations: ["CAPABILITY", "PROVIDER", "AGENT", "POLICY", "CONNECTION"],
   mcpReadiness: ["MCP", "STATUS", "RECOMMENDATION", "REASON"],
-  models: ["AI CODING AGENT", "CAPABILITY", "RESOLVED MODEL", "REASON"],
+  models: ["AI CODING AGENT", "CAPABILITY", "MODEL", "STATUS"],
   mutations: ["ACTION", "SCOPE", "PATH", "REASON"],
   validation: ["CHECK", "STATUS", "DETAIL"],
-  handoff: ["AI CODING AGENT", "COMMAND", "STATUS"],
+  handoff: ["AI CODING AGENT", "COMMAND", "MODEL"],
 } as const;
 
 export function renderDataTable<Row>(

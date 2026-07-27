@@ -11,9 +11,9 @@ export interface ModelMappingPrompts {
 }
 
 export const interactiveModelMappingPrompts: ModelMappingPrompts = {
-  agent: (agents) => select({ message: selection("AI coding agent"), choices: agents.map((value) => ({ value, name: value })), theme: poimenPromptTheme }),
-  capability: (profiles) => select({ message: selection("Capability profile"), choices: profiles.map((value) => ({ value, name: value })), theme: poimenPromptTheme }),
-  model: () => input({ message: question("Concrete locally available model ID"), required: true, theme: poimenPromptTheme }),
+  agent: (agents) => select({ message: selection("Select the AI coding agent"), choices: agents.map((value) => ({ value, name: value })), theme: poimenPromptTheme }),
+  capability: (profiles) => select({ message: selection("Select the capability profile"), choices: profiles.map((value) => ({ value, name: value })), theme: poimenPromptTheme }),
+  model: () => input({ message: question("Locally available model ID"), required: true, theme: poimenPromptTheme }),
   verified: (initial) => confirm({ message: question("Has this exact model mapping been verified locally"), default: initial, theme: poimenPromptTheme }),
   addAnother: (initial) => confirm({ message: question("Configure another model mapping"), default: initial, theme: poimenPromptTheme }),
 };

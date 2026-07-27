@@ -68,21 +68,21 @@ export function assertPermissionNonWeakening(capability: string, trusted: any, p
   const required = Object.keys(defaults);
   for (const operation of Object.keys(proposed ?? {})) {
     if (!(operation in defaults)) {
-      throw new CliError(`Unknown permission operation "${operation}" for "${capability}". No files were changed.`);
+      throw new CliError(`Unknown permission operation "${operation}" for "${capability}".`);
     }
   }
   for (const operation of required) {
     if (!(operation in (proposed ?? {}))) {
-      throw new CliError(`Required permission "${operation}" is missing for "${capability}". No files were changed.`);
+      throw new CliError(`Required permission "${operation}" is missing for "${capability}".`);
     }
     const baseline = defaults[operation] as keyof typeof PERMISSION_RANK;
     const value = proposed[operation] as keyof typeof PERMISSION_RANK;
     if (!(value in PERMISSION_RANK)) {
-      throw new CliError(`Invalid permission "${value}" for "${operation}". No files were changed.`);
+      throw new CliError(`Invalid permission "${value}" for "${operation}".`);
     }
     if (PERMISSION_RANK[value] < PERMISSION_RANK[baseline]) {
       throw new CliError(
-        `Permission "${operation}" cannot be weakened from "${baseline}" to "${value}". No files were changed.`,
+        `Permission "${operation}" cannot be weakened from "${baseline}" to "${value}".`,
       );
     }
   }
@@ -100,7 +100,7 @@ export function composeIntegrationPolicyAction(
   const nextProject = structuredClone(effectiveDocument(target, plan, projectRel));
   const nextLocal = structuredClone(effectiveDocument(target, plan, localRel));
   if (!nextProject.capabilities?.[capability]) {
-    throw new CliError(`Integration "${capability}" is not configured. No files were changed.`);
+    throw new CliError(`Integration "${capability}" is not configured.`);
   }
   if (action === "disable") {
     nextProject.capabilities[capability].enabled = false;
@@ -136,12 +136,12 @@ export function composeIntegrationPolicyEdit(
   const nextLocal = structuredClone(effectiveDocument(target, plan, localRel));
   const policy = nextProject.capabilities?.[raw.capability];
   const catalog = ctx.integrationCatalog[raw.capability];
-  if (!policy || !catalog) throw new CliError(`Integration "${raw.capability}" is not configured. No files were changed.`);
+  if (!policy || !catalog) throw new CliError(`Integration "${raw.capability}" is not configured.`);
   const enabledAgents = new Set(Object.entries<any>(nextProject.ai_agents ?? {})
     .filter(([, value]) => value?.enabled).map(([id]) => id));
   const agents = [...new Set(raw.agents)];
   if (!agents.length || agents.some((agent) => !enabledAgents.has(agent))) {
-    throw new CliError(`Integration "${raw.capability}" must allow enabled AI coding agents only. No files were changed.`);
+    throw new CliError(`Integration "${raw.capability}" must allow enabled AI coding agents only.`);
   }
   assertPermissionNonWeakening(raw.capability, catalog, raw.permissions);
   policy.enabled = raw.enabled;
@@ -170,9 +170,9 @@ export function composeIntegrationBinding(
   const project = structuredClone(effectiveDocument(target, plan, projectPath(ns, "project.yaml")));
   const local = structuredClone(effectiveDocument(target, plan, localPath(ns, "config.yaml")));
   const policy = project.capabilities?.[capability];
-  if (!policy) throw new CliError(`Integration "${capability}" is not configured. No files were changed.`);
+  if (!policy) throw new CliError(`Integration "${capability}" is not configured.`);
   if (!(policy.allowed_agents ?? []).includes(agent) || !project.ai_agents?.[agent]?.enabled) {
-    throw new CliError(`Agent "${agent}" is not enabled and allowed for "${capability}". No files were changed.`);
+    throw new CliError(`Agent "${agent}" is not enabled and allowed for "${capability}".`);
   }
   local.integrations ??= {};
   local.integrations[capability] ??= { bindings: {} };
@@ -180,19 +180,19 @@ export function composeIntegrationBinding(
   if (action === "unbind") {
     delete local.integrations[capability].bindings[agent];
   } else {
-    if (!binding) throw new CliError("Binding details are required. No files were changed.");
+    if (!binding) throw new CliError("Binding details are required.");
     const provider = ctx.integrationCatalog[capability]?.providers.find((entry: any) => entry.id === binding.provider);
     if (!provider || !(policy.providers ?? []).includes(binding.provider)) {
-      throw new CliError(`Provider "${binding.provider}" is not configured for "${capability}". No files were changed.`);
+      throw new CliError(`Provider "${binding.provider}" is not configured for "${capability}".`);
     }
     if (!compatibleTransports(provider, agent).includes(binding.transport)) {
       throw new CliError(
-        `Binding "${agent}/${capability}/${binding.provider}/${binding.transport}" is not a verified compatible combination. No files were changed.`,
+        `Binding "${agent}/${capability}/${binding.provider}/${binding.transport}" is not a verified compatible combination.`,
       );
     }
     const reference = binding.connectionReference?.trim() || null;
     if (reference && looksSecret(reference)) {
-      throw new CliError("Connection reference looks like credential material. Store only a non-secret native connection name. No files were changed.");
+      throw new CliError("Connection reference looks like credential material. Store only a non-secret native connection name.");
     }
     local.integrations[capability].bindings[agent] = pendingBinding(binding.provider, binding.transport, reference);
   }
@@ -243,10 +243,10 @@ export function composeIntegrationConfiguration(
     const capability = raw.capability.trim();
     const provider = raw.provider.trim();
     const catalog = ctx.integrationCatalog[capability];
-    if (!catalog) throw new CliError(`Unknown integration capability "${capability}". No files were changed.`);
+    if (!catalog) throw new CliError(`Unknown integration capability "${capability}".`);
     const defaultProviderEntry = catalog.providers.find((entry: any) => entry.id === provider);
     if (!defaultProviderEntry) {
-      throw new CliError(`Provider "${provider}" does not support capability "${capability}". No files were changed.`);
+      throw new CliError(`Provider "${provider}" does not support capability "${capability}".`);
     }
     const selectedProviders = [...new Set(
       raw.providers?.length
@@ -256,28 +256,28 @@ export function composeIntegrationConfiguration(
           : [provider],
     )];
     if (!selectedProviders.length || selectedProviders.some((id) => !catalog.providers.some((entry: any) => entry.id === id))) {
-      throw new CliError(`Integration "${capability}" references an unsupported provider. No files were changed.`);
+      throw new CliError(`Integration "${capability}" references an unsupported provider.`);
     }
     if (!["on-demand", "manual-only", "disabled"].includes(raw.activation)) {
-      throw new CliError(`Invalid activation policy "${raw.activation}". No files were changed.`);
+      throw new CliError(`Invalid activation policy "${raw.activation}".`);
     }
     if (!["required", "optional"].includes(raw.classification)) {
-      throw new CliError(`Invalid project requirement "${raw.classification}". No files were changed.`);
+      throw new CliError(`Invalid project requirement "${raw.classification}".`);
     }
     const agents = [...new Set(raw.agents)];
     if (!agents.length || agents.some((id) => !enabledAgents.has(id))) {
-      throw new CliError(`Integration "${capability}" must reference one or more enabled AI coding agents. No files were changed.`);
+      throw new CliError(`Integration "${capability}" must reference one or more enabled AI coding agents.`);
     }
     const permissions = Object.keys(raw.permissions ?? {}).length
       ? raw.permissions
       : structuredClone(catalog.default_permissions ?? {});
     if (Object.keys(permissions).length === 0) {
-      throw new CliError(`Integration "${capability}" has no trusted permission defaults. No files were changed.`);
+      throw new CliError(`Integration "${capability}" has no trusted permission defaults.`);
     }
     assertPermissionNonWeakening(capability, catalog, permissions);
     const fallback = normalizeFallback(raw.fallback, catalog.default_fallback);
     if (raw.classification === "required" && !fallback) {
-      throw new CliError(`Required integration "${capability}" needs a valid fallback policy. No files were changed.`);
+      throw new CliError(`Required integration "${capability}" needs a valid fallback policy.`);
     }
 
     nextProject.capabilities[capability] = {
@@ -305,23 +305,23 @@ export function composeIntegrationConfiguration(
     const bindings: Record<string, any> = { ...(existingState.bindings ?? {}) };
     for (const binding of requestedBindings) {
       if (!agents.includes(binding.agent)) {
-        throw new CliError(`Binding agent "${binding.agent}" is not allowed for "${capability}". No files were changed.`);
+        throw new CliError(`Binding agent "${binding.agent}" is not allowed for "${capability}".`);
       }
       if (!selectedProviders.includes(binding.provider)) {
-        throw new CliError(`Binding provider "${binding.provider}" is not selected for "${capability}". No files were changed.`);
+        throw new CliError(`Binding provider "${binding.provider}" is not selected for "${capability}".`);
       }
       const bindingProviderEntry = catalog.providers.find((entry: any) => entry.id === binding.provider)!;
       if (!(bindingProviderEntry.supported_transports ?? []).includes(binding.transport)) {
-        throw new CliError(`Transport "${binding.transport}" is not supported by provider "${binding.provider}". No files were changed.`);
+        throw new CliError(`Transport "${binding.transport}" is not supported by provider "${binding.provider}".`);
       }
       if (!compatibleTransports(bindingProviderEntry, binding.agent).includes(binding.transport)) {
         throw new CliError(
-          `Binding "${binding.agent}/${capability}/${binding.provider}/${binding.transport}" is not a verified compatible combination. No files were changed.`,
+          `Binding "${binding.agent}/${capability}/${binding.provider}/${binding.transport}" is not a verified compatible combination.`,
         );
       }
       const reference = binding.connectionReference?.trim() || null;
       if (reference && looksSecret(reference)) {
-        throw new CliError("Connection reference looks like credential material. Store only a non-secret native connection name. No files were changed.");
+        throw new CliError("Connection reference looks like credential material. Store only a non-secret native connection name.");
       }
       const previous = bindings[binding.agent];
       const sameConnection = previous?.provider === binding.provider &&
@@ -412,7 +412,7 @@ function normalizeFallback(value: IntegrationConfigurationInput["fallback"], tru
 function effectiveDocument(target: TargetRepoContext, plan: Plan, relPath: string): any {
   const entry = plan.entries.find((candidate) => candidate.path === relPath);
   const text = entry?.desiredContent ?? readTextIfExists(path.join(target.root, relPath));
-  if (!text) throw new CliError(`Configuration plan is missing ${relPath}. No files were changed.`);
+  if (!text) throw new CliError(`Configuration plan is missing ${relPath}.`);
   return parseYaml(text);
 }
 

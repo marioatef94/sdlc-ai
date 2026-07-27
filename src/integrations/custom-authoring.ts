@@ -43,16 +43,16 @@ export function composeCustomProvider(
 ): Plan {
   const capability = input.capability.trim();
   const catalogCapability = ctx.integrationCatalog[capability];
-  if (!catalogCapability) throw new CliError(`Unknown integration capability "${capability}". No files were changed.`);
+  if (!catalogCapability) throw new CliError(`Unknown integration capability "${capability}".`);
   const provider = normalizeProvider(input, capability);
   if (catalogCapability.providers.some((entry: any) => entry.id === provider.id)) {
-    throw new CliError(`Custom provider "${provider.id}" collides in capability "${capability}". No files were changed.`);
+    throw new CliError(`Custom provider "${provider.id}" collides in capability "${capability}".`);
   }
   const { rel, extension } = readExtension(target, ns);
   extension.providers ??= {};
   const existing = extension.providers[capability] ?? [];
   if (existing.some((entry: any) => entry.id === provider.id)) {
-    throw new CliError(`Custom provider "${provider.id}" already exists for "${capability}". No files were changed.`);
+    throw new CliError(`Custom provider "${provider.id}" already exists for "${capability}".`);
   }
   const contractRel = `${capability}/providers/${provider.id}.md`;
   extension.providers[capability] = [...existing, {
@@ -81,29 +81,29 @@ export function composeCustomCapability(
   const id = input.id.trim();
   assertId(id, "capability");
   if (ctx.integrationCatalog[id]) {
-    throw new CliError(`Custom capability "${id}" collides with a built-in ID. No files were changed.`);
+    throw new CliError(`Custom capability "${id}" collides with a built-in ID.`);
   }
   const { rel, extension } = readExtension(target, ns);
   extension.capabilities ??= {};
   if (extension.capabilities[id]) {
-    throw new CliError(`Custom capability "${id}" already exists. No files were changed.`);
+    throw new CliError(`Custom capability "${id}" already exists.`);
   }
   if (!input.providers.length) {
-    throw new CliError(`Custom capability "${id}" must declare at least one provider. No files were changed.`);
+    throw new CliError(`Custom capability "${id}" must declare at least one provider.`);
   }
   const operations = unique(input.neutralOperations);
   const prohibited = unique(input.prohibitedOperations);
   if (!operations.length || !prohibited.length) {
-    throw new CliError("Custom capabilities require neutral and prohibited operations. No files were changed.");
+    throw new CliError("Custom capabilities require neutral and prohibited operations.");
   }
   const allOperations = new Set([...operations, ...prohibited]);
   if (Object.keys(input.defaultPermissions).some((operation) => !allOperations.has(operation)) ||
       [...allOperations].some((operation) => !(operation in input.defaultPermissions))) {
-    throw new CliError("Custom capability permissions must define every declared operation and no unknown operations. No files were changed.");
+    throw new CliError("Custom capability permissions must define every declared operation and no unknown operations.");
   }
   const providers = input.providers.map((provider) => normalizeProvider({ ...provider, capability: id }, id));
   if (new Set(providers.map((provider) => provider.id)).size !== providers.length) {
-    throw new CliError("Custom capability provider IDs must be unique. No files were changed.");
+    throw new CliError("Custom capability provider IDs must be unique.");
   }
   const capabilityContract = `${id}/capability.md`;
   extension.capabilities[id] = {
@@ -169,7 +169,7 @@ function authoringPlan(
   for (const current of entries) {
     const integrationPrefix = projectPath(ns, "integrations/").replaceAll("\\", "/");
     if (!current.path.replaceAll("\\", "/").startsWith(integrationPrefix)) {
-      throw new CliError(`Generated custom integration path escapes ${integrationPrefix}. No files were changed.`);
+      throw new CliError(`Generated custom integration path escapes ${integrationPrefix}.`);
     }
   }
   return { entries };
@@ -180,13 +180,13 @@ function normalizeProvider(input: CustomProviderInput, capability: string): any 
   assertId(id, "provider");
   const transports = unique(input.supportedTransports);
   if (!transports.length || transports.some((transport) => !TRANSPORTS.has(transport))) {
-    throw new CliError(`Custom provider "${id}" has invalid supported transports. No files were changed.`);
+    throw new CliError(`Custom provider "${id}" has invalid supported transports.`);
   }
   const supportedBindings: Record<string, string[]> = {};
   for (const [agent, values] of Object.entries(input.supportedBindings ?? {})) {
     const normalized = unique(values);
     if (!ID.test(agent) || !normalized.length || normalized.some((value) => !transports.includes(value))) {
-      throw new CliError(`Custom provider "${id}" has invalid compatibility for "${agent}". No files were changed.`);
+      throw new CliError(`Custom provider "${id}" has invalid compatibility for "${agent}".`);
     }
     supportedBindings[agent] = normalized;
   }
@@ -216,7 +216,7 @@ function readExtension(target: TargetRepoContext, ns: NamespaceContext): { rel: 
 function safeContract(value: string | undefined, starter: string): string {
   const text = value?.trim() ? `${value.trim()}\n` : starter;
   if (/```(?:js|javascript|ts|typescript|sh|shell|bash|powershell|ps1|bat|batch|cmd)\b|^#!|<script\b/i.test(text)) {
-    throw new CliError("Executable content is prohibited in custom integration contracts. No files were changed.");
+    throw new CliError("Executable content is prohibited in custom integration contracts.");
   }
   return text;
 }
@@ -252,10 +252,10 @@ function unique(values: readonly string[]): string[] {
 
 function required(value: string, label: string): string {
   const result = value.trim();
-  if (!result) throw new CliError(`${label} is required. No files were changed.`);
+  if (!result) throw new CliError(`${label} is required.`);
   return result;
 }
 
 function assertId(value: string, kind: string): void {
-  if (!ID.test(value)) throw new CliError(`Invalid custom ${kind} ID "${value}". No files were changed.`);
+  if (!ID.test(value)) throw new CliError(`Invalid custom ${kind} ID "${value}".`);
 }

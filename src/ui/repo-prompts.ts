@@ -40,7 +40,7 @@ export const interactiveRepoRegistrationPrompts: RepoRegistrationPrompts = {
     theme: poimenPromptTheme,
   }),
   repoId: (initial) => input({
-    message: question("Repo ID (lower-case kebab-case)"),
+    message: question("Repo ID"),
     default: initial,
     required: true,
     theme: poimenPromptTheme,
@@ -52,7 +52,7 @@ export const interactiveRepoRegistrationPrompts: RepoRegistrationPrompts = {
     theme: poimenPromptTheme,
   }),
   repoType: (initial) => select({
-    message: selection("Repo type"),
+    message: selection("Select the repo type"),
     default: initial,
     choices: repoTypeChoices.map((choice) => ({
       value: choice.value,
@@ -60,7 +60,7 @@ export const interactiveRepoRegistrationPrompts: RepoRegistrationPrompts = {
     })), theme: poimenPromptTheme,
   }),
   knowledgePlacementPolicy: (initial) => select({
-    message: selection("Knowledge placement"),
+    message: selection("Select the knowledge placement"),
     default: initial,
     choices: knowledgePlacementChoices.map((choice) => ({
       value: choice.value,
@@ -73,7 +73,7 @@ export const interactiveRepoRegistrationPrompts: RepoRegistrationPrompts = {
     theme: poimenPromptTheme,
   }),
   addAnotherRepo: (initial) => confirm({
-    message: question("Add another repo"),
+    message: question("Register another repo"),
     default: initial,
     theme: poimenPromptTheme,
   }),

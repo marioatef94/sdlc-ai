@@ -1,5 +1,5 @@
 import { checkbox, input, select } from "@inquirer/prompts";
-import { poimenPromptTheme, question, requireSelection, selection } from "./prompt-theme.js";
+import { checkboxInstructions, poimenPromptTheme, question, requireSelection, selection } from "./prompt-theme.js";
 
 export interface SetupChoice { value: string; name: string; checked?: boolean; }
 export interface SetupPrompts {
@@ -13,33 +13,33 @@ export interface SetupPrompts {
 
 export const interactiveSetupPrompts: SetupPrompts = {
   agents: (choices) => checkbox({
-    message: selection("Select one or more AI coding agents"),
+    message: selection("Select the AI coding agents to configure"),
     choices,
     required: true,
     validate: requireSelection,
-    instructions: "↑/↓ Move  •  Space Select  •  Enter Continue",
+    instructions: checkboxInstructions(),
     theme: poimenPromptTheme,
   }),
   namespace: (initial) => input({
-    message: question("Framework namespace — used for generated directories, skills, and framework-facing names"),
+    message: question("Namespace"),
     default: initial,
     theme: poimenPromptTheme,
   }),
-  mode: (initial) => select({ message: selection("Repo mode"), default: initial, choices: [
+  mode: (initial) => select({ message: selection("Select the repo mode"), default: initial, choices: [
     { value: "standalone", name: "Standalone repo" },
     { value: "workspace", name: "Workspace control repo" },
   ], theme: poimenPromptTheme }),
-  workspaceRole: (initial) => select({ message: selection("Workspace role"), default: initial, choices: [
+  workspaceRole: (initial) => select({ message: selection("Select the workspace role"), default: initial, choices: [
     { value: "root", name: "Control repo" },
     { value: "member", name: "Workspace member (compatibility mode)" },
   ], theme: poimenPromptTheme }),
   repoId: (initial) => input({
-    message: question("Repo ID — stable ID for this repo (lower-case kebab-case)"),
+    message: question("Repo ID"),
     default: initial,
     theme: poimenPromptTheme,
   }),
   workspaceId: (initial) => input({
-    message: question("Workspace ID — stable ID shared by repos in this workspace"),
+    message: question("Workspace ID"),
     default: initial,
     theme: poimenPromptTheme,
   }),

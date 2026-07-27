@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { fileURLToPath } from "node:url";
 import { cleanup, makeDeps, makeRepo } from "../helpers.js";
 import { renderDataTable, TABLE_HEADERS } from "../../src/ui/data-table.js";
 import { loadFramework } from "../../src/config/framework-loader.js";
@@ -14,14 +17,13 @@ afterEach(() => {
 describe("CLI design system", () => {
   it("defines every canonical table schema", () => {
     expect(TABLE_HEADERS.repos).toEqual(["REPO ID", "NAME", "TYPE", "BINDING"]);
-    expect(TABLE_HEADERS.agents).toEqual(["AI CODING AGENT", "STATUS", "AVAILABILITY"]);
-    expect(TABLE_HEADERS.workspace).toEqual(["WORKSPACE ID", "ROLE", "NAMESPACE"]);
-    expect(TABLE_HEADERS.integrations).toEqual(["CAPABILITY", "PROVIDER", "AGENTS", "STATUS"]);
+    expect(TABLE_HEADERS.agents).toEqual(["AI CODING AGENT", "ENABLED", "AVAILABILITY", "VERIFICATION"]);
+    expect(TABLE_HEADERS.integrations).toEqual(["CAPABILITY", "PROVIDER", "AGENT", "POLICY", "CONNECTION"]);
     expect(TABLE_HEADERS.mcpReadiness).toEqual(["MCP", "STATUS", "RECOMMENDATION", "REASON"]);
-    expect(TABLE_HEADERS.models).toEqual(["AI CODING AGENT", "CAPABILITY", "RESOLVED MODEL", "REASON"]);
+    expect(TABLE_HEADERS.models).toEqual(["AI CODING AGENT", "CAPABILITY", "MODEL", "STATUS"]);
     expect(TABLE_HEADERS.mutations).toEqual(["ACTION", "SCOPE", "PATH", "REASON"]);
     expect(TABLE_HEADERS.validation).toEqual(["CHECK", "STATUS", "DETAIL"]);
-    expect(TABLE_HEADERS.handoff).toEqual(["AI CODING AGENT", "COMMAND", "STATUS"]);
+    expect(TABLE_HEADERS.handoff).toEqual(["AI CODING AGENT", "COMMAND", "MODEL"]);
   });
 
   it("preserves display-name acronyms and switches to vertical narrow output", () => {
@@ -44,6 +46,30 @@ describe("CLI design system", () => {
     const narrow = renderDataTable(rows, columns, { width: 40 }).join("\n");
     expect(narrow).toContain("REPO ID");
     expect(narrow).toContain("Apollo External API");
+  });
+
+  it("routes every status glyph through the shared symbol layer", () => {
+    // Raw glyph literals outside terminal.ts bypass the ASCII fallback on
+    // legacy Windows consoles; every emitted symbol must come from
+    // terminal.symbol(). integrations/verification.ts is exempt: its "✓"
+    // parses native tool output and is never printed.
+    const srcRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "src");
+    const exempt = [
+      path.join(srcRoot, "ui", "terminal.ts"),
+      path.join(srcRoot, "integrations", "verification.ts"),
+    ];
+    const offenders: string[] = [];
+    const glyphs = /[✓✕✗❯◌•↑↓]/u;
+    const walk = (dir: string): void => {
+      for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, item.name);
+        if (item.isDirectory()) { walk(full); continue; }
+        if (!item.name.endsWith(".ts") || exempt.includes(full)) continue;
+        if (glyphs.test(fs.readFileSync(full, "utf8"))) offenders.push(full);
+      }
+    };
+    walk(srcRoot);
+    expect(offenders).toEqual([]);
   });
 
   it("renders adapter-declared native init forms", () => {
@@ -71,10 +97,13 @@ describe("CLI design system", () => {
       yes: false,
     }, view.deps)).toBe(0);
     const output = view.output.join("\n");
-    expect(output).toContain("WORKSPACE ID");
-    expect(output).toContain("AI CODING AGENT");
-    expect(output).toContain("REPO ID");
+    expect(output).toContain("Poimen configuration");
+    expect(output).toContain("Identity");
+    expect(output).toContain("AI CODING AGENT    ENABLED    AVAILABILITY    VERIFICATION");
     expect(output).toContain("Claude");
     expect(output).toContain("OpenAI Codex");
+    expect(output).toContain("Manage");
+    expect(output).toContain("poimen config --manage-models");
+    expect(output).toContain("Poimen does not start this step automatically.");
   });
 });

@@ -462,7 +462,7 @@ describe("poimen config", () => {
     const before = snapshot(r);
     const { code, errors, output } = await applyConfig(r);
     expect(code).toBe(1);
-    expect(output.join("\n")).toContain("CONFLICT");
+    expect(output.join("\n")).toContain("BLOCKED");
     expect(output.join("\n")).toContain("existing file differs from the fresh render");
     expect(errors.join("\n")).toContain("Nothing was applied");
     expect(snapshotsEqual(before, snapshot(r))).toBe(true);
