@@ -40,14 +40,18 @@ import {
 } from "../ui/integration-prompts.js";
 import {
   composeIntegrationConfiguration,
+  composeIntegrationPolicyAction,
+  composeIntegrationVerification,
   type IntegrationConfigurationInput,
 } from "../integrations/configuration.js";
+import { verifyIntegrationBindings } from "../integrations/verification.js";
 import {
   collectModelMapping,
   interactiveModelMappingPrompts,
   type ModelMappingPrompts,
 } from "../ui/model-prompts.js";
 import { composeModelMappings, type ModelMappingInput } from "../models/configuration.js";
+import { withProjectIntegrationCatalog } from "../integrations/project-catalog.js";
 
 export interface ConfigOptions {
   agent: string[];
@@ -63,7 +67,7 @@ export interface ConfigOptions {
   /** Open the interactive workspace repo-registration journey. */
   manageRepos?: boolean;
   /** Open the interactive integration configuration journey. */
-  manageIntegrations?: boolean;
+  integration?: boolean;
   /** Open the machine-local model mapping journey. */
   manageModels?: boolean;
 }
@@ -95,7 +99,7 @@ export async function runConfigCommand(
   if (opts.manageRepos) {
     return runRepoManagement(cwd, opts, deps, ctxOverride, repoPrompts);
   }
-  if (opts.manageIntegrations) {
+  if (opts.integration) {
     return runIntegrationManagement(cwd, opts, deps, ctxOverride, integrationPrompts);
   }
   if (opts.manageModels) {
@@ -126,11 +130,12 @@ async function runModelManagement(
     deps.err("Model mapping management requires an interactive terminal.");
     return 1;
   }
-  const ctx = ctxOverride ?? loadFramework();
+  let ctx = ctxOverride ?? loadFramework();
   const target: TargetRepoContext = { root: path.resolve(cwd) };
   const discovery = discoverNamespace(target.root);
   if (discovery.status !== "configured") throw new CliError("Poimen is not configured. Run poimen setup.");
   const ns = discovery.ns;
+  ctx = withProjectIntegrationCatalog(ctx, target.root, ns);
   const projectRel = projectPath(ns, "project.yaml");
   const localRel = localPath(ns, "config.yaml");
   const project = parseYaml(fs.readFileSync(path.join(target.root, projectRel), "utf8")) as any;
@@ -175,11 +180,12 @@ async function runIntegrationManagement(
     deps.err("No files were changed.");
     return 1;
   }
-  const ctx = ctxOverride ?? loadFramework();
+  let ctx = ctxOverride ?? loadFramework();
   const target: TargetRepoContext = { root: path.resolve(cwd) };
   const discovery = discoverNamespace(target.root);
   if (discovery.status !== "configured") throw new CliError("Poimen is not configured. Run poimen setup.");
   const ns = discovery.ns;
+  ctx = withProjectIntegrationCatalog(ctx, target.root, ns);
   const projectRel = projectPath(ns, "project.yaml");
   const localRel = localPath(ns, "config.yaml");
   const manifestRel = runtimePath(ns, "manifest.yaml");
@@ -193,16 +199,37 @@ async function runIntegrationManagement(
   deps.out("Current state");
   renderIntegrationTable(project, local, deps.out);
   deps.out("");
-  deps.out("Required user decisions");
-  while (true) {
-    inputs.push(await collectIntegrationConfiguration(ctx, agents, prompts, true, project, local));
-    if (!await prompts.addAnother(false)) break;
-  }
   const base: Plan = { entries: [
     { path: projectRel, action: "NO_CHANGE", owner: "core", reason: "integration capability policy" },
     { path: localRel, action: "NO_CHANGE", owner: "core", reason: "non-secret integration connection state" },
   ] };
-  const composition = composeIntegrationConfiguration(ctx, target, ns, base, inputs, deps.now());
+  const action = await prompts.action?.() ?? "configure";
+  if (action === "custom-provider" || action === "custom-capability") {
+    deps.out(`Declare the custom integration in ${projectPath(ns, "integrations/catalog.yaml")}.`);
+    deps.out("Definitions are YAML/Markdown data only; project code and executable verifiers are prohibited.");
+    deps.out("No files were changed.");
+    return 0;
+  }
+  deps.out("Required user decisions");
+  let composition;
+  if (action === "verify") {
+    composition = composeIntegrationVerification(
+      target,
+      ns,
+      base,
+      verifyIntegrationBindings(ctx, local, deps, deps.now()),
+    );
+  } else if (action === "disable" || action === "remove") {
+    const configured = Object.keys(project.capabilities ?? {});
+    const capability = await prompts.capability(configured.map((value) => ({ value, name: value })));
+    composition = composeIntegrationPolicyAction(target, ns, base, capability, action);
+  } else {
+    while (true) {
+      inputs.push(await collectIntegrationConfiguration(ctx, agents, prompts, true, project, local));
+      if (!await prompts.addAnother(false)) break;
+    }
+    composition = composeIntegrationConfiguration(ctx, target, ns, base, inputs, deps.now());
+  }
   validateWorkspaceRegistrationDocuments(ctx, ns, composition.project, composition.local, manifest);
 
   deps.out("");
@@ -244,7 +271,7 @@ async function runRepoManagement(
     deps.err("No files were changed.");
     return 1;
   }
-  const ctx = ctxOverride ?? loadFramework();
+  let ctx = ctxOverride ?? loadFramework();
   const target: TargetRepoContext = { root: path.resolve(cwd) };
   const discovery = discoverNamespace(target.root);
   if (discovery.status !== "configured") {
@@ -388,7 +415,7 @@ export async function runConfigurationCommand(
 }
 
 function showConfiguration(cwd: string, deps: Deps, ctxOverride?: FrameworkContext): number {
-  const ctx = ctxOverride ?? loadFramework();
+  let ctx = ctxOverride ?? loadFramework();
   const discovery = discoverNamespace(path.resolve(cwd));
   if (discovery.status !== "configured") {
     deps.err("ERROR  Poimen is not configured");
@@ -466,20 +493,23 @@ function renderRepoTable(repos: any[], local: any, out: (line: string) => void):
 }
 
 function renderIntegrationTable(project: any, local: any, out: (line: string) => void): void {
-  emitDataTable(Object.entries<any>(project.capabilities ?? {}).map(([capability, policy]) => {
+  emitDataTable(Object.entries<any>(project.capabilities ?? {}).flatMap(([capability, policy]) => {
     const state = local.integrations?.[capability] ?? {};
-    return {
+    const bindings = Object.entries<any>(state.bindings ?? {});
+    if (bindings.length === 0) {
+      return [{
+        capability,
+        provider: (policy.providers ?? [policy.provider]).filter(Boolean).join(", ") || "-",
+        agents: (policy.allowed_agents ?? policy.agents ?? []).join(", ") || "-",
+        status: policy.enabled ? "Enabled, Pending binding" : "Disabled",
+      }];
+    }
+    return bindings.map(([agent, binding]) => ({
       capability,
-      provider: policy.provider ?? "-",
-      agents: (policy.agents ?? []).join(", ") || "-",
-      status: [
-        policy.configured && "Configured",
-        policy.enabled ? "Enabled" : "Disabled",
-        state.connected && "Connected",
-        state.verified && "Verified",
-        policy.enabled && !state.available && "Unavailable",
-      ].filter(Boolean).join(", "),
-    };
+      provider: binding.provider,
+      agents: agent,
+      status: `${policy.enabled ? "Enabled" : "Disabled"}, ${binding.verification_status ?? "Pending"}`,
+    }));
   }), [
     { header: "CAPABILITY", value: (row) => row.capability },
     { header: "PROVIDER", value: (row) => row.provider },
@@ -560,7 +590,7 @@ export function prepareConfigurationCommand(
   ctxOverride?: FrameworkContext,
   detectionOverrides?: Record<string, AgentDetection>,
 ): PreparedConfiguration | undefined {
-  const ctx = ctxOverride ?? loadFramework();
+  let ctx = ctxOverride ?? loadFramework();
   const target: TargetRepoContext = { root: path.resolve(cwd) };
   const agents = [...new Set(opts.agents)];
   if (agents.length === 0) throw new CliError("Select at least one AI coding agent.");
@@ -580,6 +610,7 @@ export function prepareConfigurationCommand(
   const nsResult = resolveNamespace(target, opts, deps);
   if (nsResult === undefined) return undefined; // resolveNamespace already reported the error
   const ns = nsResult;
+  ctx = withProjectIntegrationCatalog(ctx, target.root, ns);
   if (blockLegacyConfiguration(target, ns, deps)) return undefined;
   const scope = resolveIdentity(target, ns, opts, deps);
 

@@ -6,7 +6,7 @@ catalog_version: 1
 
 adapters:
   claude-code:
-    product: Claude Code
+    product: Claude
     provider: anthropic
     specification_status: draft
     materializer_status: partial

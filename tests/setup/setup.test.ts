@@ -14,10 +14,13 @@ import type { AgentDetection } from "../../src/config/local-config.js";
 import { colorsEnabled, createTerminalPresentation } from "../../src/ui/terminal.js";
 import { SetupPrompts } from "../../src/ui/setup-prompts.js";
 import type { RepoRegistrationPrompts } from "../../src/ui/repo-prompts.js";
-import { cleanup, makeDeps, makeRepo, snapshot, snapshotsEqual } from "../helpers.js";
+import { cleanup, makeDeps as baseMakeDeps, makeRepo, snapshot, snapshotsEqual } from "../helpers.js";
 
 const dirs: string[] = [];
 afterEach(() => { while (dirs.length) cleanup(dirs.pop()!); });
+function makeDeps(overrides: Parameters<typeof baseMakeDeps>[0] = {}) {
+  return baseMakeDeps({ probeVersion: (command) => ({ ok: true, output: `${command} 1.2.3` }), ...overrides });
+}
 function repo(name = "setup-project") { const root = makeRepo(); dirs.push(root); fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name })); return root; }
 function prompts(overrides: Partial<Record<keyof SetupPrompts, any>> = {}): SetupPrompts {
   return {
@@ -50,6 +53,52 @@ function services(detectRuntime: SetupServices["detectRuntime"]): SetupServices 
 }
 
 describe("poimen setup", () => {
+  it("stops with zero writes when no supported agent is detected", async () => {
+    const root = repo(); const before = snapshot(root); const t = baseMakeDeps();
+    let prompted = false;
+    expect(await runSetupCommand(
+      root,
+      { dryRun: false },
+      t.deps,
+      prompts({ agents: async () => { prompted = true; return ["claude-code"]; } }),
+    )).toBe(1);
+    expect(prompted).toBe(false);
+    expect(snapshot(root)).toEqual(before);
+    expect(t.errors.join("\n")).toContain("No supported AI coding agents were detected.");
+  });
+
+  it.each([
+    [["codex"], "codex"],
+    [["gemini-cli"], "gemini-cli"],
+    [["github-copilot"], "github-copilot"],
+    [["claude-code", "codex"], "claude-code"],
+  ] as const)("supports detected-agent selection %j", async (available, selected) => {
+    const root = repo(); const t = makeDeps(); let choices: any[] = [];
+    const setupServices = services((descriptor) => ({
+      installed: available.includes(descriptor.adapter.id as any),
+      available: available.includes(descriptor.adapter.id as any),
+      verificationStatus: available.includes(descriptor.adapter.id as any) ? "passed" : "pending",
+      ...(available.includes(descriptor.adapter.id as any) ? { version: "1.2.3" } : {}),
+    }));
+    expect(await runSetupCommand(
+      root,
+      { dryRun: true },
+      t.deps,
+      prompts({ agents: async (received: any[]) => { choices = received; return [selected]; } }),
+      undefined,
+      setupServices,
+    )).toBe(0);
+    expect(choices.map((choice) => choice.value)).toEqual([...available]);
+    if (available.length === 1) expect(choices[0]?.checked).toBe(true);
+  });
+
+  it("defensively rejects an injected empty selection with zero writes", async () => {
+    const root = repo(); const before = snapshot(root); const t = makeDeps();
+    expect(await runSetupCommand(root, { dryRun: false }, t.deps, prompts({ agents: async () => [] }))).toBe(1);
+    expect(snapshot(root)).toEqual(before);
+    expect(t.errors).toContain("Select at least one detected AI coding agent.");
+  });
+
   it("configures a first-time standalone repo with the default namespace", async () => {
     const root = repo(); const t = makeDeps({ probeVersion: () => ({ ok: true, output: "2.1.205 (Claude Code)" }) });
     expect(await runSetupCommand(root, { dryRun: false }, t.deps, prompts({ repoId: async () => { throw new Error("high-confidence repo ID should not prompt"); } }))).toBe(0);
@@ -246,7 +295,7 @@ describe("poimen setup", () => {
     )).toBe(0);
 
     const expected = new Map([
-      ["claude-code", "Claude Code 2.1.205 detected"],
+      ["claude-code", "Claude 2.1.205 detected"],
       ["codex", "OpenAI Codex verification pending"],
       ["gemini-cli", "Gemini CLI verification failed"],
       ["antigravity-cli", "Antigravity CLI not available"],
@@ -256,9 +305,10 @@ describe("poimen setup", () => {
       expect(choice.name).toBe(expected.get(choice.value));
       expect(t.output).toContain(choice.name);
     }
-    expect(choices.find((choice) => choice.value === "claude-code")?.checked).toBe(true);
+    expect(choices.find((choice) => choice.value === "claude-code")?.checked).toBe(false);
     expect(choices.find((choice) => choice.value === "gemini-cli")?.checked).toBe(false);
-    expect(choices.find((choice) => choice.value === "antigravity-cli")?.checked).toBe(false);
+    expect(choices.find((choice) => choice.value === "antigravity-cli")).toBeUndefined();
+    expect(choices.find((choice) => choice.value === "github-copilot")).toBeUndefined();
     expect(t.output.join("\n")).not.toContain("\u001b[");
   });
 

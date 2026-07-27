@@ -13,7 +13,9 @@ load: on-demand
 - Framework namespace and brand identity.
 - Workspace ID and role.
 - Control repo ID and display name.
-- One or more enabled AI coding agents plus evidence-backed availability and verification.
+- One or more locally detected and available AI coding agents. Unavailable catalog
+  adapters are summarized but never shown as checkbox choices; an empty submission is
+  rejected inline.
 - Registered repo ID, saved display name, type, local binding, and approved knowledge
   placement policy.
 
@@ -31,11 +33,15 @@ The journey is:
 Each stage follows context → current state → required decisions → preview → confirmation
 → result → recommended next step. Setup states exactly: `No source code will be analyzed
 during setup.` Integrations are optional and may be skipped without blocking setup.
+Setup loads trusted permission/fallback defaults and may map existing non-secret native
+connection names per enabled agent. It never asks a human to declare connected,
+authenticated, available, or verified state.
 
 No file is written before the default-No apply confirmation. Cancellation writes nothing.
 The review separates tracked changes from machine-local bindings and states explicitly that
 setup will not analyze source, generate business or technical knowledge, start a lifecycle
-phase, or store credentials.
+phase, store credentials, install integrations, authenticate, or mutate native MCP/agent
+configuration.
 
 After post-write validation, setup renders the adapter-native Poimen init handoff. It never
 launches an agent or performs semantic analysis.

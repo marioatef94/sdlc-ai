@@ -4,7 +4,7 @@
 
 adapter:
   id: claude-code
-  product: Claude Code
+  product: Claude
   provider: anthropic
   # Reusable descriptor statuses — never project or machine facts.
   # Runtime validation occurs only after a user selects this agent in an

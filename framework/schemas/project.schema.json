@@ -91,7 +91,7 @@
         "^[a-z][a-z0-9-]*$": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["configured", "enabled", "activation", "required"],
+          "required": ["configured", "enabled", "activation"],
           "properties": {
             "configured": {
               "type": "boolean",
@@ -106,20 +106,48 @@
             },
             "required": {
               "type": "boolean",
-              "description": "The project generally requires this capability."
+              "description": "Legacy compatibility field. New configuration uses project_requirement."
+            },
+            "project_requirement": {
+              "enum": ["required", "optional"],
+              "description": "Portable project-level requirement; task readiness is evaluated separately."
             },
             "provider": {
               "type": ["string", "null"],
-              "description": "Selected provider id from the integration catalog, or null — membership enforced by semantic validation (check: project-provider-membership)."
+              "description": "Legacy compatibility field. New configuration uses providers."
+            },
+            "providers": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" }
             },
             "agents": {
               "type": "array",
               "uniqueItems": true,
               "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" }
             },
+            "allowed_agents": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" }
+            },
             "fallback": {
-              "type": ["string", "null"],
-              "description": "Non-secret fallback description, if one is approved."
+              "oneOf": [
+                { "type": "null" },
+                { "type": "string" },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["type", "description"],
+                  "properties": {
+                    "type": { "type": "string", "minLength": 1 },
+                    "description": { "type": "string", "minLength": 1 }
+                  }
+                }
+              ],
+              "description": "Validated fallback classification and description."
             },
             "permissions": {
               "type": "object",

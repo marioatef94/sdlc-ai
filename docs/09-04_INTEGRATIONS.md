@@ -4,11 +4,21 @@
 ## Approved integration-management contract — 2026-07-24
 
 `poimen setup` may configure optional provider-neutral capabilities; skipping integrations
-never blocks setup. `poimen config --manage-integrations` adds or edits policy and records
-non-secret connection/verification facts. Poimen owns capability, provider, allowed agents,
-activation, required/optional classification, permissions, fallback, reference, and
-verification evidence. The native AI coding agent owns MCP installation, authentication,
+never blocks setup. `poimen config --integration` opens action-based management for
+configuration, policy edits, per-agent binding, verification, disablement, and removal.
+Poimen owns capability, provider, allowed agents, activation, project requirement,
+permissions, fallback, non-secret references, and verification evidence. The native AI
+coding agent owns MCP installation, authentication,
 credentials, native permissions, and user/enterprise settings.
+
+Portable policy is tracked in the active project namespace. Transport, connection
+references, and verification state are machine-local bindings keyed by capability and
+AI coding agent. Manual answers never produce automated verification. A trusted verifier
+must inspect the native connection before recording `passed`.
+
+Projects may extend the built-in catalog with declarative YAML and Markdown under
+`<active-project-namespace>/integrations/`. Built-in IDs cannot be overridden. Custom
+definitions cannot contain executable code or verifiers and default to manual review.
 
 Every agent-native task inspects only MCPs configured for the active agent and renders
 `MCP | STATUS | RECOMMENDATION | REASON`. Required unavailable/no-fallback blocks;

@@ -50,8 +50,9 @@ first configuration and then locked. Evidence: `src/framework/namespace.ts`,
 id: D-003
 category: adapters
 type: foundational
-status: approved
+status: superseded
 date: pre-log (approximate)
+superseded_by: D-024
 architecture_ref: none
 implementation_status: implemented (adapters materialized; maturity partial/draft)
 ```
@@ -395,3 +396,43 @@ the superseded workspace command module, `src/workspace/repo-registration.ts`,
 `src/config/scope.ts`, `src/cli.ts`, `tests/setup/workspace-registration.test.ts`,
 `tests/workspace/repo-registration.test.ts`,
 `tests/workspace/repo-add-command.test.ts`, and `tests/setup/progress.test.ts`.
+
+## D-023 — Extensible integrations and per-agent bindings
+
+```yaml
+id: D-023
+category: integrations
+type: structural
+status: accepted
+date: 2026-07-26
+implementation_status: implemented, subject to validation evidence
+```
+
+Poimen maintains a trusted built-in integration catalog and supports project-scoped,
+declarative custom providers and capabilities. Portable capability policy is tracked.
+Transport, non-secret connection references, and evidence-based verification state are
+machine-local and stored per AI coding agent.
+
+Custom definitions cannot execute code, cannot override built-in IDs, and cannot produce
+automated verification unless a trusted framework-owned verifier exists. Integration
+management uses `poimen config --integration`; the former option is removed rather than
+retained as an alias. Poimen does not install, authenticate, enable, disable, or mutate
+native agent integrations.
+
+## D-024 — Current AI coding-agent adapter scope and display naming
+
+```yaml
+id: D-024
+category: adapters
+type: foundational
+status: accepted
+date: 2026-07-26
+supersedes: D-003
+implementation_status: implemented, subject to validation evidence
+```
+
+The implemented adapter catalog supports `claude-code`, `codex`, `gemini-cli`,
+`antigravity-cli`, and `github-copilot`; setup offers only adapters detected as locally
+available. The stable Claude adapter ID remains `claude-code`, its runtime command remains
+`claude`, and its native paths remain `.claude/**`. User-facing product presentation is
+`Claude`. No preferred-agent or selection-precedence policy exists.

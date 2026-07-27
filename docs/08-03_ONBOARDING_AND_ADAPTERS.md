@@ -118,7 +118,7 @@ load: skill
 Configures which AI coding agents, models, and integrations a project uses. It is a
 configuration workflow only — it never analyzes the repo and never begins a task.
 
-Native invocation: Claude Code `/konovo-config` · Codex `$konovo-config`.
+Native invocation: Claude `/konovo-config` · Codex `$konovo-config`.
 
 ## Subcommands
 
@@ -270,7 +270,7 @@ Onboards the current repo into Konovo: detects state, materializes selected agen
 adapters, reconciles configuration, and generates or reconciles **draft** project
 knowledge. It never creates a task and never starts the requirements phase.
 
-Native invocation: Claude Code `/konovo-init --here` · Codex `$konovo-init --here`.
+Native invocation: Claude `/konovo-init --here` · Codex `$konovo-init --here`.
 
 ## Flags
 
@@ -355,7 +355,7 @@ Locked vocabulary for all Konovo documentation and configuration. Do not use the
 
 | Agent ID | Product | Provider |
 |---|---|---|
-| `claude-code` | Claude Code | Anthropic |
+| `claude-code` | Claude | Anthropic |
 | `codex` | OpenAI Codex | OpenAI |
 
 No other agent (including Gemini CLI) is supported in this phase.
@@ -369,7 +369,7 @@ konovo config · konovo init · konovo requirements · konovo analyze · konovo 
 konovo plan · konovo implement · konovo test · konovo review
 ```
 
-| Neutral operation | Claude Code | OpenAI Codex |
+| Neutral operation | Claude | OpenAI Codex |
 |---|---|---|
 | `konovo config` | `/konovo-config` | `$konovo-config` |
 | `konovo init` | `/konovo-init` | `$konovo-init` |
@@ -607,7 +607,7 @@ catalog_version: 1
 
 adapters:
   claude-code:
-    product: Claude Code
+    product: Claude
     provider: anthropic
     status: verified            # implemented and validated against this project
     descriptor: .konovo/adapters/claude-code/adapter.yaml
@@ -634,7 +634,7 @@ adapters:
 
 adapter:
   id: claude-code
-  product: Claude Code
+  product: Claude
   provider: anthropic
   status: verified                 # implemented and validated against this project
   official_sources:

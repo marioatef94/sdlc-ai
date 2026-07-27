@@ -17,10 +17,17 @@ export function validateProjectMembership(ctx: FrameworkContext, project: any): 
     const catalogCap = ctx.integrationCatalog[capId];
     if (!catalogCap) {
       problems.push(`project-capability-membership: unknown capability "${capId}"`);
-    } else if (cap?.provider != null) {
+    } else {
       const providers = (catalogCap.providers ?? []).map((p: { id: string }) => p.id);
-      if (!providers.includes(cap.provider)) {
-        problems.push(`project-provider-membership: unknown provider "${cap.provider}" for capability "${capId}"`);
+      for (const provider of cap?.providers ?? (cap?.provider != null ? [cap.provider] : [])) {
+        if (!providers.includes(provider)) {
+          problems.push(`project-provider-membership: unknown provider "${provider}" for capability "${capId}"`);
+        }
+      }
+      for (const agent of cap?.allowed_agents ?? cap?.agents ?? []) {
+        if (!project.ai_agents?.[agent]?.enabled) {
+          problems.push(`project-integration-agent-membership: agent "${agent}" is not enabled for capability "${capId}"`);
+        }
       }
     }
   }
@@ -85,8 +92,31 @@ export function validateLocalMembership(ctx: FrameworkContext, local: any): void
       if (!profiles.has(key)) problems.push(`local-model-mapping-profile-membership: unknown capability profile "${key}"`);
     }
   }
-  for (const capId of Object.keys(local?.integrations ?? {})) {
-    if (!ctx.integrationCatalog[capId]) problems.push(`local-integration-membership: unknown capability "${capId}"`);
+  for (const [capId, integration] of Object.entries<any>(local?.integrations ?? {})) {
+    const capability = ctx.integrationCatalog[capId];
+    if (!capability) {
+      problems.push(`local-integration-membership: unknown capability "${capId}"`);
+      continue;
+    }
+    for (const [agentId, binding] of Object.entries<any>(integration?.bindings ?? {})) {
+      if (!ctx.adapterCatalog[agentId]) {
+        problems.push(`local-integration-agent-membership: unknown agent "${agentId}" for capability "${capId}"`);
+      }
+      const provider = capability.providers?.find((entry: any) => entry.id === binding.provider);
+      if (!provider) {
+        problems.push(`local-integration-provider-membership: unknown provider "${binding.provider}" for capability "${capId}"`);
+      } else if (!(provider.supported_transports ?? []).includes(binding.transport)) {
+        problems.push(`local-integration-transport-membership: unsupported transport "${binding.transport}" for "${capId}/${binding.provider}"`);
+      }
+      if (binding.verification_status === "passed" &&
+          (!binding.connected || !binding.authenticated || !binding.available ||
+            binding.verification_source !== "automated" || !binding.verified_at)) {
+        problems.push(`local-integration-verification-integrity: passed binding "${capId}/${agentId}" lacks automated evidence`);
+      }
+      if (binding.connection_reference && /(?:token|password|secret|api[_-]?key)\s*[:=]|(?:ghp|github_pat|sk-|xox[baprs])-?[A-Za-z0-9_-]{8,}/i.test(binding.connection_reference)) {
+        problems.push(`local-integration-secret-rejection: connection reference for "${capId}/${agentId}" looks like credential material`);
+      }
+    }
   }
   if (problems.length) throw new ValidationFailure(problems, "Semantic validation failed for local configuration");
 }

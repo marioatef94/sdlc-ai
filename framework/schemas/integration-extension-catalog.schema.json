@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://poimen.dev/schemas/integration-extension-catalog.schema.json",
+  "title": "Poimen project-scoped declarative integration catalog",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "catalog_version": { "type": "integer", "minimum": 1 },
+    "providers": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^[a-z][a-z0-9-]*$": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/provider" }
+        }
+      }
+    },
+    "capabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^[a-z][a-z0-9-]*$": { "$ref": "#/$defs/capability" }
+      }
+    }
+  },
+  "$defs": {
+    "provider": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "supported_transports"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "provider_contract": { "type": "string", "pattern": "\\.md$" },
+        "supported_transports": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["native-integration", "cli", "mcp", "api"] }
+        }
+      }
+    },
+    "capability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "purpose",
+        "neutral_operations",
+        "prohibited_operations",
+        "read_write_boundaries",
+        "default_permissions",
+        "default_fallback",
+        "normalized_evidence",
+        "context_loading_policy",
+        "security_behavior",
+        "providers"
+      ],
+      "properties": {
+        "purpose": { "type": "string", "minLength": 1 },
+        "neutral_operations": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+        "prohibited_operations": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+        "read_write_boundaries": { "type": "object" },
+        "default_permissions": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z][a-z0-9-]*$": { "enum": ["allowed", "approval-required", "prohibited"] }
+          }
+        },
+        "default_fallback": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "description"],
+          "properties": {
+            "type": { "type": "string", "minLength": 1 },
+            "description": { "type": "string", "minLength": 1 }
+          }
+        },
+        "normalized_evidence": { "type": "object" },
+        "context_loading_policy": { "type": "string", "minLength": 1 },
+        "security_behavior": { "type": "string", "minLength": 1 },
+        "capability_contract": { "type": "string", "pattern": "\\.md$" },
+        "providers": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/provider" } }
+      }
+    }
+  }
+}

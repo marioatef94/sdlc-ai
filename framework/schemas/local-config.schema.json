@@ -72,8 +72,30 @@
         "^[a-z][a-z0-9-]*$": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["connected", "authenticated", "available", "verified"],
           "properties": {
+            "bindings": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^[a-z][a-z0-9-]*$": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["provider", "transport", "connection_reference", "connected", "authenticated", "available", "verification_status", "verified_at", "verification_source", "verification_evidence"],
+                  "properties": {
+                    "provider": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+                    "transport": { "enum": ["native-integration", "cli", "mcp", "api"] },
+                    "connection_reference": { "type": ["string", "null"] },
+                    "connected": { "type": "boolean" },
+                    "authenticated": { "type": "boolean" },
+                    "available": { "type": "boolean" },
+                    "verification_status": { "enum": ["pending", "passed", "failed", "unavailable", "manual-review-required"] },
+                    "verified_at": { "$ref": "#/$defs/nullableTimestamp" },
+                    "verification_source": { "enum": ["none", "automated", "user-reported", "legacy-reconciled"] },
+                    "verification_evidence": { "type": ["string", "null"] }
+                  }
+                }
+              }
+            },
             "connected": { "type": "boolean" },
             "authenticated": {
               "type": "boolean",
@@ -86,7 +108,11 @@
               "type": ["string", "null"],
               "description": "Non-secret reference only (e.g. a named MCP server or CLI profile name). Never credential material."
             }
-          }
+          },
+          "anyOf": [
+            { "required": ["bindings"] },
+            { "required": ["connected", "authenticated", "available", "verified"] }
+          ]
         }
       }
     },

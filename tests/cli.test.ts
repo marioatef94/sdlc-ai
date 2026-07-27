@@ -36,10 +36,18 @@ describe("cli surface", () => {
     const c = runCli(["config", "--help"], os.tmpdir());
     expect(c.status).toBe(0);
     expect(c.stdout).toContain("--agent");
+    expect(c.stdout).toContain("--integration");
+    expect(c.stdout).not.toContain(["--manage", "-integrations"].join(""));
     expect(c.stdout).toContain("--dry-run");
     expect(c.stdout).toContain("--yes");
     expect(c.stdout).toContain("--repo-id");
     expect(c.stdout.toLowerCase()).not.toContain("precedence");
+  });
+
+  it("rejects the removed integration option", () => {
+    const result = runCli(["config", ["--manage", "-integrations"].join("")], makeRepo());
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("unknown option");
   });
 
   it("setup fails clearly without an interactive terminal and emits no ANSI sequences", () => {

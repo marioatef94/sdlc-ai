@@ -52,6 +52,7 @@ import {
   composeIntegrationConfiguration,
   type IntegrationConfigurationInput,
 } from "../integrations/configuration.js";
+import { withProjectIntegrationCatalog } from "../integrations/project-catalog.js";
 
 export interface SetupOptions { dryRun: boolean; }
 
@@ -111,7 +112,7 @@ async function runSetupWizard(
     deps.err("Use poimen config --agent <agent-id> --yes for deterministic or automated configuration.");
     return 1;
   }
-  const ctx = ctxOverride ?? loadFramework();
+  let ctx = ctxOverride ?? loadFramework();
   const root = path.resolve(cwd);
   const terminal = createTerminalPresentation();
   const progress = createProgressPresenter(deps);
@@ -123,6 +124,9 @@ async function runSetupWizard(
 
   const discovery = discoverNamespace(root);
   if (discovery.status === "conflict") throw new CliError(`Namespace conflict: ${discovery.reason}`);
+  if (discovery.status === "configured") {
+    ctx = withProjectIntegrationCatalog(ctx, root, discovery.ns);
+  }
   const existingProject = discovery.status === "configured"
     ? readYaml(path.join(root, projectPath(discovery.ns, "project.yaml")))
     : undefined;
@@ -182,14 +186,34 @@ async function runSetupWizard(
   const enabled = Object.entries<any>(existingProject?.ai_agents ?? {})
     .filter(([, value]) => value?.enabled)
     .map(([id]) => id);
-  const verifiedCount = detections.filter(({ presentation }) => presentation.verified).length;
-  const selectedAgents = await prompts.agents(detections.map(({ descriptor, presentation }) => ({
+  const availableDetections = detections.filter(({ detection }) => detection.available);
+  const unavailableCount = detections.length - availableDetections.length;
+  if (unavailableCount > 0) {
+    deps.out(`${unavailableCount} supported AI coding ${unavailableCount === 1 ? "agent was" : "agents were"} not detected.`);
+  }
+  if (availableDetections.length === 0) {
+    deps.err("No supported AI coding agents were detected.");
+    deps.err("");
+    deps.err("Install at least one supported AI coding agent, then rerun:");
+    deps.err("");
+    deps.err("  poimen setup");
+    deps.err("");
+    deps.err("No files were changed.");
+    return 1;
+  }
+  const selectedAgents = await prompts.agents(availableDetections.map(({ descriptor, presentation }) => ({
     value: descriptor.adapter.id,
     name: presentation.text,
     checked: enabled.includes(descriptor.adapter.id) ||
-      (enabled.length === 0 && verifiedCount === 1 && presentation.verified),
+      (enabled.length === 0 && availableDetections.length === 1),
   })));
-  if (!selectedAgents.length) throw new CliError("Setup requires at least one selected AI coding agent. No files were changed.");
+  if (!selectedAgents.length) {
+    // Defensive for injected/non-interactive prompt implementations; the real
+    // checkbox performs inline validation and never submits an empty value.
+    deps.err("Select at least one detected AI coding agent.");
+    deps.err("No files were changed.");
+    return 1;
+  }
 
   const detectionOverrides = Object.fromEntries(
     detections.map(({ descriptor, detection }) => [descriptor.adapter.id, detection]),
@@ -245,6 +269,7 @@ async function runSetupWizard(
   deps.out("");
   deps.out("[5/6] Integrations");
   deps.out("Configure optional capabilities. Credentials remain in native secure storage.");
+  deps.out("Poimen will not install, authenticate, or modify native MCP or agent configuration.");
   const integrationInputs: IntegrationConfigurationInput[] = [];
   if (await integrationPrompts.configureNow(false)) {
     while (true) {
@@ -254,7 +279,7 @@ async function runSetupWizard(
       if (!await integrationPrompts.addAnother(false)) break;
     }
   } else {
-    deps.out("Optional integrations skipped. Configure them later with poimen config --manage-integrations.");
+    deps.out("Optional integrations skipped. Configure them later with poimen config --integration.");
   }
 
   const composition = progress.run(
@@ -453,23 +478,24 @@ function renderSetupReview(
   deps.out("  - Generate business or technical knowledge");
   deps.out("  - Start a lifecycle phase");
   deps.out("  - Store credentials");
+  deps.out("  - Install, authenticate, enable, or disable native integrations");
 }
 
 function renderIntegrationTable(project: any, local: any, out: (line: string) => void): void {
-  const rows = Object.entries<any>(project.capabilities ?? {}).map(([capability, policy]) => {
+  const rows = Object.entries<any>(project.capabilities ?? {}).flatMap(([capability, policy]) => {
     const runtime = local.integrations?.[capability] ?? {};
-    return {
+    const bindings = Object.entries<any>(runtime.bindings ?? {});
+    return bindings.length ? bindings.map(([agent, binding]) => ({
       capability,
-      provider: policy.provider ?? "-",
-      agents: (policy.agents ?? []).join(", ") || "-",
-      status: [
-        policy.configured && "Configured",
-        policy.enabled ? "Enabled" : "Disabled",
-        runtime.connected && "Connected",
-        runtime.verified && "Verified",
-        policy.enabled && !runtime.available && "Unavailable",
-      ].filter(Boolean).join(", "),
-    };
+      provider: binding.provider,
+      agents: agent,
+      status: `${policy.enabled ? "Enabled" : "Disabled"}, ${binding.verification_status ?? "pending"}`,
+    })) : [{
+      capability,
+      provider: (policy.providers ?? [policy.provider]).filter(Boolean).join(", ") || "-",
+      agents: (policy.allowed_agents ?? policy.agents ?? []).join(", ") || "-",
+      status: policy.enabled ? "Enabled, Pending binding" : "Disabled",
+    }];
   });
   emitDataTable(rows, [
     { header: "CAPABILITY", value: (row) => row.capability },

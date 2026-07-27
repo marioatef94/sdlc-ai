@@ -9,21 +9,33 @@ import { serializeLocalConfig } from "../config/local-config.js";
 import { readTextIfExists } from "../utils/filesystem.js";
 
 export type ActivationPolicy = "on-demand" | "manual-only" | "disabled";
+export type ProjectRequirement = "required" | "optional";
+export type VerificationStatus = "pending" | "passed" | "failed" | "unavailable" | "manual-review-required";
+
+export interface IntegrationBindingInput {
+  agent: string;
+  provider: string;
+  transport: string;
+  connectionReference?: string | null;
+}
 
 export interface IntegrationConfigurationInput {
   capability: string;
   provider: string;
+  providers?: string[];
   agents: string[];
   enabled: boolean;
   activation: ActivationPolicy;
-  classification: "required" | "optional";
+  classification: ProjectRequirement;
   permissions: Record<string, "allowed" | "approval-required" | "prohibited">;
+  bindings?: IntegrationBindingInput[];
   connectionReference?: string | null;
+  fallback?: string | { type: string; description: string } | null;
+  /** Legacy injected-prompt fields are accepted but never treated as evidence. */
   connected?: boolean;
   authenticated?: boolean;
   available?: boolean;
   verified?: boolean;
-  fallback?: string | null;
 }
 
 export interface IntegrationComposition {
@@ -31,6 +43,62 @@ export interface IntegrationComposition {
   project: any;
   local: any;
   configured: IntegrationConfigurationInput[];
+}
+
+export function composeIntegrationPolicyAction(
+  target: TargetRepoContext,
+  ns: NamespaceContext,
+  plan: Plan,
+  capability: string,
+  action: "disable" | "remove",
+): IntegrationComposition {
+  const projectRel = projectPath(ns, "project.yaml");
+  const localRel = localPath(ns, "config.yaml");
+  const nextProject = structuredClone(effectiveDocument(target, plan, projectRel));
+  const nextLocal = structuredClone(effectiveDocument(target, plan, localRel));
+  if (!nextProject.capabilities?.[capability]) {
+    throw new CliError(`Integration "${capability}" is not configured. No files were changed.`);
+  }
+  if (action === "disable") {
+    nextProject.capabilities[capability].enabled = false;
+    nextProject.capabilities[capability].activation = "disabled";
+  } else {
+    delete nextProject.capabilities[capability];
+    if (nextLocal.integrations) delete nextLocal.integrations[capability];
+  }
+  return {
+    plan: {
+      entries: plan.entries.map((entry) => entry.path === projectRel
+        ? updatedEntry(target, entry, serializeProjectConfig(nextProject), `${action} Poimen integration policy`)
+        : entry.path === localRel
+          ? updatedEntry(target, entry, serializeLocalConfig(nextLocal), `${action} Poimen-owned local bindings`)
+          : entry),
+    },
+    project: nextProject,
+    local: nextLocal,
+    configured: [],
+  };
+}
+
+export function composeIntegrationVerification(
+  target: TargetRepoContext,
+  ns: NamespaceContext,
+  plan: Plan,
+  nextLocal: any,
+): IntegrationComposition {
+  const projectRel = projectPath(ns, "project.yaml");
+  const localRel = localPath(ns, "config.yaml");
+  const project = effectiveDocument(target, plan, projectRel);
+  return {
+    plan: {
+      entries: plan.entries.map((entry) => entry.path === localRel
+        ? updatedEntry(target, entry, serializeLocalConfig(nextLocal), "evidence-based native connection verification")
+        : entry),
+    },
+    project,
+    local: nextLocal,
+    configured: [],
+  };
 }
 
 export function composeIntegrationConfiguration(
@@ -57,62 +125,157 @@ export function composeIntegrationConfiguration(
     const provider = raw.provider.trim();
     const catalog = ctx.integrationCatalog[capability];
     if (!catalog) throw new CliError(`Unknown integration capability "${capability}". No files were changed.`);
-    if (!catalog.providers.some((entry) => entry.id === provider)) {
+    const defaultProviderEntry = catalog.providers.find((entry: any) => entry.id === provider);
+    if (!defaultProviderEntry) {
       throw new CliError(`Provider "${provider}" does not support capability "${capability}". No files were changed.`);
+    }
+    const selectedProviders = [...new Set(raw.providers ?? raw.bindings?.map((binding) => binding.provider) ?? [provider])];
+    if (!selectedProviders.length || selectedProviders.some((id) => !catalog.providers.some((entry: any) => entry.id === id))) {
+      throw new CliError(`Integration "${capability}" references an unsupported provider. No files were changed.`);
     }
     if (!["on-demand", "manual-only", "disabled"].includes(raw.activation)) {
       throw new CliError(`Invalid activation policy "${raw.activation}". No files were changed.`);
     }
     if (!["required", "optional"].includes(raw.classification)) {
-      throw new CliError(`Invalid integration classification "${raw.classification}". No files were changed.`);
+      throw new CliError(`Invalid project requirement "${raw.classification}". No files were changed.`);
     }
     const agents = [...new Set(raw.agents)];
     if (!agents.length || agents.some((id) => !enabledAgents.has(id))) {
       throw new CliError(`Integration "${capability}" must reference one or more enabled AI coding agents. No files were changed.`);
     }
-    const reference = raw.connectionReference?.trim() || null;
-    if (reference && looksSecret(reference)) {
-      throw new CliError("Connection reference looks like credential material. Store only a non-secret native connection name. No files were changed.");
+    const permissions = Object.keys(raw.permissions ?? {}).length
+      ? raw.permissions
+      : structuredClone(catalog.default_permissions ?? {});
+    if (Object.keys(permissions).length === 0) {
+      throw new CliError(`Integration "${capability}" has no trusted permission defaults. No files were changed.`);
     }
-    const verified = raw.verified === true;
-    const available = raw.available === true;
-    const connected = raw.connected === true;
-    const authenticated = raw.authenticated === true;
-    if (verified && (!connected || !authenticated || !available)) {
-      throw new CliError(`Integration "${capability}" cannot be verified unless it is connected, authenticated, and available. No files were changed.`);
+    const fallback = normalizeFallback(raw.fallback, catalog.default_fallback);
+    if (raw.classification === "required" && !fallback) {
+      throw new CliError(`Required integration "${capability}" needs a valid fallback policy. No files were changed.`);
     }
+
     nextProject.capabilities[capability] = {
       configured: true,
       enabled: raw.enabled,
       activation: raw.enabled ? raw.activation : "disabled",
-      required: raw.classification === "required",
+      project_requirement: raw.classification,
+      providers: selectedProviders,
+      allowed_agents: agents,
+      permissions,
+      fallback,
+    };
+
+    const existingState = reconcileLegacyState(
+      capability,
+      nextLocal.integrations[capability],
+      nextProject.capabilities[capability],
+    );
+    const requestedBindings = raw.bindings ?? agents.map((agent) => ({
+      agent,
       provider,
-      agents,
-      fallback: raw.fallback?.trim() || null,
-      permissions: raw.permissions,
-    };
-    nextLocal.integrations[capability] = {
-      connected,
-      authenticated,
-      available,
-      verified,
-      verified_at: verified ? now : null,
-      connection_reference: reference,
-    };
+      transport: defaultProviderEntry.supported_transports?.[0] ?? "native-integration",
+      connectionReference: raw.connectionReference,
+    }));
+    const bindings: Record<string, any> = { ...(existingState.bindings ?? {}) };
+    for (const binding of requestedBindings) {
+      if (!agents.includes(binding.agent)) {
+        throw new CliError(`Binding agent "${binding.agent}" is not allowed for "${capability}". No files were changed.`);
+      }
+      if (!selectedProviders.includes(binding.provider)) {
+        throw new CliError(`Binding provider "${binding.provider}" is not selected for "${capability}". No files were changed.`);
+      }
+      const bindingProviderEntry = catalog.providers.find((entry: any) => entry.id === binding.provider)!;
+      if (!(bindingProviderEntry.supported_transports ?? []).includes(binding.transport)) {
+        throw new CliError(`Transport "${binding.transport}" is not supported by provider "${binding.provider}". No files were changed.`);
+      }
+      const reference = binding.connectionReference?.trim() || null;
+      if (reference && looksSecret(reference)) {
+        throw new CliError("Connection reference looks like credential material. Store only a non-secret native connection name. No files were changed.");
+      }
+      const previous = bindings[binding.agent];
+      const sameConnection = previous?.provider === binding.provider &&
+        previous?.transport === binding.transport &&
+        previous?.connection_reference === reference;
+      bindings[binding.agent] = sameConnection ? previous : pendingBinding(binding.provider, binding.transport, reference);
+    }
+    for (const agent of Object.keys(bindings)) {
+      if (!agents.includes(agent)) delete bindings[agent];
+    }
+    nextLocal.integrations[capability] = { bindings };
   }
 
   return {
     plan: {
       entries: plan.entries.map((entry) => entry.path === projectRel
-        ? updatedEntry(target, entry, serializeProjectConfig(nextProject), "integration capability policy")
+        ? updatedEntry(target, entry, serializeProjectConfig(nextProject), "portable integration capability policy")
         : entry.path === localRel
-          ? updatedEntry(target, entry, serializeLocalConfig(nextLocal), "non-secret integration connection state")
+          ? updatedEntry(target, entry, serializeLocalConfig(nextLocal), "per-agent non-secret integration bindings")
           : entry),
     },
     project: nextProject,
     local: nextLocal,
     configured: [...inputs],
   };
+}
+
+function pendingBinding(provider: string, transport: string, reference: string | null): any {
+  return {
+    provider,
+    transport,
+    connection_reference: reference,
+    connected: false,
+    authenticated: false,
+    available: false,
+    verification_status: "pending",
+    verified_at: null,
+    verification_source: "none",
+    verification_evidence: null,
+  };
+}
+
+function reconcileLegacyState(capability: string, state: any, policy: any): any {
+  if (!state || state.bindings) return state ?? { bindings: {} };
+  const hasLegacyState = ["connected", "authenticated", "available", "verified", "connection_reference"]
+    .some((key) => key in state);
+  if (!hasLegacyState) return { bindings: {} };
+  const agents = policy.allowed_agents ?? policy.agents ?? [];
+  if (agents.length !== 1) {
+    throw new CliError(
+      `Legacy integration state for "${capability}" is ambiguous across ${agents.length} agents. ` +
+      "Bind each agent explicitly; no files were changed.",
+    );
+  }
+  const provider = policy.providers?.[0] ?? policy.provider;
+  return {
+    bindings: {
+      [agents[0]]: {
+        provider,
+        transport: "native-integration",
+        connection_reference: state.connection_reference ?? null,
+        connected: state.connected === true,
+        authenticated: state.authenticated === true,
+        available: state.available === true,
+        verification_status: state.verified === true ? "manual-review-required" : "pending",
+        verified_at: null,
+        verification_source: "legacy-reconciled",
+        verification_evidence: state.verified === true
+          ? `Legacy record reported verified${state.verified_at ? ` at ${state.verified_at}` : ""}; trusted re-verification is required.`
+          : "Migrated from an unambiguous single-agent legacy record.",
+      },
+    },
+  };
+}
+
+function normalizeFallback(value: IntegrationConfigurationInput["fallback"], trustedDefault: any): any {
+  if (typeof value === "string") {
+    const description = value.trim();
+    return description ? { type: "custom", description } : structuredClone(trustedDefault ?? null);
+  }
+  if (value && typeof value.type === "string" && typeof value.description === "string" &&
+      value.type.trim() && value.description.trim()) {
+    return { type: value.type.trim(), description: value.description.trim() };
+  }
+  return structuredClone(trustedDefault ?? null);
 }
 
 function effectiveDocument(target: TargetRepoContext, plan: Plan, relPath: string): any {
@@ -128,6 +291,6 @@ function updatedEntry(target: TargetRepoContext, original: PlanEntry, desiredCon
   return { ...original, action, reason, ...(action === "NO_CHANGE" ? { desiredContent: undefined } : { desiredContent }) };
 }
 
-function looksSecret(value: string): boolean {
+export function looksSecret(value: string): boolean {
   return /(?:token|password|secret|api[_-]?key)\s*[:=]|(?:ghp|github_pat|sk-|xox[baprs])-?[A-Za-z0-9_-]{8,}/i.test(value);
 }

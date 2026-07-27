@@ -16,6 +16,15 @@ capabilities:
     id: issue-tracker
     status: draft
     capability_contract: .poimen/integrations/issue-tracker/capability.md
+    default_permissions:
+      read-work-item: allowed
+      read-linked-document: allowed
+      write-comment: approval-required
+      update-work-item: approval-required
+      transition-work-item: prohibited
+    default_fallback:
+      type: pasted-content
+      description: Use ticket content supplied directly by a human.
     providers:
       - id: atlassian
         provider_contract: .poimen/integrations/issue-tracker/providers/atlassian.md
@@ -25,6 +34,18 @@ capabilities:
     id: source-control
     status: draft
     capability_contract: .poimen/integrations/source-control/capability.md
+    default_permissions:
+      read-repository: allowed
+      read-pull-request: allowed
+      read-checks: allowed
+      create-pull-request: approval-required
+      write-issue: approval-required
+      push: prohibited
+      merge: prohibited
+      delete-branch: prohibited
+    default_fallback:
+      type: local-clone
+      description: Use the local Git checkout when remote access is unavailable.
     providers:
       - id: github
         provider_contract: .poimen/integrations/source-control/providers/github.md
@@ -34,6 +55,16 @@ capabilities:
     id: cloud
     status: draft
     capability_contract: .poimen/integrations/cloud/capability.md
+    default_permissions:
+      read-evidence: allowed
+      write-evidence: approval-required
+      mutate-resource: prohibited
+      deploy: prohibited
+      invoke: prohibited
+      retrieve-secret: prohibited
+    default_fallback:
+      type: human-only
+      description: Classify cloud evidence as setup-required or human-only.
     providers:
       - id: aws
         provider_contract: .poimen/integrations/cloud/providers/aws.md
@@ -43,6 +74,13 @@ capabilities:
     id: design
     status: draft
     capability_contract: .poimen/integrations/design/capability.md
+    default_permissions:
+      read-design: allowed
+      write-design: approval-required
+      publish-design: prohibited
+    default_fallback:
+      type: human-verification
+      description: Record human-verified frame references when native design access is unavailable.
     providers:
       - id: figma
         provider_contract: .poimen/integrations/design/providers/figma.md
@@ -52,6 +90,13 @@ capabilities:
     id: browser-testing
     status: draft
     capability_contract: .poimen/integrations/browser-testing/capability.md
+    default_permissions:
+      read-page: allowed
+      run-test: approval-required
+      mutate-external-state: prohibited
+    default_fallback:
+      type: human-only
+      description: Classify browser testing as setup-required or human-only.
     providers:
       - id: playwright
         provider_contract: .poimen/integrations/browser-testing/providers/playwright.md

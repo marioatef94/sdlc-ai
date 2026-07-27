@@ -31,21 +31,52 @@ in `{{paths.local}}/config.yaml`. Credentials live only in native secure configu
 
 Every capability entry in `{{paths.project}}/project.yaml → capabilities` uses exactly
 this model (template: `.poimen/templates/project.yaml`; schema:
-`{{paths.runtime}}/schemas/project.schema.json` — `configured`, `enabled`, `activation`, and
-`required` are mandatory per entry):
+`{{paths.runtime}}/schemas/project.schema.json`):
 
 ```yaml
 configured: false        # tracked configuration exists for the capability
 enabled: false           # project policy permits its use
 activation: disabled     # on-demand | manual-only | disabled
-required: false          # the project generally requires the capability
-provider: null           # selected provider id from the integration catalog, or null
-permissions: {}          # project policy per supported operation
+project_requirement: optional  # required | optional; task readiness is separate
+providers: [github]
+allowed_agents: [claude-code, codex]
+permissions:
+  read-repository: allowed
+  create-pull-request: approval-required
+  push: prohibited
+fallback:
+  type: local-clone
+  description: Use the local Git checkout when remote access is unavailable.
 ```
 
 - `on-demand`: the phase may activate it when the phase's activation policy allows.
 - `manual-only`: activation needs explicit per-task human approval (e.g. cloud evidence).
 - `disabled`: never activated, even if configured.
+
+Machine-local transport, connection reference, and evidence are stored per allowed agent:
+
+```yaml
+integrations:
+  source-control:
+    bindings:
+      claude-code:
+        provider: github
+        transport: mcp
+        connection_reference: github-work
+        connected: false
+        authenticated: false
+        available: false
+        verification_status: pending
+        verified_at: null
+        verification_source: none
+        verification_evidence: null
+```
+
+Only a trusted framework-owned verifier that inspected the selected native connection may
+record `verification_status: passed` with `verification_source: automated`, a timestamp,
+and concise non-secret evidence. A check that cannot run remains pending or unavailable.
+Manual declarations are `user-reported`, never automated evidence. Custom integrations
+default to `manual-review-required`.
 
 Separation of facts (never collapsed): a **configured** integration is not necessarily
 enabled; an **enabled** integration is not necessarily connected; a **connected**

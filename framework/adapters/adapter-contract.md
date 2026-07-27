@@ -12,6 +12,19 @@ An agent adapter maps neutral Poimen behavior onto one AI coding agent's native 
 and capabilities. Poimen owns one neutral lifecycle and governance model; adapters may
 differ in files and invocation syntax but must preserve identical semantics.
 
+## Native integration verification
+
+Runtime detection does not imply integration verification. An adapter may expose a trusted,
+framework-owned provider verifier only when the native product supports a non-mutating,
+secret-safe inspection of the selected connection. A verifier must record status,
+timestamp, source, and concise evidence. It must preserve product differences rather than
+invent a common native capability.
+
+When no such verifier exists for Claude, Codex, Gemini CLI, Antigravity CLI, or GitHub
+Copilot, the binding remains `pending`, `unavailable`, or
+`manual-review-required`; it is never marked passed from a prompt answer. Project-scoped
+custom definitions cannot add executable verifiers.
+
 ## What Every Adapter Descriptor Defines
 
 Each `.poimen/adapters/<agent-id>/adapter.yaml` describes:

@@ -37,7 +37,7 @@ Locked vocabulary for all Poimen documentation and configuration. Do not use the
 
 | Agent ID | Product | Provider |
 |---|---|---|
-| `claude-code` | Claude Code | Anthropic |
+| `claude-code` | Claude | Anthropic |
 | `codex` | OpenAI Codex | OpenAI |
 | `gemini-cli` | Gemini CLI | Google |
 | `antigravity-cli` | Antigravity CLI | Google |
@@ -63,7 +63,7 @@ Project maintenance (human-invoked framework upkeep):
   poimen add-skill - poimen add-guardrail
 ```
 
-| Neutral operation | Claude Code | OpenAI Codex | Gemini CLI | Antigravity CLI | GitHub Copilot |
+| Neutral operation | Claude | OpenAI Codex | Gemini CLI | Antigravity CLI | GitHub Copilot |
 |---|---|---|---|---|---|
 | `poimen config` | `/{{commands.skill_prefix}}-config` | `${{commands.skill_prefix}}-config` | `/{{commands.skill_prefix}}-config` | shared skill guidance | shared skill guidance |
 | Native init | `/{{commands.skill_prefix}}-init` | `${{commands.skill_prefix}}-init` | `/{{commands.skill_prefix}}-init` | shared skill guidance | shared skill guidance |

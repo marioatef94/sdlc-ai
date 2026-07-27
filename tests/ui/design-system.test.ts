@@ -74,7 +74,7 @@ describe("CLI design system", () => {
     expect(output).toContain("WORKSPACE ID");
     expect(output).toContain("AI CODING AGENT");
     expect(output).toContain("REPO ID");
-    expect(output).toContain("Claude Code");
+    expect(output).toContain("Claude");
     expect(output).toContain("OpenAI Codex");
   });
 });

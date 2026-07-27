@@ -64,13 +64,14 @@ ai_agents: {}
 # capability ids from .poimen/integrations/catalog.yaml (membership enforced by
 # semantic validation: {{paths.runtime}}/validation/catalog-membership.yaml).
 #
-# Tracked fields per capability entry (configured/enabled/activation/required
+# Tracked fields per capability entry (configured/enabled/activation/project_requirement
 # are mandatory for every entry):
 #   configured  → tracked configuration exists for the capability
 #   enabled     → project policy permits its use
 #   activation  → on-demand | manual-only | disabled
-#   required    → the project generally requires the capability
-#   provider    → selected provider id from the catalog, or null
+#   project_requirement → required | optional project policy; task readiness is separate
+#   providers   → selected provider ids from the catalog
+#   allowed_agents → enabled agent ids permitted to use the capability
 #   permissions → project policy per supported operation
 #     (allowed | approval-required | prohibited; may be stricter than the
 #      defaults in {{paths.runtime}}/onboarding/verification.md, never looser)
@@ -79,7 +80,7 @@ ai_agents: {}
 # not necessarily connected; a connected one is not necessarily verified.
 # Runtime states (connected/authenticated/available/verified/invoked) are
 # machine-local ({{paths.local}}/config.yaml), never tracked here.
-# required-by-current-phase is task runtime state, never permanent project
+# Required/Recommended/Optional/Not needed/Unavailable is task runtime state, never permanent project
 # configuration. Referencing a kebab-case key in prose uses bracket notation,
 # e.g. capabilities["issue-tracker"].permissions.
 #
@@ -87,12 +88,16 @@ ai_agents: {}
 #     configured: false
 #     enabled: false
 #     activation: disabled
-#     required: false
-#     provider: null
+#     project_requirement: optional
+#     providers: [atlassian]
+#     allowed_agents: [claude-code, codex]
 #     permissions:
 #       reads: allowed
 #       writes: approval-required
-#       transitions: prohibited
+#       transition-work-item: prohibited
+#     fallback:
+#       type: pasted-content
+#       description: Use ticket content supplied directly by a human.
 capabilities: {}
 
 profiles:

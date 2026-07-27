@@ -1,4 +1,5 @@
 import { confirm } from "@inquirer/prompts";
+import { poimenPromptTheme, question } from "./prompt-theme.js";
 
 /**
  * Interactive confirmation via @inquirer/prompts; default is ALWAYS "No".
@@ -6,7 +7,7 @@ import { confirm } from "@inquirer/prompts";
  * terminal is attached — approval is never assumed.
  */
 export async function interactiveConfirm(message: string): Promise<boolean> {
-  return confirm({ message, default: false });
+  return confirm({ message: question(message.replace(/\s*\[y\/N\]\s*$/i, "")), default: false, theme: poimenPromptTheme });
 }
 
 export function stdinIsInteractive(): boolean {

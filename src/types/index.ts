@@ -1,4 +1,4 @@
-/** Shared types for the Poimen bootstrap CLI (Claude Code pilot). */
+/** Shared types for the adapter-neutral Poimen CLI. */
 
 export type PlannedAction =
   | "CREATE"
@@ -95,7 +95,7 @@ export interface FrameworkContext {
   poimen: Record<string, unknown>;
   frameworkVersion: string;
   adapterCatalog: Record<string, { descriptor: string; [k: string]: unknown }>;
-  integrationCatalog: Record<string, { providers: Array<{ id: string }>; [k: string]: unknown }>;
+  integrationCatalog: Record<string, { providers: Array<{ id: string; supported_transports?: string[]; [k: string]: unknown }>; [k: string]: any }>;
   profileCatalog: Record<string, { detection_hints?: string[]; [k: string]: unknown }>;
   workflowCatalog: Record<string, WorkflowCatalogEntry>;
   workerCatalog: Record<string, WorkerCatalogEntry>;

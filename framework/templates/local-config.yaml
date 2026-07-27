@@ -45,12 +45,18 @@ agents: {}
 # .poimen/integrations/catalog.yaml.
 #
 #   issue-tracker:
-#     connected: false
-#     authenticated: false           # fact that native auth works — never the credential
-#     available: false
-#     verified: false
-#     verified_at: null              # ISO-8601 timestamp
-#     connection_reference: null     # non-secret reference only
+#     bindings:
+#       claude-code:
+#         provider: atlassian
+#         transport: mcp
+#         connection_reference: atlassian-work  # non-secret reference only
+#         connected: false
+#         authenticated: false
+#         available: false
+#         verification_status: pending
+#         verified_at: null
+#         verification_source: none
+#         verification_evidence: null
 integrations: {}
 
 # Local-only federation references. Paths never belong in tracked project.yaml.

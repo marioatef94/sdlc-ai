@@ -53,7 +53,7 @@ program
   .option("--repo-id <id>", "stable repo identity")
   .option("--workspace-id <id>", "stable workspace identity")
   .option("--manage-repos", "interactively register workspace repos", false)
-  .option("--manage-integrations", "interactively configure and verify integrations", false)
+  .option("--integration", "open interactive integration management", false)
   .option("--manage-models", "interactively configure machine-local model mappings", false)
   .option("--dry-run", "preview changes without writing", false)
   .option("--yes", "approve the reviewed configuration changes", false)
@@ -65,7 +65,7 @@ program
     repoId?: string;
     workspaceId?: string;
     manageRepos: boolean;
-    manageIntegrations: boolean;
+    integration: boolean;
     manageModels: boolean;
     dryRun: boolean;
     yes: boolean;

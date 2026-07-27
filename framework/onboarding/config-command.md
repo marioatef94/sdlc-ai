@@ -29,7 +29,7 @@ registry or machine-local binding is written.
 Repo management appends to the existing configuration. It does not replace existing
 registrations or introduce another CLI command.
 
-`poimen config --manage-integrations` adds or edits provider-neutral capability policy and
+`poimen config --integration` opens action-based management for provider-neutral capability policy and
 records non-secret native connection/verification facts. Config never installs,
 authenticates, enables, disables, or changes native MCP permissions. `--yes` may skip only
 the reviewed Poimen file confirmation; it never broadens filesystem, integration, MCP, or

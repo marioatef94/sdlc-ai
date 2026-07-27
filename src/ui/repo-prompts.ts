@@ -14,6 +14,7 @@ import {
   type KnowledgePlacementPolicy,
 } from "../workspace/repo-registration.js";
 import { createProgressPresenter } from "./progress.js";
+import { poimenPromptTheme, question, selection } from "./prompt-theme.js";
 
 export interface RepoRegistrationPrompts {
   addReposNow(initial: boolean): Promise<boolean>;
@@ -28,47 +29,53 @@ export interface RepoRegistrationPrompts {
 
 export const interactiveRepoRegistrationPrompts: RepoRegistrationPrompts = {
   addReposNow: (initial) => confirm({
-    message: "Add source repos to this workspace now?",
+    message: question("Add source repos to this workspace now"),
     default: initial,
+    theme: poimenPromptTheme,
   }),
   repoPath: (initial) => input({
-    message: "Repo path",
+    message: question("Repo path"),
     default: initial,
     required: true,
+    theme: poimenPromptTheme,
   }),
   repoId: (initial) => input({
-    message: "Repo ID (lower-case kebab-case)",
+    message: question("Repo ID (lower-case kebab-case)"),
     default: initial,
     required: true,
+    theme: poimenPromptTheme,
   }),
   repoDisplayName: (initial) => input({
-    message: "Display name",
+    message: question("Display name"),
     default: initial,
     required: true,
+    theme: poimenPromptTheme,
   }),
   repoType: (initial) => select({
-    message: "Repo type",
+    message: selection("Repo type"),
     default: initial,
     choices: repoTypeChoices.map((choice) => ({
       value: choice.value,
       name: choice.label,
-    })),
+    })), theme: poimenPromptTheme,
   }),
   knowledgePlacementPolicy: (initial) => select({
-    message: "Knowledge placement",
+    message: selection("Knowledge placement"),
     default: initial,
     choices: knowledgePlacementChoices.map((choice) => ({
       value: choice.value,
       name: choice.label,
-    })),
+    })), theme: poimenPromptTheme,
   }),
   repoEnabled: (initial) => confirm({
-    message: "Enable this repo?",
+    message: question("Enable this repo"),
     default: initial,
+    theme: poimenPromptTheme,
   }),
   addAnotherRepo: (initial) => confirm({
-    message: "Add another repo?",
+    message: question("Add another repo"),
     default: initial,
+    theme: poimenPromptTheme,
   }),
 };
 

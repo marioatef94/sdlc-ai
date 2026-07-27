@@ -1,0 +1,147 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { parse as parseYaml } from "yaml";
+import type { FrameworkContext } from "../types/index.js";
+import type { NamespaceContext } from "../framework/namespace.js";
+import { projectPath } from "../framework/paths.js";
+import { CliError } from "../types/index.js";
+import { SchemaValidator } from "../validation/schema-validator.js";
+
+const ID = /^[a-z][a-z0-9-]*$/;
+const REQUIRED_CAPABILITY_FIELDS = [
+  "purpose",
+  "neutral_operations",
+  "prohibited_operations",
+  "read_write_boundaries",
+  "default_permissions",
+  "default_fallback",
+  "normalized_evidence",
+  "context_loading_policy",
+  "security_behavior",
+  "providers",
+] as const;
+
+/**
+ * Deterministically merge declarative project extensions into the trusted
+ * framework catalog. Project content is data only and can never add a verifier.
+ */
+export function withProjectIntegrationCatalog(
+  ctx: FrameworkContext,
+  root: string,
+  ns: NamespaceContext,
+): FrameworkContext {
+  const rel = projectPath(ns, "integrations/catalog.yaml");
+  const file = path.join(root, rel);
+  if (!fs.existsSync(file)) return ctx;
+  let extension: any;
+  try {
+    extension = parseYaml(fs.readFileSync(file, "utf8")) ?? {};
+  } catch (error) {
+    throw new CliError(`Custom integration catalog is not valid YAML: ${rel}: ${String(error)}`);
+  }
+  rejectExecutableContent(extension, rel);
+  for (const capabilityId of Object.keys(extension.capabilities ?? {})) {
+    if (ctx.integrationCatalog[capabilityId]) {
+      throw new CliError(`Custom capability "${capabilityId}" collides with a built-in ID. No files were changed.`);
+    }
+  }
+  for (const [capabilityId, providers] of Object.entries<any>(extension.providers ?? {})) {
+    const builtInProviders = new Set((ctx.integrationCatalog[capabilityId]?.providers ?? []).map((entry: any) => entry.id));
+    for (const provider of Array.isArray(providers) ? providers : []) {
+      if (builtInProviders.has(provider?.id)) {
+        throw new CliError(`Custom provider "${provider.id}" collides in capability "${capabilityId}". No files were changed.`);
+      }
+    }
+  }
+  new SchemaValidator(ctx).assertValid(
+    "integration-extension-catalog.schema.json",
+    extension,
+    `Custom integration catalog validation failed: ${rel}`,
+  );
+  const merged = structuredClone(ctx.integrationCatalog);
+
+  for (const [capabilityId, capability] of Object.entries<any>(extension.capabilities ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
+    assertId(capabilityId, "capability");
+    if (merged[capabilityId]) {
+      throw new CliError(`Custom capability "${capabilityId}" collides with a built-in ID. No files were changed.`);
+    }
+    for (const field of REQUIRED_CAPABILITY_FIELDS) {
+      if (capability?.[field] == null) {
+        throw new CliError(`Custom capability "${capabilityId}" is missing "${field}". No files were changed.`);
+      }
+    }
+    validateProviders(capabilityId, capability.providers);
+    validatePermissions(capabilityId, capability.default_permissions);
+    merged[capabilityId] = {
+      ...capability,
+      id: capabilityId,
+      custom: true,
+      verification_policy: "manual-review-required",
+    };
+  }
+
+  for (const [capabilityId, providers] of Object.entries<any>(extension.providers ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
+    const capability = merged[capabilityId];
+    if (!capability) {
+      throw new CliError(`Custom providers reference unknown capability "${capabilityId}". No files were changed.`);
+    }
+    validateProviders(capabilityId, providers);
+    const known = new Set(capability.providers.map((entry: any) => entry.id));
+    for (const provider of providers) {
+      if (known.has(provider.id)) {
+        throw new CliError(`Custom provider "${provider.id}" collides in capability "${capabilityId}". No files were changed.`);
+      }
+      capability.providers.push({ ...provider, custom: true, verification_policy: "manual-review-required" });
+      known.add(provider.id);
+    }
+  }
+  return { ...ctx, integrationCatalog: merged };
+}
+
+function validateProviders(capability: string, providers: any): void {
+  if (!Array.isArray(providers) || providers.length === 0) {
+    throw new CliError(`Custom capability "${capability}" must declare at least one provider. No files were changed.`);
+  }
+  const ids = new Set<string>();
+  for (const provider of providers) {
+    assertId(provider?.id, "provider");
+    if (ids.has(provider.id)) throw new CliError(`Duplicate custom provider "${provider.id}". No files were changed.`);
+    ids.add(provider.id);
+    if (!Array.isArray(provider.supported_transports) || provider.supported_transports.length === 0 ||
+        provider.supported_transports.some((value: unknown) => !["native-integration", "cli", "mcp", "api"].includes(String(value)))) {
+      throw new CliError(`Custom provider "${provider.id}" has invalid supported_transports. No files were changed.`);
+    }
+  }
+}
+
+function validatePermissions(capability: string, permissions: any): void {
+  if (!permissions || typeof permissions !== "object" || Array.isArray(permissions) ||
+      Object.keys(permissions).length === 0 ||
+      Object.values(permissions).some((value) => !["allowed", "approval-required", "prohibited"].includes(String(value)))) {
+    throw new CliError(`Custom capability "${capability}" has invalid default_permissions. No files were changed.`);
+  }
+}
+
+function rejectExecutableContent(value: unknown, rel: string, key = ""): void {
+  if (Array.isArray(value)) {
+    value.forEach((entry) => rejectExecutableContent(entry, rel, key));
+    return;
+  }
+  if (!value || typeof value !== "object") return;
+  for (const [childKey, child] of Object.entries(value)) {
+    if (/^(?:command|commands|script|scripts|hook|hooks|executable|verifier|javascript|typescript|shell)(?:_|$)/i.test(childKey) ||
+        /(?:_command|_script|_hook|_verifier)$/i.test(childKey)) {
+      throw new CliError(`Executable custom integration field "${childKey}" is prohibited in ${rel}. No files were changed.`);
+    }
+    if (typeof child === "string" && /\.(?:js|cjs|mjs|ts|sh|ps1|bat|cmd)$/i.test(child.trim())) {
+      throw new CliError(`Executable custom integration reference "${child}" is prohibited in ${rel}. No files were changed.`);
+    }
+    rejectExecutableContent(child, rel, childKey);
+  }
+}
+
+function assertId(value: unknown, kind: string): asserts value is string {
+  if (typeof value !== "string" || !ID.test(value)) {
+    throw new CliError(`Invalid custom ${kind} ID "${String(value)}". No files were changed.`);
+  }
+}

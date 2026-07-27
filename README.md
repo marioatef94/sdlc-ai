@@ -11,8 +11,9 @@ poimen setup
 poimen config
 ```
 
-`setup` collects the framework identity, workspace and control-repo identity, enabled AI
-coding agents, registered repos, and machine-local bindings. It reviews and confirms one
+`setup` detects the installed adapter catalog and offers only locally available AI coding
+agents, with one or more required. It collects the framework identity, workspace and
+control-repo identity, registered repos, and optional machine-local bindings. It reviews and confirms one
 consolidated mutation plan before writing. It does not analyze source code, generate
 business or technical knowledge, store credentials, or start a lifecycle phase.
 
@@ -20,8 +21,9 @@ business or technical knowledge, store credentials, or start a lifecycle phase.
 use the same collect, validate, review, confirm, apply, and post-write validation pattern.
 From a workspace control repo, `poimen config --manage-repos` interactively registers
 additional repos without replacing the existing workspace registry or local bindings.
-`poimen config --manage-integrations` configures provider-neutral integration policy and
-non-secret native connection references. Poimen never stores credentials or automatically
+`poimen config --integration` opens action-based integration management for
+provider-neutral policy, per-agent non-secret bindings, and evidence-based verification.
+Poimen never stores credentials or automatically
 changes MCP installation, authentication, activation, or permissions.
 
 ## Repo knowledge

@@ -16,9 +16,12 @@ import type { RepoRegistrationPrompts } from "../../src/ui/repo-prompts.js";
 import type { IntegrationPrompts } from "../../src/ui/integration-prompts.js";
 import type { IntegrationConfigurationInput } from "../../src/integrations/configuration.js";
 import type { RepoRegistrationInput } from "../../src/workspace/repo-registration.js";
-import { cleanup, makeDeps, makeRepo, snapshot } from "../helpers.js";
+import { cleanup, makeDeps as baseMakeDeps, makeRepo, snapshot } from "../helpers.js";
 
 const dirs: string[] = [];
+function makeDeps(overrides: Parameters<typeof baseMakeDeps>[0] = {}) {
+  return baseMakeDeps({ probeVersion: (command) => ({ ok: true, output: `${command} 1.2.3` }), ...overrides });
+}
 afterEach(() => {
   vi.restoreAllMocks();
   while (dirs.length) cleanup(dirs.pop()!);
@@ -76,7 +79,7 @@ function setupServices(overrides: Partial<SetupServices> = {}): SetupServices {
     validateConfiguration: validatePreparedConfiguration,
     applyPlan: applyPreparedPlan,
     postValidateConfiguration,
-    detectRuntime: () => ({ installed: false, available: false, verificationStatus: "pending" }),
+    detectRuntime: () => ({ installed: true, available: true, verificationStatus: "passed", version: "1.2.3" }),
     ...overrides,
   };
 }
@@ -108,6 +111,37 @@ function local(root: string) {
 }
 
 describe("workspace-aware setup registration", () => {
+  it("routes config --integration into the action-based management journey", async () => {
+    const root = controlRepo();
+    await runSetupCommand(
+      root, { dryRun: false }, makeDeps().deps, setupPrompts("standalone"), undefined,
+      setupServices(), registrationPrompts([]),
+    );
+    let opened = false;
+    const prompts = integrationPrompts({
+      capability: "source-control",
+      provider: "github",
+      agents: ["claude-code"],
+      enabled: true,
+      activation: "on-demand",
+      classification: "optional",
+      permissions: {},
+    });
+    prompts.action = async () => { opened = true; return "verify"; };
+    const t = makeDeps();
+    expect(await runConfigCommand(
+      root,
+      { agent: [], integration: true, dryRun: true, yes: false },
+      t.deps,
+      undefined,
+      registrationPrompts([]),
+      prompts,
+    )).toBe(0);
+    expect(opened).toBe(true);
+    expect(t.output.join("\n")).toContain("Preview");
+    expect(t.output.join("\n")).toContain("Dry run: no files were changed.");
+  });
+
   it("setup can configure an optional integration without storing credentials", async () => {
     const root = controlRepo();
     const input: IntegrationConfigurationInput = {
@@ -127,18 +161,20 @@ describe("workspace-aware setup registration", () => {
     expect(project(root).capabilities["source-control"]).toMatchObject({
       configured: true,
       enabled: true,
-      provider: "github",
-      agents: ["claude-code"],
+      providers: ["github"],
+      allowed_agents: ["claude-code"],
+      project_requirement: "optional",
     });
-    expect(local(root).integrations["source-control"]).toMatchObject({
+    expect(local(root).integrations["source-control"].bindings["claude-code"]).toMatchObject({
       connected: false,
-      verified: false,
+      verification_status: "pending",
+      verification_source: "none",
       connection_reference: "work-github-mcp",
     });
     expect(JSON.stringify({ project: project(root), local: local(root) })).not.toMatch(/token|password|secret/i);
   });
 
-  it("config can edit integration state without collapsing configured, enabled, connected, and verified", async () => {
+  it("config does not accept manual connection answers as verification evidence", async () => {
     const root = controlRepo();
     await runSetupCommand(
       root, { dryRun: false }, makeDeps().deps, setupPrompts("standalone"), undefined,
@@ -160,18 +196,19 @@ describe("workspace-aware setup registration", () => {
     };
     expect(await runConfigCommand(
       root,
-      { agent: [], manageIntegrations: true, dryRun: false, yes: false },
+      { agent: [], integration: true, dryRun: false, yes: false },
       makeDeps().deps,
       undefined,
       registrationPrompts([]),
       integrationPrompts(input, true),
     )).toBe(0);
     expect(project(root).capabilities["source-control"]).toMatchObject({ configured: true, enabled: true });
-    expect(local(root).integrations["source-control"]).toMatchObject({
-      connected: true,
-      authenticated: true,
-      available: true,
-      verified: true,
+    expect(local(root).integrations["source-control"].bindings["claude-code"]).toMatchObject({
+      connected: false,
+      authenticated: false,
+      available: false,
+      verification_status: "pending",
+      verification_source: "none",
     });
   });
 

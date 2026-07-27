@@ -34,7 +34,7 @@ Each phase is invoked explicitly and cannot start the next phase automatically.
 
 Initial scope:
 
-- Claude Code
+- Claude
 - OpenAI Codex
 
 Other coding agents are future work.

@@ -16,6 +16,17 @@ Required future conformance tests for `poimen config --agent <agent-id>`
 Common preconditions unless stated otherwise: a clean repo containing only
 `.poimen/**` (the framework-source stage), a future implemented CLI/materializer.
 
+## Integration-management additions (2026-07-26)
+
+- Setup choices contain only detected, available adapters and require at least one
+  selection inline.
+- `poimen config --integration` is interactive, action-based, previews tracked and local
+  Poimen changes, and preserves native installations and authentication.
+- Portable policy uses explicit permission/fallback defaults; local bindings are keyed by
+  capability and agent.
+- Cancellation and dry-run produce zero writes. Manual declarations cannot produce a
+  passed verification result.
+
 ---
 
 ## CONF-CFG-001 — Dry-run writes nothing

@@ -15,8 +15,16 @@ cross-document semantic validation (`.poimen/validation/catalog-membership.yaml`
 **Partially implemented (2026-07-09):** the local Claude Code pilot CLI executes the cases marked `implemented` below via its Vitest suite; every other case remains a specification. A case moves to `implemented`/`verified` only with captured evidence (PG-004).
 
 Common preconditions unless stated otherwise: the framework source tree (`.poimen/**`)
-and, where a case targets generated documents, synthetic fixture documents — never real
-generated instances.
+and, where a case targets generated documents, synthetic generated instances — never real
+project credentials or native agent settings.
+
+## Integration extension additions (2026-07-26)
+
+Conformance requires schema and semantic coverage for custom providers, custom
+capabilities, built-in ID collisions, executable-content rejection, non-secret connection
+references, supported transports, enabled-agent membership, and passed-verification
+evidence integrity. Catalog merging is deterministic and project definitions cannot add
+trusted verifiers.
 
 ---
 

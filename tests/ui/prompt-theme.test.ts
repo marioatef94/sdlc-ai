@@ -1,0 +1,28 @@
+import { describe, expect, it } from "vitest";
+import { poimenPromptTheme, question, requireSelection, selection } from "../../src/ui/prompt-theme.js";
+import { createTerminalPresentation } from "../../src/ui/terminal.js";
+import { renderDataTable } from "../../src/ui/data-table.js";
+
+describe("Poimen prompt presentation", () => {
+  it("uses trailing English punctuation and removes the library question-mark prefix", () => {
+    expect(question("Repo ID")).toBe("Repo ID?");
+    expect(question("Workspace ID?")).toBe("Workspace ID?");
+    expect(selection("Select one or more AI coding agents")).toBe("Select one or more AI coding agents:");
+    expect(poimenPromptTheme.prefix).toBe("");
+    expect(`${poimenPromptTheme.prefix}${question("Repo ID")}`).not.toMatch(/^\?/);
+  });
+
+  it("validates empty checkbox submission inline", () => {
+    expect(requireSelection([])).toBe("Select at least one AI coding agent.");
+    expect(requireSelection([{}])).toBe(true);
+  });
+
+  it("preserves ANSI, plain, and narrow-terminal presentation", () => {
+    expect(createTerminalPresentation(true).line("active", "Repo ID?")).toContain("\u001b[");
+    expect(createTerminalPresentation(false).line("active", "Repo ID?")).toBe("Repo ID?");
+    const narrow = renderDataTable([{ prompt: "Configure integrations now?" }], [
+      { header: "PROMPT", value: (row) => row.prompt },
+    ], { width: 20 }).join("\n");
+    expect(narrow).toContain("Configure integrations now?");
+  });
+});
