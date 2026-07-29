@@ -28,6 +28,13 @@ workflows:
     claude_invocation: "/{{commands.skill_prefix}}-init"
     codex_invocation: "${{commands.skill_prefix}}-init"
 
+  knowledge-approve:
+    kind: adoption
+    contract: .poimen/workflows/knowledge-approve.md
+    neutral_command: "<native-knowledge-approve> repo --id <repo-id>"
+    claude_invocation: "/{{commands.skill_prefix}}-knowledge-approve"
+    codex_invocation: "${{commands.skill_prefix}}-knowledge-approve"
+
   requirements:
     kind: delivery
     phase: 1

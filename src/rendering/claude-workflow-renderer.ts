@@ -28,13 +28,18 @@ export function renderClaudeSkill(ctx: FrameworkContext, ns: NamespaceContext, s
 
   const phaseTransitionBlock = extractPhaseResultBlock(ctx);
   const exitCriteria = getSection(contract, "Exit criteria");
+  const acceptsArguments = workflowId === "init" || workflowId === "knowledge-approve";
 
   const lines: string[] = [
     "---",
     `name: ${skillName}`,
     `description: ${JSON.stringify(description)}`,
     "disable-model-invocation: true",
-    ...(workflowId === "init" ? ['argument-hint: "[repo --id <repo-id> | --here] --scan <mode> [mode options]"'] : []),
+    ...(workflowId === "init"
+      ? ['argument-hint: "[repo --id <repo-id> | --here] --scan <mode> [mode options]"']
+      : workflowId === "knowledge-approve"
+        ? ['argument-hint: "[repo --id <repo-id> | --here]"']
+        : []),
     "---",
     // "poimen:generated" is engine provenance (like the poimen: key in
     // project.yaml) — always the engine id, never the project namespace.
@@ -46,7 +51,7 @@ export function renderClaudeSkill(ctx: FrameworkContext, ns: NamespaceContext, s
     "",
     purpose,
     "",
-    ...(workflowId === "init" ? [
+    ...(acceptsArguments ? [
       "## Invocation ownership", "", getSection(contract, "Invocation ownership"), "",
       "## Usage", "", getSection(contract, "Usage"), "",
       "## Inputs", "", getSection(contract, "Inputs"), "",
@@ -106,6 +111,9 @@ export function renderClaudeSkill(ctx: FrameworkContext, ns: NamespaceContext, s
     "",
     getSection(contract, "Approval gate"),
     "",
+    ...(workflowId === "knowledge-approve"
+      ? ["## Review summary", "", getSection(contract, "Review summary"), ""]
+      : []),
     "## Phase transition",
     "",
     ...(workflowId === "init" ? [getSection(contract, "Phase-transition output"), ""] : []),

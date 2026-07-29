@@ -15,6 +15,7 @@ import { colorsEnabled, createTerminalPresentation } from "../../src/ui/terminal
 import { SetupPrompts } from "../../src/ui/setup-prompts.js";
 import type { RepoRegistrationPrompts } from "../../src/ui/repo-prompts.js";
 import { cleanup, makeDeps as baseMakeDeps, makeRepo, snapshot, snapshotsEqual } from "../helpers.js";
+import { requestBack } from "../../src/ui/navigation.js";
 
 const dirs: string[] = [];
 afterEach(() => { while (dirs.length) cleanup(dirs.pop()!); });
@@ -128,6 +129,56 @@ describe("poimen setup", () => {
     const dry = repo(); const dryBefore = snapshot(dry);
     expect(await runSetupCommand(dry, { dryRun: true }, makeDeps().deps, prompts())).toBe(0);
     expect(snapshotsEqual(dryBefore, snapshot(dry))).toBe(true);
+  });
+
+  it("uses Back to revisit the previous setup step with its value restored and zero writes", async () => {
+    const root = repo();
+    const before = snapshot(root);
+    const namespaceDefaults: string[] = [];
+    let modeCalls = 0;
+    const p = prompts({
+      namespace: async (initial: string) => {
+        namespaceDefaults.push(initial);
+        return namespaceDefaults.length === 1 ? "poimen" : "konovo";
+      },
+      mode: async () => {
+        modeCalls += 1;
+        if (modeCalls === 1) requestBack();
+        return "standalone";
+      },
+    });
+
+    expect(await runSetupCommand(root, { dryRun: true }, makeDeps().deps, p)).toBe(0);
+    expect(namespaceDefaults).toEqual(["poimen", "poimen"]);
+    expect(snapshotsEqual(before, snapshot(root))).toBe(true);
+  });
+
+  it("returns from workspace role to mode and clears workspace-only downstream answers", async () => {
+    const root = repo();
+    const before = snapshot(root);
+    const modeDefaults: Array<"standalone" | "workspace"> = [];
+    let roleCalls = 0;
+    let workspaceIdCalls = 0;
+    const p = prompts({
+      mode: async (initial: "standalone" | "workspace") => {
+        modeDefaults.push(initial);
+        return modeDefaults.length === 1 ? "workspace" : "standalone";
+      },
+      workspaceRole: async () => {
+        roleCalls += 1;
+        requestBack();
+      },
+      workspaceId: async () => {
+        workspaceIdCalls += 1;
+        return "must-not-survive";
+      },
+    });
+
+    expect(await runSetupCommand(root, { dryRun: true }, makeDeps().deps, p)).toBe(0);
+    expect(modeDefaults).toEqual(["standalone", "workspace"]);
+    expect(roleCalls).toBe(1);
+    expect(workspaceIdCalls).toBe(0);
+    expect(snapshotsEqual(before, snapshot(root))).toBe(true);
   });
 
   it("is semantically equivalent to advanced config for equivalent values", async () => {

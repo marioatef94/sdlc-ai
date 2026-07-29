@@ -120,7 +120,9 @@ describe("poimen config", () => {
     expect(initSkill).toContain("exact cross-location mutation plan");
     expect(initSkill).toContain("No duplicated detailed knowledge");
     expect(initSkill).toContain("start requirements");
-    expect(initSkill).toContain("stop for human review");
+    expect(initSkill).toContain("Approve knowledge");
+    expect(initSkill).toContain("Review later");
+    expect(initSkill).toContain("Request revisions");
     // Workers carry the three-line return contract and untrusted-input handling.
     const worker = fs.readFileSync(path.join(r, ".claude/agents/integrations/atlassian-context-agent.md"), "utf8");
     expect(worker).toContain("STATUS:");

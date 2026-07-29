@@ -17,7 +17,22 @@ import { ownedSettingsKeys, renderClaudeRootSection } from "../rendering/claude-
  * {{commands.skill_prefix}}) — resolved here via renderTokens() before use.
  */
 export function planClaudeFiles(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext, descriptor: AdapterDescriptor): PlanEntry[] {
-  return descriptor.generated_files.map((decl) => planClaudeFile(ctx, target, ns, decl));
+  return withCatalogWorkflows(ctx, descriptor.generated_files).map((decl) => planClaudeFile(ctx, target, ns, decl));
+}
+
+function withCatalogWorkflows(ctx: FrameworkContext, declared: GeneratedFileDecl[]): GeneratedFileDecl[] {
+  const prototype = declared.find((entry) => entry.renderer.endsWith("/workflow-rendering.md"));
+  if (!prototype) return declared;
+  const existing = new Set(declared.map((entry) => entry.source_contract));
+  const generated = Object.entries(ctx.workflowCatalog)
+    .filter(([, workflow]) => !existing.has(workflow.contract))
+    .map(([id, workflow]): GeneratedFileDecl => ({
+      ...prototype,
+      path: `.claude/skills/{{commands.skill_prefix}}-${id}/SKILL.md`,
+      source_contract: workflow.contract,
+      verification: ["frontmatter: disable-model-invocation: true", "semantics match the neutral workflow contract"],
+    }));
+  return [...declared, ...generated];
 }
 
 function planClaudeFile(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext, decl: GeneratedFileDecl): PlanEntry {

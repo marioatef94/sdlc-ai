@@ -39,8 +39,19 @@ descriptors verify.
    catalog, relationship, routing, status, and authoritative-reference records in the
    control repo.
 7. Require a second default-No confirmation before any write.
-8. Apply atomically where possible, validate every output, report partial state honestly,
-   and stop for human review.
+8. Apply atomically where possible and validate every output. Before generation, explicitly
+   test whether the knowledge directory exists; actual absence is expected and displays
+   `○ Knowledge directory not created yet — expected before initialization`. Permission or
+   accessibility errors always fail visibly.
+9. After generation, explicitly require the expected directory. If absent, display
+   `✗ Knowledge output validation failed: the expected knowledge directory is missing` and
+   do not show the decision menu.
+10. After successful post-write validation, show the exact validated revision summary and
+    ask `Approve knowledge`, `Review later`, or `Request revisions`.
+11. Approval is human-only and repository-scoped. Deferral preserves a valid draft and
+    renders adapter-native `knowledge-approve` and draft-requirements next steps. Revision
+    feedback is non-empty, scope-limited, validated, and never destroys the prior valid
+    draft. Stop after the decision; never start another workflow.
 
 The skill never starts requirements, stores credentials, deploys, commits, pushes, merges,
 or duplicates detailed knowledge in the control repo.

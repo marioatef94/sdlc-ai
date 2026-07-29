@@ -43,10 +43,17 @@ import { readTextIfExists } from "../utils/filesystem.js";
 import { renderCancelled } from "../ui/presenters/cancel.js";
 import { renderError } from "../ui/presenters/error.js";
 import { renderNoOp, renderSuccess } from "../ui/presenters/result.js";
-import { count } from "../ui/prompt-theme.js";
+import { count, promptNavigationInstructions } from "../ui/prompt-theme.js";
 import { renderAgentsTable } from "../ui/views/agents.js";
 import { renderIntegrationsTable } from "../ui/views/integrations.js";
 import { renderNextStep } from "../ui/views/next-step.js";
+import {
+  JourneyRestartError,
+  NavigationJourney,
+  isWholeJourneyCancellation,
+  navigableConfirm,
+  navigablePrompts,
+} from "../ui/navigation.js";
 import { renderRepoTable } from "../ui/views/repos.js";
 import {
   collectIntegrationConfiguration,
@@ -79,6 +86,7 @@ const defaultSetupServices: SetupServices = {
 
 const skipIntegrationPrompts: IntegrationPrompts = {
   ...interactiveIntegrationPrompts,
+  navigation: false,
   configureNow: async () => false,
 };
 
@@ -92,12 +100,23 @@ export async function runSetupCommand(
   repoPrompts: RepoRegistrationPrompts = interactiveRepoRegistrationPrompts,
   integrationPrompts: IntegrationPrompts = skipIntegrationPrompts,
 ): Promise<number> {
-  try {
-    return await runSetupWizard(cwd, opts, deps, prompts, ctxOverride, services, repoPrompts, integrationPrompts);
-  } catch (error) {
-    if (!isPromptCancellation(error)) throw error;
-    renderCancelled(deps, "Setup");
-    return 1;
+  const journey = new NavigationJourney(() => deps.confirm("Cancel the entire setup journey? [y/N]"));
+  while (true) {
+    journey.beginPass();
+    const promptSet = navigablePrompts(prompts, "setup", journey);
+    const repoPromptSet = navigablePrompts(repoPrompts, "setup.repo", journey);
+    const integrationPromptSet = navigablePrompts(integrationPrompts, "setup.integration", journey);
+    const journeyDeps = { ...deps, confirm: navigableConfirm(deps.confirm, journey) };
+    try {
+      return await runSetupWizard(
+        cwd, opts, journeyDeps, promptSet, ctxOverride, services, repoPromptSet, integrationPromptSet,
+      );
+    } catch (error) {
+      if (error instanceof JourneyRestartError) continue;
+      if (!isWholeJourneyCancellation(error) && !isPromptCancellation(error)) throw error;
+      renderCancelled(deps, "Setup");
+      return 1;
+    }
   }
 }
 
@@ -131,6 +150,7 @@ async function runSetupWizard(
   deps.out("Configure namespace, workspace, agents, repos, and optional integrations.");
   deps.out("No source code will be analyzed during setup.");
   deps.out("Nothing is written until you approve the reviewed plan.");
+  deps.out(promptNavigationInstructions());
   deps.out("");
 
   const discovery = discoverNamespace(root);
@@ -156,18 +176,21 @@ async function runSetupWizard(
   deps.out("[2/6] Workspace");
   deps.out(terminal.line("muted", "Repo and workspace identity for this repo."));
   const mode = existingIdentity?.mode ?? await prompts.mode("standalone");
-  const repoInference = inferRepoId(root, existingProject);
-  const repoId = repoInference?.confidence === "high"
-    ? repoInference.value
-    : await promptForRepoId(prompts, deps, repoInference?.value);
   let workspaceRole: "root" | "member" | undefined;
   let workspaceId: string | undefined;
   if (mode === "workspace") {
     workspaceRole = existingIdentity?.workspaceRole ?? await prompts.workspaceRole("root");
-    const memberInference = workspaceRole === "member" ? workspaceInference(existingLocal) : undefined;
+  }
+  const repoInference = inferRepoId(root, existingProject);
+  const repoId = repoInference?.confidence === "high"
+    ? repoInference.value
+    : await promptForRepoId(prompts, deps, repoInference?.value);
+  if (mode === "workspace") {
+    const selectedWorkspaceRole = workspaceRole!;
+    const memberInference = selectedWorkspaceRole === "member" ? workspaceInference(existingLocal) : undefined;
     const inferredWorkspace = memberInference?.status === "resolved"
       ? memberInference.candidate
-      : inferWorkspaceId(root, workspaceRole, repoId, existingProject, existingLocal);
+      : inferWorkspaceId(root, selectedWorkspaceRole, repoId, existingProject, existingLocal);
     workspaceId = inferredWorkspace?.confidence === "high" && memberInference?.status !== "ambiguous"
       ? inferredWorkspace.value
       : await promptForWorkspaceId(prompts, deps, inferredWorkspace?.value);

@@ -18,6 +18,7 @@ export function renderPortableSkill(ctx: FrameworkContext, ns: NamespaceContext,
         : `${ns.displayName} adoption (${workflowId})`;
   const description = `${label}: ${firstSentence(purpose)} Use only when the human explicitly invokes or explicitly requests this workflow. Do not infer or begin another workflow automatically.`;
   const phaseTransitionBlock = extractPhaseResultBlock(ctx);
+  const acceptsArguments = workflowId === "init" || workflowId === "knowledge-approve";
 
   const lines = [
     "---",
@@ -40,7 +41,7 @@ export function renderPortableSkill(ctx: FrameworkContext, ns: NamespaceContext,
     "",
     purpose,
     "",
-    ...(workflowId === "init" ? [
+    ...(acceptsArguments ? [
       "## Invocation ownership",
       "",
       getSection(contract, "Invocation ownership"),
@@ -118,6 +119,9 @@ export function renderPortableSkill(ctx: FrameworkContext, ns: NamespaceContext,
     "",
     getSection(contract, "Approval gate"),
     "",
+    ...(workflowId === "knowledge-approve"
+      ? ["## Review summary", "", getSection(contract, "Review summary"), ""]
+      : []),
     "## Phase transition",
     "",
     `End with this structured block (${runtimePath(ns, "governance/lifecycle.md")}):`,

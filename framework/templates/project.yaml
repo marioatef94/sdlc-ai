@@ -47,8 +47,20 @@ onboarding:
   status: not-configured
   configured_at: null          # ISO-8601 timestamp, set by the config workflow
   initialized_at: null         # ISO-8601 timestamp, set by the init workflow
-  # absent | draft | approved | stale — mirrors {{paths.project}}/knowledge/ state
+  # absent | draft | approved | stale | conflicted — aggregate knowledge state.
+  # In a multi-repo workspace, approved means every enabled registered repo is
+  # approved; approving one repo never changes a sibling.
   knowledge_status: absent
+  # Optional exact-revision approval metadata. Per-repo workspace approvals
+  # live under workspace.repos[].knowledge.approval.
+  # knowledge_approval:
+  #   repo_id: poimen-project
+  #   approved_at: 2026-01-01T00:00:00Z
+  #   actor_type: human
+  #   content_revision: sha256:<deterministic-revision>
+  #   artifact_hashes: { knowledge/index.md: sha256:<hash> }
+  #   approved_coverage: "Full repository"
+  #   source_commit: null
 
 # Selected AI coding agents. Keys MUST be agent ids from
 # .poimen/adapters/catalog.yaml. Empty by default: NO agent is enabled until a

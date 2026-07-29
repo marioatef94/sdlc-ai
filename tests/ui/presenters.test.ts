@@ -61,7 +61,7 @@ describe("shared presenters", () => {
   });
 
   it("degrades checkbox instructions to ASCII", () => {
-    expect(checkboxInstructions(true)).toBe("Space select · Enter continue");
-    expect(checkboxInstructions(false)).toBe("Space select - Enter continue");
+    expect(checkboxInstructions(true)).toBe("Space select · Enter continue · Esc back · Ctrl+C cancel");
+    expect(checkboxInstructions(false)).toBe("Space select - Enter continue - Esc back - Ctrl+C cancel");
   });
 });

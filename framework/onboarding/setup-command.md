@@ -8,6 +8,14 @@ load: on-demand
 
 # Setup command
 
+## Interactive navigation
+
+Every editable setup step uses the shared hint `Esc back · Ctrl+C cancel` (with readable
+ASCII fallback). Escape returns one logical step, including from review/apply to the last
+configurable section. First-step Escape asks whether to cancel the whole journey. Ctrl+C
+cancels immediately. Back never applies a plan, restores prior values as defaults, and
+discards dependent downstream answers when an upstream selection changes.
+
 `poimen setup` owns first-time deterministic configuration. It collects:
 
 - Framework namespace and brand identity.

@@ -1,1 +1,54 @@
-{"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://poimen.dev/schemas/knowledge-index.schema.json","type":"object","additionalProperties":false,"required":["schema_version","repo_id","items"],"properties":{"schema_version":{"const":1},"repo_id":{"type":"string"},"items":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["id","repo_id","type","scope","summary","status","classification","context_triggers","related_ids","evidence_ids","last_validated_commit","path"],"properties":{"id":{"type":"string"},"repo_id":{"type":"string"},"type":{"enum":["business","technical","integration","relationship"]},"scope":{"type":"string"},"summary":{"type":"string"},"status":{"enum":["draft","approved","stale","conflicted"]},"classification":{"enum":["CONFIRMED","INFERRED","UNKNOWN","CONFLICTED","UNVERIFIABLE"]},"context_triggers":{"type":"array","items":{"type":"string"}},"related_ids":{"type":"array","items":{"type":"string"}},"evidence_ids":{"type":"array","items":{"type":"string"}},"last_validated_commit":{"type":"string"},"path":{"type":"string"}}}}}}
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://poimen.dev/schemas/knowledge-index.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "repo_id", "items"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "repo_id": { "type": "string" },
+    "scan_mode": { "enum": ["full", "business", "technical", "feature", "changed", "paths"] },
+    "coverage": { "type": "string", "minLength": 1 },
+    "content_revision": { "type": "string", "minLength": 1 },
+    "source_commit": { "type": ["string", "null"] },
+    "approval": { "$ref": "#/$defs/approvalMetadata" },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "repo_id", "type", "scope", "summary", "status", "classification", "context_triggers", "related_ids", "evidence_ids", "last_validated_commit", "path"],
+        "properties": {
+          "id": { "type": "string" },
+          "repo_id": { "type": "string" },
+          "type": { "enum": ["business", "technical", "integration", "relationship"] },
+          "scope": { "type": "string" },
+          "summary": { "type": "string" },
+          "status": { "enum": ["draft", "approved", "stale", "conflicted"] },
+          "classification": { "enum": ["CONFIRMED", "INFERRED", "UNKNOWN", "CONFLICTED", "UNVERIFIABLE"] },
+          "context_triggers": { "type": "array", "items": { "type": "string" } },
+          "related_ids": { "type": "array", "items": { "type": "string" } },
+          "evidence_ids": { "type": "array", "items": { "type": "string" } },
+          "last_validated_commit": { "type": "string" },
+          "path": { "type": "string" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "approvalMetadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repo_id", "approved_at", "actor_type", "content_revision", "artifact_hashes", "approved_coverage"],
+      "properties": {
+        "repo_id": { "type": "string", "minLength": 1 },
+        "approved_at": { "type": "string", "format": "date-time" },
+        "actor_type": { "const": "human" },
+        "content_revision": { "type": "string", "minLength": 1 },
+        "artifact_hashes": { "type": "object", "minProperties": 1, "additionalProperties": { "type": "string", "minLength": 1 } },
+        "approved_coverage": { "type": "string", "minLength": 1 },
+        "source_commit": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

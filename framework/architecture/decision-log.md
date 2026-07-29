@@ -425,6 +425,43 @@ but insufficient for a binding: an explicit agent/capability/provider/transport 
 entry is also required. Project-scoped contract paths are normalized relative Markdown files
 confined to the active project integration directory.
 
+## D-025 — Exact-revision knowledge approval and interactive back navigation
+
+```yaml
+id: D-025
+category: onboarding
+type: behavioral
+status: approved
+date: 2026-07-29
+implementation_status: implemented as generated workflow contracts and CLI navigation; agent-runtime execution remains subject to human review
+```
+
+Generated knowledge remains `draft` until explicit human approval. After successful
+post-write validation, init ends with exactly one human decision: `Approve knowledge`,
+`Review later`, or `Request revisions`. Review later preserves valid draft knowledge;
+later approval uses the enabled adapter's native, namespace-rendered `knowledge-approve`
+workflow. No workflow starts requirements or another lifecycle phase automatically.
+
+Approval is per repository and covers the exact deterministic revision shown to the human.
+It records non-secret human approval metadata and must not approve sibling repositories.
+Aggregate workspace state may record initialized knowledge without claiming complete
+approval. The canonical persisted item status is `conflicted`, matching the existing JSON
+Schema and minimizing migration risk; legacy prose `contradicted` is accepted for reading
+and migrated to `conflicted` on the next validated init/approval write.
+
+A missing knowledge directory is expected only before generation and is checked explicitly.
+Missing post-generation output is a validation failure; missing output during a later
+lifecycle preflight is inconsistent/BLOCKED; permission and accessibility failures always
+remain visible.
+
+In interactive setup and config journeys, `Esc` means one logical step back when possible,
+while `Ctrl+C` cancels the whole command. First-step `Esc` follows a safe cancellation
+confirmation. Back navigation performs no writes, preserves reusable answers, and clears
+invalid downstream state when dependencies change.
+
+This decision implements human approval over the current knowledge model. It does not claim
+implementation of the future Raw Evidence -> Candidate -> Approved Knowledge Engine.
+
 ## D-024 — Current AI coding-agent adapter scope and display naming
 
 ```yaml

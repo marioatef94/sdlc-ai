@@ -5,6 +5,21 @@
 **Primary reference:** GitHub Spec Kit  
 **Applies to:** `poimen setup`, `poimen config`, help, errors, and agent-native handoff
 
+## Interactive navigation
+
+Interactive setup and configuration journeys use one shared navigation contract:
+
+```text
+↑↓ navigate · Enter select · Esc back · Ctrl+C cancel
+Space select · Enter continue · Esc back · Ctrl+C cancel
+```
+
+ASCII terminals render `Up/Down`, `-`, `Esc back`, and `Ctrl+C cancel`. `Esc` returns one
+logical editable step and never writes. At the first step it asks whether to cancel the
+whole journey. `Ctrl+C` cancels the command. Returning preserves reusable answers as
+defaults; changing an upstream answer invalidates dependent downstream answers. Apply is
+available only after the reviewed plan, so Back before apply is always zero-write.
+
 ## 1. Design intent
 
 Poimen should feel focused, calm, and trustworthy:

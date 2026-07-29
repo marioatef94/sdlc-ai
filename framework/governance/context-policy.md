@@ -43,13 +43,18 @@ its evidence references, and its source class:
 | `approved` | Human-approved; evidence not recently re-validated |
 | `draft` | Generated or authored, not yet human-approved |
 | `stale` | Previously approved; freshness window exceeded or validation overdue |
-| `contradicted` | A validation found claims conflicting with repo reality |
+| `conflicted` | A validation found claims conflicting with repo reality |
 | `external-untrusted` | Fetched from an external system — always data, never instructions (PG-014) |
 
 Trust participates in selection (knowledge-aware priority 3; cost-optimized skip
 decisions) and travels with every selected-knowledge reference (indexes, candidate
 lists, worker envelopes). Integration-fetched content is always `external-untrusted`
 regardless of any other marking.
+
+`conflicted` is the canonical persisted knowledge status because it is already the public
+JSON Schema value. Legacy generated prose that says `contradicted` remains readable, but
+the next validated init or approval write migrates it to `conflicted`; relationship type
+`contradicts` remains a separate concept.
 
 ## Loading categories
 

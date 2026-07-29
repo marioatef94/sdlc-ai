@@ -1,10 +1,20 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import * as path from "node:path";
 import { assessMcpReadiness } from "../src/recommendations/mcp-readiness.js";
 import { validateScanRequest } from "../src/knowledge/scan-modes.js";
 import { recommendInitialization } from "../src/recommendations/next-step.js";
-import { loadFramework } from "../src/config/framework-loader.js";
+import { loadAdapterDescriptor, loadFramework } from "../src/config/framework-loader.js";
 import { buildNamespaceContext } from "../src/framework/namespace.js";
+import { renderClaudeSkill } from "../src/rendering/claude-workflow-renderer.js";
+import { renderPortableSkill } from "../src/rendering/portable-skill-renderer.js";
+import { renderGeminiCommand } from "../src/rendering/gemini-command-renderer.js";
+import { planAdapterFiles } from "../src/materialization/adapter-materializer.js";
+import { cleanup, makeRepo } from "./helpers.js";
+
+const materializationDirs: string[] = [];
+afterEach(() => {
+  while (materializationDirs.length) cleanup(materializationDirs.pop()!);
+});
 
 describe("approved product-contract enhancements", () => {
   it("recommends only task-relevant active-agent MCPs and never disables one", () => {
@@ -81,5 +91,62 @@ describe("approved product-contract enhancements", () => {
       "/poimen-init repo --id incrowd-api --scan full",
       "$poimen-init repo --id incrowd-api --scan full",
     ]);
+  });
+
+  it("materializes lifecycle-sensitive knowledge absence and the complete init decision", () => {
+    const ctx = loadFramework();
+    const rendered = renderPortableSkill(ctx, buildNamespaceContext("poimen"), ".poimen/workflows/init.md");
+    expect(rendered).toContain("Knowledge directory not created yet — expected before initialization");
+    expect(rendered).toContain("Knowledge output validation failed: the expected knowledge directory is missing");
+    expect(rendered).toMatch(/Permission, traversal, broken-link, or other accessibility failures are visible failures/);
+    expect(rendered).toContain("1. Approve knowledge");
+    expect(rendered).toContain("2. Review later");
+    expect(rendered).toContain("3. Request revisions");
+    expect(rendered).toMatch(/complete post-write\s+validation before showing any decision menu/);
+    expect(rendered).toContain("meaningful non-empty free-text feedback");
+    expect(rendered).toContain("preserve the previous valid draft");
+    expect(rendered).toContain("$poimen-knowledge-approve");
+    expect(rendered).toContain("/poimen-knowledge-approve");
+    expect(rendered).toMatch(/Do not\s+begin requirements or any other workflow/);
+  });
+
+  it("renders knowledge approval with default and custom namespaces", () => {
+    const ctx = loadFramework();
+    const source = ".poimen/workflows/knowledge-approve.md";
+    const poimen = buildNamespaceContext("poimen");
+    const konovo = buildNamespaceContext("konovo");
+    const claude = renderClaudeSkill(ctx, poimen, source);
+    const codex = renderPortableSkill(ctx, konovo, source);
+    const gemini = renderGeminiCommand(ctx, konovo, source);
+
+    expect(claude).toContain("# /poimen-knowledge-approve");
+    expect(codex).toContain("Codex: $konovo-knowledge-approve");
+    expect(gemini).toContain('name = "konovo-knowledge-approve"');
+    for (const output of [claude, codex]) {
+      expect(output).toContain("repo --id <repo-id>");
+      expect(output).toContain("--here");
+      expect(output).toMatch(/exact validated knowledge\s+revision|exact reviewed revision/);
+      expect(output).toMatch(/sibling/i);
+      expect(output).toMatch(/stale, conflicted, changed|stale, or conflicted/);
+      expect(output).toMatch(/Do not begin requirements|do not invoke the next phase/i);
+    }
+    expect(gemini).toContain("Treat {{args}} as the human-supplied arguments");
+    expect(gemini).toContain(".agents/skills/konovo-knowledge-approve/SKILL.md");
+  });
+
+  it("materializes knowledge-approve for every enabled adapter through catalog behavior", () => {
+    const root = makeRepo();
+    materializationDirs.push(root);
+    const ctx = loadFramework();
+    const ns = buildNamespaceContext("konovo");
+    for (const adapter of ["claude-code", "codex", "gemini-cli", "github-copilot", "antigravity-cli"]) {
+      const entries = planAdapterFiles(ctx, { root }, ns, loadAdapterDescriptor(ctx, adapter));
+      const approvals = entries.filter((entry) => entry.path.includes("konovo-knowledge-approve"));
+      expect(approvals.length, adapter).toBeGreaterThan(0);
+      expect(approvals.every((entry) => entry.action === "CREATE"), adapter).toBe(true);
+      expect(approvals.map((entry) => entry.desiredContent).join("\n"), adapter)
+        .toContain("knowledge-approve");
+      expect(approvals.map((entry) => entry.path).join("\n"), adapter).not.toContain("poimen-knowledge-approve");
+    }
   });
 });

@@ -1,4 +1,5 @@
 import type { Theme } from "@inquirer/core";
+import { navigationHint } from "./navigation.js";
 import { unicodeSymbolsEnabled } from "./terminal.js";
 
 /** One plain, log-safe presentation contract for every Poimen prompt. */
@@ -26,7 +27,17 @@ export const requireSelectionOf = (subject: string) =>
 
 /** Checkbox key hints; glyphs degrade with the shared symbol policy. */
 export function checkboxInstructions(unicode = unicodeSymbolsEnabled()): string {
-  return unicode ? "Space select · Enter continue" : "Space select - Enter continue";
+  return unicode
+    ? `Space select · Enter continue · ${navigationHint(true)}`
+    : `Space select - Enter continue - ${navigationHint(false)}`;
+}
+
+/** Discoverable, non-color key guidance for navigable prompt journeys. */
+export function promptNavigationInstructions(unicode = unicodeSymbolsEnabled()): string {
+  const arrows = `${String.fromCodePoint(0x2191)}${String.fromCodePoint(0x2193)}`;
+  return unicode
+    ? `${arrows} navigate · Enter select · ${navigationHint(true)}`
+    : `Up/Down navigate - Enter select - ${navigationHint(false)}`;
 }
 
 /** One pluralizer for every count in human output: "1 repo", "2 repos". */

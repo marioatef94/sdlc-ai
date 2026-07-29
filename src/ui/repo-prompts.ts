@@ -17,6 +17,7 @@ import { createProgressPresenter } from "./progress.js";
 import { poimenPromptTheme, question, selection } from "./prompt-theme.js";
 
 export interface RepoRegistrationPrompts {
+  readonly navigation?: boolean;
   addReposNow(initial: boolean): Promise<boolean>;
   repoPath(initial?: string): Promise<string>;
   repoId(initial?: string): Promise<string>;
@@ -28,6 +29,7 @@ export interface RepoRegistrationPrompts {
 }
 
 export const interactiveRepoRegistrationPrompts: RepoRegistrationPrompts = {
+  navigation: true,
   addReposNow: (initial) => confirm({
     message: question("Add source repos to this workspace now"),
     default: initial,

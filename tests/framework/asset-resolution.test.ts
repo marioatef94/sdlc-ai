@@ -33,6 +33,7 @@ describe("package asset resolver", () => {
     expect(fs.existsSync(assets.frameworkRoot)).toBe(true);
     expect(fs.existsSync(path.join(assets.frameworkRoot, "poimen.yaml"))).toBe(true);
     expect(assets.frameworkVersion).not.toBe("0.0.0");
+    expect(fs.existsSync(path.join(assets.frameworkRoot, "workflows", "knowledge-approve.md"))).toBe(true);
   });
 
   it("resolves identically regardless of the module's starting depth (npm link / npx / dist/** all walk up the same way)", () => {

@@ -3,6 +3,7 @@ import { checkboxInstructions, poimenPromptTheme, question, requireSelection, se
 
 export interface SetupChoice { value: string; name: string; checked?: boolean; }
 export interface SetupPrompts {
+  readonly navigation?: boolean;
   agents(choices: SetupChoice[]): Promise<string[]>;
   namespace(initial: string): Promise<string>;
   mode(initial: "standalone" | "workspace"): Promise<"standalone" | "workspace">;
@@ -12,6 +13,7 @@ export interface SetupPrompts {
 }
 
 export const interactiveSetupPrompts: SetupPrompts = {
+  navigation: true,
   agents: (choices) => checkbox({
     message: selection("Select the AI coding agents to configure"),
     choices,

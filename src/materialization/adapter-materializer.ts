@@ -18,7 +18,7 @@ export function planAdapterFiles(ctx: FrameworkContext, target: TargetRepoContex
   const shared = PORTABLE_SKILL_ADAPTERS.has(descriptor.adapter.id) ? planSharedPortableSkills(ctx, target, ns) : [];
   if (descriptor.adapter.id === "claude-code") return planClaudeFiles(ctx, target, ns, descriptor);
   if (descriptor.adapter.id === "codex") return [...shared, ...descriptor.generated_files.map((decl) => planCodexFile(ctx, target, ns, decl))];
-  if (descriptor.adapter.id === "gemini-cli") return [...shared, ...descriptor.generated_files.map((decl) => planGeminiFile(ctx, target, ns, decl))];
+  if (descriptor.adapter.id === "gemini-cli") return [...shared, ...withGeminiCatalogWorkflows(ctx, descriptor.generated_files).map((decl) => planGeminiFile(ctx, target, ns, decl))];
   if (descriptor.adapter.id === "antigravity-cli") return [...shared, ...descriptor.generated_files.map((decl) => planAntigravityFile(ctx, target, ns, decl))];
   if (descriptor.adapter.id === "github-copilot") return [...shared, ...descriptor.generated_files.map((decl) => planCopilotFile(ctx, target, ns, decl))];
   return [...shared, ...descriptor.generated_files.map((decl) => ({
@@ -27,6 +27,21 @@ export function planAdapterFiles(ctx: FrameworkContext, target: TargetRepoContex
     action: "CONFLICT" as const,
     reason: `no implemented materializer for adapter ${descriptor.adapter.id}`,
   }))];
+}
+
+function withGeminiCatalogWorkflows(ctx: FrameworkContext, declared: GeneratedFileDecl[]): GeneratedFileDecl[] {
+  const prototype = declared.find((entry) => entry.renderer.endsWith("/command-rendering.md"));
+  if (!prototype) return declared;
+  const existing = new Set(declared.map((entry) => entry.source_contract));
+  const generated = Object.entries(ctx.workflowCatalog)
+    .filter(([, workflow]) => !existing.has(workflow.contract))
+    .map(([id, workflow]): GeneratedFileDecl => ({
+      ...prototype,
+      path: `.gemini/commands/{{commands.skill_prefix}}-${id}.toml`,
+      source_contract: workflow.contract,
+      verification: ["explicit command", "semantics match the neutral workflow contract"],
+    }));
+  return [...declared, ...generated];
 }
 
 function planSharedPortableSkills(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext): PlanEntry[] {

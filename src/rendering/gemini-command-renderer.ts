@@ -13,7 +13,7 @@ export function renderGeminiCommand(ctx: FrameworkContext, ns: NamespaceContext,
   const description = `${ns.displayName} ${workflowId}: ${firstSentence(getSection(contract, "Purpose"))}`;
   const prompt = [
     `Run the ${ns.displayName} ${workflowId} workflow only because the human invoked /${commandName}.`,
-    ...(workflowId === "init" ? [
+    ...(workflowId === "init" || workflowId === "knowledge-approve" ? [
       "Treat {{args}} as the human-supplied arguments. If they are missing or invalid, show the skill usage and stop before analysis.",
     ] : []),
     `Load ${skillPath} and ${runtimePath(ns, sourceContract.replace(/^\.poimen\//, ""))}.`,

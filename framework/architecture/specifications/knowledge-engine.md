@@ -171,7 +171,7 @@ store. AI **may propose** relationships; **permanent publication of a relationsh
 human approval.**
 
 > Naming note: the `contradicts` and `supersedes` *relationship* types are distinct from the
-> current implementation's `contradicted` knowledge status and the `superseded` approval
+> current implementation's `conflicted` knowledge status and the `superseded` approval
 > status. They must not be conflated when this specification is implemented.
 
 ---
@@ -180,8 +180,9 @@ human approval.**
 
 **Facts:**
 
-- The current repo implements an **earlier two-state knowledge model**:
-  knowledge items carry a `status` of `draft | approved | stale | contradicted` and a
+- The current repo implements an **earlier knowledge model with a human approval
+  interaction**: knowledge items carry a canonical persisted `status` of
+  `draft | approved | stale | conflicted` and a
   `trust` attribute; init generates only *draft* knowledge and never auto-approves
   (`src/rendering/knowledge-renderer.ts`, `src/validation/reference-validator.ts`,
   `framework/templates/knowledge/**`, `framework/governance/context-policy.md`).
@@ -192,7 +193,7 @@ human approval.**
 **Explicitly out of scope for the current work (implementation-design decisions, not
 resolved here):**
 
-- Mapping the existing statuses (`draft`, `approved`, `stale`, `contradicted`) and the
+- Mapping the existing statuses (`draft`, `approved`, `stale`, `conflicted`) and the
   `trust` vocabulary onto this target lifecycle. This mapping is an implementation-design
   decision and is **not** performed.
 - The **structural** layer (standalone vs. federated scopes, components, features,
@@ -202,6 +203,11 @@ resolved here):**
 
 Reconciliation of the behavioral and structural layers into a single implemented Knowledge
 Engine is future work, gated on approval of the structural proposal.
+
+The current approval interaction does not claim that reconciliation. It binds human
+approval to an exact validated revision in the earlier model. The persisted value
+`conflicted` is retained to match the existing schema and avoid invalidating projects;
+legacy prose value `contradicted` is migrated on the next validated init/approval write.
 # Registered-repo onboarding extension
 
 The implemented workspace control-repo extension stores repo configuration,

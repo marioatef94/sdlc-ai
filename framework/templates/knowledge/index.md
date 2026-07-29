@@ -27,11 +27,13 @@
      - Task-specific information never enters permanent knowledge (PG-010);
        stable project facts may be reconciled in-branch during a delivery task
        when the approved plan requires it.
-     - Stale or contradicted knowledge is REPORTED (status updated, finding
+     - Stale or conflicted knowledge is REPORTED (status updated, finding
        recorded) — approved content is never silently overwritten.
-     - Statuses: draft | approved | stale | contradicted.
+     - Canonical persisted statuses: draft | approved | stale | conflicted.
      - Trust (first-class context attribute, see context-policy.md "Trust"):
-       verified | approved | draft | stale | contradicted | external-untrusted. -->
+       verified | approved | draft | stale | conflicted | external-untrusted.
+     - Compatibility: legacy prose may say "contradicted"; migrate it to
+       "conflicted" on the next validated init/approval write. -->
 
 - Layout: feature-oriented <!-- feature-oriented | flat (legacy) -->
 
@@ -44,7 +46,7 @@
 
 - Path: `{{paths.project}}/knowledge/system/overview.md`
 - Purpose: What this system is, its services/domains, and how they relate
-- Status: draft <!-- draft | approved | stale | contradicted -->
+- Status: draft <!-- draft | approved | stale | conflicted -->
 - Trust: draft <!-- see context-policy.md "Trust" -->
 - Owner: <team/human owner>
 - Load category: on-demand <!-- per context-policy loading categories -->
@@ -90,7 +92,7 @@ never invents them. Add entries per the commented shape above.
 - New system documents and new services are added here with all fields the
   moment they are created; new FEATURE documents are added to their service
   index, never here.
-- A document whose claims fail validation is marked `stale` or `contradicted`
+- A document whose claims fail validation is marked `stale` or `conflicted`
   (here for system docs, in its service index for feature docs) and in a
   finding — never silently edited.
 - Trigger lists are kept precise so hierarchical discovery stays cheap: a

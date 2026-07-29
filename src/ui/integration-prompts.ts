@@ -27,11 +27,12 @@ export type IntegrationAction =
   | "remove";
 
 export interface IntegrationPrompts {
+  readonly navigation?: boolean;
   configureNow(initial: boolean): Promise<boolean>;
-  action?(): Promise<IntegrationAction>;
-  capability(choices: { value: string; name: string }[]): Promise<string>;
-  provider(choices: { value: string; name: string }[]): Promise<string>;
-  agent?(choices: { value: string; name: string }[]): Promise<string>;
+  action?(initial?: IntegrationAction): Promise<IntegrationAction>;
+  capability(choices: { value: string; name: string }[], initial?: string): Promise<string>;
+  provider(choices: { value: string; name: string }[], initial?: string): Promise<string>;
+  agent?(choices: { value: string; name: string }[], initial?: string): Promise<string>;
   agents(choices: { value: string; name: string; checked?: boolean }[]): Promise<string[]>;
   enabled(initial: boolean): Promise<boolean>;
   activation(initial: ActivationPolicy): Promise<ActivationPolicy>;
@@ -60,13 +61,15 @@ export interface IntegrationPrompts {
 }
 
 export const interactiveIntegrationPrompts: IntegrationPrompts = {
+  navigation: true,
   configureNow: (initial) => confirm({
     message: question("Configure optional integrations now"),
     default: initial,
     theme: poimenPromptTheme,
   }),
-  action: () => select({
+  action: (initial) => select({
     message: selection("Select an action"),
+    default: initial,
     choices: [
       { value: "configure", name: "Add or reconfigure a built-in integration" },
       { value: "verify", name: "Verify a connection" },
@@ -79,9 +82,9 @@ export const interactiveIntegrationPrompts: IntegrationPrompts = {
     ],
     theme: poimenPromptTheme,
   }),
-  capability: (choices) => select({ message: selection("Select the capability"), choices, theme: poimenPromptTheme }),
-  provider: (choices) => select({ message: selection("Select the provider"), choices, theme: poimenPromptTheme }),
-  agent: (choices) => select({ message: selection("Select the AI coding agent"), choices, theme: poimenPromptTheme }),
+  capability: (choices, initial) => select({ message: selection("Select the capability"), choices, default: initial, theme: poimenPromptTheme }),
+  provider: (choices, initial) => select({ message: selection("Select the provider"), choices, default: initial, theme: poimenPromptTheme }),
+  agent: (choices, initial) => select({ message: selection("Select the AI coding agent"), choices, default: initial, theme: poimenPromptTheme }),
   agents: (choices) => checkbox({
     message: selection("Select the agents allowed to use this capability"),
     choices,

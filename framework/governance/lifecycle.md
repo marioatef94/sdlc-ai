@@ -11,8 +11,10 @@ load: skill
 This document defines the **per-change delivery lifecycle** — the repeatable phases a
 single software change moves through. It is preceded, once per repo, by
 **framework adoption** (`config → init`, see `{{paths.runtime}}/onboarding/`), which selects and
-configures AI coding agents and generates draft project knowledge. Adoption workflows
-never create a delivery task and never begin requirements.
+configures AI coding agents and generates draft project knowledge. Init ends with an
+explicit human choice to approve that exact validated revision, review it later, or request
+scoped revisions. Later approval is a separate human-invoked `knowledge-approve` adoption
+workflow. Adoption workflows never create a delivery task and never begin requirements.
 
 The **complete Poimen flow** is:
 
@@ -28,6 +30,17 @@ produces one artifact in `{{paths.project}}/tasks/<task-id>/`, ends with a
 phase-transition recommendation (structured block below), and **stops** — no automatic
 transition to the next phase, ever. `config` and `init` are adoption workflows, not
 repeatable task phases.
+
+## Selected-repository knowledge preflight
+
+Every requirements or analysis invocation evaluates the selected repository, not only the
+workspace aggregate. After initialization is claimed, a missing expected knowledge
+directory is an inconsistent BLOCKED state; permission/access failures are also BLOCKED.
+Valid `draft` knowledge may be used where governance permits only with a visible warning
+that it is not human-approved and may contain incomplete or incorrect assumptions.
+`stale` or `conflicted` knowledge is reported and cannot be silently treated as approved.
+Approving one repository never approves a sibling. Aggregate workspace status may say
+knowledge is initialized without claiming that every repository is approved.
 
 ```
 requirements → analysis → clarification → plan → implementation → testing → review → HUMAN REVIEW

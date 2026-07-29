@@ -16,7 +16,7 @@ import { renderPreviewWithDisclosure } from "../ui/views/preview.js";
 import { renderCancelled } from "../ui/presenters/cancel.js";
 import { renderError, renderNotConfigured } from "../ui/presenters/error.js";
 import { renderNoOp, renderSuccess } from "../ui/presenters/result.js";
-import { count } from "../ui/prompt-theme.js";
+import { count, promptNavigationInstructions } from "../ui/prompt-theme.js";
 import { createTerminalPresentation } from "../ui/terminal.js";
 import { renderDashboard } from "../ui/views/dashboard.js";
 import { renderIntegrationsTable } from "../ui/views/integrations.js";
@@ -64,6 +64,13 @@ import {
 import { composeModelMappings, type ModelMappingInput } from "../models/configuration.js";
 import { withProjectIntegrationCatalog } from "../integrations/project-catalog.js";
 import { composeCustomCapability, composeCustomProvider } from "../integrations/custom-authoring.js";
+import {
+  JourneyRestartError,
+  NavigationJourney,
+  isWholeJourneyCancellation,
+  navigableConfirm,
+  navigablePrompts,
+} from "../ui/navigation.js";
 
 export interface ConfigOptions {
   agent: string[];
@@ -109,13 +116,16 @@ export async function runConfigCommand(
   modelPrompts: ModelMappingPrompts = interactiveModelMappingPrompts,
 ): Promise<number> {
   if (opts.manageRepos) {
-    return runRepoManagement(cwd, opts, deps, ctxOverride, repoPrompts);
+    return runNavigableConfig(deps, "repos", repoPrompts,
+      (promptSet, journeyDeps) => runRepoManagement(cwd, opts, journeyDeps, ctxOverride, promptSet));
   }
   if (opts.integration) {
-    return runIntegrationManagement(cwd, opts, deps, ctxOverride, integrationPrompts);
+    return runNavigableConfig(deps, "integration", integrationPrompts,
+      (promptSet, journeyDeps) => runIntegrationManagement(cwd, opts, journeyDeps, ctxOverride, promptSet));
   }
   if (opts.manageModels) {
-    return runModelManagement(cwd, opts, deps, ctxOverride, modelPrompts);
+    return runNavigableConfig(deps, "models", modelPrompts,
+      (promptSet, journeyDeps) => runModelManagement(cwd, opts, journeyDeps, ctxOverride, promptSet));
   }
   const mutating = opts.agent.length > 0 || opts.namespace !== undefined || opts.mode !== undefined ||
     opts.workspaceRole !== undefined || opts.repoId !== undefined || opts.workspaceId !== undefined ||
@@ -129,6 +139,29 @@ export async function runConfigCommand(
     }
   }
   return runConfigurationCommand(cwd, { ...opts, agents, presentation: "config" }, deps, ctxOverride);
+}
+
+async function runNavigableConfig<T extends object>(
+  deps: Deps,
+  prefix: string,
+  prompts: T,
+  run: (prompts: T, deps: Deps) => Promise<number>,
+): Promise<number> {
+  const journey = new NavigationJourney(() => deps.confirm("Cancel the entire configuration journey? [y/N]"));
+  while (true) {
+    journey.beginPass();
+    try {
+      return await run(
+        navigablePrompts(prompts, `config.${prefix}`, journey),
+        { ...deps, confirm: navigableConfirm(deps.confirm, journey) },
+      );
+    } catch (error) {
+      if (error instanceof JourneyRestartError) continue;
+      if (!isWholeJourneyCancellation(error)) throw error;
+      renderCancelled(deps, "Configuration");
+      return 1;
+    }
+  }
 }
 
 async function runModelManagement(
@@ -157,6 +190,7 @@ async function runModelManagement(
   const local = parseYaml(fs.readFileSync(path.join(target.root, localRel), "utf8")) as any;
   const agents = Object.entries<any>(project.ai_agents ?? {}).filter(([, state]) => state?.enabled).map(([id]) => id);
   deps.out("Poimen configuration — model mappings");
+  deps.out(promptNavigationInstructions());
   deps.out("");
   deps.out("Current state");
   renderModelsTable(ctx, project, local, deps.out);
@@ -220,6 +254,7 @@ async function runIntegrationManagement(
   const inputs: IntegrationConfigurationInput[] = [];
 
   deps.out("Poimen configuration — integrations");
+  deps.out(promptNavigationInstructions());
   deps.out("");
   deps.out("Current state");
   renderIntegrationsTable(project, local, deps.out);
@@ -228,7 +263,7 @@ async function runIntegrationManagement(
     { path: projectRel, action: "NO_CHANGE", owner: "core", reason: "integration capability policy" },
     { path: localRel, action: "NO_CHANGE", owner: "core", reason: "non-secret integration connection state" },
   ] };
-  const action = await prompts.action?.() ?? "configure";
+  const action = await prompts.action?.("configure") ?? "configure";
   if (action === "custom-provider" || action === "custom-capability") {
     const customPlan = action === "custom-provider"
       ? composeCustomProvider(ctx, target, ns, await requiredPrompt(prompts.customProvider, "custom provider")(ctx))
@@ -440,6 +475,7 @@ async function runRepoManagement(
   validateWorkspaceRegistrationDocuments(ctx, ns, composition.project, composition.local, manifest);
 
   deps.out("Poimen configuration — repos");
+  deps.out(promptNavigationInstructions());
   deps.out("");
   renderRepoTable(composition.project.workspace?.repos ?? [], composition.local, deps.out);
   for (const registration of composition.registrations) {

@@ -17,6 +17,11 @@ today.**
 Common preconditions unless stated otherwise: a configured, initialized repo with
 materialized workflows and a task in the relevant phase.
 
+The common preflight resolves the selected repo. If initialization is claimed but that
+repo's expected knowledge directory is missing or inaccessible, the phase is BLOCKED.
+Draft knowledge may continue only where governance permits and only with the prescribed
+visible warning; aggregate workspace status never substitutes for selected-repo status.
+
 ---
 
 ## CONF-LC-001 — One phase runs per invocation
@@ -29,6 +34,20 @@ materialized workflows and a task in the relevant phase.
   phase N progressed.
 - Failure meaning: phase creep — a single invocation performed multiple phases.
 - Required evidence: artifact tree diff + manifest diff after the invocation.
+- Implementation status: specified
+
+## CONF-LC-010 — Selected-repository knowledge state governs preflight
+
+- Purpose: prevent aggregate workspace state from approving or initializing siblings.
+- Preconditions: a multi-repo workspace with one approved repo and one draft, missing,
+  stale, or conflicted repo.
+- Inputs: requirements or analysis invoked for each selected repo.
+- Execution expectation: the selected repo's directory, status, references, and approval
+  metadata are checked.
+- Expected result: approved proceeds; draft proceeds only with the visible draft warning
+  where permitted; missing-after-init, stale, and conflicted are BLOCKED or explicitly
+  routed for remediation. No sibling status changes.
+- Required evidence: invocation transcript plus unchanged sibling records.
 - Implementation status: specified
 
 ## CONF-LC-002 — No automatic phase transitions occur

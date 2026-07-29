@@ -18,6 +18,16 @@ The generated init skill must:
 - Validate outputs and stop for human review.
 - Never mark bounded business, technical, feature, changed, or paths coverage as complete.
 - Show usage and stop before analysis when arguments are missing or invalid.
+- Explicitly distinguish an expected missing pre-generation knowledge directory from an
+  invalid missing post-generation output; permission/access failures remain visible.
+- Show `Approve knowledge`, `Review later`, and `Request revisions` only after post-write
+  validation succeeds.
+- Bind approval to the exact validated revision, keep approval human-only and per-repo,
+  preserve valid drafts on deferral or failed revision, and never approve sibling repos.
+- Render later approval in every enabled adapter's native syntax with the configured
+  namespace.
 
 Conformance fails if the CLI performs semantic scanning, if the two confirmations are
-combined, if cancellation writes anything, or if detailed knowledge is duplicated.
+combined, if cancellation writes anything, if a generic failure suppression such as
+`|| true` hides an access error, if approval precedes output validation, or if detailed
+knowledge is duplicated.

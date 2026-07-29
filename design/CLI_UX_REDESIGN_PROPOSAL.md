@@ -8,6 +8,14 @@ proposal reconciles with the implemented CLI and extends
 `dist/cli.js` (2026-07-27, Windows 11, Node 22). Every claim is tagged
 `FACT` (verified in source or by execution), `INFERENCE`, `RECOMMENDATION`, or `UNKNOWN`.
 
+## Implemented wizard navigation correction
+
+The interactive setup, repo, integration, and model journeys expose one-step Back:
+`Esc back · Ctrl+C cancel`. The command orchestrator owns history and dependency
+invalidation; prompt UI emits navigation outcomes; deterministic composition/validation
+remain outside the UI; executors still run only after final approval. Back from preview
+returns to the last configurable step and performs no writes.
+
 ---
 
 ## 1. Executive summary
