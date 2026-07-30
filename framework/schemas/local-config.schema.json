@@ -64,6 +64,67 @@
         }
       }
     },
+    "mcp_discovery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agents"],
+      "properties": {
+        "reports": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z][a-z0-9-]*$": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["status", "discovered_at", "evidence"],
+              "properties": {
+                "status": { "enum": ["completed", "unsupported-by-agent", "discovery-failed"] },
+                "discovered_at": { "$ref": "#/$defs/nullableTimestamp" },
+                "evidence": { "type": "string", "maxLength": 240 }
+              }
+            }
+          }
+        },
+        "agents": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z][a-z0-9-]*$": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^[a-zA-Z0-9._-]+$": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["agent_id", "native_id", "display_name", "status", "managed_by", "discovered_at", "discovery_source", "evidence"],
+                  "properties": {
+                    "agent_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+                    "native_id": { "type": "string", "minLength": 1 },
+                    "display_name": { "type": "string", "minLength": 1 },
+                    "status": { "enum": ["available", "pending-authentication", "unavailable", "unsupported-by-agent", "discovery-failed"] },
+                    "managed_by": { "enum": ["user", "organization", "unknown"] },
+                    "discovered_at": { "$ref": "#/$defs/nullableTimestamp" },
+                    "discovery_source": { "const": "native-agent" },
+                    "evidence": { "type": "string", "maxLength": 240 },
+                    "logical_connection_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+                    "verification": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["result", "verified_at", "evidence"],
+                      "properties": {
+                        "result": { "enum": ["available", "pending-authentication", "unavailable", "not-proven"] },
+                        "verified_at": { "$ref": "#/$defs/nullableTimestamp" },
+                        "evidence": { "type": "string", "maxLength": 240 }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "integrations": {
       "type": "object",
       "description": "Keys are integration capability ids from .poimen/integrations/catalog.yaml — pattern checks shape only; membership enforced by semantic validation (check: local-integration-membership).",

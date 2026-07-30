@@ -4,6 +4,9 @@
 # authenticated, available, or verified in any repo — the future
 # configuration workflow records enablement (project.yaml) and machine state
 # lives in .poimen-local/config.yaml (see .poimen/onboarding/verification.md).
+# The catalog is a trusted classification/default-policy enhancement layer, not an
+# allowlist for agent-reported MCP selection. Unknown MCPs remain selectable with
+# unclassified restrictive defaults.
 #
 # No credentials and no machine-local connection state, ever (PG-007).
 # Transports name HOW a provider may be reached; the project/agent

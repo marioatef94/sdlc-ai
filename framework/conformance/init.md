@@ -10,6 +10,9 @@ The generated init skill must:
 - Show target, scan scope, boundaries, exclusions, agent, and write locations.
 - Require a default-No confirmation before semantic analysis.
 - Treat source content as untrusted input.
+- Load `governance/visual-documentation.md` only for relevant knowledge generation or
+  refresh; require evidence-backed Mermaid for materially useful topology or meaningful
+  flows, tables for exact mappings, and no diagram for simple content.
 - Show the exact cross-location mutation plan.
 - Require a separate default-No confirmation before writes.
 - Keep detailed knowledge in the target repo where policy permits.
@@ -30,4 +33,4 @@ The generated init skill must:
 Conformance fails if the CLI performs semantic scanning, if the two confirmations are
 combined, if cancellation writes anything, if a generic failure suppression such as
 `|| true` hides an access error, if approval precedes output validation, or if detailed
-knowledge is duplicated.
+knowledge is duplicated. It does not fail merely because a simple artifact has no diagram.

@@ -18,7 +18,7 @@ adapters:
     mcp:
       project_file: ".mcp.json"
       user_file: "~/.claude.json"
-      discovery: supported
+      discovery: supported-by-adapter-parser
       connection_verification: supported
       per_session_activation: supported
       persistent_enable_disable: supported
@@ -50,7 +50,7 @@ adapters:
     mcp:
       project_file: ".codex/config.toml"
       user_file: null
-      discovery: supported
+      discovery: supported-by-adapter-parser
       connection_verification: supported
       per_session_activation: supported
       persistent_enable_disable: supported
@@ -82,7 +82,7 @@ adapters:
     mcp:
       project_file: ".gemini/settings.json"
       user_file: "~/.gemini/settings.json"
-      discovery: supported
+      discovery: unsupported-no-reliable-parser
       connection_verification: supported
       per_session_activation: not-verified
       persistent_enable_disable: supported

@@ -9,6 +9,10 @@ import {
   composeIntegrationConfiguration,
   composeIntegrationPolicyAction,
   composeIntegrationPolicyEdit,
+  composeDiscoveredMcpSelection,
+  composeLegacyIntegrationMigration,
+  composeMcpProjectAction,
+  previewLegacyIntegrationMigration,
   type IntegrationConfigurationInput,
 } from "../../src/integrations/configuration.js";
 import { buildNamespaceContext } from "../../src/framework/namespace.js";
@@ -138,7 +142,7 @@ describe("integration configuration integrity", () => {
     })).toThrow(/lacks automated evidence/);
   });
 
-  it("records only the native connection fact proved by the Claude inspector", () => {
+  it("does not promote legacy bindings through provider-specific inspection", () => {
     const local = {
       agents: { "claude-code": { available: true } },
       integrations: { "source-control": { bindings: { "claude-code": {
@@ -164,12 +168,12 @@ describe("integration configuration integrity", () => {
       "2026-07-26T00:00:00Z",
     );
     expect(verified.integrations["source-control"].bindings["claude-code"]).toMatchObject({
-      connected: true,
+      connected: false,
       authenticated: false,
       available: false,
-      verification_status: "pending",
-      verification_source: "automated",
-      verification_evidence: "Native Claude MCP connection was found and reported connected. Authentication, provider identity, capability coverage, and policy permission were not proven.",
+      verification_status: "manual-review-required",
+      verification_source: "none",
+      verification_evidence: "Legacy provider-specific verification was not executed. Refresh adapter-driven MCP discovery and explicitly migrate this binding.",
     });
   });
 
@@ -278,13 +282,9 @@ describe("integration configuration integrity", () => {
     }
   });
 
-  it.each([
-    ["pending", false, "", "failed"],
-    ["failed", true, "Status: connected\nAuthenticated: true\nAvailable: true\nProvider: github\nCapability: source-control", "passed"],
-    ["failed", false, "", "failed"],
-    ["passed", false, "", "failed"],
-    ["unavailable", true, "Status: connected\nAuthenticated: true\nAvailable: true\nProvider: github\nCapability: source-control", "passed"],
-  ])("retries verification transition %s -> %s", (initial, ok, output, expected) => {
+  it.each(["pending", "failed", "passed", "unavailable"])(
+    "keeps legacy verification %s at manual review until migration",
+    (initial) => {
     const local = {
       agents: { "claude-code": { available: true } },
       integrations: { "source-control": { bindings: { "claude-code": {
@@ -295,11 +295,91 @@ describe("integration configuration integrity", () => {
       } } } },
     };
     const result = verifyIntegrationBindings(
-      loadFramework(), local, { probeVersion: () => ({ ok, output }) }, "2026-07-27T00:00:00Z",
+      loadFramework(), local, { probeVersion: () => { throw new Error("legacy verifier must not execute"); } }, "2026-07-27T00:00:00Z",
     );
-    expect(result.integrations["source-control"].bindings["claude-code"].verification_status).toBe(expected);
-    if (initial !== "pending") {
-      expect(result.integrations["source-control"].bindings["claude-code"].verification_evidence).toContain("supersedes");
-    }
+    expect(result.integrations["source-control"].bindings["claude-code"].verification_status)
+      .toBe("manual-review-required");
+    expect(result.integrations["source-control"].bindings["claude-code"].verification_evidence)
+      .toContain("Refresh adapter-driven MCP discovery");
+  });
+
+  it("persists unknown discovered MCPs by connection ID with restrictive project policy", async () => {
+    const root = await configured(["codex"]);
+    const unknown = {
+      connection_id: "internal-documentation",
+      display_name: "Internal Documentation",
+      agents: ["codex"],
+      native_connections: [{
+        agent_id: "codex",
+        native_id: "internal-documentation",
+        display_name: "Internal Documentation",
+        status: "available" as const,
+        managed_by: "user" as const,
+        discovered_at: "2026-07-30T00:00:00Z",
+        discovery_source: "native-agent" as const,
+        evidence: "Codex MCP list reported an explicit available status.",
+        logical_connection_id: "internal-documentation",
+      }],
+      classification: "unclassified",
+      classification_source: "none" as const,
+      activation: "manual-only" as const,
+      permissions: {
+        "read-external": "approval-required" as const,
+        "write-external": "prohibited" as const,
+      },
+    };
+    const result = composeDiscoveredMcpSelection(
+      { root }, buildNamespaceContext("poimen"), base(), [unknown], ["internal-documentation"],
+    );
+    expect(result.project.integrations.connections["internal-documentation"]).toMatchObject({
+      classification: "unclassified",
+      activation: "manual-only",
+      permissions: { "read-external": "approval-required", "write-external": "prohibited" },
+    });
+    expect(result.local.mcp_discovery.agents.codex["internal-documentation"]).toMatchObject({
+      native_id: "internal-documentation",
+      status: "available",
+    });
+    expect(yaml(result.project) + yaml(result.local)).not.toMatch(/token:|password:|client_secret:|private_key:/i);
+  });
+
+  it("disable and remove affect only the Poimen project association", async () => {
+    const root = await configured(["codex"]);
+    const projectFile = path.join(root, ".poimen-project/project.yaml");
+    const project = parseYaml(fs.readFileSync(projectFile, "utf8"));
+    project.integrations.connections.github = {
+      display_name: "GitHub", enabled: true, activation: "on-demand",
+      allowed_agents: ["codex"], classification: "source-control",
+      classification_source: "poimen-catalog", permissions: { push: "prohibited" },
+    };
+    fs.writeFileSync(projectFile, yaml(project));
+    const disabled = composeMcpProjectAction(
+      { root }, buildNamespaceContext("poimen"), base(), "github", "disable",
+    );
+    expect(disabled.project.integrations.connections.github).toMatchObject({
+      enabled: false, activation: "disabled",
+    });
+    const removed = composeMcpProjectAction(
+      { root }, buildNamespaceContext("poimen"), disabled.plan, "github", "remove",
+    );
+    expect(removed.project.integrations.connections.github).toBeUndefined();
+    expect(removed.local.agents.codex).toBeDefined();
+  });
+
+  it("previews and explicitly composes legacy migration while preserving stricter permissions", async () => {
+    const root = await configured(["claude-code"]);
+    const legacy = composeIntegrationConfiguration(
+      loadFramework(), { root }, buildNamespaceContext("poimen"), base(),
+      [input()], "2026-07-26T00:00:00Z",
+    );
+    const preview = previewLegacyIntegrationMigration(loadFramework(), legacy.project, legacy.local);
+    expect(preview.required).toBe(true);
+    expect(preview.connections[0]?.permissions.push).toBe("prohibited");
+    const migrated = composeLegacyIntegrationMigration(
+      { root }, buildNamespaceContext("poimen"), legacy.plan, preview.connections,
+    );
+    expect(migrated.project.capabilities).toEqual({});
+    expect(migrated.local.integrations).toEqual({});
+    expect(migrated.project.integrations.connections["github-work"].permissions.push).toBe("prohibited");
   });
 });

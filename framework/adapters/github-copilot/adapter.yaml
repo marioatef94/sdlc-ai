@@ -19,6 +19,11 @@ runtime:
   verification: "copilot --version"
   version_pattern: '(?:^|\s)v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)\b'
 
+mcp_discovery:
+  supported: false
+  known_limitations:
+    - No reliable non-mutating output parser is implemented; discovery is reported unsupported.
+
 skills:
   path: .agents/skills/<skill-name>/SKILL.md
   invocation: "/<skill-name>"

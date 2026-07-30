@@ -479,3 +479,44 @@ The implemented adapter catalog supports `claude-code`, `codex`, `gemini-cli`,
 available. The stable Claude adapter ID remains `claude-code`, its runtime command remains
 `claude`, and its native paths remain `.claude/**`. User-facing product presentation is
 `Claude`. No preferred-agent or selection-precedence policy exists.
+
+## D-026 — Conditional visual documentation contract
+
+```yaml
+id: D-026
+category: knowledge-engine
+type: behavioral
+status: approved
+date: 2026-07-30
+implementation_status: implemented; local deterministic validation passed; native product-runtime execution not verified
+```
+
+Visual documentation is one reusable internal governance contract. Mermaid represents
+evidence-backed topology and meaningful flows, tables represent exact mappings, and prose
+represents decisions, constraints, assumptions, evidence qualifications, and unknowns.
+Visualization is conditional on the structure of the information and is not mandatory for
+every knowledge artifact. Agent-native init consumes the contract while generating or
+refreshing relevant knowledge. This decision introduces no public visualization command
+and changes no lifecycle phase, ordering, approval gate, ownership, or stop condition.
+
+## D-027 — Agent-reported MCP discovery and flat project selection
+
+```yaml
+id: D-027
+category: integrations
+type: behavioral
+status: approved
+date: 2026-07-30
+implementation_status: implemented; local deterministic validation passed; native product-runtime execution not verified
+```
+
+Enabled AI coding agents report configured MCP servers through adapter-native,
+non-mutating discovery. Setup and integration management present one flat searchable
+selection. Provider categories remain optional internal classifications, and the trusted
+catalog enhances classification and policy defaults rather than acting as an allowlist.
+Unknown MCPs remain selectable with restrictive defaults.
+
+Native MCP installation, authentication, credential storage, transport configuration, and
+connection management remain owned by the AI coding agent. Poimen owns project selection,
+portable governance, non-secret local references, on-demand lifecycle activation, and
+honest discovery and availability reporting.

@@ -41,9 +41,13 @@ The journey is:
 Each stage follows context → current state → required decisions → preview → confirmation
 → result → recommended next step. Setup states exactly: `No source code will be analyzed
 during setup.` Integrations are optional and may be skipped without blocking setup.
-Setup loads trusted permission/fallback defaults and may map existing non-secret native
-connection names per enabled agent. It never asks a human to declare connected,
-authenticated, available, or verified state.
+Setup asks enabled adapters to report configured MCPs through their non-mutating discovery
+mechanism, reports progress per agent, and presents one flat searchable multi-select.
+Known catalog mappings may supply trusted classification and defaults; unknown MCPs remain
+selectable as `unclassified` with manual-only activation and restrictive permissions.
+Setup never asks for capability, provider, transport, URL, local path, authentication
+method, or connection reference. If an MCP is missing, setup offers an adapter-native
+configuration handoff, refresh, continue, or back; Poimen never configures it itself.
 
 No file is written before the default-No apply confirmation. Cancellation writes nothing.
 The review separates tracked changes from machine-local bindings and states explicitly that

@@ -52,9 +52,15 @@ import {
   composeIntegrationPolicyEdit,
   composeIntegrationPolicyAction,
   composeIntegrationVerification,
+  composeDiscoveredMcpSelection,
+  composeMcpPolicyEdit,
+  composeMcpProjectAction,
+  composeLegacyIntegrationMigration,
+  previewLegacyIntegrationMigration,
   compatibleTransports,
   type IntegrationConfigurationInput,
 } from "../integrations/configuration.js";
+import { discoverMcpConnections, logicalMcpConnections } from "../integrations/discovery.js";
 import { verifyIntegrationBindings } from "../integrations/verification.js";
 import {
   collectModelMapping,
@@ -263,7 +269,24 @@ async function runIntegrationManagement(
     { path: projectRel, action: "NO_CHANGE", owner: "core", reason: "integration capability policy" },
     { path: localRel, action: "NO_CHANGE", owner: "core", reason: "non-secret integration connection state" },
   ] };
-  const action = await prompts.action?.("configure") ?? "configure";
+  deps.out("Checking MCP integrations configured in selected AI coding agents...");
+  const descriptors = agents.map((agent) => loadAdapterDescriptor(ctx, agent));
+  const discoveryReports = discoverMcpConnections(
+    descriptors,
+    (command, args) => deps.probeVersion(command, args),
+    deps.now(),
+  );
+  for (const report of discoveryReports) {
+    const product = String(ctx.adapterCatalog[report.agent_id]?.product ?? report.agent_id);
+    deps.out(report.status === "completed"
+      ? `[OK] ${product} — ${count(report.connections.length, "MCP")} found`
+      : `[WARN] ${product} — ${report.status === "unsupported-by-agent" ? "discovery is not supported by this adapter" : "discovery failed"}`);
+  }
+  const discoveredConnections = logicalMcpConnections(discoveryReports, ctx);
+  const selectedIds = Object.keys(project.integrations?.connections ?? {});
+  const action = prompts.action
+    ? await prompts.action("list")
+    : prompts.discoveredConnections ? "select" : "configure";
   if (action === "custom-provider" || action === "custom-capability") {
     const customPlan = action === "custom-provider"
       ? composeCustomProvider(ctx, target, ns, await requiredPrompt(prompts.customProvider, "custom provider")(ctx))
@@ -291,87 +314,91 @@ async function runIntegrationManagement(
     return 0;
   }
   let composition;
-  if (action === "verify") {
-    const scope = await prompts.verificationScope?.() ?? "all";
-    let selected: { capability?: string; agent?: string } | undefined;
-    if (scope !== "all") {
-      const configured = Object.keys(project.capabilities ?? {});
-      const capability = await prompts.capability(configured.map((value) => ({ value, name: value })));
-      selected = { capability };
-      if (scope === "binding") {
-        const bindings = Object.keys(local.integrations?.[capability]?.bindings ?? {});
-        if (!bindings.length) throw new CliError(`Integration "${capability}" has no configured bindings.`);
-        selected.agent = await requiredPrompt(prompts.agent, "agent")(
-          bindings.map((value) => ({ value, name: String(ctx.adapterCatalog[value]?.product ?? value) })),
-        );
+  if (action === "list") {
+    renderIntegrationsTable(project, local, deps.out);
+    return 0;
+  } else if (action === "show") {
+    const ids = [...new Set([...selectedIds, ...discoveredConnections.map((entry) => entry.connection_id)])];
+    if (!ids.length) throw new CliError("No MCP connections are discovered or selected.");
+    const id = await requiredPrompt(prompts.connection, "MCP connection")(
+      ids.map((value) => ({ value, name: value })),
+    );
+    const logical = discoveredConnections.find((entry) => entry.connection_id === id);
+    deps.out(JSON.stringify({
+      connection_id: id,
+      project_policy: project.integrations?.connections?.[id] ?? null,
+      discovery: logical?.native_connections ?? [],
+    }, null, 2));
+    return 0;
+  } else if (action === "configure-native") {
+    deps.out("Configure the MCP through an enabled AI coding agent, then choose Refresh discovery.");
+    deps.out("Poimen will not install, authenticate, or configure its native transport.");
+    return 0;
+  } else if (action === "select" || action === "refresh" || action === "verify") {
+    let chosen = selectedIds.filter((id) => discoveredConnections.some((entry) => entry.connection_id === id));
+    let confirmedMigration: ReturnType<typeof previewLegacyIntegrationMigration> | undefined;
+    if (action === "select") {
+      const migration = previewLegacyIntegrationMigration(ctx, project, local);
+      if (migration.required && selectedIds.length === 0) {
+        deps.out("Legacy integration migration preview");
+        for (const connection of migration.connections) {
+          deps.out(`  ${connection.connection_id}: ${connection.classification} (${connection.agents.join(", ")})`);
+        }
+        if (migration.pending_manual_classification.length) {
+          deps.out(`  Pending manual classification: ${migration.pending_manual_classification.join(", ")}`);
+        }
+        const migrate = await deps.confirm("Apply this migration with the selected discovered MCPs? [y/N]");
+        if (!migrate) {
+          renderCancelled(deps, "Legacy integration migration");
+          return 1;
+        }
+        confirmedMigration = migration;
+        for (const connection of migration.connections) {
+          if (!discoveredConnections.some((entry) => entry.connection_id === connection.connection_id)) {
+            discoveredConnections.push(connection);
+          }
+        }
+        chosen = migration.connections.map((entry) => entry.connection_id);
       }
+      chosen = await requiredPrompt(prompts.discoveredConnections, "flat discovered MCP selection")(
+        discoveredConnections,
+        chosen.length ? chosen : selectedIds,
+      );
     }
-    composition = composeIntegrationVerification(
-      target,
-      ns,
-      base,
-      verifyIntegrationBindings(ctx, local, deps, deps.now(), selected),
-    );
+    composition = confirmedMigration
+      ? composeLegacyIntegrationMigration(
+        target,
+        ns,
+        base,
+        discoveredConnections.filter((entry) => chosen.includes(entry.connection_id)),
+      )
+      : composeDiscoveredMcpSelection(target, ns, base, discoveredConnections, chosen, discoveryReports);
   } else if (action === "disable" || action === "remove") {
-    const configured = Object.keys(project.capabilities ?? {});
-    const capability = await prompts.capability(configured.map((value) => ({ value, name: value })));
-    composition = composeIntegrationPolicyAction(target, ns, base, capability, action);
-  } else if (action === "bind") {
-    const configured = Object.keys(project.capabilities ?? {});
-    const capability = await prompts.capability(configured.map((value) => ({ value, name: value })));
-    const policy = project.capabilities[capability];
-    const allowed = (policy.allowed_agents ?? []).filter((agent: string) => project.ai_agents?.[agent]?.enabled);
-    const agent = await requiredPrompt(prompts.agent, "agent")(
-      allowed.map((value: string) => ({ value, name: String(ctx.adapterCatalog[value]?.product ?? value) })),
+    if (!selectedIds.length) throw new CliError("No MCP connections are selected for this project.");
+    const connectionId = await requiredPrompt(prompts.connection, "MCP connection")(
+      selectedIds.map((value) => ({ value, name: project.integrations.connections[value].display_name })),
     );
-    const hasBinding = Boolean(local.integrations?.[capability]?.bindings?.[agent]);
-    const bindingAction = await requiredPrompt(prompts.bindingAction, "binding action")(hasBinding);
-    if (bindingAction === "unbind") {
-      composition = composeIntegrationBinding(ctx, target, ns, base, capability, agent, "unbind");
-    } else {
-      const providers = ctx.integrationCatalog[capability]!.providers.filter((provider: any) =>
-        (policy.providers ?? []).includes(provider.id) && compatibleTransports(provider, agent).length);
-      if (!providers.length) throw new CliError(`No verified compatible provider is available for "${capability}/${agent}".`);
-      const provider = await prompts.provider(providers.map((entry: any) => ({ value: entry.id, name: entry.display_name ?? entry.id })));
-      const providerEntry = providers.find((entry: any) => entry.id === provider)!;
-      const transport = await requiredPrompt(prompts.transport, "transport")(
-        compatibleTransports(providerEntry, agent).map((value) => ({ value, name: value })),
-      );
-      const reference = await prompts.connectionReference(
-        local.integrations?.[capability]?.bindings?.[agent]?.connection_reference ?? undefined,
-      );
-      composition = composeIntegrationBinding(ctx, target, ns, base, capability, agent, bindingAction, {
-        provider, transport, connectionReference: reference,
-      });
-    }
+    composition = composeMcpProjectAction(target, ns, base, connectionId, action);
   } else if (action === "edit-policy") {
-    const configured = Object.keys(project.capabilities ?? {});
-    const capability = await prompts.capability(configured.map((value) => ({ value, name: value })));
-    const policy = project.capabilities[capability];
-    const catalog = ctx.integrationCatalog[capability];
-    if (!catalog) throw new CliError(`Unknown integration capability "${capability}".`);
+    if (!selectedIds.length) throw new CliError("No MCP connections are selected for this project.");
+    const connectionId = await requiredPrompt(prompts.connection, "MCP connection")(
+      selectedIds.map((value) => ({ value, name: project.integrations.connections[value].display_name })),
+    );
+    const policy = project.integrations.connections[connectionId];
     const allowed = await prompts.agents(agents.map((value) => ({
       value, name: String(ctx.adapterCatalog[value]?.product ?? value),
       checked: (policy.allowed_agents ?? []).includes(value),
     })));
     const enabled = await prompts.enabled(policy.enabled);
     const activation = enabled ? await prompts.activation(policy.activation ?? "on-demand") : "disabled";
-    const classification = await prompts.classification(policy.project_requirement ?? "optional");
-    const permissions = structuredClone(policy.permissions ?? catalog.default_permissions);
+    const permissions = structuredClone(policy.permissions);
     for (const [operation, initial] of Object.entries<any>(permissions)) {
       if (prompts.permission) permissions[operation] = await prompts.permission(
-        operation, initial, catalog.default_permissions[operation],
+        operation, initial, initial,
       );
     }
-    let fallback = structuredClone(policy.fallback ?? catalog.default_fallback);
-    if (prompts.fallbackType && prompts.fallbackDescription) {
-      fallback = {
-        type: await prompts.fallbackType(fallback?.type),
-        description: await prompts.fallbackDescription(fallback?.description),
-      };
-    }
-    composition = composeIntegrationPolicyEdit(ctx, target, ns, base, {
-      capability, enabled, activation, classification, agents: allowed, permissions, fallback,
+    composition = composeMcpPolicyEdit(target, ns, base, connectionId, {
+      enabled, activation, allowed_agents: allowed, permissions,
     });
   } else {
     while (true) {

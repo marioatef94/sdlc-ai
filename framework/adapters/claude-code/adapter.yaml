@@ -29,6 +29,22 @@ runtime:
   verification: "claude --version"
   version_pattern: '(?:^|\s)v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)\b'
 
+mcp_discovery:
+  supported: true
+  command: claude
+  args: [mcp, list]
+  parser: claude-mcp-list-v1
+  native_id_source: server identifier at the start of each native list row
+  display_name_source: parenthesized display label when present; otherwise native ID
+  status_evidence:
+    available: native row explicitly reports connected or available
+    pending-authentication: native row explicitly reports authentication required
+    unavailable: configured row lacks explicit availability evidence
+  management_source: organization/managed marker when exposed; otherwise user
+  known_limitations:
+    - Text output is parsed conservatively; unrecognized rows are omitted.
+    - Configuration presence alone never proves availability.
+
 instructions:
   native_root: CLAUDE.md           # Claude Code does not read AGENTS.md directly
   neutral_root_via: "CLAUDE.md imports the neutral root with @AGENTS.md"

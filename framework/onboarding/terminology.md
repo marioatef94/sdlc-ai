@@ -21,6 +21,9 @@ Locked vocabulary for all Poimen documentation and configuration. Do not use the
 | **Model** | The concrete model ID or alias selected by the AI coding agent. Model names live only in machine-local state: mappings in `{{paths.local}}/config.yaml`, per-task execution history in `{{paths.local}}/tasks/<task-id>/runtime.yaml`; never in neutral governance and never in committed task artifacts. |
 | **Capability** | Poimen's provider-neutral model recommendation: `frontier-long-horizon`, `deep-reasoning`, `balanced-engineering`, `fast-bounded-worker`. An adapter maps it to a concrete model. |
 | **Integration capability** | External-system category: `issue-tracker`, `source-control`, `cloud`, `design`, `browser-testing`. Providers implement capabilities (atlassian, github, aws, figma, playwright). |
+| **Discovered MCP** | One non-secret native MCP record reported by an enabled AI coding-agent adapter, keyed by agent ID and native MCP ID. Configuration alone does not prove availability. |
+| **MCP connection ID** | Stable Poimen project-policy key associated with one or more sufficiently identical native MCP records. It is not a credential or native transport identifier. |
+| **Integration classification** | Optional trusted internal category used for policy defaults. The catalog supplies known mappings but is not an allowlist; unknown MCPs use `unclassified`. |
 | **Subagent / worker** | A bounded child agent with scoped context, such as a Claude subagent, Codex custom agent, Gemini CLI subagent, or Copilot custom agent. |
 | **Context mode** | The project's context-optimization policy (`project.yaml → context.mode`): `knowledge-aware` (default; completeness > relevance > trustworthiness > freshness > cost) or `cost-optimized` (optional context reduced; kernel-protected concerns never reduced). Mode changes apply at the next explicit lifecycle execution, never to a running phase. |
 | **Mandatory / dynamic discovery** | The hybrid context-discovery split (`governance/context-discovery.md`): a small always-loaded mandatory set, plus dynamic candidate identification over indexes/manifests/metadata/headings/changed paths — never full documents. |
@@ -117,8 +120,8 @@ Nothing project-specific lives in `.poimen/`; nothing committed-worthy lives in
 
 | Scope | File | Contents |
 |---|---|---|
-| Tracked project | `{{paths.project}}/project.yaml` | Neutral capability config, selected agents, onboarding state |
-| Local (gitignored) | `{{paths.local}}/config.yaml` | Agent detection, model mappings, connection references, verification status |
+| Tracked project | `{{paths.project}}/project.yaml` | Selected MCP connection policy, legacy/advanced capability config, selected agents, onboarding state |
+| Local (gitignored) | `{{paths.local}}/config.yaml` | Agent detection, model mappings, agent/native MCP discovery facts, verification status |
 | Native secure | Each agent/provider's own configuration | Credentials and authentication; never in Poimen files |
 
 ## Adapter Status Vocabulary

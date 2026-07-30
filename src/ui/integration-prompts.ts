@@ -5,6 +5,7 @@ import type {
   IntegrationBindingInput,
   IntegrationConfigurationInput,
 } from "../integrations/configuration.js";
+import type { LogicalMcpConnection } from "../types/index.js";
 import { compatibleTransports } from "../integrations/configuration.js";
 import type { CustomCapabilityInput, CustomProviderInput } from "../integrations/custom-authoring.js";
 import {
@@ -17,11 +18,14 @@ import {
 } from "./prompt-theme.js";
 
 export type IntegrationAction =
-  | "configure"
+  | "list"
+  | "select"
+  | "refresh"
+  | "show"
+  | "configure-native"
   | "custom-provider"
   | "custom-capability"
   | "edit-policy"
-  | "bind"
   | "verify"
   | "disable"
   | "remove";
@@ -30,6 +34,9 @@ export interface IntegrationPrompts {
   readonly navigation?: boolean;
   configureNow(initial: boolean): Promise<boolean>;
   action?(initial?: IntegrationAction): Promise<IntegrationAction>;
+  discoveredConnections?(choices: LogicalMcpConnection[], selected: readonly string[]): Promise<string[]>;
+  connection?(choices: { value: string; name: string }[], initial?: string): Promise<string>;
+  missingMcpAction?(agentName: string): Promise<"configure-native" | "refresh" | "continue" | "back">;
   capability(choices: { value: string; name: string }[], initial?: string): Promise<string>;
   provider(choices: { value: string; name: string }[], initial?: string): Promise<string>;
   agent?(choices: { value: string; name: string }[], initial?: string): Promise<string>;
@@ -71,14 +78,57 @@ export const interactiveIntegrationPrompts: IntegrationPrompts = {
     message: selection("Select an action"),
     default: initial,
     choices: [
-      { value: "configure", name: "Add or reconfigure a built-in integration" },
-      { value: "verify", name: "Verify a connection" },
-      { value: "edit-policy", name: "Edit integration policy" },
-      { value: "bind", name: "Bind or unbind an AI coding agent" },
-      { value: "disable", name: "Disable an integration" },
-      { value: "remove", name: "Remove Poimen configuration for an integration" },
+      { value: "list", name: "List discovered and selected MCPs" },
+      { value: "select", name: "Select discovered MCPs for this project" },
+      { value: "refresh", name: "Refresh discovery" },
+      { value: "show", name: "Show one MCP connection" },
+      { value: "edit-policy", name: "Edit Poimen project policy" },
+      { value: "verify", name: "Verify availability from adapter evidence" },
+      { value: "disable", name: "Disable project use" },
+      { value: "remove", name: "Remove only from this Poimen project" },
+      { value: "configure-native", name: "Configure another MCP through an enabled agent" },
       { value: "custom-provider", name: "Author a custom provider" },
       { value: "custom-capability", name: "Author a custom capability" },
+    ],
+    theme: poimenPromptTheme,
+  }),
+  discoveredConnections: async (choices, selected) => {
+    const queryText = (await input({
+      message: question("Search integrations (leave blank to show all)"),
+      theme: poimenPromptTheme,
+    })).trim().toLocaleLowerCase("en-US");
+    const visible = queryText
+      ? choices.filter((choice) =>
+        choice.display_name.toLocaleLowerCase("en-US").includes(queryText) ||
+        choice.connection_id.toLocaleLowerCase("en-US").includes(queryText) ||
+        choice.agents.some((agent) => agent.toLocaleLowerCase("en-US").includes(queryText)))
+      : choices;
+    const visibleIds = new Set(visible.map((choice) => choice.connection_id));
+    const chosen = await checkbox({
+    message: selection("Select the MCP integrations Poimen may use for this project"),
+    choices: visible.map((choice) => ({
+      value: choice.connection_id,
+      name: `${choice.display_name}  ${choice.agents.join(", ")}`,
+      checked: selected.includes(choice.connection_id),
+    })),
+    instructions: checkboxInstructions(),
+    theme: poimenPromptTheme,
+    });
+    return [...new Set([...selected.filter((id) => !visibleIds.has(id)), ...chosen])];
+  },
+  connection: (choices, initial) => select({
+    message: selection("Select an MCP connection"),
+    choices,
+    default: initial,
+    theme: poimenPromptTheme,
+  }),
+  missingMcpAction: (agentName) => select({
+    message: selection("The required MCP was not found"),
+    choices: [
+      { value: "configure-native", name: `Configure another MCP through ${agentName}` },
+      { value: "refresh", name: "Refresh discovered MCPs" },
+      { value: "continue", name: "Continue without it" },
+      { value: "back", name: "Go back" },
     ],
     theme: poimenPromptTheme,
   }),

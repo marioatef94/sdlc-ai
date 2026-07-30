@@ -29,26 +29,31 @@ registry or machine-local binding is written.
 Repo management appends to the existing configuration. It does not replace existing
 registrations or introduce another CLI command.
 
-`poimen config --integration` opens action-based management for provider-neutral capability policy and
-records non-secret native connection/verification facts. Config never installs,
+`poimen config --integration` opens action-based management for flat agent-reported MCP
+discovery and project policy keyed by stable connection ID. Config never installs,
 authenticates, enables, disables, or changes native MCP permissions. `--yes` may skip only
 the reviewed Poimen file confirmation; it never broadens filesystem, integration, MCP, or
 authentication authority.
 
-The actions are deliberately separate:
+The normal actions are deliberately separate:
 
-- Configure a built-in integration loads trusted permission, fallback, activation, and
-  requirement defaults; advanced policy is asked only when explicitly selected.
-- Edit policy changes tracked enablement, activation, requirement, allowed agents,
-  non-weakening permissions, and fallback. It never asks for transport or connection data.
-- Bind/change/unbind changes only one Poimen-owned local agent binding. Unbind preserves the
-  tracked allowed-agent policy and never changes native configuration.
-- Verify targets all bindings, one capability, or one capability/agent binding. Previous
-  failure is never a reason to skip a new explicit attempt.
-- Disable writes only `enabled: false` and `activation: disabled`; bindings are preserved.
-- Remove deletes the selected tracked Poimen policy and its Poimen-owned local bindings only.
+- List discovered and selected MCPs.
+- Select discovered MCPs in one flat searchable list, without a capability/provider hierarchy.
+- Refresh discovery independently for every enabled adapter.
+- Show one MCP connection and only the non-secret evidence actually proven.
+- Edit Poimen project policy without changing native configuration.
+- Verify availability only when adapter evidence supports it.
+- Disable project use or remove only the Poimen project association.
+- Hand off missing MCP configuration to an enabled native agent.
 - Add custom provider/capability authors declarative catalog YAML and starter Markdown
-  contracts under `{{paths.project}}/integrations/`.
+  contracts under `{{paths.project}}/integrations/` as an advanced path, not the normal
+  selection questionnaire.
+
+When valid legacy capability-keyed configuration exists, management reads and displays it
+without claiming discovery or availability. An explicit migration is previewed and
+confirmation-gated; cancellation leaves both files unchanged. Migration preserves
+non-secret references and stricter permissions, and ambiguous mappings remain pending
+manual classification.
 
 Every action follows collect → validate → preview → explicit confirmation → atomic apply →
 persisted reread → schema/semantic/integrity validation → result. Dry-run and cancellation

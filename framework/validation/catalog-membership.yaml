@@ -2,6 +2,9 @@
 # Contract and semantics: {{paths.runtime}}/validation/catalog-membership.md
 # Layer 3 of {{paths.runtime}}/validation/README.md — mandatory in addition to JSON
 # Schema validation; schema pattern checks never prove catalog membership.
+# These checks govern legacy/advanced capability policy. Discovered MCP connection IDs are
+# intentionally open: the integration catalog enriches classification and defaults but is
+# not an allowlist.
 # Checks against future generated documents run only once those documents
 # exist; reference-resolution checks against .poimen/** run at source stage.
 

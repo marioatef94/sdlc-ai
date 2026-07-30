@@ -1,6 +1,6 @@
 import * as path from "node:path";
 import { parse as parseYaml } from "yaml";
-import type { FrameworkContext, Plan, PlanEntry, TargetRepoContext } from "../types/index.js";
+import type { AgentMcpDiscoveryReport, FrameworkContext, LogicalMcpConnection, Plan, PlanEntry, TargetRepoContext } from "../types/index.js";
 import { CliError } from "../types/index.js";
 import type { NamespaceContext } from "../framework/namespace.js";
 import { localPath, projectPath } from "../framework/paths.js";
@@ -56,6 +56,200 @@ export interface IntegrationPolicyEditInput {
 }
 
 const PERMISSION_RANK = { allowed: 0, "approval-required": 1, prohibited: 2 } as const;
+
+export interface LegacyIntegrationMigrationPreview {
+  required: boolean;
+  connections: LogicalMcpConnection[];
+  pending_manual_classification: string[];
+}
+
+export function composeDiscoveredMcpSelection(
+  target: TargetRepoContext,
+  ns: NamespaceContext,
+  plan: Plan,
+  discovered: readonly LogicalMcpConnection[],
+  selectedConnectionIds: readonly string[],
+  reports: readonly AgentMcpDiscoveryReport[] = [],
+): IntegrationComposition {
+  const projectRel = projectPath(ns, "project.yaml");
+  const localRel = localPath(ns, "config.yaml");
+  const nextProject = structuredClone(effectiveDocument(target, plan, projectRel));
+  const nextLocal = structuredClone(effectiveDocument(target, plan, localRel));
+  const selected = new Set(selectedConnectionIds);
+  const availableIds = new Set(discovered.map((entry) => entry.connection_id));
+  for (const id of selected) {
+    if (!availableIds.has(id)) throw new CliError(`Discovered MCP connection "${id}" is unavailable for selection.`);
+  }
+
+  nextProject.integrations ??= { connections: {} };
+  nextProject.integrations.connections ??= {};
+  for (const connection of discovered) {
+    if (!selected.has(connection.connection_id)) continue;
+    const existing = nextProject.integrations.connections[connection.connection_id];
+    nextProject.integrations.connections[connection.connection_id] = {
+      display_name: connection.display_name,
+      enabled: existing?.enabled ?? true,
+      activation: stricterActivation(existing?.activation, connection.activation),
+      allowed_agents: connection.agents,
+      classification: existing?.classification ?? connection.classification,
+      classification_source: existing?.classification_source ?? connection.classification_source,
+      permissions: preserveStricterPermissions(existing?.permissions, connection.permissions),
+    };
+  }
+
+  nextLocal.mcp_discovery ??= { agents: {}, reports: {} };
+  nextLocal.mcp_discovery.agents ??= {};
+  nextLocal.mcp_discovery.reports ??= {};
+  for (const report of reports) {
+    nextLocal.mcp_discovery.reports[report.agent_id] = {
+      status: report.status,
+      discovered_at: report.connections[0]?.discovered_at ?? null,
+      evidence: report.evidence,
+    };
+  }
+  for (const connection of discovered) {
+    for (const native of connection.native_connections) {
+      nextLocal.mcp_discovery.agents[native.agent_id] ??= {};
+      nextLocal.mcp_discovery.agents[native.agent_id][native.native_id] = structuredClone(native);
+    }
+  }
+  return compositionFromDocuments(target, ns, plan, nextProject, nextLocal, "select agent-reported MCP connections");
+}
+
+export function composeMcpProjectAction(
+  target: TargetRepoContext,
+  ns: NamespaceContext,
+  plan: Plan,
+  connectionId: string,
+  action: "disable" | "remove",
+): IntegrationComposition {
+  const project = structuredClone(effectiveDocument(target, plan, projectPath(ns, "project.yaml")));
+  const local = structuredClone(effectiveDocument(target, plan, localPath(ns, "config.yaml")));
+  const connection = project.integrations?.connections?.[connectionId];
+  if (!connection) throw new CliError(`MCP connection "${connectionId}" is not selected for this project.`);
+  if (action === "disable") {
+    connection.enabled = false;
+    connection.activation = "disabled";
+  } else {
+    delete project.integrations.connections[connectionId];
+    for (const records of Object.values<any>(local.mcp_discovery?.agents ?? {})) {
+      for (const record of Object.values<any>(records)) {
+        if (record.logical_connection_id === connectionId) delete record.logical_connection_id;
+      }
+    }
+  }
+  return compositionFromDocuments(target, ns, plan, project, local, `${action} Poimen project use only`);
+}
+
+export function composeMcpPolicyEdit(
+  target: TargetRepoContext,
+  ns: NamespaceContext,
+  plan: Plan,
+  connectionId: string,
+  edit: {
+    enabled: boolean;
+    activation: ActivationPolicy;
+    allowed_agents: string[];
+    permissions: Record<string, "allowed" | "approval-required" | "prohibited">;
+  },
+): IntegrationComposition {
+  const project = structuredClone(effectiveDocument(target, plan, projectPath(ns, "project.yaml")));
+  const local = structuredClone(effectiveDocument(target, plan, localPath(ns, "config.yaml")));
+  const connection = project.integrations?.connections?.[connectionId];
+  if (!connection) throw new CliError(`MCP connection "${connectionId}" is not selected for this project.`);
+  connection.enabled = edit.enabled;
+  connection.activation = edit.enabled ? edit.activation : "disabled";
+  connection.allowed_agents = [...new Set(edit.allowed_agents)];
+  connection.permissions = preserveStricterPermissions(connection.permissions, edit.permissions);
+  return compositionFromDocuments(target, ns, plan, project, local, "edit Poimen MCP project policy");
+}
+
+export function previewLegacyIntegrationMigration(
+  ctx: FrameworkContext,
+  project: any,
+  local: any,
+): LegacyIntegrationMigrationPreview {
+  const connections: LogicalMcpConnection[] = [];
+  const pending: string[] = [];
+  for (const [capabilityId, policy] of Object.entries<any>(project?.capabilities ?? {})) {
+    const bindings = Object.entries<any>(local?.integrations?.[capabilityId]?.bindings ?? {});
+    if (bindings.length === 0) {
+      pending.push(capabilityId);
+      connections.push({
+        connection_id: capabilityId,
+        display_name: capabilityId,
+        agents: [...new Set<string>((policy.allowed_agents ?? policy.agents ?? []) as string[])],
+        native_connections: [],
+        classification: "unclassified",
+        classification_source: "none",
+        activation: "manual-only",
+        permissions: preserveStricterPermissions(
+          policy.permissions,
+          { "read-external": "approval-required", "write-external": "prohibited" },
+        ),
+      });
+    }
+    for (const [agentId, binding] of bindings) {
+      const nativeId = String(binding.connection_reference ?? binding.provider ?? capabilityId);
+      const catalog = ctx.integrationCatalog[capabilityId];
+      const known = !!catalog?.providers.some((provider: any) => provider.id === binding.provider);
+      if (!known) pending.push(`${capabilityId}/${agentId}`);
+      connections.push({
+        connection_id: nativeId.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
+        display_name: String(binding.connection_reference ?? binding.provider ?? capabilityId),
+        agents: [agentId],
+        native_connections: [],
+        classification: known ? capabilityId : "unclassified",
+        classification_source: known ? "poimen-catalog" : "none",
+        activation: policy.activation === "manual-only" ? "manual-only" : known ? "on-demand" : "manual-only",
+        permissions: preserveStricterPermissions(policy.permissions, known
+          ? catalog!.default_permissions
+          : { "read-external": "approval-required", "write-external": "prohibited" }),
+      });
+    }
+  }
+  return { required: connections.length > 0 || pending.length > 0, connections, pending_manual_classification: [...new Set(pending)] };
+}
+
+export function composeLegacyIntegrationMigration(
+  target: TargetRepoContext,
+  ns: NamespaceContext,
+  plan: Plan,
+  connections: readonly LogicalMcpConnection[],
+): IntegrationComposition {
+  const selected = [...new Set(connections.map((entry) => entry.connection_id))];
+  const staged = composeDiscoveredMcpSelection(target, ns, plan, connections, selected);
+  const project = structuredClone(effectiveDocument(target, staged.plan, projectPath(ns, "project.yaml")));
+  const local = structuredClone(effectiveDocument(target, staged.plan, localPath(ns, "config.yaml")));
+  project.capabilities = {};
+  local.integrations = {};
+  return compositionFromDocuments(
+    target,
+    ns,
+    staged.plan,
+    project,
+    local,
+    "apply confirmed legacy integration migration",
+  );
+}
+
+function stricterActivation(existing: string | undefined, proposed: "on-demand" | "manual-only"): "on-demand" | "manual-only" | "disabled" {
+  if (existing === "disabled") return "disabled";
+  if (existing === "manual-only" || proposed === "manual-only") return "manual-only";
+  return "on-demand";
+}
+
+function preserveStricterPermissions(
+  existing: Record<string, keyof typeof PERMISSION_RANK> | undefined,
+  proposed: Record<string, keyof typeof PERMISSION_RANK>,
+): Record<string, keyof typeof PERMISSION_RANK> {
+  const result = { ...proposed };
+  for (const [operation, value] of Object.entries(existing ?? {})) {
+    const baseline = result[operation];
+    if (!baseline || PERMISSION_RANK[value] >= PERMISSION_RANK[baseline]) result[operation] = value;
+  }
+  return result;
+}
 
 export function compatibleTransports(provider: any, agent: string): string[] {
   const declared = provider?.supported_bindings?.[agent];

@@ -16,20 +16,23 @@ Required future conformance tests for `poimen config --agent <agent-id>`
 Common preconditions unless stated otherwise: a clean repo containing only
 `.poimen/**` (the framework-source stage), a future implemented CLI/materializer.
 
-## Integration-management additions (2026-07-26)
+## Integration-management additions (2026-07-30)
 
-- Setup choices contain only detected, available adapters and require at least one
-  selection inline.
+- Enabled adapters report MCP discovery independently; unsupported and failed discovery are
+  visible without hiding successful agents.
 - `poimen config --integration` is interactive, action-based, previews tracked and local
   Poimen changes, and preserves native installations and authentication.
-- Portable policy uses explicit permission/fallback defaults; local bindings are keyed by
-  capability and agent.
+- Normal selection is one flat searchable connection list with no capability/provider/
+  transport questionnaire. Portable policy is keyed by stable connection ID; local facts
+  are keyed by agent and native ID.
+- Unknown MCPs are selectable without catalog changes and receive `unclassified`,
+  manual-only, restrictive defaults. Catalog mappings only enhance trusted classification.
 - Cancellation and dry-run produce zero writes. Manual declarations cannot produce a
   passed verification result.
-- Project permissions preserve or strengthen every trusted default operation; unknown,
-  missing, or weakened operations fail before writes.
-- Bindings require exact agent/capability/provider/transport membership. Custom contracts
-  are existing regular Markdown files confined to the active project integration directory.
+- Legacy configuration is readable, never silently rewritten, and migration is previewed
+  and confirmation-gated while preserving non-secret references and stricter permissions.
+- Advanced custom contracts remain regular Markdown/YAML files confined to the active
+  project integration directory and cannot add executable discovery or verification.
 - Integration success follows persisted reread plus schema, semantic, verification-integrity,
   and identity validation; failed validation rolls back managed changes.
 

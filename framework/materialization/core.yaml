@@ -40,6 +40,10 @@
 
 materialization_version: 1
 
+# Shared governance contracts, including visual-documentation.md, are copied once into the
+# runtime namespace by materialization/runtime-inventory.yaml. Adapters consume that neutral
+# runtime copy and must not materialize agent-specific duplicates.
+
 managed_section_markers:
   # Stable markers for Poimen-managed sections in compatible TEXT formats.
   # Never insert Markdown/comment markers into structured configuration

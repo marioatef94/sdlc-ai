@@ -17,7 +17,7 @@ runtime_inventory_version: 1
 
 include:
   - poimen.yaml
-  - governance/**
+  - governance/** # includes visual-documentation.md once for every adapter-neutral runtime
   - guardrails/**
   - workflows/**
   - roles/**

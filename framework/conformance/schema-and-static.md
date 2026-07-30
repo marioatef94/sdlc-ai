@@ -26,6 +26,12 @@ references, supported transports, enabled-agent membership, and passed-verificat
 evidence integrity. Catalog merging is deterministic and project definitions cannot add
 trusted verifiers.
 
+Discovered MCP connection IDs are deliberately not subject to catalog membership. Schema
+and semantic coverage accepts unknown discovered MCPs, enforces restrictive composition
+defaults, keeps agent/native discovery facts local, rejects credential-bearing evidence,
+and preserves legacy capability membership checks only for compatibility and advanced
+authoring.
+
 ---
 
 ## Template/schema consistency

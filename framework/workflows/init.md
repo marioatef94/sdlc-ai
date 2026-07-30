@@ -66,6 +66,11 @@ contract. Load `governance/mcp-readiness.md`, configured integrations for the ac
 and verified machine-local model mappings. Load source content only after the first
 confirmation.
 
+Load `governance/visual-documentation.md` only when generating or refreshing knowledge
+whose evidence may contain topology, service relationships, component dependencies,
+meaningful multi-step flows, or exact mappings. Visualization remains inside the confirmed
+analysis and draft-generation boundaries.
+
 Before generation, probe knowledge safely: first test whether the expected knowledge path
 exists, then list or read it only when it exists. Only an actual path-does-not-exist result
 is accepted, and it must be presented as:
@@ -115,6 +120,12 @@ deploy, commit, push, merge, or self-approve generated knowledge.
 Use the repo-analyst role to identify entry points, business rules, technical components,
 flows, tests, configuration, dependencies, and evidence. Classify findings as CONFIRMED,
 INFERRED, or UNKNOWN.
+
+When evidence establishes system topology, service relationships, component dependencies,
+or a meaningful multi-step flow, generate the smallest readable Mermaid diagram. Use tables
+for exact mappings. Do not require a diagram for business-only scans or simple repositories
+with no meaningful visual relationship. Keep evidence qualifications and uncertainty
+outside diagrams.
 
 ## Required workers
 

@@ -84,6 +84,45 @@
         }
       }
     },
+    "integrations": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["connections"],
+      "properties": {
+        "connections": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z][a-z0-9-]*$": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["display_name", "enabled", "activation", "allowed_agents", "classification", "classification_source", "permissions"],
+              "properties": {
+                "display_name": { "type": "string", "minLength": 1 },
+                "enabled": { "type": "boolean" },
+                "activation": { "enum": ["on-demand", "manual-only", "disabled"] },
+                "allowed_agents": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" }
+                },
+                "classification": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+                "classification_source": { "enum": ["poimen-catalog", "none", "manual"] },
+                "permissions": {
+                  "type": "object",
+                  "minProperties": 1,
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^[a-z][a-z0-9-]*$": { "$ref": "#/$defs/permissionLevel" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "capabilities": {
       "type": "object",
       "description": "The one authoritative tracked integration configuration model. Keys are integration capability ids from .poimen/integrations/catalog.yaml — the key pattern checks shape only; membership is enforced by semantic validation (check: project-capability-membership). Runtime states (connected/authenticated/available/verified/invoked) are machine-local and never appear here; required-by-current-phase is task runtime state.",

@@ -14,6 +14,26 @@ differ in files and invocation syntax but must preserve identical semantics.
 
 ## Native integration verification
 
+## Native MCP discovery
+
+Each enabled adapter reports whether it supports reliable, non-mutating MCP discovery. A
+supported descriptor declares the native command or mechanism, a framework-owned parser,
+native-ID and display-name extraction, evidence for every status, management-source
+extraction when exposed, and known limitations. Discovery failures are isolated per agent.
+If output cannot be parsed reliably, report `unsupported-by-agent` or `discovery-failed`;
+never infer configured, authenticated, or available state from a config file alone.
+
+Normalized machine-local results contain `agent_id`, `native_id`, `display_name`, `status`,
+`managed_by`, `discovered_at`, `discovery_source: native-agent`, concise non-secret
+`evidence`, and an optional logical selected connection ID. Status is one of `available`,
+`pending-authentication`, `unavailable`, `unsupported-by-agent`, or `discovery-failed`.
+`available` requires explicit native evidence of availability, not mere configuration.
+
+Logical rows may merge results across agents only when stable native identity and display
+identity agree. Display names alone are never sufficient. Agent-native installation,
+authentication, credentials, transports, organization-managed definitions, and connection
+management remain outside Poimen ownership.
+
 Runtime detection does not imply integration verification. An adapter may expose a trusted,
 framework-owned provider verifier only when the native product supports a non-mutating,
 secret-safe inspection of the selected connection. A verifier must record status,
@@ -25,10 +45,10 @@ Copilot, the binding remains `pending`, `unavailable`, or
 `manual-review-required`; it is never marked passed from a prompt answer. Project-scoped
 custom definitions cannot add executable verifiers.
 
-Provider contracts declare transport support per adapter through `supported_bindings` (or an
-equivalent normalized field). General provider transport support is never copied across
-agents. Adapter descriptors and reviewed capability matrices are the evidence source; where
-native support has not been verified the combination is omitted and binding is blocked.
+Provider contracts and legacy `supported_bindings` remain available for advanced
+declarative authoring and compatibility. They are not an allowlist for normal discovered
+MCP selection. The trusted catalog may classify a discovered MCP and supply restrictive
+policy defaults; an unknown MCP remains selectable as `unclassified`.
 
 ## What Every Adapter Descriptor Defines
 

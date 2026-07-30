@@ -1,8 +1,11 @@
 export type McpRecommendation = "Required" | "Recommended" | "Optional" | "Not needed" | "Unavailable";
 
 export interface ConfiguredMcp {
-  capability: string;
-  provider: string;
+  capability?: string;
+  classification?: string;
+  provider?: string;
+  connection_id?: string;
+  display_name?: string;
   agents: string[];
   enabled: boolean;
   available: boolean;
@@ -42,7 +45,11 @@ export function assessMcpReadiness(
   const warnings: string[] = [];
   let blocked = false;
   for (const mcp of configured.filter((entry) => entry.agents.includes(activeAgent))) {
-    const relevant = (TASK_RELEVANCE[mcp.capability] ?? []).some((signal) => text.includes(signal));
+    const classification = mcp.classification ?? mcp.capability ?? "unclassified";
+    const label = mcp.display_name ?? mcp.provider ?? mcp.connection_id ?? "Unknown";
+    const relevant = classification === "unclassified"
+      ? text.includes(label.toLocaleLowerCase("en-US"))
+      : (TASK_RELEVANCE[classification] ?? []).some((signal) => text.includes(signal));
     let recommendation: McpRecommendation;
     let reason: string;
     if (!mcp.enabled) {
@@ -58,13 +65,13 @@ export function assessMcpReadiness(
     } else if (!mcp.available && mcp.fallback) {
       recommendation = "Optional";
       reason = `Unavailable; continue only with the configured fallback: ${mcp.fallback}.`;
-      warnings.push(`${mcp.provider}: unavailable; fallback required.`);
+      warnings.push(`${label}: unavailable; fallback required.`);
     } else {
       recommendation = mcp.required ? "Required" : "Recommended";
       reason = mcp.required ? "Required by configured project policy for this relevant task." : "Relevant to the current task.";
     }
     rows.push({
-      mcp: `${display(mcp.provider)} MCP`,
+      mcp: `${display(label)} MCP`,
       status: mcp.available ? "Available" : mcp.enabled ? "Unavailable" : "Disabled",
       recommendation,
       reason,

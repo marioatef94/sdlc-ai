@@ -14,6 +14,14 @@ Required future conformance tests for adapter materializers
 `.poimen/adapters/<agent-id>/adapter.yaml`, merge rules:
 `.poimen/materialization/merge-policy.md`). **Partially implemented (2026-07-09):** the local Claude Code pilot CLI executes the cases marked `implemented` below via its Vitest suite; every other case remains a specification. A case moves to `implemented`/`verified` only with captured evidence (PG-004).
 
+## MCP discovery conformance
+
+Every adapter declares discovery support honestly. Supported discovery is non-mutating,
+uses a deterministic framework-owned parser, extracts stable native IDs and display names,
+maps only explicit evidence to `available`, redacts secret-like output, and isolates failure
+per agent. Unsupported adapters execute no guessed command. Cross-agent rows merge only
+when native and display identity agree; organization-managed MCPs are never mutated.
+
 ---
 
 ## CONF-ADP-001 — Generated files match exact declarations

@@ -65,8 +65,63 @@ export interface AdapterDescriptor {
     /** Regular expression whose first capture group is the runtime version. */
     version_pattern: string;
   };
+  mcp_discovery?: {
+    supported: boolean;
+    command?: string;
+    args?: string[];
+    parser?: "claude-mcp-list-v1" | "codex-mcp-list-v1";
+    native_id_source?: string;
+    display_name_source?: string;
+    status_evidence?: Record<string, string>;
+    management_source?: string;
+    known_limitations?: string[];
+  };
   generated_files: GeneratedFileDecl[];
   [k: string]: unknown;
+}
+
+export type McpDiscoveryStatus =
+  | "available"
+  | "pending-authentication"
+  | "unavailable"
+  | "unsupported-by-agent"
+  | "discovery-failed";
+
+export type McpManagementSource = "user" | "organization" | "unknown";
+
+export interface NativeMcpDiscovery {
+  agent_id: string;
+  native_id: string;
+  display_name: string;
+  status: McpDiscoveryStatus;
+  managed_by: McpManagementSource;
+  discovered_at: string;
+  discovery_source: "native-agent";
+  evidence: string;
+  logical_connection_id?: string;
+  verification?: {
+    result: "available" | "pending-authentication" | "unavailable" | "not-proven";
+    verified_at: string | null;
+    evidence: string;
+  };
+}
+
+export interface AgentMcpDiscoveryReport {
+  agent_id: string;
+  status: "completed" | "unsupported-by-agent" | "discovery-failed";
+  connections: NativeMcpDiscovery[];
+  evidence: string;
+}
+
+export interface LogicalMcpConnection {
+  connection_id: string;
+  display_name: string;
+  agents: string[];
+  native_connections: NativeMcpDiscovery[];
+  classification: string;
+  classification_source: "poimen-catalog" | "none";
+  activation: "on-demand" | "manual-only";
+  permissions: Record<string, "allowed" | "approval-required" | "prohibited">;
 }
 
 export interface WorkflowCatalogEntry {

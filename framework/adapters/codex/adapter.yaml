@@ -15,6 +15,22 @@ runtime:
   verification: "codex --version"
   version_pattern: '(?:^|\s)v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)\b'
 
+mcp_discovery:
+  supported: true
+  command: codex
+  args: [mcp, list]
+  parser: codex-mcp-list-v1
+  native_id_source: first column of each native list row
+  display_name_source: normalized native ID because the list contract exposes server names
+  status_evidence:
+    available: row explicitly reports connected or available
+    pending-authentication: row explicitly reports authentication required
+    unavailable: configured row lacks explicit availability evidence
+  management_source: managed marker when exposed; otherwise unknown
+  known_limitations:
+    - The official command lists configured servers but does not guarantee connectivity.
+    - Text output is parsed conservatively; unrecognized rows are omitted.
+
 skills:
   path: .agents/skills/<skill-name>/SKILL.md
   invocation: "$<skill-name>"

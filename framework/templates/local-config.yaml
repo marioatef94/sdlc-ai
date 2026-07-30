@@ -41,6 +41,12 @@ namespace_id: poimen
 #                                    # here, never in committed Poimen files.
 agents: {}
 
+# Agent-reported MCP discovery facts, keyed by agent ID and native MCP ID. Records contain
+# only status, timestamps, management source, and concise non-secret evidence.
+mcp_discovery:
+  agents: {}
+  reports: {}
+
 # Per-integration local connection state. Keys are capability ids from
 # .poimen/integrations/catalog.yaml.
 #

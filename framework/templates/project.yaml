@@ -71,6 +71,13 @@ onboarding:
 #     selected_at: null        # ISO-8601 timestamp
 ai_agents: {}
 
+# Selected agent-reported MCPs. Keys are stable Poimen connection IDs, not provider
+# allowlist entries. Unknown MCPs are valid and receive unclassified, restrictive defaults.
+# Native installation, authentication, transport, credentials, and management stay with
+# the AI coding agent.
+integrations:
+  connections: {}
+
 # Integration capability policy — the ONE authoritative tracked integration
 # configuration model (see {{paths.runtime}}/onboarding/verification.md). Keys MUST be
 # capability ids from .poimen/integrations/catalog.yaml (membership enforced by

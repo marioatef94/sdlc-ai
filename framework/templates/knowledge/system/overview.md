@@ -28,7 +28,10 @@ Status: draft
 ## How services relate
 
 <!-- The system's macro-structure: which services call, own, or subscribe to
-     which; shared data stores; shared infrastructure. -->
+     which; shared data stores; shared infrastructure. When multiple meaningful,
+     evidence-backed macro relationships exist, a concise Mermaid diagram may be used
+     here. Omit it for a single service or a structurally simple repository. Never add
+     speculative relationships or fake example components. -->
 
 ## System-wide conventions
 

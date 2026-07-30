@@ -33,6 +33,7 @@ export function buildLocalConfig(ns: NamespaceContext, detections: Record<string
         verified_at: det.verificationStatus === "pending" ? null : now,
         model_mapping: {}, // unresolved until the user maps capabilities locally
     }])),
+    mcp_discovery: { agents: {}, reports: {} },
     integrations: {},
     workspace_connections: {},
     repo_connections: {},
@@ -69,6 +70,7 @@ export function reconcileLocalConfig(
     schema_version: 1,
     namespace_id: ns.id,
     agents,
+    mcp_discovery: (existing.mcp_discovery as Json) ?? { agents: {}, reports: {} },
     integrations: (existing.integrations as Json) ?? {},
     workspace_connections: (existing.workspace_connections as Json) ?? {},
     repo_connections: (existing.repo_connections as Json) ?? {},

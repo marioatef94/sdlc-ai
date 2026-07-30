@@ -14,6 +14,19 @@
 
 Status: draft
 
+## Architecture topology
+
+<!-- Conditional: include one scoped Mermaid diagram only when inspected evidence
+     establishes system topology, service relationships, component dependencies, or a
+     meaningful flow. Omit this entire section when no useful evidence-backed visual
+     relationship exists. Never invent missing nodes or edges. Record CONFIRMED, INFERRED,
+     and UNKNOWN qualifications outside the diagram.
+
+     ```mermaid
+     <evidence-backed topology>
+     ```
+-->
+
 ## Component map
 
 <!-- Major components/services and their source locations. -->

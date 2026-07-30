@@ -27,9 +27,35 @@ collapse them into one flag, and never report one as another.
 Tracked state lives in `{{paths.project}}/project.yaml`; runtime/verification state lives
 in `{{paths.local}}/config.yaml`. Credentials live only in native secure configuration.
 
-## Per-integration tracked configuration (one authoritative model)
+## Agent-reported MCP discovery and connection-ID policy
 
-Every capability entry in `{{paths.project}}/project.yaml → capabilities` uses exactly
+Enabled adapters execute only their declared non-mutating discovery mechanism. Machine-local
+facts are keyed by agent and native MCP ID and contain status, timestamp, source, concise
+non-secret evidence, management source when known, and the logical connection ID when
+selected. Supported statuses are `available`, `pending-authentication`, `unavailable`,
+`unsupported-by-agent`, and `discovery-failed`. Configuration presence alone never proves
+`available`.
+
+Tracked project policy lives under `integrations.connections.<connection-id>` and contains
+display name, enabled state, activation, allowed agents, classification and its source, and
+permissions. Unknown MCPs remain selectable with `classification: unclassified`,
+`classification_source: none`, `activation: manual-only`, `read-external:
+approval-required`, and `write-external: prohibited`. MCP descriptions never assign policy.
+The trusted catalog enriches known classifications and defaults; it is not an allowlist.
+
+Poimen never stores raw native configuration, credentials, or MCP-returned content. It does
+not install, authenticate, configure transports, delete, enable, or disable an agent-native
+MCP. Organization-managed records are read-only evidence.
+
+## Legacy per-capability tracked configuration
+
+Valid capability-keyed records remain readable for compatibility and advanced declarative
+governance. They are not the normal selection model. Opening integration management shows
+a migration preview and requires confirmation before applying it; unrelated setup/config
+never rewrites it. Unknown or ambiguous mappings remain pending manual classification.
+Non-secret references and stricter permissions are preserved.
+
+Every legacy capability entry in `{{paths.project}}/project.yaml → capabilities` uses exactly
 this model (template: `.poimen/templates/project.yaml`; schema:
 `{{paths.runtime}}/schemas/project.schema.json`):
 

@@ -8,8 +8,10 @@ load: skill
 
 # Task-specific MCP readiness
 
-Before an agent-native Poimen task executes, inspect only integrations configured for the
-active AI coding agent. Render:
+Before an agent-native Poimen task executes, inspect only selected, enabled connection-ID
+policies whose `allowed_agents` includes the active AI coding agent. Join those policies to
+current machine-local discovery facts by logical connection ID. Do not treat a legacy
+binding or a native config entry as availability evidence. Render:
 
 `MCP | STATUS | RECOMMENDATION | REASON`
 
@@ -24,3 +26,8 @@ change persistent configuration, and never claim numeric token savings without v
 host measurements. Deferred tool loading may already make context overhead low.
 
 Never claim an MCP was used without execution evidence.
+
+The catalog may provide trusted internal classification and permission defaults, but it is
+not an allowlist. An unknown `unclassified` MCP remains manual-only with read approval and
+external writes prohibited until a human explicitly changes project policy. Activate only
+task-relevant selected MCPs on demand; never activate every discovered MCP.

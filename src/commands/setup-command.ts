@@ -21,7 +21,7 @@ import {
   readNormalizedOperatingIdentity,
   workspaceInference,
 } from "../config/scope.js";
-import { CliError, type Deps, type FrameworkContext, type Plan } from "../types/index.js";
+import { CliError, type AgentMcpDiscoveryReport, type Deps, type FrameworkContext, type LogicalMcpConnection, type Plan } from "../types/index.js";
 import { interactiveSetupPrompts, type SetupPrompts } from "../ui/setup-prompts.js";
 import { createTerminalPresentation } from "../ui/terminal.js";
 import { presentAgentStatus } from "../ui/agent-status.js";
@@ -62,8 +62,10 @@ import {
 } from "../ui/integration-prompts.js";
 import {
   composeIntegrationConfiguration,
+  composeDiscoveredMcpSelection,
   type IntegrationConfigurationInput,
 } from "../integrations/configuration.js";
+import { discoverMcpConnections, logicalMcpConnections } from "../integrations/discovery.js";
 import { withProjectIntegrationCatalog } from "../integrations/project-catalog.js";
 
 export interface SetupOptions { dryRun: boolean; }
@@ -307,15 +309,54 @@ async function runSetupWizard(
 
   deps.out("");
   deps.out("[5/6] Integrations");
-  deps.out(terminal.line("muted", "Optional capabilities. Credentials remain in your agents' native secure storage."));
+  deps.out(terminal.line("muted", "Agent-reported MCPs. Credentials remain in your agents' native secure storage."));
   deps.out("Poimen will not install, authenticate, or modify native MCP or agent configuration.");
   const integrationInputs: IntegrationConfigurationInput[] = [];
+  let discovered: LogicalMcpConnection[] = [];
+  let discoveryReports: AgentMcpDiscoveryReport[] = [];
+  let selectedConnectionIds: string[] = [];
   if (await integrationPrompts.configureNow(false)) {
-    while (true) {
-      integrationInputs.push(await collectIntegrationConfiguration(
-        ctx, selectedAgents, integrationPrompts, false, base.project, base.local,
-      ));
-      if (!await integrationPrompts.addAnother(false)) break;
+    const refreshDiscovery = () => {
+      deps.out("Checking MCP integrations configured in selected AI coding agents...");
+      discoveryReports = discoverMcpConnections(
+        selectedAgents.map((agent) => loadAdapterDescriptor(ctx, agent)),
+        (command, args) => deps.probeVersion(command, args),
+        deps.now(),
+      );
+      for (const report of discoveryReports) {
+        const product = String(ctx.adapterCatalog[report.agent_id]?.product ?? report.agent_id);
+        deps.out(report.status === "completed"
+          ? `[OK] ${product} — ${count(report.connections.length, "MCP")} found`
+          : `[WARN] ${product} — ${report.status === "unsupported-by-agent" ? "discovery is not supported by this adapter" : "discovery failed"}`);
+      }
+      discovered = logicalMcpConnections(discoveryReports, ctx);
+    };
+    refreshDiscovery();
+    while (discovered.length === 0 && integrationPrompts.missingMcpAction) {
+      const product = String(ctx.adapterCatalog[selectedAgents[0]!]?.product ?? selectedAgents[0]);
+      const missingAction = await integrationPrompts.missingMcpAction(product);
+      if (missingAction === "continue") break;
+      if (missingAction === "back") throw new JourneyRestartError("Integration step requested back navigation.");
+      if (missingAction === "configure-native") {
+        deps.out(`Configure the MCP through ${product} in another terminal. Poimen will not install, authenticate, or configure it.`);
+        continue;
+      }
+      refreshDiscovery();
+    }
+    if (integrationPrompts.discoveredConnections) {
+      if (discovered.length) {
+        selectedConnectionIds = await integrationPrompts.discoveredConnections(
+          discovered,
+          Object.keys(base.project.integrations?.connections ?? {}),
+        );
+      }
+    } else {
+      while (true) {
+        integrationInputs.push(await collectIntegrationConfiguration(
+          ctx, selectedAgents, integrationPrompts, false, base.project, base.local,
+        ));
+        if (!await integrationPrompts.addAnother(false)) break;
+      }
     }
   } else {
     deps.out("Optional integrations skipped. Configure later:  poimen config --integration");
@@ -325,9 +366,13 @@ async function runSetupWizard(
     "Preparing and validating consolidated setup plan",
     () => {
       const repos = composeRepoRegistrations(prepared.target, prepared.ns, prepared.plan, registrationInputs);
-      const integrations = composeIntegrationConfiguration(
-        ctx, prepared.target, prepared.ns, repos.plan, integrationInputs, deps.now(),
-      );
+      const integrations = discovered.length || selectedConnectionIds.length
+        ? composeDiscoveredMcpSelection(
+          prepared.target, prepared.ns, repos.plan, discovered, selectedConnectionIds, discoveryReports,
+        )
+        : composeIntegrationConfiguration(
+          ctx, prepared.target, prepared.ns, repos.plan, integrationInputs, deps.now(),
+        );
       prepared.plan = integrations.plan;
       services.validateConfiguration(prepared);
       validateCompositeWorkspace(prepared, integrations.project, integrations.local);

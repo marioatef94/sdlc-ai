@@ -43,7 +43,13 @@ evidence: []                   # paths/commands that ground the claims
 
 <!-- The feature knowledge itself. Every claim grounded in evidence
      (frontmatter evidence list); UNKNOWN facts are questions for a human,
-     never guesses. -->
+     never guesses.
+
+     For the architecture category only, include a focused Mermaid component or flow
+     diagram when evidence-backed topology or a meaningful multi-step flow is materially
+     clearer visually. Do not force Mermaid into business, testing, operations, or
+     contracts knowledge unless that content genuinely contains a topology or flow.
+     Keep CONFIRMED, INFERRED, and UNKNOWN qualifications outside the diagram. -->
 
 ## Known gaps
 

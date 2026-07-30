@@ -1,44 +1,57 @@
 import { emitDataTable } from "../data-table.js";
 
-/**
- * Integration state view. The seven-state internal model is summarized into
- * two orthogonal columns: POLICY (the tracked capability policy) and
- * CONNECTION (the machine-local binding verification evidence).
- */
 interface IntegrationViewRow {
-  capability: string;
-  provider: string;
+  connection: string;
+  classification: string;
   agent: string;
   policy: string;
-  connection: string;
+  availability: string;
 }
 
-function connectionLabel(status: unknown): string {
-  if (status === "passed" || status === "verified") return "Verified";
-  if (status === "failed") return "Failed";
-  return "Pending";
+function legacyConnectionLabel(status: unknown): string {
+  if (status === "passed" || status === "verified") return "Verified (legacy)";
+  if (status === "failed") return "Failed (legacy)";
+  return "Pending (legacy)";
 }
 
 export function integrationRows(project: any, local: any): IntegrationViewRow[] {
+  const selected = Object.entries<any>(project?.integrations?.connections ?? {});
+  if (selected.length) {
+    return selected.flatMap(([connectionId, policy]) => {
+      const agents = policy.allowed_agents?.length ? policy.allowed_agents : ["—"];
+      return agents.map((agent: string) => {
+        const native = Object.values<any>(local?.mcp_discovery?.agents?.[agent] ?? {})
+          .find((entry: any) => entry.logical_connection_id === connectionId);
+        return {
+          connection: policy.display_name ?? connectionId,
+          classification: policy.classification ?? "unclassified",
+          agent,
+          policy: policy.enabled ? policy.activation : "Disabled",
+          availability: native?.status ?? "Not discovered",
+        };
+      });
+    });
+  }
+
+  // Explicit compatibility view: legacy records remain readable but are never
+  // presented as discovered or available without native evidence.
   return Object.entries<any>(project?.capabilities ?? {}).flatMap(([capability, policy]) => {
-    const runtime = local?.integrations?.[capability] ?? {};
-    const bindings = Object.entries<any>(runtime.bindings ?? {});
-    const policyLabel = policy.enabled ? "Enabled" : "Disabled";
+    const bindings = Object.entries<any>(local?.integrations?.[capability]?.bindings ?? {});
     if (bindings.length === 0) {
       return [{
-        capability,
-        provider: (policy.providers ?? [policy.provider]).filter(Boolean).join(", ") || "—",
+        connection: capability,
+        classification: (policy.providers ?? [policy.provider]).filter(Boolean).join(", ") || "—",
         agent: (policy.allowed_agents ?? policy.agents ?? []).join(", ") || "—",
-        policy: policyLabel,
-        connection: "Not bound",
+        policy: policy.enabled ? "Enabled" : "Disabled",
+        availability: "Legacy / not discovered",
       }];
     }
     return bindings.map(([agent, binding]) => ({
-      capability,
-      provider: String(binding.provider ?? "—"),
+      connection: capability,
+      classification: String(binding.provider ?? "—"),
       agent,
-      policy: policyLabel,
-      connection: connectionLabel(binding.verification_status),
+      policy: policy.enabled ? "Enabled" : "Disabled",
+      availability: legacyConnectionLabel(binding.verification_status),
     }));
   });
 }
@@ -46,15 +59,15 @@ export function integrationRows(project: any, local: any): IntegrationViewRow[] 
 export function renderIntegrationsTable(project: any, local: any, out: (line: string) => void): void {
   const rows = integrationRows(project, local);
   if (rows.length === 0) {
-    out("No integrations configured.");
-    out("Add integrations:  poimen config --integration");
+    out("No MCP integrations selected for this project.");
+    out("Discover and select MCPs:  poimen config --integration");
     return;
   }
   emitDataTable(rows, [
-    { header: "CAPABILITY", value: (row) => row.capability },
-    { header: "PROVIDER", value: (row) => row.provider },
+    { header: "MCP", value: (row) => row.connection },
+    { header: "CLASSIFICATION", value: (row) => row.classification },
     { header: "AGENT", value: (row) => row.agent },
     { header: "POLICY", value: (row) => row.policy },
-    { header: "CONNECTION", value: (row) => row.connection },
+    { header: "AVAILABILITY", value: (row) => row.availability },
   ], out);
 }
