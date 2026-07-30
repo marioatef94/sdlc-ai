@@ -245,7 +245,7 @@ describe("worker context envelope", () => {
     const withBody = validEnvelope();
     (withBody.selected_knowledge[0] as any).content = "full document body";
     expect(schemas.isValid("context-envelope.schema.json", withBody)).toBe(false);
-    // Return contract is fixed at three lines (PG-015).
+    // Return contract keeps three labeled fields (PG-015); values may wrap.
     const wrongReturn = validEnvelope();
     wrongReturn.output_contract.return_lines = 5 as any;
     expect(schemas.isValid("context-envelope.schema.json", wrongReturn)).toBe(false);

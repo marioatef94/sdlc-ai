@@ -266,7 +266,7 @@ authoring.
 ### CONF-SS-021 — Every worker catalog entry exists
 
 - Purpose: prove every worker catalog contract path resolves and each contract defines
-  its full section set (including the three-line return contract).
+  its full section set (including the three-field return contract).
 - Preconditions: common.
 - Input: `.poimen/workers/catalog.yaml` + the eleven contracts.
 - Expected result: all resolve; all 12 sections + return contract present per contract.

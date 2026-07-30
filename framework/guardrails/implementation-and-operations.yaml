@@ -45,8 +45,8 @@ rules:
     risk: low
 
     rule: >
-      Subagents return at most three lines (STATUS/SUMMARY/DETAILS); detailed
-      findings go to task artifacts.
+      Subagents return concise STATUS/SUMMARY/DETAILS fields; physical wrapping
+      is allowed and detailed findings go to task artifacts.
 
     minimum_enforcement:
       - ADVISORY

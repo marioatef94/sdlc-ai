@@ -68,11 +68,11 @@ Each `.poimen/adapters/<agent-id>/adapter.yaml` describes:
    context overhead.
 10. Native argument-hint support or the documented usage/help fallback.
 
-9. Hooks support.
-10. Model configuration behavior.
-11. Context-loading behavior.
-12. Generated files, exactly as materialization produces them.
-13. Known limitations.
+11. Hooks support.
+12. Model configuration behavior.
+13. Context-loading behavior.
+14. Generated files, exactly as materialization produces them.
+15. Known limitations.
 
 Descriptors contain reusable framework facts only; project or machine facts never
 appear in a descriptor.
@@ -93,16 +93,20 @@ captured version remain machine-local.
 
 ## Shared Semantic Contract
 
-1. Human invocation of each lifecycle phase; no automatic phase transitions.
-2. One phase at a time.
-3. Each phase recommends, but never starts, the next phase.
-4. Durable task artifacts under `.poimen-project/tasks/<task-id>/`.
-5. On-demand integrations per `.poimen/onboarding/verification.md`.
-6. Progressive project-knowledge loading via `knowledge/index.md`.
-7. Honest evidence (`.poimen/governance/evidence-policy.md`).
-8. Independent AI review before human review.
-9. Explicit enforcement status; never claim native enforcement that is not configured.
-10. Credentials only in the agent/provider's native secure storage.
+Adapters preserve, but do not redefine, neutral semantics:
+
+- lifecycle order, human invocation, approvals, and transitions:
+  `.poimen/governance/lifecycle.md`
+- safety, authority, scope, evidence, secrets, deploy/merge, and external-input rules:
+  `.poimen/guardrails/core.yaml`
+- context modes and progressive loading: `.poimen/governance/context-policy.md` and
+  `.poimen/governance/context-discovery.md`
+- evidence classification: `.poimen/governance/evidence-policy.md`
+- workflow-specific behavior: the invoked `.poimen/workflows/<workflow>.md`
+
+An adapter descriptor owns only native behavior and limitations. Generated launchers
+retain concise point-of-action reminders and references; they never become independent
+copies of these neutral contracts.
 
 ## Generated-File Declarations
 

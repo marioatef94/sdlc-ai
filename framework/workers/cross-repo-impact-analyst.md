@@ -77,7 +77,7 @@ found in docs are verified against code where possible, else marked unknown.
 Cross-repo impact section in `analysis.md` or `plan.md`; proposed `contracts[]`
 rows for the manifest.
 
-## Return contract (exactly three lines)
+## Return contract (three concise fields; values may wrap)
 
 ```text
 STATUS: PASS | WARN | BLOCKED

@@ -5,6 +5,7 @@ import { validateScanRequest } from "../src/knowledge/scan-modes.js";
 import { recommendInitialization } from "../src/recommendations/next-step.js";
 import { loadAdapterDescriptor, loadFramework } from "../src/config/framework-loader.js";
 import { buildNamespaceContext } from "../src/framework/namespace.js";
+import { renderTokens } from "../src/framework/paths.js";
 import { renderClaudeSkill } from "../src/rendering/claude-workflow-renderer.js";
 import { renderPortableSkill } from "../src/rendering/portable-skill-renderer.js";
 import { renderGeminiCommand } from "../src/rendering/gemini-command-renderer.js";
@@ -95,19 +96,23 @@ describe("approved product-contract enhancements", () => {
 
   it("materializes lifecycle-sensitive knowledge absence and the complete init decision", () => {
     const ctx = loadFramework();
-    const rendered = renderPortableSkill(ctx, buildNamespaceContext("poimen"), ".poimen/workflows/init.md");
-    expect(rendered).toContain("Knowledge directory not created yet — expected before initialization");
-    expect(rendered).toContain("Knowledge output validation failed: the expected knowledge directory is missing");
-    expect(rendered).toMatch(/Permission, traversal, broken-link, or other accessibility failures are visible failures/);
-    expect(rendered).toContain("1. Approve knowledge");
-    expect(rendered).toContain("2. Review later");
-    expect(rendered).toContain("3. Request revisions");
-    expect(rendered).toMatch(/complete post-write\s+validation before showing any decision menu/);
-    expect(rendered).toContain("meaningful non-empty free-text feedback");
-    expect(rendered).toContain("preserve the previous valid draft");
-    expect(rendered).toContain("$poimen-knowledge-approve");
-    expect(rendered).toContain("/poimen-knowledge-approve");
-    expect(rendered).toMatch(/Do not\s+begin requirements or any other workflow/);
+    const ns = buildNamespaceContext("poimen");
+    const launcher = renderPortableSkill(ctx, ns, ".poimen/workflows/init.md");
+    const contract = renderTokens(ctx.readText("workflows/init.md"), ns, "workflows/init.md");
+    expect(launcher).toContain("Load `.poimen/workflows/init.md` at startup");
+    expect(launcher).not.toContain("Knowledge directory not created yet");
+    expect(contract).toContain("Knowledge directory not created yet — expected before initialization");
+    expect(contract).toContain("Knowledge output validation failed: the expected knowledge directory is missing");
+    expect(contract).toMatch(/Permission, traversal, broken-link, or other accessibility failures are visible failures/);
+    expect(contract).toContain("1. Approve knowledge");
+    expect(contract).toContain("2. Review later");
+    expect(contract).toContain("3. Request revisions");
+    expect(contract).toMatch(/complete post-write\s+validation before showing any decision menu/);
+    expect(contract).toContain("meaningful non-empty free-text feedback");
+    expect(contract).toContain("preserve the previous valid draft");
+    expect(contract).toContain("$poimen-knowledge-approve");
+    expect(contract).toContain("/poimen-knowledge-approve");
+    expect(contract).toMatch(/Do not\s+begin requirements or any other workflow/);
   });
 
   it("renders knowledge approval with default and custom namespaces", () => {
@@ -122,14 +127,16 @@ describe("approved product-contract enhancements", () => {
     expect(claude).toContain("# /poimen-knowledge-approve");
     expect(codex).toContain("Codex: $konovo-knowledge-approve");
     expect(gemini).toContain('name = "konovo-knowledge-approve"');
+    const contract = renderTokens(ctx.readText("workflows/knowledge-approve.md"), konovo, source);
     for (const output of [claude, codex]) {
       expect(output).toContain("repo --id <repo-id>");
       expect(output).toContain("--here");
-      expect(output).toMatch(/exact validated knowledge\s+revision|exact reviewed revision/);
-      expect(output).toMatch(/sibling/i);
-      expect(output).toMatch(/stale, conflicted, changed|stale, or conflicted/);
       expect(output).toMatch(/Do not begin requirements|do not invoke the next phase/i);
+      expect(output).toContain("workflows/knowledge-approve.md");
     }
+    expect(contract).toMatch(/exact validated knowledge\s+revision|exact reviewed revision/);
+    expect(contract).toMatch(/sibling/i);
+    expect(contract).toMatch(/stale, conflicted, changed|stale, or conflicted/);
     expect(gemini).toContain("Treat {{args}} as the human-supplied arguments");
     expect(gemini).toContain(".agents/skills/konovo-knowledge-approve/SKILL.md");
   });

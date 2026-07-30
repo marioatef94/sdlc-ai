@@ -10,6 +10,24 @@ load: skill
 
 Token discipline: load the least context that lets the current phase complete correctly.
 
+## Authoritative ownership
+
+| Concern | Sole authoritative source |
+|---|---|
+| Lifecycle phases, transitions, approvals | `{{paths.runtime}}/governance/lifecycle.md` |
+| Context modes and loading | This file |
+| Candidate discovery and selection | `{{paths.runtime}}/governance/context-discovery.md` |
+| Core safety and human authority | `{{paths.runtime}}/guardrails/core.yaml` |
+| Effective guardrail resolution | `{{paths.runtime}}/guardrails/selection.md` |
+| Guardrail distribution | `{{paths.runtime}}/guardrails/injection.md` |
+| Workflow behavior | The invoked `{{paths.runtime}}/workflows/<workflow>.md` |
+| Agent-native behavior and limitations | The selected adapter's `adapter.yaml` |
+| Startup navigation | `AGENTS.md` |
+| Claude startup bridge | `CLAUDE.md` |
+
+Renderers and adapter-native launchers reference these sources; they do not become
+independent policy owners.
+
 ## Context modes
 
 {{namespace.display_name}} supports two context modes, selected in
@@ -66,7 +84,7 @@ the next validated init or approval write migrates it to `conflicted`; relations
 | skill | Governance/roles/profiles loaded by the active phase skill | `lifecycle.md`, role files |
 | task-only | Task artifacts for the current task; load the manifest first, then only what the phase consumes | `{{paths.project}}/tasks/<id>/` |
 | integration-isolated | External-system content fetched by an integration subagent, distilled into an artifact once — the parent never ingests raw payloads | tracker items, PR threads, logs |
-| subagent | Scoped context given to a subagent; results return as three lines + artifact | validators, evidence runners |
+| subagent | Scoped context given to a subagent; results return as concise STATUS/SUMMARY/DETAILS fields + artifact | validators, evidence runners |
 
 Mode sensitivity: `always`, `skill`, and `task-only` load identically in every context
 mode; `on-demand` and `path/topic-scoped` selection tightens under `cost-optimized`
@@ -78,14 +96,20 @@ boundaries, independent of mode.
 - Never bulk-load `{{paths.project}}/knowledge/**` or `{{paths.runtime}}/governance/**`.
 - External sources (tracker items, remote repos, logs) are fetched once, distilled into
   the task artifact, and reread from the artifact thereafter.
-- More than 2 business-domain docs needed at once → scope smell; raise it.
+- Prefer the smallest relevant set of business-domain documents. Load more when needed
+  for correctness, record why they were selected, and raise materially broad context
+  as a possible scope concern.
 - Durable conclusions go to artifacts, not conversation ("artifact-first communication").
-- Subagents return **exactly three lines** (STATUS / SUMMARY / DETAILS) with detailed
-  findings written to the task artifact. Exceptions (still concise): security
-  vulnerabilities, data-loss risk, likely production impact, direct requirement
-  conflicts, evidence unsavable elsewhere.
+- Subagents return concise **STATUS / SUMMARY / DETAILS** fields; physical wrapping is
+  allowed. Detailed findings belong in the task artifact. Include additional inline
+  detail only for security vulnerabilities, data-loss risk, likely production impact,
+  direct requirement conflicts, or evidence that cannot be saved elsewhere.
 
-## Context-utilization behavior (governance guidance, not a native agent limit)
+## Context-utilization behavior (guidance, not observed agent state)
+
+Use a measured percentage only when the active agent exposes a reliable measurement.
+Otherwise label any value **estimated**, or report utilization **unavailable**. The
+thresholds below are planning guidance, never evidence that utilization was observed.
 
 | Utilization | Behavior |
 |---|---|

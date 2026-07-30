@@ -49,7 +49,7 @@ Without credentials or approval: classify affected scenarios `AUTOMATABLE_WITH_S
 
 ## Context-loading policy
 
-Cloud evidence is collected by an isolated subagent; the parent receives the three-line
+Cloud evidence is collected by an isolated subagent; the parent receives the three-field
 result plus the curated artifact section.
 
 ## Security & error behavior

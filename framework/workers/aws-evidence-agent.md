@@ -79,7 +79,7 @@ referenced by name/ARN, never copied into artifacts.
 
 Curated cloud-evidence rows in `testing.md` (or `review.md`), with raw-log references.
 
-## Return contract (exactly three lines)
+## Return contract (three concise fields; values may wrap)
 
 ```text
 STATUS: PASS | WARN | BLOCKED

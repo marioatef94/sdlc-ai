@@ -32,7 +32,7 @@ export function renderCodexWorker(ctx: FrameworkContext, ns: NamespaceContext, s
   const instructions = [
     `Capability profile: ${catalogEntry.default_capability}. Concrete model mapping is machine-local (${localPath(ns, "config.yaml")}) and never rendered here.`,
     "",
-    "Your reply to the parent is EXACTLY the three-line return contract below; detailed findings go to the designated artifact.",
+    "Reply to the parent with concise STATUS / SUMMARY / DETAILS fields; values may wrap and detailed findings go to the designated artifact.",
     "",
     "Read your CONTEXT ENVELOPE first (provided by the invoking phase — see Inputs) and operate strictly within it: never load the framework tree, bulk knowledge, or the guardrail catalog; request missing context via the escalation protocol instead of self-serving it.",
     "",
@@ -53,7 +53,11 @@ export function renderCodexWorker(ctx: FrameworkContext, ns: NamespaceContext, s
   const lines = [
     `# poimen:generated source=${sourceContract} renderer=codex/worker-rendering`,
     `name = ${JSON.stringify(name)}`,
-    `description = ${JSON.stringify(`${firstSentence(purpose)} Use only in: ${firstSentence(permitted).replace(/\.$/, "")}.`)}`,
+    `description = ${JSON.stringify(renderTokens(
+      `${firstSentence(purpose)} Use only in: ${firstSentence(permitted).replace(/\.$/, "")}.`,
+      ns,
+      sourceContract,
+    ))}`,
     `sandbox_mode = ${JSON.stringify(sandbox)}`,
     `model_reasoning_effort = ${JSON.stringify(effort)}`,
     `developer_instructions = ${tomlMultiline(renderTokens(instructions, ns, sourceContract))}`,

@@ -78,7 +78,7 @@ are findings (PG-014 applies to any embedded external content).
 
 The "Readiness validation" section of `plan.md` (verdict + checklist results).
 
-## Return contract (exactly three lines)
+## Return contract (three concise fields; values may wrap)
 
 ```text
 STATUS: PASS | WARN | BLOCKED

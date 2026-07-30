@@ -80,7 +80,7 @@ not decisions.
 Distilled design record in the invoking phase's artifact (requirements source section,
 plan impact, or testing evidence).
 
-## Return contract (exactly three lines)
+## Return contract (three concise fields; values may wrap)
 
 ```text
 STATUS: PASS | WARN | BLOCKED

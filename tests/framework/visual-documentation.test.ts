@@ -25,13 +25,16 @@ describe("visual documentation contract", () => {
     expect(visual[0]?.desiredContent).not.toContain(".poimen/");
   });
 
-  it("renders init with conditional visualization while preserving gates and stop", () => {
+  it("keeps conditional visualization in the authoritative init contract, not the launcher", () => {
     const ctx = loadFramework();
-    const rendered = renderClaudeSkill(ctx, buildNamespaceContext("poimen"), ".poimen/workflows/init.md");
-    expect(rendered).toContain("governance/visual-documentation.md");
-    expect(rendered).toMatch(/Before analysis|before semantic analysis/i);
-    expect(rendered).toMatch(/After analysis|before writes/i);
-    expect(rendered).toMatch(/Do not\s+begin requirements|never start requirements/i);
+    const launcher = renderClaudeSkill(ctx, buildNamespaceContext("poimen"), ".poimen/workflows/init.md");
+    const contract = ctx.readText("workflows/init.md");
+    expect(launcher).toContain("Load `.poimen/workflows/init.md` at startup");
+    expect(launcher).not.toContain("governance/visual-documentation.md");
+    expect(contract).toContain("governance/visual-documentation.md");
+    expect(contract).toMatch(/Before analysis|before semantic analysis/i);
+    expect(contract).toMatch(/After analysis|before writes/i);
+    expect(contract).toMatch(/Do not\s+begin requirements|never start requirements/i);
   });
 
   it("keeps Mermaid conditional in only the affected templates", () => {

@@ -108,22 +108,23 @@ describe("poimen config", () => {
     expect(skill.startsWith("---\n")).toBe(true);
     expect(skill).toContain("disable-model-invocation: true");
     expect(skill).toContain("## Stop condition");
-    expect(skill).toContain("## Prohibited actions");
-    expect(skill).toContain("phase_result");
+    expect(skill).toContain("Load `.poimen/workflows/plan.md` at startup");
+    expect(skill).not.toContain("## Prohibited actions");
+    expect(skill).not.toContain("phase_result");
     const initSkill = fs.readFileSync(path.join(r, ".claude/skills/poimen-init/SKILL.md"), "utf8");
-    expect(initSkill).toContain("repo --id <registered-repo-id>");
     expect(initSkill).toContain('argument-hint: "[repo --id <repo-id> | --here] --scan <mode> [mode options]"');
-    expect(initSkill).toContain("--feature <name>");
-    expect(initSkill).toContain("## MCP readiness");
-    expect(initSkill).toContain("## Recommended next step");
-    expect(initSkill).toContain("Two independent human confirmations");
-    expect(initSkill).toContain("exact cross-location mutation plan");
-    expect(initSkill).toContain("No duplicated detailed knowledge");
-    expect(initSkill).toContain("start requirements");
-    expect(initSkill).toContain("Approve knowledge");
-    expect(initSkill).toContain("Review later");
-    expect(initSkill).toContain("Request revisions");
-    // Workers carry the three-line return contract and untrusted-input handling.
+    expect(initSkill).toContain("begin requirements");
+    expect(initSkill).not.toContain("## MCP readiness");
+    const initContract = fs.readFileSync(path.join(r, ".poimen/workflows/init.md"), "utf8");
+    expect(initContract).toContain("repo --id <registered-repo-id>");
+    expect(initContract).toContain("--feature <name>");
+    expect(initContract).toContain("Two independent human confirmations");
+    expect(initContract).toContain("exact cross-location mutation plan");
+    expect(initContract).toContain("No duplicated detailed knowledge");
+    expect(initContract).toContain("Approve knowledge");
+    expect(initContract).toContain("Review later");
+    expect(initContract).toContain("Request revisions");
+    // Workers carry the three-field return contract and untrusted-input handling.
     const worker = fs.readFileSync(path.join(r, ".claude/agents/integrations/atlassian-context-agent.md"), "utf8");
     expect(worker).toContain("STATUS:");
     expect(worker).toContain("## Untrusted-input handling");
@@ -135,7 +136,8 @@ describe("poimen config", () => {
     expect(addSkill).toContain("disable-model-invocation: true");
     const addGuardrail = fs.readFileSync(path.join(r, ".claude/skills/poimen-add-guardrail/SKILL.md"), "utf8");
     expect(addGuardrail).toContain("Poimen project maintenance (add-guardrail)");
-    expect(addGuardrail).toContain("PG-018");
+    expect(addGuardrail).toContain("workflows/add-guardrail.md");
+    expect(fs.readFileSync(path.join(r, ".poimen/workflows/add-guardrail.md"), "utf8")).toContain("PG-018");
   });
 
   it("apply generates OpenAI Codex files under .codex and shared .agents skills", async () => {
@@ -170,8 +172,8 @@ describe("poimen config", () => {
     const skill = fs.readFileSync(path.join(r, ".agents/skills/poimen-plan/SKILL.md"), "utf8");
     expect(skill).toContain("Codex: $poimen-plan");
     expect(skill).toContain("Slash-command agents: /poimen-plan");
-    expect(skill).toContain("Do not auto-start this workflow from another workflow.");
-    expect(skill).toContain("## MCP readiness");
+    expect(skill).toContain("Confirm this workflow was human-invoked");
+    expect(skill).not.toContain("## MCP readiness");
     const init = fs.readFileSync(path.join(r, ".agents/skills/poimen-init/SKILL.md"), "utf8");
     expect(init).toContain("## Usage");
     expect(init).toContain("<poimen-init> --help");

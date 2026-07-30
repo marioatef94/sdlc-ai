@@ -316,7 +316,7 @@ generated_files:
     removal_strategy: remove-owned-file
     verification:
       - read-only tools allowlist
-      - three-line return contract documented
+      - three-field return contract documented
   - path: .claude/agents/core/readiness-validator.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
@@ -327,7 +327,7 @@ generated_files:
     removal_strategy: remove-owned-file
     verification:
       - read-only tools allowlist
-      - three-line return contract documented
+      - three-field return contract documented
   - path: .claude/agents/core/evidence-runner.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
@@ -338,7 +338,7 @@ generated_files:
     removal_strategy: remove-owned-file
     verification:
       - non-destructive execution boundary documented
-      - three-line return contract documented
+      - three-field return contract documented
   - path: .claude/agents/core/independent-reviewer.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
@@ -349,7 +349,7 @@ generated_files:
     removal_strategy: remove-owned-file
     verification:
       - read-only tools allowlist
-      - three-line return contract documented
+      - three-field return contract documented
   - path: .claude/agents/core/external-repo-explorer.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
@@ -360,7 +360,7 @@ generated_files:
     removal_strategy: remove-owned-file
     verification:
       - read-only tools allowlist
-      - three-line return contract documented
+      - three-field return contract documented
   - path: .claude/agents/core/cross-repo-impact-analyst.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
@@ -371,7 +371,7 @@ generated_files:
     removal_strategy: remove-owned-file
     verification:
       - read-only tools allowlist
-      - three-line return contract documented
+      - three-field return contract documented
   - path: .claude/agents/integrations/atlassian-context-agent.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
@@ -383,7 +383,7 @@ generated_files:
     verification:
       - named MCP reference only; never inline credentials
       - untrusted-input handling documented
-      - three-line return contract documented
+      - three-field return contract documented
   - path: .claude/agents/integrations/github-repo-agent.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
@@ -395,7 +395,7 @@ generated_files:
     verification:
       - named MCP reference only; never inline credentials
       - untrusted-input handling documented
-      - three-line return contract documented
+      - three-field return contract documented
   - path: .claude/agents/integrations/aws-evidence-agent.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
@@ -407,7 +407,7 @@ generated_files:
     verification:
       - read-only operation boundary documented
       - untrusted-input handling documented
-      - three-line return contract documented
+      - three-field return contract documented
   - path: .claude/agents/integrations/figma-design-agent.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
@@ -419,7 +419,7 @@ generated_files:
     verification:
       - named MCP reference only; never inline credentials
       - untrusted-input handling documented
-      - three-line return contract documented
+      - three-field return contract documented
   - path: .claude/agents/integrations/playwright-test-agent.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
@@ -431,7 +431,7 @@ generated_files:
     verification:
       - environment-policy boundary documented
       - untrusted-input handling documented
-      - three-line return contract documented
+      - three-field return contract documented
 known_limitations:
   - Does not read AGENTS.md natively; requires the @AGENTS.md import in CLAUDE.md.
   - Permission rules are prefix-matched and bypassable; not a security boundary.

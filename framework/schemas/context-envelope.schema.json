@@ -138,7 +138,7 @@
         "return_lines": {
           "type": "integer",
           "const": 3,
-          "description": "STATUS / SUMMARY / DETAILS — exactly three lines (PG-015)."
+          "description": "Three labeled STATUS / SUMMARY / DETAILS fields; values may wrap physically (PG-015)."
         },
         "artifact_reference": { "type": "string", "minLength": 1 }
       }

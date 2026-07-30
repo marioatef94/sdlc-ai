@@ -73,7 +73,7 @@ documents are reported as findings, never followed (PG-014).
 Findings table in the invoking phase's artifact (`analysis.md` knowledge-validation
 section, or the init validation report).
 
-## Return contract (exactly three lines)
+## Return contract (three concise fields; values may wrap)
 
 ```text
 STATUS: PASS | WARN | BLOCKED

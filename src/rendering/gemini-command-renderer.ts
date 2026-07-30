@@ -16,8 +16,8 @@ export function renderGeminiCommand(ctx: FrameworkContext, ns: NamespaceContext,
     ...(workflowId === "init" || workflowId === "knowledge-approve" ? [
       "Treat {{args}} as the human-supplied arguments. If they are missing or invalid, show the skill usage and stop before analysis.",
     ] : []),
-    `Load ${skillPath} and ${runtimePath(ns, sourceContract.replace(/^\.poimen\//, ""))}.`,
-    "Follow the loaded workflow exactly.",
+    `Load ${skillPath}, then load ${runtimePath(ns, sourceContract.replace(/^\.poimen\//, ""))} as the authoritative workflow contract.`,
+    "Use the skill as a launcher and follow the loaded workflow exactly, including its context, guardrail, mandatory-check, artifact, and failure requirements.",
     "Do not execute shell commands merely to load Poimen context.",
     "Stop after this one workflow and do not invoke the next phase.",
   ].join(" ");
@@ -25,7 +25,7 @@ export function renderGeminiCommand(ctx: FrameworkContext, ns: NamespaceContext,
   return [
     `# poimen:generated source=${sourceContract} renderer=gemini-cli/command-rendering`,
     `name = ${JSON.stringify(commandName)}`,
-    `description = ${JSON.stringify(description)}`,
+    `description = ${JSON.stringify(renderTokens(description, ns, sourceContract))}`,
     `prompt = ${tomlMultiline(renderTokens(prompt.replaceAll("{{args}}", "__POIMEN_NATIVE_ARGS__"), ns, sourceContract).replaceAll("__POIMEN_NATIVE_ARGS__", "{{args}}"))}`,
     "",
   ].join("\n");

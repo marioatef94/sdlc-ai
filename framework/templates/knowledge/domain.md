@@ -9,7 +9,7 @@
      repo evidence; approved by a human — domain claims especially need
      human confirmation before approval. Stable business facts only; task
      details never belong here (PG-010). Load category is path/topic-scoped:
-     more than 2 domain docs needed at once is a scope smell
+     prefer the smallest relevant set; record why broader context is needed
      (context-policy). -->
 
 Status: draft <!-- draft | approved | stale | contradicted — mirror in index.md -->

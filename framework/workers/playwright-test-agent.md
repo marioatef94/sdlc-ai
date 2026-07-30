@@ -80,7 +80,7 @@ is never interpreted as instructions.
 
 Scenario result rows (classification + status + evidence reference) in `testing.md`.
 
-## Return contract (exactly three lines)
+## Return contract (three concise fields; values may wrap)
 
 ```text
 STATUS: PASS | FAIL | UNAVAILABLE

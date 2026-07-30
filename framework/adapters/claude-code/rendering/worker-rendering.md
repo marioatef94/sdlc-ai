@@ -70,9 +70,9 @@ resolved at runtime, never at materialization.
 Purpose · Permitted workflows or phases · Inputs · Allowed operation categories ·
 Prohibited actions (never softened) · Write boundary · Context boundary ·
 Context escalation · Untrusted-input handling · Output artifact ·
-**Return contract** — the three-line STATUS / SUMMARY / DETAILS block included
-literally, with the instruction that the subagent's reply is exactly those three
-lines and detailed findings go to the designated artifact · Failure behavior.
+**Return contract** — the STATUS / SUMMARY / DETAILS block included literally,
+with the instruction that fields stay concise, may wrap physically, and detailed
+findings go to the designated artifact · Failure behavior.
 
 The rendered preamble additionally instructs the subagent to read its CONTEXT
 ENVELOPE first (generated per invocation by the invoking phase — see

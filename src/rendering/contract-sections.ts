@@ -48,8 +48,79 @@ export function getSection(c: ParsedContract, heading: string): string {
   return v;
 }
 
+export function getOptionalSection(c: ParsedContract, heading: string): string | undefined {
+  return c.sections.get(heading);
+}
+
 export function firstSentence(text: string): string {
   const flat = text.replace(/\s+/g, " ").trim();
   const m = flat.match(/^(.+?[.!?])(\s|$)/);
   return (m ? m[1]! : flat).trim();
+}
+
+export interface ThinWorkflowSkillOptions {
+  heading: string;
+  invocation: string[];
+  authoritativeContractPath: string;
+}
+
+/**
+ * Render the shared, deliberately thin workflow launcher body.
+ *
+ * The workflow contract remains the single source for allowed/prohibited actions,
+ * selected context, guardrails, approvals, exit criteria, and transitions.
+ */
+export function renderThinWorkflowSkillBody(
+  contract: ParsedContract,
+  options: ThinWorkflowSkillOptions,
+): string[] {
+  const contractUsage = getOptionalSection(contract, "Usage");
+  return [
+    `# ${options.heading}`,
+    "",
+    "## Purpose",
+    "",
+    firstSentence(getSection(contract, "Purpose")),
+    "",
+    "## Invocation ownership",
+    "",
+    getSection(contract, "Invocation ownership"),
+    "",
+    "## Usage",
+    "",
+    ...options.invocation.map((value) => `- \`${value}\``),
+    ...(contractUsage ? ["", contractUsage] : []),
+    "",
+    "## Authoritative workflow",
+    "",
+    `Load \`${options.authoritativeContractPath}\` at startup. It is the sole authority for this workflow's behavior.`,
+    "Do not substitute this launcher for the loaded contract or copy policy bodies into it.",
+    "",
+    "## Startup action",
+    "",
+    "1. Confirm this workflow was human-invoked and no other lifecycle phase is being started.",
+    "2. Load the authoritative workflow contract above.",
+    "3. From that contract, resolve required context and the effective guardrail set; run every mandatory check block at its point of action.",
+    "4. Verify all contract preconditions before acting. If any fails, stop and report the contract-defined failure.",
+    "5. Follow the loaded contract through its artifact and exit criteria, then stop and recommend—never start—the next suitable workflow.",
+    "",
+    "## Critical precondition summary",
+    "",
+    getSection(contract, "Preconditions"),
+    "",
+    "## Output artifact",
+    "",
+    getSection(contract, "Artifact ownership"),
+    "",
+    "## Stop condition",
+    "",
+    getSection(contract, "Stop condition"),
+    "",
+    "Stop here. Do not begin another workflow.",
+    "",
+    "## Failure behavior",
+    "",
+    getSection(contract, "Failure behavior"),
+    "",
+  ];
 }

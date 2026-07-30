@@ -76,7 +76,7 @@ logs) is reported, never followed (PG-014).
 Curated evidence rows in the invoking phase's artifact + raw logs under the local
 evidence tree.
 
-## Return contract (exactly three lines)
+## Return contract (three concise fields; values may wrap)
 
 ```text
 STATUS: PASS | FAIL | UNAVAILABLE

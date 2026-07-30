@@ -69,7 +69,7 @@ write_boundaries: []              # exactly where the worker may write;
                                   # permanent knowledge is never listed (PG-010)
 
 output_contract:
-  return_lines: 3                 # STATUS / SUMMARY / DETAILS (PG-015)
+  return_lines: 3                 # three labeled fields; values may wrap (PG-015)
   artifact_reference: ""          # where detailed findings go
 
 escalation:

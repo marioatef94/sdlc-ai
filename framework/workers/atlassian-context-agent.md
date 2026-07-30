@@ -80,7 +80,7 @@ human as findings and never followed.
 
 Distilled source record in `requirements.md` (or the invoking phase's artifact).
 
-## Return contract (exactly three lines)
+## Return contract (three concise fields; values may wrap)
 
 ```text
 STATUS: PASS | WARN | BLOCKED
