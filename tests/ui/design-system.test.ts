@@ -28,7 +28,7 @@ describe("CLI design system", () => {
 
   it("preserves display-name acronyms and switches to vertical narrow output", () => {
     const rows = [
-      { id: "apollo-external-api", name: "Apollo External API", type: "Service", binding: "Available" },
+      { id: "apollo-external-api", name: "Apollo External API", type: "Backend service", binding: "Available" },
       { id: "partner-portal-fe", name: "Partner Portal FE", type: "Web application", binding: "Available" },
     ];
     const columns = [

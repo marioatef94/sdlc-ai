@@ -17,9 +17,12 @@ import {
 } from "./repo-binding.js";
 
 export const repoTypeChoices = [
-  { value: "service", label: "Service" },
+  { value: "service", label: "Backend service" },
+  { value: "api-gateway", label: "API gateway" },
   { value: "web-application", label: "Web application" },
   { value: "mobile-application", label: "Mobile application" },
+  { value: "desktop-application", label: "Desktop application" },
+  { value: "cli-tooling", label: "CLI/tooling" },
   { value: "library", label: "Library/package" },
   { value: "infrastructure", label: "Infrastructure" },
   { value: "design-system", label: "Design system" },

@@ -6,6 +6,7 @@ import {
   inferRepoRegistrationDefaults,
   prepareRepoRegistrations,
   repoTypeChoices,
+  type RepoType,
 } from "../../src/workspace/repo-registration.js";
 import { cleanup, makeRepo, snapshot } from "../helpers.js";
 
@@ -149,6 +150,25 @@ describe("shared workspace repo registration", () => {
     expect(docs.local.repo_connections).toEqual({});
   });
 
+  it.each([
+    ["api-gateway", "Gateway"],
+    ["desktop-application", "Desktop"],
+    ["cli-tooling", "CLI"],
+  ] as const)("accepts and persists the new %s repo type", (repoType, displayName) => {
+    const control = makeRepo(); dirs.push(control);
+    const source = gitRepo(displayName);
+    const docs = workspaceDocuments();
+
+    const prepared = prepareRepoRegistrations(control, docs.project, docs.local, [{
+      path: source,
+      id: `source-${repoType}`,
+      displayName,
+      repoType: repoType as RepoType,
+    }]);
+
+    expect(prepared.project.workspace.repos[0]?.classification.repo_type).toBe(repoType);
+  });
+
   it("does not modify or initialize registered repo source", () => {
     const control = makeRepo(); dirs.push(control);
     const source = gitRepo("Source");
@@ -170,8 +190,11 @@ describe("shared workspace repo registration", () => {
   it("uses a conservative UI vocabulary without changing the schema into an enum", () => {
     expect(repoTypeChoices.map((choice) => choice.value)).toEqual([
       "service",
+      "api-gateway",
       "web-application",
       "mobile-application",
+      "desktop-application",
+      "cli-tooling",
       "library",
       "infrastructure",
       "design-system",
@@ -179,5 +202,13 @@ describe("shared workspace repo registration", () => {
       "monolith",
       "unspecified",
     ]);
+    expect(Object.fromEntries(repoTypeChoices.map((choice) => [choice.value, choice.label]))).toMatchObject({
+      service: "Backend service",
+      "api-gateway": "API gateway",
+      "desktop-application": "Desktop application",
+      "cli-tooling": "CLI/tooling",
+      infrastructure: "Infrastructure",
+      "design-system": "Design system",
+    });
   });
 });

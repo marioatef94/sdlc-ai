@@ -90,7 +90,7 @@ Human-readable collections use real headers. The registered-repo table is:
 
 ```text
 REPO ID                 NAME                   TYPE               BINDING
-apollo-external-api     Apollo External API    Service            Available
+apollo-external-api     Apollo External API    Backend service    Available
 partner-portal-fe       Partner Portal FE      Web application    Available
 
 2 repos

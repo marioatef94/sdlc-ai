@@ -206,9 +206,12 @@ Initial repo type choices:
 
 | Machine value | Label |
 |---|---|
-| `service` | Service |
+| `service` | Backend service |
+| `api-gateway` | API gateway |
 | `web-application` | Web application |
 | `mobile-application` | Mobile application |
+| `desktop-application` | Desktop application |
+| `cli-tooling` | CLI/tooling |
 | `library` | Library/package |
 | `infrastructure` | Infrastructure |
 | `design-system` | Design system |
@@ -317,7 +320,7 @@ Claude Code        Yes        Available       Verified
 OpenAI Codex       Yes        Available       Verified
 
 REPO ID                 NAME                   TYPE               BINDING
-apollo-external-api     Apollo External API    Service            Available
+apollo-external-api     Apollo External API    Backend service    Available
 partner-portal-fe       Partner Portal FE      Web application    Available
 
 2 repos

@@ -372,7 +372,7 @@ Conflicts (recorded, not silently resolved; smallest correction recommended):
 |---|---|---|---|---|
 | K1 | `CLI_DESIGN_SYSTEM.md` §6 vs D-017 + implementation | Doc step model: Framework/Workspace/Agents/Repos/Review/Apply (no Integrations); implemented: Namespace/Workspace/Agents/Repos/Integrations/Review-and-apply | D-017 (accepted, tested) | Update doc §6 |
 | K2 | Doc §9 vs `TABLE_HEADERS` + tests | Doc: agents `ENABLED/AVAILABILITY/VERIFICATION`, workspace `CONTROL REPO/STATUS`, integrations `STATE/VERIFICATION`, models `MODEL/SOURCE`; impl: merged `STATUS` columns, `NAMESPACE`, `AGENTS/STATUS`, `RESOLVED MODEL/REASON` | Tests pin impl, but doc's split columns are better UX | Adopt doc-style split columns (§15), update tests + doc together |
-| K3 | Doc §4 repo types vs `repoTypeChoices` | Doc lists `desktop-application`, `other`; impl has `unspecified`, no desktop | Implementation | Update doc table |
+| K3 | Repo-type vocabulary drift | Resolved: implementation and the design-system table include desktop applications and retain `unspecified` as the compatible fallback | Implementation | Keep the shared choice list authoritative |
 | K4 | Doc §6 "update line in place" vs `progress.ts` | Not implemented | Implementation works; doc overpromises | Doc notes two-line mode as the accepted baseline (Option B restores in-place) |
 | K5 | Doc §10 "Tracked/Local-only" grouped preview vs flat single table | Doc | Doc is right; implement grouping (C1) |
 | K6 | D-004 (agents: Claude, Codex) vs 5-adapter catalog | Catalog | Log a superseding decision line in D-004 or new D-entry |
