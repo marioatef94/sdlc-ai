@@ -107,45 +107,137 @@ export function validateKnowledgeTree(
     validateLinks(files, knowledgeRoot, errors);
     return finish(repoId, layout, scanMode, coverage, files, errors, warnings);
   }
-  if (layout !== "feature-oriented") {
+  if (layout !== "feature-oriented" && layout !== "repo-feature-oriented") {
     errors.push(`knowledge/index.md: unsupported layout \"${layout ?? "missing"}\"`);
   }
 
-  const systemFiles = ["system/overview.md", "system/architecture.md"];
-  for (const relativePath of systemFiles) {
-    const file = files.find((candidate) => candidate.relativePath === relativePath);
-    if (!file) {
-      errors.push(`knowledge/${relativePath}: required system document missing`);
+  for (const file of files.filter((candidate) => candidate.relativePath.startsWith("system/"))) {
+    if (!["system/overview.md", "system/architecture.md"].includes(file.relativePath)) {
+      errors.push(`knowledge/${file.relativePath}: unsupported system document`);
       continue;
     }
     validateDocumentMetadata(file, errors, false);
   }
 
-  const servicesDir = path.join(knowledgeRoot, "services");
-  const serviceDirs = fs.existsSync(servicesDir)
-    ? fs.readdirSync(servicesDir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort()
-    : [];
-  const declaredServices = Array.isArray(rootMeta.services)
-    ? rootMeta.services
-      .map((entry: unknown) => typeof entry === "string" ? entry : stringValue((entry as any)?.id))
-      .filter((entry: string | null): entry is string => entry !== null)
-    : [];
-  if (!serviceDirs.length) errors.push("knowledge/services: at least one human-confirmed service is required");
-  for (const service of serviceDirs) {
-    if (!declaredServices.includes(service)) errors.push(`knowledge/index.md: service \"${service}\" is not declared in frontmatter services`);
-    validateService(service, files, scanMode, errors, warnings);
+  if (layout === "repo-feature-oriented") {
+    validateRepoFeatures(files, rootMeta, scanMode, errors, warnings);
+    validateAggregateStatuses(rootMeta, files, [], errors);
+  } else if (layout === "feature-oriented") {
+    warnings.push("knowledge/index.md: service-oriented feature layout remains supported for compatibility but is not canonical for new initialization");
+    const servicesDir = path.join(knowledgeRoot, "services");
+    const serviceDirs = fs.existsSync(servicesDir)
+      ? fs.readdirSync(servicesDir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort()
+      : [];
+    const declaredServices = Array.isArray(rootMeta.services)
+      ? rootMeta.services
+        .map((entry: unknown) => typeof entry === "string" ? entry : stringValue((entry as any)?.id))
+        .filter((entry: string | null): entry is string => entry !== null)
+      : [];
+    if (!serviceDirs.length) errors.push("knowledge/services: at least one human-confirmed service is required");
+    for (const service of serviceDirs) {
+      if (!declaredServices.includes(service)) errors.push(`knowledge/index.md: service \"${service}\" is not declared in frontmatter services`);
+      validateService(service, files, scanMode, errors, warnings);
+    }
+    for (const service of declaredServices) {
+      if (!serviceDirs.includes(service)) errors.push(`knowledge/index.md: declared service \"${service}\" has no service directory`);
+    }
+    validateAggregateStatuses(rootMeta, files, serviceDirs, errors);
   }
-  for (const service of declaredServices) {
-    if (!serviceDirs.includes(service)) errors.push(`knowledge/index.md: declared service \"${service}\" has no service directory`);
-  }
-
-  validateAggregateStatuses(rootMeta, files, serviceDirs, errors);
   validateLinks(files, knowledgeRoot, errors);
   if (approvalReady && files.some((file) => file.metadata?.status === "conflicted")) {
     errors.push("knowledge: unresolved conflicted items block approval-ready validation");
   }
 
   return finish(repoId, layout, scanMode, coverage, files, errors, warnings);
+}
+
+function validateRepoFeatures(
+  files: ParsedKnowledgeFile[],
+  rootMeta: Record<string, any>,
+  scanMode: string | null,
+  errors: string[],
+  warnings: string[],
+): void {
+  const documentsByCategory = new Map<KnowledgeCategory, ParsedKnowledgeFile[]>();
+  for (const category of KNOWLEDGE_CATEGORIES) documentsByCategory.set(category, []);
+
+  for (const file of files) {
+    if (file.relativePath === "index.md" || file.relativePath.startsWith("system/")) continue;
+    const segments = file.relativePath.split("/");
+    const category = segments[0]!;
+    if (!KNOWLEDGE_CATEGORIES.includes(category as KnowledgeCategory)) {
+      errors.push(`knowledge/${file.relativePath}: unsupported knowledge category \"${category}\"`);
+      continue;
+    }
+    if (segments.length !== 2) {
+      errors.push(`knowledge/${file.relativePath}: feature documents must live directly under their category directory`);
+      continue;
+    }
+    documentsByCategory.get(category as KnowledgeCategory)!.push(file);
+    validateDocumentMetadata(file, errors, true, undefined, category);
+  }
+
+  validateCategoryCoverage("knowledge/index.md", rootMeta, documentsByCategory, scanMode, errors, warnings);
+  const rootBody = files.find((candidate) => candidate.relativePath === "index.md")?.body ?? "";
+  for (const documents of documentsByCategory.values()) {
+    for (const file of documents) {
+      const referenceCount = countRootReferences(rootBody, file.relativePath);
+      if (referenceCount === 0) errors.push(`knowledge/index.md: feature document \"${file.relativePath}\" is not indexed`);
+      if (referenceCount > 1) errors.push(`knowledge/index.md: feature document \"${file.relativePath}\" is indexed more than once`);
+    }
+  }
+}
+
+function validateCategoryCoverage(
+  indexLabel: string,
+  metadata: Record<string, any>,
+  documentsByCategory: Map<KnowledgeCategory, ParsedKnowledgeFile[]>,
+  scanMode: string | null,
+  errors: string[],
+  warnings: string[],
+): void {
+  const coverageEntries = Array.isArray(metadata.category_coverage)
+    ? metadata.category_coverage as CoverageEntry[]
+    : [];
+  const coverageByCategory = new Map(coverageEntries.map((entry) => [entry.category, entry]));
+  if (scanMode === "full") {
+    for (const category of KNOWLEDGE_CATEGORIES) {
+      const entry = coverageByCategory.get(category);
+      if (!entry) {
+        errors.push(`${indexLabel}: full scan must account for category \"${category}\"`);
+      }
+    }
+  }
+  for (const entry of coverageEntries) {
+    if (!KNOWLEDGE_CATEGORIES.includes(entry.category as KnowledgeCategory)) {
+      errors.push(`${indexLabel}: unsupported coverage category \"${entry.category ?? "missing"}\"`);
+      continue;
+    }
+    if (!["covered", "not-applicable", "unknown"].includes(entry.status ?? "")) {
+      errors.push(`${indexLabel}: category \"${entry.category}\" has invalid coverage status`);
+      continue;
+    }
+    if (entry.status === "covered" && !(documentsByCategory.get(entry.category as KnowledgeCategory)?.length)) {
+      errors.push(`${indexLabel}: category \"${entry.category}\" is covered but has no feature document`);
+    }
+    if (entry.status !== "covered") {
+      if (!stringValue(entry.reason)) errors.push(`${indexLabel}: category \"${entry.category}\" requires a coverage reason`);
+      if (!Array.isArray(entry.evidence) || entry.evidence.length === 0) {
+        errors.push(`${indexLabel}: category \"${entry.category}\" requires coverage evidence`);
+      }
+      if (entry.status === "unknown") warnings.push(`${indexLabel}: category \"${entry.category}\" remains unknown`);
+    }
+  }
+}
+
+function countRootReferences(indexBody: string, relativePath: string): number {
+  let count = 0;
+  for (const match of indexBody.matchAll(/(?:\[[^\]]*\]\(([^)]+)\)|`([^`]+\.md)`)/g)) {
+    const raw = (match[1] ?? match[2] ?? "").trim().replace(/^<|>$/g, "").split("#")[0]!
+      .replaceAll("\\", "/").replace(/^\.\//, "");
+    if (raw === relativePath || raw.endsWith(`/knowledge/${relativePath}`)) count += 1;
+  }
+  return count;
 }
 
 function validateService(
@@ -237,7 +329,7 @@ function validateDocumentMetadata(
     return;
   }
   const fields = featureDocument
-    ? ["feature", "service", "category", "status", "trust", "owner", "topic_triggers", "path_triggers", "last_validated", "evidence"]
+    ? ["feature", "category", "status", "trust", "owner", "topic_triggers", "path_triggers", "last_validated", "evidence"]
     : ["status", "trust", "owner", "topic_triggers", "path_triggers", "last_validated", "evidence"];
   for (const field of fields) {
     if (!(field in file.metadata)) errors.push(`${label}: frontmatter field \"${field}\" is required`);
@@ -249,10 +341,14 @@ function validateDocumentMetadata(
     if (!Array.isArray(file.metadata[field])) errors.push(`${label}: frontmatter field \"${field}\" must be an array`);
   }
   if (featureDocument) {
-    if (file.metadata.service !== service) errors.push(`${label}: service metadata must equal \"${service}\"`);
+    if (service !== undefined) {
+      if (!("service" in file.metadata)) errors.push(`${label}: frontmatter field \"service\" is required`);
+      else if (file.metadata.service !== service) errors.push(`${label}: service metadata must equal \"${service}\"`);
+    }
     if (file.metadata.category !== category) errors.push(`${label}: category metadata must match directory \"${category}\"`);
     if (!stringValue(file.metadata.feature)) errors.push(`${label}: feature metadata must be non-empty`);
   }
+  if (!file.body.trim()) errors.push(`${label}: empty placeholder documents are prohibited`);
   validateStatusTrust(label, file.metadata, errors);
 }
 
@@ -292,7 +388,13 @@ function validateAggregateStatuses(
     .filter((file) => file.relativePath.startsWith("system/"))
     .map((file) => file.metadata?.status)
     .filter(isKnowledgeStatus);
-  const expectedRoot = worstStatus([...serviceStatuses, ...systemStatuses]);
+  const repoFeatureStatuses = services.length === 0
+    ? files
+      .filter((file) => KNOWLEDGE_CATEGORIES.some((category) => file.relativePath.startsWith(`${category}/`)))
+      .map((file) => file.metadata?.status)
+      .filter(isKnowledgeStatus)
+    : [];
+  const expectedRoot = worstStatus([...serviceStatuses, ...systemStatuses, ...repoFeatureStatuses]);
   if (expectedRoot && rootMeta.status !== expectedRoot) {
     errors.push(`knowledge/index.md: aggregate status must be \"${expectedRoot}\"`);
   }

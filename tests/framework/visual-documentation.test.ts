@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { loadFramework } from "../../src/config/framework-loader.js";
 import { buildNamespaceContext } from "../../src/framework/namespace.js";
 import { runtimePath } from "../../src/framework/paths.js";
@@ -33,6 +35,7 @@ describe("visual documentation contract", () => {
     );
     for (const template of [
       "templates/knowledge/index.md",
+      "templates/knowledge/data.md",
       "templates/knowledge/system/overview.md",
       "templates/knowledge/system/architecture.md",
       "templates/knowledge/services/service-index.md",
@@ -40,6 +43,15 @@ describe("visual documentation contract", () => {
     ]) {
       expect(entries.filter((entry) => entry.path === runtimePath(ns, template)), template).toHaveLength(1);
     }
+  });
+
+  it("documents explicit init outputs without redundant service nesting", () => {
+    const source = fs.readFileSync(path.join(process.cwd(), "scripts", "docs-lib.mjs"), "utf8");
+    expect(source).toContain('id="init-outputs"');
+    expect(source).toContain("setup</code> installs the generated native init workflow");
+    expect(source).toContain("knowledge/contracts/&lt;feature-id&gt;.md");
+    expect(source).toContain("knowledge/data/&lt;feature-id&gt;.md");
+    expect(source).not.toContain("knowledge/services/&lt;service-id&gt;/&lt;category&gt;");
   });
 
   it("keeps conditional visualization in the authoritative init contract, not the launcher", () => {

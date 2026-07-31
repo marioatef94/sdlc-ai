@@ -1,8 +1,8 @@
 # Domain knowledge: <project-name>
 
 <!-- Reusable framework template — LEGACY FLAT LAYOUT (Layout: flat); new
-     initializations default to feature-oriented knowledge (business/ category
-     under knowledge/services/<service>/) — migration:
+     initializations default to repo-feature-oriented knowledge at
+     knowledge/business/<feature-id>.md — migration:
      {{paths.runtime}}/onboarding/existing-project-migration.md.
      Defines the future generated file
      {{paths.project}}/knowledge/domain.md. Generated (draft) by init from

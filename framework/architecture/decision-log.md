@@ -636,4 +636,30 @@ and conflicts, and returns deterministic artifact hashes plus a semantic content
 Mutable approval/status metadata is excluded from that revision, so human promotion of an
 unchanged draft does not alter what was reviewed. Agent-native init and later approval run
 validation after generation, immediately before approval, and after approval persistence.
+
 The validator never performs source analysis, generates knowledge, or writes files.
+
+## D-033 — Repo-local feature-oriented init output contract
+
+Status: approved
+Date: 2026-07-31
+
+Agent-native init builds and reviews an evidence-driven artifact plan before writing
+knowledge.
+
+New initialization stores detailed feature knowledge directly under
+`knowledge/<category>/<feature-id>.md` because the configured repository is already the
+service/project knowledge boundary. It uses `layout: repo-feature-oriented`.
+
+New initialization does not add `services/<service-id>/` beneath the knowledge root and
+does not generate generic `api-contract.md`, `data-model.md`, or `business-knowledge.md`
+files.
+
+Every planned artifact must exist after generation, and every feature artifact must be
+indexed exactly once. Empty placeholders are prohibited. Missing evidence and bounded
+scan coverage are reported honestly.
+
+Legacy flat and service-oriented layouts remain readable and are never migrated
+implicitly. Migration is explicit and human-approved.
+
+This decision does not change lifecycle order or human approval gates.

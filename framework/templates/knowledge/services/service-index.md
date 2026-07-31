@@ -33,6 +33,9 @@ category_coverage:
 
 # Service knowledge index: <service-id>
 
+> Legacy compatibility template. New initialization uses
+> `layout: repo-feature-oriented` and does not create a service-index tier.
+
 <!-- Reusable framework template — defines the future generated file
      {{paths.project}}/knowledge/services/<service-id>/index.md: the SERVICE
      INDEX, the middle hop of hierarchical discovery

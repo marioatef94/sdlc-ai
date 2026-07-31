@@ -1,8 +1,8 @@
 # Architecture: <project-name>
 
 <!-- Reusable framework template — LEGACY FLAT LAYOUT (Layout: flat).
-     New initializations default to the feature-oriented layout
-     (knowledge/system/** + knowledge/services/**, see
+     New initializations default to the repo-feature-oriented layout
+     (knowledge/system/** + knowledge/<category>/<feature-id>.md, see
      {{paths.runtime}}/governance/context-discovery.md); this flat template
      remains fully supported for repos initialized with it — migration
      path: {{paths.runtime}}/onboarding/existing-project-migration.md.

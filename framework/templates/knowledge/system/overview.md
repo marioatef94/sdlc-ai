@@ -11,7 +11,7 @@ evidence: []
 # System overview: <project-name>
 
 <!-- Reusable framework template — defines the future generated file
-     {{paths.project}}/knowledge/system/overview.md (feature-oriented layout,
+     {{paths.project}}/knowledge/system/overview.md (repo-feature-oriented layout,
      SYSTEM level). Generated (draft) by the init workflow; approved by a
      human. The generated instance does not exist at the framework-source
      stage.
@@ -25,13 +25,13 @@ evidence: []
 <!-- One or two paragraphs: the system's purpose, its users, and the business
      capability it provides. Facts only, each grounded in evidence. -->
 
-## Services and domains
+## Domains and project boundary
 
-<!-- One row per service/domain — must agree with the root index "Services"
-     section. -->
+<!-- List only evidenced domains/components. The repo is already the knowledge
+     boundary, so no nested service index is required. -->
 
-| Service | Responsibility | Source location | Service index |
-|---|---|---|---|
+| Domain/component | Responsibility | Source location |
+|---|---|---|
 
 ## How services relate
 

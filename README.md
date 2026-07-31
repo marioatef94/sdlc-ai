@@ -89,20 +89,41 @@ preview only: it never executes commands or accesses a repository.
 
 ## Repo knowledge
 
-After setup, initialize knowledge from an enabled agent’s native Poimen init skill:
+`poimen setup` installs/materializes the enabled agents' native Poimen workflows. It does
+**not** create `.poimen-project/knowledge/` or generate project knowledge. Invoke init
+explicitly from an enabled agent with a scan mode, for example:
 
 ```text
-<native-poimen-init> repo --id <registered-repo-id>
-<native-poimen-init> --here
+Claude Code: /poimen-init --here --scan full
+Codex:       $poimen-init --here --scan full
 ```
 
 Initialization requires an explicit scan mode: `full`, `business`, `technical`, `feature`,
 `changed`, or `paths`. Missing mode-specific arguments show native usage and stop before
 analysis.
 
-Each adapter renders its own syntax. The skill requires separate default-No confirmations
-before semantic analysis and before writes, validates its outputs, and stops for human
-review.
+Each adapter renders its own syntax; not every agent uses slash commands. Init requires
+separate default-No confirmations before semantic analysis and before writes, validates
+the approved evidence-driven artifact plan against actual output, and stops for human
+review. It never starts requirements automatically.
+
+The configured repository is already the service/project knowledge boundary. Init creates
+only evidence-supported documents; missing categories are reported as `No evidence found`
+instead of receiving empty placeholders.
+
+| Knowledge type | Generated location |
+|---|---|
+| System purpose and shared conventions | `.poimen-project/knowledge/system/overview.md` |
+| System topology and shared constraints | `.poimen-project/knowledge/system/architecture.md` |
+| Business rules and invariants | `.poimen-project/knowledge/business/<feature-id>.md` |
+| APIs, events, payloads, and external schemas | `.poimen-project/knowledge/contracts/<feature-id>.md` |
+| Internal components, data models, and relationships | `.poimen-project/knowledge/architecture/<feature-id>.md` |
+| Other supported data-oriented knowledge | `.poimen-project/knowledge/data/<feature-id>.md` |
+| Tests, fixtures, commands, and coverage focus | `.poimen-project/knowledge/testing/<feature-id>.md` |
+| Runtime configuration, deployment, and runbooks | `.poimen-project/knowledge/operations/<feature-id>.md` |
+
+Existing flat and service-oriented layouts remain readable and are never silently
+migrated. Migration is explicit and human-approved.
 
 ## Reference baseline
 

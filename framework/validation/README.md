@@ -48,8 +48,11 @@ The document is consistent with the rest of the framework:
   capabilities, providers, profiles, local keys, model-mapping keys, task guardrail
   categories/rules against the categorized guardrail catalog)
 - cross-file references (workflow → worker references; adapter → source contracts;
-  guardrail catalog index → category files; hierarchical knowledge references —
-  root index → service indexes → feature documents with metadata frontmatter)
+  guardrail catalog index → category files; canonical knowledge references from root index
+  directly to repo-local feature metadata, plus legacy service-index compatibility)
+- deterministic knowledge structure (`layout: repo-feature-oriented`, six supported
+  categories including `data`, direct category children, required metadata, exact-once
+  root references, coverage reasons/evidence, aggregate status, and no empty placeholders)
 - ownership conflicts (core vs adapter output ownership must not overlap improperly)
 - renderer/source resolution (every generated file's renderer and source contract
   resolve to existing framework files)

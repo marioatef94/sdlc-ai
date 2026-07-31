@@ -28,11 +28,11 @@ The mandatory set is identical in every context mode — cost-optimized never re
 
 Dynamic discovery inspects **lightweight sources only** to build a candidate list:
 
-- indexes (root knowledge index, service indexes)
+- indexes (root knowledge index; legacy service indexes only when that layout exists)
 - manifests (task manifest, project configuration)
 - metadata (feature-document frontmatter: status, trust, triggers, owner, freshness)
 - headings (document section structure, when a candidate needs disambiguation)
-- changed paths (files the task touches, mapped against path triggers)
+- changed paths mapped against path triggers
 - lightweight repo information (directory names, config file names — never bulk
   file contents)
 
@@ -49,16 +49,14 @@ For a repo-scoped workspace task, resolve `repos.primary` and explicit
 triggers, relationships, and changed paths, then load selected bodies. A registered
 relationship is not task scope. Another repo may be proposed through a scope-expansion
 record, but is not loaded until a human approves it. This repo-index route coexists
-with the standalone service-index route below.
+with the standalone route below.
 
 Knowledge candidates are discovered through the hierarchy — never by scanning the
 knowledge directory:
 
 ```text
-Root Knowledge Index          knowledge/index.md — system docs + one entry per service
+Root Knowledge Index          knowledge/index.md — concise system and feature references
         ↓
-Service Index                 knowledge/services/<service>/index.md — that service's
-        ↓                     features and knowledge categories
 Feature Metadata              frontmatter of each feature document (status, trust,
         ↓                     category, topic/path triggers, freshness, evidence)
 Candidate List                candidates whose triggers match the current topic or
@@ -68,13 +66,14 @@ Selection                     mode- and priority-driven choice of what actually 
 
 Rules:
 
-- Each hop reads only the index/metadata layer it needs; a service whose index entry
-  matches no topic or path trigger is never descended into.
-- The root index stays small (always-loaded budget: ≤ ~150 lines — see
-  context-policy.md); breadth lives in service indexes, depth in feature metadata.
-- The flat legacy knowledge layout (a repo initialized before feature-oriented
-  knowledge) discovers identically, with the root index serving directly as the
-  candidate index and no service hop.
+- Each hop reads only the index/metadata layer it needs. The root index stays small
+  (always-loaded budget: ≤ ~150 lines — see context-policy.md); breadth and depth live in
+  feature metadata and selected bodies.
+- The configured repository is already the service/project knowledge boundary. Canonical
+  feature documents live at `knowledge/<category>/<feature-id>.md`.
+- A legacy service-oriented repository may still use
+  `knowledge/services/<service>/index.md` as an additional compatibility hop. The flat
+  legacy layout uses the root index directly. Existing layouts are never migrated implicitly.
 
 ## Selection
 
