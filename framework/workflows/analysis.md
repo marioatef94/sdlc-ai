@@ -11,8 +11,8 @@ load: skill
 
 # Workflow contract: analysis (phase 2)
 
-Neutral source contract for the future analysis skill (Claude Code `/{{commands.skill_prefix}}-analyze`,
-Codex `${{commands.skill_prefix}}-analyze`). Lifecycle authority: `{{paths.runtime}}/governance/lifecycle.md`.
+Neutral source contract for the future analysis skill (Claude Code `/{{commands.skill_prefix}}-analysis`,
+Codex `${{commands.skill_prefix}}-analysis`). Lifecycle authority: `{{paths.runtime}}/governance/lifecycle.md`.
 
 ## Purpose
 

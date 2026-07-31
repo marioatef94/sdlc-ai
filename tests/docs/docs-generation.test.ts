@@ -83,6 +83,15 @@ describe("generated documentation", () => {
     expect(data.product.humanReviewFinal).toBe(true);
   });
 
+  it("uses analysis as the canonical workflow command across agents", () => {
+    const data = buildDocsData(root);
+    const analysis = data.workflows.find((workflow: any) => workflow.id === "analysis");
+    expect(analysis.invocations["claude-code"]).toBe("/poimen-analysis");
+    expect(analysis.invocations.codex).toBe("$poimen-analysis");
+    expect(JSON.stringify(data)).not.toMatch(/(?:\/|\$)poimen-(?:analyze|anaylze)\b/);
+    expect(JSON.stringify(data)).toContain("/poimen-analysis");
+  });
+
   it("renders accessible no-JavaScript content and strict static security", () => {
     const html = renderDocsHtml(buildDocsData(root));
     expect(html.match(/<h1\b/g)).toHaveLength(1);
@@ -90,11 +99,34 @@ describe("generated documentation", () => {
     expect(html).toContain('<main id="main-content"');
     expect(html).toContain('<nav class="left-nav"');
     expect(html).toContain('<aside class="right-toc"');
+    expect(html).toContain('class="terminal-prompt"');
+    expect(html).toContain('data-prompt-path');
+    expect(html).toContain('data-terminal-boot');
     expect(html).toContain("<dialog");
     expect(html).toContain("No commands are executed.");
     expect(html).toContain("frame-ancestors 'none'");
     expect(html).not.toMatch(/<style\b/);
     expect(html).not.toMatch(/<script(?![^>]+src=|[^>]+type="application\/json")/);
+    expect(html).not.toMatch(/<native-poimen-|\{\{[^}]+\}\}|With namespace acme/);
+    expect(html).toContain("What happens in <code>poimen setup</code>");
+    expect(html).toContain("Supported AI coding agents");
+    expect(html).toContain('data-namespace-command="requirements"');
+    expect(html).not.toMatch(/data-preview-command|preview-button/);
+    expect(html).not.toContain("Initialize through a supported AI coding agent");
+    expect(html).not.toContain("Run the requirements command shown in Start the Lifecycle");
+    expect(html).toContain('id="supported-agents"');
+    expect(html).toContain('class="copy-button icon-only"');
+  });
+
+  it("renders a command-first setup journey and native agent rows", () => {
+    const html = renderDocsHtml(buildDocsData(root));
+    expect(html.indexOf('id="setup-journey"')).toBeLessThan(html.indexOf('id="init-outputs"'));
+    expect(html.match(/class="setup-step"/g)).toHaveLength(6);
+    expect(html).toContain("/poimen-init --here --scan full");
+    expect(html).not.toContain("$poimen-init --here --scan full");
+    expect(html).toContain("/poimen-requirements");
+    expect(html).toContain("/poimen-analysis");
+    expect(html).toContain(".poimen-project/");
   });
 
   it("keeps internal links, IDs, local assets, and external-link protections valid", () => {
@@ -133,8 +165,11 @@ describe("generated documentation", () => {
     const css = fs.readFileSync(path.join(root, "docs/assets/docs.css"), "utf8");
     for (const behavior of [
       "ctrlKey", "ArrowDown", "ArrowUp", "pushState", "popstate",
-      "showModal", "clipboard.writeText", "data-phase", "is-open",
+      "showModal", "clipboard.writeText", "data-phase", "is-open", "resolveNamespace", "dataset.tooltip",
     ]) expect(js).toContain(behavior);
+    expect(js).toContain('if (!location.hash) return;');
+    expect(js).toContain('prefers-reduced-motion: reduce');
+    expect(js).not.toContain("data-preview-command");
     expect(js).not.toMatch(/(?:^|[^\w.])(?:eval|exec|spawn)\s*\(/);
     expect(js).not.toContain("innerHTML");
     expect(css).toContain("@media (max-width: 860px)");

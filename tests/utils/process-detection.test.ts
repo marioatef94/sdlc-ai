@@ -76,6 +76,23 @@ describe("runtime process detection", () => {
     );
   });
 
+  it("detects Codex when Windows exposes only an extensionless native launcher", () => {
+    const launcher = "C:\\Program Files\\WindowsApps\\OpenAI.Codex\\codex";
+    const f = fakeSpawn(({ command }) =>
+      command === "where.exe"
+        ? result(0, `${launcher}\r\n`)
+        : result(0, "codex-cli 0.146.0\r\n"),
+    );
+    const probe = createVersionProbe({ platform: "win32", spawnSync: f.spawn });
+
+    expect(probe("codex", ["--version"])).toEqual({
+      ok: true,
+      output: "codex-cli 0.146.0",
+    });
+    expect(f.calls.map((call) => call.command)).toEqual(["where.exe", launcher]);
+    expect(f.calls[1].options).not.toHaveProperty("shell", true);
+  });
+
   it("tries the next compatible Windows candidate after an earlier failure", () => {
     const f = fakeSpawn(({ command }) => {
       if (command === "where.exe") {
@@ -121,10 +138,10 @@ describe("runtime process detection", () => {
     if (throughCmd) expect(f.calls[1].args[4]).toBe(launcher);
   });
 
-  it("does not execute extensionless or PowerShell shims when discovery succeeds", () => {
+  it("does not execute PowerShell shims when discovery succeeds", () => {
     const f = fakeSpawn(({ command }) =>
       command === "where.exe"
-        ? result(0, "C:\\Tools\\agent\nC:\\Tools\\agent.ps1\n")
+        ? result(0, "C:\\Tools\\agent.ps1\n")
         : result(0, "should not run"),
     );
     const probe = createVersionProbe({ platform: "win32", spawnSync: f.spawn });

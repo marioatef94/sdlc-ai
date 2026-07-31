@@ -10,17 +10,17 @@ export interface TerminalPresentation {
 }
 
 const CODES: Record<TerminalTone, string> = {
-  brand: "36", success: "32", active: "36", warning: "33", error: "31", muted: "2",
+  brand: "38;5;135", success: "38;5;76", active: "38;5;39", warning: "38;5;220", error: "38;5;196", muted: "38;5;244",
 };
 const HEADINGS: Record<HeadingSurface, { unicode: string; plain: string }> = {
-  workspace: { unicode: "🏗 Workspace", plain: "Workspace" },
-  agents: { unicode: "🤖 AI coding agents", plain: "AI coding agents" },
-  repos: { unicode: "📦 Registered repos", plain: "Registered repos" },
-  integrations: { unicode: "🔌 Integrations", plain: "Integrations" },
-  review: { unicode: "🧾 Review", plain: "Review" },
-  plannedChanges: { unicode: "📝 Planned changes", plain: "Planned changes" },
-  validation: { unicode: "🔎 Validation", plain: "Validation" },
-  nextAction: { unicode: "➡ Next action", plain: "Next action" },
+  workspace: { unicode: "✨ Workspace", plain: "Workspace" },
+  agents: { unicode: "🤖 AI Agents", plain: "AI coding agents" },
+  repos: { unicode: "📂 Repositories", plain: "Registered repos" },
+  integrations: { unicode: "🔗 Integrations", plain: "Integrations" },
+  review: { unicode: "📋 Review", plain: "Review" },
+  plannedChanges: { unicode: "💡 Planned changes", plain: "Planned changes" },
+  validation: { unicode: "🔍 Validation", plain: "Validation" },
+  nextAction: { unicode: "🚀 Next action", plain: "Next action" },
 };
 
 export function colorsEnabled(env: NodeJS.ProcessEnv = process.env, isTty = Boolean(process.stdout.isTTY)): boolean {
@@ -31,13 +31,26 @@ export function createTerminalPresentation(enabled = colorsEnabled()): TerminalP
   const style = (tone: TerminalTone, text: string) => enabled ? `\u001b[${CODES[tone]}m${text}\u001b[0m` : text;
   const unicode = unicodeSymbolsEnabled();
   const symbols = unicode
-    ? { success: "✓", warning: "⚠", error: "✕", pending: "○", active: "…", selected: "❯" }
+    ? { success: "✨", warning: "⚠", error: "✖", pending: "○", active: "▶", selected: "❯" }
     : { success: "OK", warning: "WARN", error: "ERROR", pending: "PENDING", active: "...", selected: ">" };
   return {
     line: style,
-    wordmark: () => style("brand", "POIMEN"),
+    wordmark: () => {
+      const art = [
+        " █╗ ██████╗  ██████╗ ██╗███╗   ███╗███████╗███╗   ██╗",
+        " ╚█╗██╔══██╗██╔═══██╗██║████╗ ████║██╔════╝████╗  ██║",
+        "  █║██████╔╝██║   ██║██║██╔████╔██║█████╗  ██╔██╗ ██║",
+        " █╔╝██╔═══╝ ██║   ██║██║██║╚██╔╝██║██╔══╝  ██║╚██╗██║",
+        " █║ ██║     ╚██████╔╝██║██║ ╚═╝ ██║███████╗██║ ╚████║",
+        " ╚╝ ╚═╝      ╚═════╝ ╚═╝╚═╝     ╚═╝╚══════╝╚═╝  ╚═══╝"
+      ].join("\n");
+      return `\n${style("brand", art)}\n\n${style("muted", "Poimen CLI v0.1.0")}\n`;
+    },
     symbol: (kind) => symbols[kind],
-    heading: (surface) => unicode ? HEADINGS[surface].unicode : HEADINGS[surface].plain,
+    heading: (surface) => {
+      const text = unicode ? HEADINGS[surface].unicode : HEADINGS[surface].plain;
+      return `\n${style("brand", text)}`;
+    },
   };
 }
 

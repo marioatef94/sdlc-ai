@@ -8,6 +8,7 @@ import { loadAdapterDescriptor, loadFramework } from "../../src/config/framework
 import { buildNamespaceContext } from "../../src/framework/namespace.js";
 import { renderTokens } from "../../src/framework/paths.js";
 import { createVersionProbe } from "../../src/utils/process-detection.js";
+import { renderClaudeWorker } from "../../src/rendering/claude-worker-renderer.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -129,6 +130,7 @@ describe("poimen config", () => {
     expect(worker).toContain("STATUS:");
     expect(worker).toContain("## Untrusted-input handling");
     expect(worker).toContain("tools: Read, Grep, Glob, Edit, Write");
+    expect(worker).not.toContain("mcp__");
     const readonlyWorker = fs.readFileSync(path.join(r, ".claude/agents/core/readiness-validator.md"), "utf8");
     expect(readonlyWorker).toContain("tools: Read, Grep, Glob\n");
     const addSkill = fs.readFileSync(path.join(r, ".claude/skills/poimen-add-skill/SKILL.md"), "utf8");
@@ -138,6 +140,38 @@ describe("poimen config", () => {
     expect(addGuardrail).toContain("Poimen project maintenance (add-guardrail)");
     expect(addGuardrail).toContain("workflows/add-guardrail.md");
     expect(fs.readFileSync(path.join(r, ".poimen/workflows/add-guardrail.md"), "utf8")).toContain("PG-018");
+  });
+
+  it("renders a resolved Atlassian MCP server with read-only Jira and Confluence tools", () => {
+    const worker = renderClaudeWorker(loadFramework(), buildNamespaceContext("poimen"), ".poimen/workers/atlassian-context-agent.md", {
+      project: { integrations: { connections: { "atlassian-work": {
+        enabled: true, allowed_agents: ["claude-code"], classification: "issue-tracker",
+      } } } },
+      local: { mcp_discovery: { agents: { "claude-code": { "native-atlassian": {
+        native_id: "corp-atlassian", logical_connection_id: "atlassian-work", status: "available",
+      } } } } },
+    });
+    expect(worker).toContain("mcpServers: [corp-atlassian]");
+    expect(worker).toContain("mcp__corp-atlassian__searchJiraIssuesUsingJql");
+    expect(worker).toContain("mcp__corp-atlassian__getJiraIssue");
+    expect(worker).toContain("mcp__corp-atlassian__searchConfluence");
+    expect(worker).toContain("mcp__corp-atlassian__getConfluenceContent");
+    expect(worker).not.toMatch(/mcp__corp-atlassian__.*(?:create|update|comment|transition|delete)/i);
+    expect(worker).not.toContain("mcp__atlassian__");
+  });
+
+  it("fails closed when the Atlassian connection is missing or not usable", () => {
+    const worker = renderClaudeWorker(loadFramework(), buildNamespaceContext("poimen"), ".poimen/workers/atlassian-context-agent.md", {
+      project: { integrations: { connections: { "atlassian-work": {
+        enabled: true, allowed_agents: ["claude-code"], classification: "issue-tracker",
+      } } } },
+      local: { mcp_discovery: { agents: { "claude-code": { "native-atlassian": {
+        native_id: "corp-atlassian", logical_connection_id: "atlassian-work", status: "pending-authentication",
+      } } } } },
+    });
+    expect(worker).not.toContain("mcpServers:");
+    expect(worker).toContain("Atlassian MCP capability is unavailable");
+    expect(worker).not.toContain("mcp__corp-atlassian__");
   });
 
   it("apply generates OpenAI Codex files under .codex and shared .agents skills", async () => {

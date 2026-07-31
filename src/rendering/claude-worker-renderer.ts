@@ -30,20 +30,42 @@ const TOOL_TABLE: Record<string, string[]> = {
   "figma-design-agent": [...READ_ONLY, "Edit", "Write"],
 };
 
-export function renderClaudeWorker(ctx: FrameworkContext, ns: NamespaceContext, sourceContract: string): string {
+export interface WorkerMaterializationDocuments {
+  project?: Record<string, any>;
+  local?: Record<string, any>;
+}
+
+const ATLASSIAN_READ_TOOLS = [
+  "searchJiraIssuesUsingJql",
+  "getJiraIssue",
+  "searchConfluence",
+  "getConfluenceContent",
+] as const;
+
+export function renderClaudeWorker(
+  ctx: FrameworkContext,
+  ns: NamespaceContext,
+  sourceContract: string,
+  documents: WorkerMaterializationDocuments = {},
+): string {
   const contract = parseContract(ctx.readText(sourceContract));
   const workerId = sourceContract.split("/").pop()!.replace(/\.md$/, "");
   const catalogEntry = ctx.workerCatalog[workerId];
   if (!catalogEntry) throw new Error(`Worker not in catalog: ${workerId}`);
-  const tools = TOOL_TABLE[workerId];
-  if (!tools) throw new Error(`No tool derivation rule for worker: ${workerId}`);
+  const baseTools = TOOL_TABLE[workerId] ?? [];
+  const tools = workerId === "atlassian-context-agent"
+    ? [...baseTools, ...resolveAtlassianTools(documents)]
+    : baseTools;
 
   const purpose = getSection(contract, "Purpose");
   const permitted = getSection(contract, "Permitted workflows or phases");
   const description = `${firstSentence(purpose)} Use only in: ${firstSentence(permitted).replace(/\.$/, "")}.`;
 
   const fm: string[] = ["---", `name: ${workerId}`, `description: ${JSON.stringify(description)}`, `tools: ${tools.join(", ")}`];
-  if (catalogEntry.provider) fm.push(`mcpServers: [${catalogEntry.provider}]`);
+  const mcpServer = workerId === "atlassian-context-agent"
+    ? resolveAtlassianServer(documents)
+    : catalogEntry.provider;
+  if (mcpServer) fm.push(`mcpServers: [${mcpServer}]`);
   fm.push("---");
 
   const bodySections: Array<[string, string]> = [
@@ -80,8 +102,44 @@ export function renderClaudeWorker(ctx: FrameworkContext, ns: NamespaceContext, 
     "the escalation protocol instead of self-serving it.",
     "",
   ];
+  if (workerId === "atlassian-context-agent" && !mcpServer) {
+    lines.push(
+      "Atlassian MCP capability is unavailable in the resolved local connection state. Do not claim external context was retrieved; the parent may retrieve it directly when it has access.",
+      "",
+    );
+  }
   for (const [h, body] of bodySections) {
     lines.push(`## ${h}`, "", body, "");
   }
   return renderTokens(lines.join("\n"), ns, sourceContract);
+}
+
+function resolveAtlassianServer(documents: WorkerMaterializationDocuments): string | undefined {
+  const projectConnections = documents.project?.integrations?.connections ?? {};
+  const localRecords = documents.local?.mcp_discovery?.agents?.["claude-code"] ?? {};
+  const readiness = documents.local?.integration_readiness ?? {};
+  for (const [connectionId, policy] of Object.entries<any>(projectConnections)) {
+    if (policy?.enabled === false || !(policy?.allowed_agents ?? []).includes("claude-code")) continue;
+    const isAtlassian = connectionId === "atlassian" || policy?.classification === "issue-tracker" || (policy?.capabilities ?? []).includes("issue-tracker");
+    if (!isAtlassian) continue;
+    const record = Object.values<any>(localRecords).find((candidate) =>
+      candidate?.status === "available" &&
+      (!candidate.verification?.result || candidate.verification.result === "available") &&
+      (candidate.logical_connection_id === connectionId || candidate.native_id === connectionId),
+    );
+    const readinessStatus = readiness[connectionId]?.agents?.["claude-code"]?.status;
+    if (readinessStatus && ["pending", "failed", "unavailable", "unsupported", "manual-review-required"].includes(readinessStatus)) continue;
+    if (record?.native_id) return String(record.native_id);
+    const binding = documents.local?.integrations?.["issue-tracker"]?.bindings?.["claude-code"];
+    const bindingStatus = binding?.verification_status;
+    if (binding?.connection_reference && binding.available !== false && binding.authenticated !== false && binding.connected !== false && ["configured", "verified", "passed"].includes(String(bindingStatus))) {
+      return String(binding.connection_reference);
+    }
+  }
+  return undefined;
+}
+
+function resolveAtlassianTools(documents: WorkerMaterializationDocuments): string[] {
+  const server = resolveAtlassianServer(documents);
+  return server ? ATLASSIAN_READ_TOOLS.map((tool) => `mcp__${server}__${tool}`) : [];
 }

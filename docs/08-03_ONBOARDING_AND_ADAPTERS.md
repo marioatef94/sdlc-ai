@@ -365,7 +365,7 @@ No other agent (including Gemini CLI) is supported in this phase.
 Neutral Konovo operations:
 
 ```text
-konovo config · konovo init · konovo requirements · konovo analyze · konovo clarify ·
+konovo config · konovo init · konovo requirements · konovo analysis · konovo clarify ·
 konovo plan · konovo implement · konovo test · konovo review
 ```
 
@@ -374,7 +374,7 @@ konovo plan · konovo implement · konovo test · konovo review
 | `konovo config` | `/konovo-config` | `$konovo-config` |
 | `konovo init` | `/konovo-init` | `$konovo-init` |
 | `konovo requirements` | `/konovo-requirements` | `$konovo-requirements` |
-| `konovo analyze` | `/konovo-analyze` | `$konovo-analyze` |
+| `konovo analysis` | `/konovo-analysis` | `$konovo-analysis` |
 | `konovo clarify` | `/konovo-clarify` | `$konovo-clarify` |
 | `konovo plan` | `/konovo-plan` | `$konovo-plan` |
 | `konovo implement` | `/konovo-implement` | `$konovo-implement` |
@@ -715,7 +715,7 @@ generated_files:                   # what materialization produces/maintains
   - .claude/skills/konovo-config/SKILL.md
   - .claude/skills/konovo-init/SKILL.md
   - .claude/skills/konovo-requirements/SKILL.md
-  - .claude/skills/konovo-analyze/SKILL.md
+  - .claude/skills/konovo-analysis/SKILL.md
   - .claude/skills/konovo-clarify/SKILL.md
   - .claude/skills/konovo-plan/SKILL.md
   - .claude/skills/konovo-implement/SKILL.md
@@ -837,7 +837,7 @@ generated_files:                   # materialized ONLY when Codex is enabled or 
   - .agents/skills/konovo-config/{SKILL.md,agents/openai.yaml}
   - .agents/skills/konovo-init/{SKILL.md,agents/openai.yaml}
   - .agents/skills/konovo-requirements/{SKILL.md,agents/openai.yaml}
-  - .agents/skills/konovo-analyze/{SKILL.md,agents/openai.yaml}
+  - .agents/skills/konovo-analysis/{SKILL.md,agents/openai.yaml}
   - .agents/skills/konovo-clarify/{SKILL.md,agents/openai.yaml}
   - .agents/skills/konovo-plan/{SKILL.md,agents/openai.yaml}
   - .agents/skills/konovo-implement/{SKILL.md,agents/openai.yaml}

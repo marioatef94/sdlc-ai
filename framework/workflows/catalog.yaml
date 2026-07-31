@@ -47,9 +47,9 @@ workflows:
     kind: delivery
     phase: 2
     contract: .poimen/workflows/analysis.md
-    neutral_command: "poimen analyze"
-    claude_invocation: "/{{commands.skill_prefix}}-analyze"
-    codex_invocation: "${{commands.skill_prefix}}-analyze"
+    neutral_command: "poimen analysis"
+    claude_invocation: "/{{commands.skill_prefix}}-analysis"
+    codex_invocation: "${{commands.skill_prefix}}-analysis"
 
   clarification:
     kind: delivery

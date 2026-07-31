@@ -9,6 +9,9 @@ import { SchemaValidator } from "../validation/schema-validator.js";
 import { parse as parseYaml } from "yaml";
 import { ValidationFailure } from "../types/index.js";
 import { ScopeIdentity } from "../config/scope.js";
+import * as path from "node:path";
+import { readTextIfExists } from "../utils/filesystem.js";
+import type { WorkerMaterializationDocuments } from "../rendering/claude-worker-renderer.js";
 
 /** Full configuration plan: core outputs first, then adapter-native files. */
 export function buildConfigPlan(
@@ -21,11 +24,23 @@ export function buildConfigPlan(
   now: string,
   scope?: ScopeIdentity,
 ): Plan {
+  const coreEntries = planCoreOutputs(ctx, target, ns, agentIds, detections, now, scope);
+  const documents = plannedIntegrationDocuments(target, ns, coreEntries);
   const entries: PlanEntry[] = [
-    ...planCoreOutputs(ctx, target, ns, agentIds, detections, now, scope),
-    ...descriptors.flatMap((descriptor) => planAdapterFiles(ctx, target, ns, descriptor)),
+    ...coreEntries,
+    ...descriptors.flatMap((descriptor) => planAdapterFiles(ctx, target, ns, descriptor, documents)),
   ];
   return { entries };
+}
+
+function plannedIntegrationDocuments(target: TargetRepoContext, ns: NamespaceContext, coreEntries: PlanEntry[]): WorkerMaterializationDocuments {
+  const readPlanned = (relPath: string): Record<string, any> | undefined => {
+    const staged = coreEntries.find((entry) => entry.path === relPath)?.desiredContent;
+    const text = staged ?? readTextIfExists(path.join(target.root, relPath));
+    if (!text) return undefined;
+    try { return parseYaml(text) as Record<string, any>; } catch { return undefined; }
+  };
+  return { project: readPlanned(projectPath(ns, "project.yaml")), local: readPlanned(localPath(ns, "config.yaml")) };
 }
 
 export function planHasConflicts(plan: Plan): boolean {

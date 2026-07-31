@@ -6,6 +6,23 @@
   const data = dataNode ? JSON.parse(dataNode.textContent) : null;
   if (!data) return;
 
+  const boot = document.querySelector("[data-terminal-boot]");
+  const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  let bootSeen = false;
+  try {
+    bootSeen = sessionStorage.getItem("poimen-docs-booted") === "true";
+    sessionStorage.setItem("poimen-docs-booted", "true");
+  } catch {
+    bootSeen = true;
+  }
+  if (boot && !bootSeen && !reduceMotion) {
+    requestAnimationFrame(() => boot.classList.add("is-visible"));
+    window.setTimeout(() => boot.classList.add("is-complete"), 1750);
+    window.setTimeout(() => boot.setAttribute("hidden", ""), 2200);
+  } else {
+    boot?.setAttribute("hidden", "");
+  }
+
   const announcer = document.querySelector("[data-announcer]");
   const announce = (message) => {
     if (!announcer) return;
@@ -59,26 +76,70 @@
     });
   });
 
+  const setCopyState = (button, success, message) => {
+    const icon = button.querySelector("svg");
+    if (icon) icon.classList.toggle("is-success", success);
+    button.classList.toggle("is-success", success);
+    button.dataset.tooltip = success ? "Copied" : "Copy command";
+    button.title = success ? "Copied" : "Copy command";
+    announce(message);
+    window.setTimeout(() => {
+      icon?.classList.remove("is-success");
+      button.classList.remove("is-success");
+      button.dataset.tooltip = "Copy command";
+      button.title = "Copy command";
+    }, 1400);
+  };
+
+  const copyText = async (button, text) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyState(button, true, `Copied ${text}`);
+    } catch {
+      setCopyState(button, false, "Clipboard access was unavailable. Select the command text manually.");
+    }
+  };
+
   document.addEventListener("click", async (event) => {
     const button = event.target.closest("[data-copy]");
     if (!button) return;
     const text = button.getAttribute("data-copy") || "";
-    const original = button.textContent;
-    try {
-      await navigator.clipboard.writeText(text);
-      button.textContent = "Copied";
-      announce(`Copied ${text}`);
-    } catch {
-      button.textContent = "Select text";
-      announce("Clipboard access was unavailable. Select the command text manually.");
-    }
-    window.setTimeout(() => { button.textContent = original; }, 1400);
+    await copyText(button, text);
   });
 
   const namespaceInput = document.getElementById("namespace-input");
   const namespaceStatus = document.querySelector("[data-namespace-status]");
   const namespaceResults = document.querySelector("[data-namespace-results]");
   const namespacePattern = new RegExp(data.product.namespacePattern);
+  const resolveNamespace = () => {
+    const namespace = namespaceInput?.value.trim() || data.product.defaultNamespace;
+    return namespacePattern.test(namespace) ? namespace : null;
+  };
+  const commandForNamespace = (template, namespace) => template.replace(/(^|[^a-z])poimen(?=-|\b)/g, `$1${namespace}`);
+  const renderNamespaceCommands = (namespace) => {
+    document.querySelectorAll("[data-namespace-command]").forEach((row) => {
+      const workflow = row.getAttribute("data-namespace-command");
+      const prefix = row.getAttribute("data-agent-prefix") || "/";
+      const suffix = row.getAttribute("data-command-suffix") || "";
+      const command = `${prefix}${namespace}-${workflow}${suffix}`;
+      const code = row.querySelector("code");
+      const copy = row.querySelector("[data-copy]");
+      if (code) code.textContent = command;
+      copy?.setAttribute("data-copy", command);
+      copy?.setAttribute("aria-label", `Copy ${command} to clipboard`);
+    });
+    document.querySelectorAll("[data-namespace-directories]").forEach((node) => {
+      node.replaceChildren(
+        document.createTextNode(`With namespace ${namespace}, generated directories are `),
+        ...[`.${namespace}/`, `.${namespace}-project/`, `.${namespace}-local/`].flatMap((value, index, values) => {
+          const code = document.createElement("code");
+          code.textContent = value;
+          return index === values.length - 1 ? [code] : [code, document.createTextNode(", ")];
+        }),
+        document.createTextNode(". The executable remains poimen.")
+      );
+    });
+  };
   const renderNamespace = () => {
     const namespace = namespaceInput.value.trim();
     const valid = namespacePattern.test(namespace);
@@ -92,13 +153,14 @@
       ? "Using the default namespace. The executable remains poimen."
       : `Using ${namespace}. The executable remains poimen; generated directories and workflow names change.`;
     const fragment = document.createDocumentFragment();
+    renderNamespaceCommands(namespace);
     data.adapters.forEach((adapter) => {
       const row = document.createElement("div");
       row.className = "namespace-result";
       const label = document.createElement("span");
       label.textContent = adapter.product;
       const code = document.createElement("code");
-      code.textContent = adapter.requirementsFileInvocation.replaceAll("{{commands.skill_prefix}}", namespace);
+      code.textContent = commandForNamespace(adapter.requirementsFileInvocation, namespace);
       row.append(label, code);
       fragment.append(row);
     });
@@ -173,9 +235,9 @@
     example.textContent = command.exampleOutput;
     const notice = document.createElement("p");
     notice.className = "muted";
-    notice.textContent = "Documentation preview — no command ran and no repository was accessed.";
+    notice.textContent = "Documentation simulation — no command ran and no repository was accessed.";
     terminalOutput.append(purpose, syntax, options, writes, never, example, notice);
-    announce(`Documentation preview for ${command.command}. No command was executed.`);
+    announce(`Documentation simulation for ${command.command}. No command was executed.`);
   };
   document.querySelector("[data-terminal-run]")?.addEventListener("click", renderTerminal);
   terminalInput?.addEventListener("keydown", (event) => {
@@ -195,7 +257,7 @@
     terminalInput.value = "poimen repo list";
     terminalOutput.replaceChildren();
     const message = document.createElement("p");
-    message.textContent = "Choose or enter a documented command, then select Preview.";
+    message.textContent = "Choose or enter a documented command, then select Inspect.";
     const notice = document.createElement("p");
     notice.className = "muted";
     notice.textContent = "No commands are executed.";
@@ -203,16 +265,7 @@
     terminalInput.focus();
   });
   document.querySelector("[data-terminal-copy]")?.addEventListener("click", async (event) => {
-    try {
-      await navigator.clipboard.writeText(normalizeCommand(terminalInput.value));
-      const button = event.currentTarget;
-      const original = button.textContent;
-      button.textContent = "Copied";
-      announce("Command copied.");
-      window.setTimeout(() => { button.textContent = original; }, 1400);
-    } catch {
-      announce("Clipboard unavailable. Select the command manually.");
-    }
+    await copyText(event.currentTarget, normalizeCommand(terminalInput.value));
   });
 
   const phaseButtons = [...document.querySelectorAll("[data-phase]")];
@@ -380,16 +433,42 @@
     toc.append(fragment);
   }
   const navLinks = [...document.querySelectorAll(".left-nav a, .right-toc a")];
-  const observer = new IntersectionObserver((entries) => {
-    const visible = entries.filter((entry) => entry.isIntersecting)
-      .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+  const promptPath = document.querySelector("[data-prompt-path]");
+  let locationFrame = 0;
+  const updateActiveLocation = () => {
+    const anchor = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--header-height")) + 48;
+    const visible = sections.reduce((current, section) => section.getBoundingClientRect().top <= anchor ? section : current, sections[0]);
     if (!visible) return;
     navLinks.forEach((link) => {
-      if (link.getAttribute("href") === `#${visible.target.id}`) link.setAttribute("aria-current", "location");
+      if (link.getAttribute("href") === `#${visible.id}`) link.setAttribute("aria-current", "location");
       else link.removeAttribute("aria-current");
     });
-  }, { rootMargin: "-15% 0px -72% 0px", threshold: [0, 0.2] });
-  sections.forEach((section) => observer.observe(section));
+    if (promptPath) promptPath.textContent = `~/docs/${visible.id}`;
+  };
+  const scheduleActiveLocation = () => {
+    if (locationFrame) return;
+    locationFrame = requestAnimationFrame(() => {
+      locationFrame = 0;
+      updateActiveLocation();
+    });
+  };
+  window.addEventListener("scroll", scheduleActiveLocation, { passive: true });
+  window.addEventListener("resize", scheduleActiveLocation);
+  scheduleActiveLocation();
+
+  document.querySelectorAll("details.command-details").forEach((details) => {
+    const summary = details.querySelector("summary");
+    details.addEventListener("toggle", () => {
+      if (summary) summary.textContent = details.open ? "Hide details" : "Show details";
+    });
+  });
+  const openHashTarget = () => {
+    if (!location.hash) return;
+    const target = document.querySelector(location.hash);
+    target?.closest("details")?.setAttribute("open", "");
+  };
+  openHashTarget();
+  window.addEventListener("hashchange", openHashTarget);
 
   const syncHash = () => {
     const phase = /^#workflow-(.+)$/.exec(location.hash)?.[1];
@@ -402,4 +481,10 @@
   window.addEventListener("popstate", syncHash);
   window.addEventListener("hashchange", syncHash);
   syncHash();
+
+  const tocToggle = document.querySelector("[data-toc-toggle]");
+  const appShell = document.querySelector(".app-shell");
+  tocToggle?.addEventListener("click", () => {
+    appShell?.classList.toggle("show-right");
+  });
 })();

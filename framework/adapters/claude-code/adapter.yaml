@@ -251,7 +251,7 @@ generated_files:
     verification:
       - 'frontmatter: disable-model-invocation: true'
       - runs the lifecycle preflight; stops after its phase
-  - path: .claude/skills/{{commands.skill_prefix}}-analyze/SKILL.md
+  - path: .claude/skills/{{commands.skill_prefix}}-analysis/SKILL.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/workflow-rendering.md
     source_contract: .poimen/workflows/analysis.md

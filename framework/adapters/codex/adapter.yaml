@@ -108,7 +108,7 @@ generated_files:
     conflict_strategy: report-conflict
     removal_strategy: remove-owned-file
     verification: ["policy.allow_implicit_invocation: false"]
-  - path: .agents/skills/{{commands.skill_prefix}}-analyze/agents/openai.yaml
+  - path: .agents/skills/{{commands.skill_prefix}}-analysis/agents/openai.yaml
     owner: adapter
     renderer: .poimen/adapters/codex/rendering/policy-rendering.md
     source_contract: .poimen/adapters/codex/templates/skill-policy-openai.yaml

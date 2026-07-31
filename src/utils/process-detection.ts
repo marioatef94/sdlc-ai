@@ -72,9 +72,20 @@ function resolveCommandCandidates(command: string, deps: ProcessProbeDependencie
     return [command];
   }
 
-  return normalizeWindowsCandidates(outputOf(where.stdout)).filter((candidate) =>
+  const candidates = normalizeWindowsCandidates(outputOf(where.stdout));
+  const supportedLaunchers = candidates.filter((candidate) =>
     WINDOWS_LAUNCHER_EXTENSIONS.has(path.win32.extname(candidate).toLowerCase()),
   );
+  const extensionlessExecutables = candidates.filter((candidate) =>
+    path.win32.extname(candidate) === "",
+  );
+
+  // Prefer launchers with known Windows execution semantics. Some native CLIs
+  // (including packaged Codex builds) are also exposed without an extension;
+  // try those directly only after the known launchers have failed. Direct
+  // execution does not involve a shell, while unsupported shims such as .ps1
+  // remain excluded.
+  return [...supportedLaunchers, ...extensionlessExecutables];
 }
 
 /** Normalize `where.exe` output while preserving candidate order. */

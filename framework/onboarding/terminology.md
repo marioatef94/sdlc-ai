@@ -61,7 +61,7 @@ Framework adoption (once per repo, not repeatable task phases):
   poimen config - adapter-native init handoff
 
 Per-change delivery lifecycle (repeatable per software change):
-  poimen requirements - poimen analyze - poimen clarify - poimen plan -
+  poimen requirements - poimen analysis - poimen clarify - poimen plan -
   poimen implement - poimen test - poimen review
 
 Project maintenance (human-invoked framework upkeep):
@@ -75,7 +75,7 @@ Project maintenance (human-invoked framework upkeep):
 | `poimen add-skill` | `/{{commands.skill_prefix}}-add-skill` | `${{commands.skill_prefix}}-add-skill` | `/{{commands.skill_prefix}}-add-skill` | shared skill guidance | shared skill guidance |
 | `poimen add-guardrail` | `/{{commands.skill_prefix}}-add-guardrail` | `${{commands.skill_prefix}}-add-guardrail` | `/{{commands.skill_prefix}}-add-guardrail` | shared skill guidance | shared skill guidance |
 | `poimen requirements` | `/{{commands.skill_prefix}}-requirements` | `${{commands.skill_prefix}}-requirements` | `/{{commands.skill_prefix}}-requirements` | shared skill guidance | shared skill guidance |
-| `poimen analyze` | `/{{commands.skill_prefix}}-analyze` | `${{commands.skill_prefix}}-analyze` | `/{{commands.skill_prefix}}-analyze` | shared skill guidance | shared skill guidance |
+| `poimen analysis` | `/{{commands.skill_prefix}}-analysis` | `${{commands.skill_prefix}}-analysis` | `/{{commands.skill_prefix}}-analysis` | shared skill guidance | shared skill guidance |
 | `poimen clarify` | `/{{commands.skill_prefix}}-clarify` | `${{commands.skill_prefix}}-clarify` | `/{{commands.skill_prefix}}-clarify` | shared skill guidance | shared skill guidance |
 | `poimen plan` | `/{{commands.skill_prefix}}-plan` | `${{commands.skill_prefix}}-plan` | `/{{commands.skill_prefix}}-plan` | shared skill guidance | shared skill guidance |
 | `poimen implement` | `/{{commands.skill_prefix}}-implement` | `${{commands.skill_prefix}}-implement` | `/{{commands.skill_prefix}}-implement` | shared skill guidance | shared skill guidance |

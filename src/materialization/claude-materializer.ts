@@ -6,7 +6,7 @@ import { deepMergeOwned, Json, jsonEquals, stableStringifyJson } from "./merge-e
 import { NamespaceContext } from "../framework/namespace.js";
 import { managedMarkers, renderTokens } from "../framework/paths.js";
 import { renderClaudeSkill } from "../rendering/claude-workflow-renderer.js";
-import { renderClaudeWorker } from "../rendering/claude-worker-renderer.js";
+import { renderClaudeWorker, WorkerMaterializationDocuments } from "../rendering/claude-worker-renderer.js";
 import { ownedSettingsKeys, renderClaudeRootSection } from "../rendering/claude-settings-renderer.js";
 
 /**
@@ -16,9 +16,9 @@ import { ownedSettingsKeys, renderClaudeRootSection } from "../rendering/claude-
  * paths may contain namespace tokens (e.g. skill paths use
  * {{commands.skill_prefix}}) — resolved here via renderTokens() before use.
  */
-export function planClaudeFiles(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext, descriptor: AdapterDescriptor): PlanEntry[] {
+export function planClaudeFiles(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext, descriptor: AdapterDescriptor, documents: WorkerMaterializationDocuments = {}): PlanEntry[] {
   return withCatalogWorkers(ctx, withCatalogWorkflows(ctx, descriptor.generated_files))
-    .map((decl) => planClaudeFile(ctx, target, ns, decl));
+    .map((decl) => planClaudeFile(ctx, target, ns, decl, documents));
 }
 
 function withCatalogWorkers(ctx: FrameworkContext, declared: GeneratedFileDecl[]): GeneratedFileDecl[] {
@@ -51,7 +51,7 @@ function withCatalogWorkflows(ctx: FrameworkContext, declared: GeneratedFileDecl
   return [...declared, ...generated];
 }
 
-function planClaudeFile(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext, decl: GeneratedFileDecl): PlanEntry {
+function planClaudeFile(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext, decl: GeneratedFileDecl, documents: WorkerMaterializationDocuments): PlanEntry {
   const resolvedPath = renderTokens(decl.path, ns, `adapter descriptor entry ${decl.path}`);
   const base = { path: resolvedPath, owner: "claude-code" };
   const existing = readTextIfExists(path.join(target.root, resolvedPath));
@@ -61,7 +61,7 @@ function planClaudeFile(ctx: FrameworkContext, target: TargetRepoContext, ns: Na
     const rendered =
       rendererName === "workflow-rendering.md"
         ? renderClaudeSkill(ctx, ns, decl.source_contract)
-        : renderClaudeWorker(ctx, ns, decl.source_contract);
+        : renderClaudeWorker(ctx, ns, decl.source_contract, documents);
     if (existing === undefined) {
       return { ...base, action: "CREATE", reason: `render ${decl.source_contract} via ${rendererName.replace(".md", "")}`, desiredContent: rendered };
     }

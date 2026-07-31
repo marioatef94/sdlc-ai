@@ -11,13 +11,14 @@ import { planClaudeFiles } from "./claude-materializer.js";
 import { portableSkillPath, portableWorkflowContracts, renderPortableSkill } from "../rendering/portable-skill-renderer.js";
 import { renderGeminiCommand } from "../rendering/gemini-command-renderer.js";
 import { renderCopilotWorker, renderGeminiWorker } from "../rendering/generic-worker-renderer.js";
+import type { WorkerMaterializationDocuments } from "../rendering/claude-worker-renderer.js";
 
 const PORTABLE_SKILL_ADAPTERS = new Set(["codex", "gemini-cli", "antigravity-cli", "github-copilot"]);
 
-export function planAdapterFiles(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext, descriptor: AdapterDescriptor): PlanEntry[] {
+export function planAdapterFiles(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext, descriptor: AdapterDescriptor, documents: WorkerMaterializationDocuments = {}): PlanEntry[] {
   const generatedFiles = withCatalogWorkers(ctx, descriptor.adapter.id, descriptor.generated_files);
   const shared = PORTABLE_SKILL_ADAPTERS.has(descriptor.adapter.id) ? planSharedPortableSkills(ctx, target, ns) : [];
-  if (descriptor.adapter.id === "claude-code") return planClaudeFiles(ctx, target, ns, descriptor);
+  if (descriptor.adapter.id === "claude-code") return planClaudeFiles(ctx, target, ns, descriptor, documents);
   if (descriptor.adapter.id === "codex") return [...shared, ...generatedFiles.map((decl) => planCodexFile(ctx, target, ns, decl))];
   if (descriptor.adapter.id === "gemini-cli") return [...shared, ...withGeminiCatalogWorkflows(ctx, generatedFiles).map((decl) => planGeminiFile(ctx, target, ns, decl))];
   if (descriptor.adapter.id === "antigravity-cli") return [...shared, ...generatedFiles.map((decl) => planAntigravityFile(ctx, target, ns, decl))];

@@ -33,4 +33,23 @@ for (const required of [
 if ((html.match(/<h1\b/g) ?? []).length !== 1) throw new Error("Generated HTML must contain exactly one h1.");
 if (/<script(?![^>]+src=|[^>]+type="application\/json")/i.test(html)) throw new Error("Unexpected inline executable script.");
 if (/<style\b/i.test(html)) throw new Error("Unexpected inline style block.");
+if (/<native-poimen-|\{\{[^}]+\}\}|With namespace acme/i.test(html)) {
+  throw new Error("Generated documentation contains an unresolved or hardcoded namespace placeholder.");
+}
+const misspelledAnalysisSuffix = "an" + "aylze";
+if (new RegExp(`(?:/|\\$)[a-z][a-z0-9-]*-(?:analyze|${misspelledAnalysisSuffix})\\b`, "i").test(html)) {
+  throw new Error("Generated documentation exposes a non-canonical analysis command.");
+}
+if ([...html.matchAll(/<button[^>]*class="[^"]*icon-only[^"]*"[^>]*>/gi)].some((match) => !/aria-label="[^"]+"/i.test(match[0]))) {
+  throw new Error("Every icon-only control must have an accessible label.");
+}
+if (/data-preview-command=|class="[^"]*preview-button/i.test(html)) {
+  throw new Error("Deprecated preview controls remain in generated documentation.");
+}
+if (!html.includes("Supported AI coding agents") || !html.includes("data-namespace-command")) {
+  throw new Error("Generated documentation is missing supported-agent or namespace-dependent command content.");
+}
+if (!html.includes("No phase starts the next automatically") || !html.includes("Human review remains final")) {
+  throw new Error("Generated documentation lost lifecycle governance boundaries.");
+}
 console.log("Documentation validation passed: sources, references, commands, lifecycle, accessibility structure, deterministic outputs, and public-path safety.");

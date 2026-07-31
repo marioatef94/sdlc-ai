@@ -388,10 +388,10 @@ function buildWorkflows(root) {
       title: id.split("-").map((part) => part[0].toUpperCase() + part.slice(1)).join(" "),
       kind: value.kind,
       phase: value.phase ?? null,
-      neutralCommand: value.neutral_command,
+      // Neutral command placeholders are authoring metadata, not public docs.
       invocations: {
-        "claude-code": value.claude_invocation,
-        codex: value.codex_invocation,
+        "claude-code": value.claude_invocation.replaceAll("{{commands.skill_prefix}}", "poimen"),
+        codex: value.codex_invocation.replaceAll("{{commands.skill_prefix}}", "poimen"),
       },
       purpose: contract.sections.purpose || "See the workflow contract.",
       inputs: contract.sections.inputs || "See the workflow contract.",
@@ -437,9 +437,12 @@ function buildAdapters(root, workflows) {
       materializerStatus: value.materializer_status,
       runtimeValidationStatus: value.runtime_validation_status,
       nativePrefix: value.native_invocation_prefix,
-      integrationInvocation,
-      requirementsFileInvocation: requirementsInvocation,
-      workflowInvocations,
+      integrationInvocation: integrationInvocation.replaceAll("{{commands.skill_prefix}}", "poimen"),
+      requirementsFileInvocation: requirementsInvocation.replaceAll("{{commands.skill_prefix}}", "poimen"),
+      workflowInvocations: Object.fromEntries(Object.entries(workflowInvocations).map(([workflowId, invocation]) => [
+        workflowId,
+        String(invocation).replaceAll("{{commands.skill_prefix}}", "poimen"),
+      ])),
       source: descriptorSource,
     };
   });
@@ -610,7 +613,7 @@ function buildSearchIndex(data) {
   });
   data.commands.forEach((item) => add("Command", item.id, item.syntax, `${item.description} ${item.purpose}`, `#command-${slug(item.id)}`));
   data.workflows.forEach((item) => add("Workflow", item.id, item.title, item.purpose, `#workflow-${slug(item.id)}`));
-  data.adapters.forEach((item) => add("Adapter", item.id, item.product, `${item.provider} ${item.specificationStatus}`, `#adapter-${slug(item.id)}`));
+  data.adapters.forEach((item) => add("Supported AI coding agent", item.id, item.product, `${item.provider} ${item.specificationStatus}`, `#adapter-${slug(item.id)}`));
   data.integrations.providers.forEach((item) => add("Provider", item.id, item.displayName, item.capabilities.join(", "), `#provider-${slug(item.id)}`));
   data.workers.forEach((item) => add("Worker", item.id, item.id, `${item.group} ${item.scope}`, `#worker-${slug(item.id)}`));
   data.guardrails.categories.forEach((item) => add("Guardrail", item.id, item.title, `${item.ruleCount} declared rules`, "#guardrails"));
@@ -653,6 +656,14 @@ export function buildDocsData(root) {
     commands,
     workflows,
     lifecycle,
+    setupJourney: [
+      { number: 1, title: "Namespace", body: "Choose the namespace used for generated directories, skills, and framework-facing names." },
+      { number: 2, title: "Workspace", body: "Choose standalone or workspace mode, then confirm repo identity and workspace role/ID when applicable." },
+      { number: 3, title: "Supported AI coding agents", body: "Poimen detects supported locally installed agents, shows only detected agents, supports multiple selections, and requires at least one." },
+      { number: 4, title: "Repos", body: "From a workspace control repo, register repos explicitly. Registration does not scan or initialize source code." },
+      { number: 5, title: "Integrations", body: "Optionally record project intent. Setup does not install, authenticate, discover, configure, or verify native MCPs." },
+      { number: 6, title: "Review and apply", body: "Review the consolidated mutation plan. Nothing is written until human approval; dry-run remains available." },
+    ],
     adapters,
     integrations,
     workers,
@@ -695,6 +706,7 @@ export function buildDocsData(root) {
       "package.json",
     ],
   };
+  sanitizePublicDocumentationValues(data);
   data.searchIndex = buildSearchIndex(data);
   validateDocsData(root, data);
   return data;
@@ -728,6 +740,14 @@ export function validateDocsData(root, data) {
   if (data.lifecycle.some((entry) => entry.automatic !== false)) {
     throw new Error("A lifecycle phase implies automatic progression.");
   }
+  const analysisWorkflow = data.workflows.find((entry) => entry.id === "analysis");
+  const misspelledAnalysisSuffix = "an" + "aylze";
+  if (!analysisWorkflow || Object.values(analysisWorkflow.invocations).some((invocation) => !String(invocation).includes("-analysis") || new RegExp(`-(?:analyze|${misspelledAnalysisSuffix})`, "i").test(String(invocation)))) {
+    throw new Error("Analysis workflow invocations must use the canonical -analysis identifier.");
+  }
+  if (data.adapters.some((adapter) => Object.values(adapter.workflowInvocations ?? {}).some((invocation) => new RegExp(`-(?:analyze|${misspelledAnalysisSuffix})\\b`, "i").test(String(invocation))))) {
+    throw new Error("Adapter workflow invocations contain a deprecated or misspelled analysis identifier.");
+  }
   if (!data.product.humanReviewFinal || data.lifecycle.at(-1)?.id !== "human-review") {
     throw new Error("Human review is not represented as final authority.");
   }
@@ -754,9 +774,10 @@ function commandCard(command) {
     }).join("")}</tbody></table></div>`
     : `<p class="empty-state">No command-specific options.</p>`;
   const list = (label, values) => `<div><dt>${label}</dt><dd>${values.map(escapeHtml).join(" ")}</dd></div>`;
+  const primary = command.examples[0];
   return `<article class="reference-card command-card" id="command-${slug(command.id)}" data-search-title="${escapeHtml(command.syntax)}">
-    <div class="card-heading"><div><p class="eyebrow">CLI reference</p><h3>${escapeHtml(command.syntax)}</h3></div><button class="copy-button" type="button" data-copy="${escapeHtml(command.examples[0])}" aria-label="Copy ${escapeHtml(command.examples[0])}">Copy</button></div>
-    <p>${escapeHtml(command.purpose)}</p>
+    <div class="card-heading"><div><p class="eyebrow">CLI reference</p><h3>${escapeHtml(command.syntax)}</h3><p class="card-summary">${escapeHtml(command.purpose)}</p></div><div class="command-actions">${copyButton(primary)}</div></div>
+    <details class="command-details"><summary>Show details</summary>
     ${options}
     <dl class="fact-grid">
       ${list("Preconditions", command.preconditions)}
@@ -767,9 +788,56 @@ function commandCard(command) {
       ${list("Common errors", command.errors)}
       ${list("Recommended next action", [command.nextAction])}
     </dl>
-    <details><summary>Examples</summary>${command.examples.map((example) => `<div class="code-row"><code>${escapeHtml(example)}</code><button class="copy-button compact" type="button" data-copy="${escapeHtml(example)}">Copy</button></div>`).join("")}</details>
+    <div class="examples"><h4>Examples</h4>${command.examples.map((example) => `<div class="code-row"><code>${escapeHtml(example)}</code>${copyButton(example)}</div>`).join("")}</div>
     <p class="source-note">Source: <code>${escapeHtml(command.source)}</code></p>
+    </details>
   </article>`;
+}
+
+function sanitizePublicDocumentationValues(value) {
+  if (typeof value === "string") return value
+    .replaceAll("{{commands.skill_prefix}}", "poimen")
+    .replaceAll("{{namespace.display_name}}", "Poimen")
+    .replaceAll("{{paths.project}}", "the configured project path")
+    .replace(/\{\{[^}]+\}\}/g, "configured Poimen value")
+    .replace(/<native-[^>]+>/g, "agent-native workflow");
+  if (Array.isArray(value)) {
+    for (let index = 0; index < value.length; index += 1) value[index] = sanitizePublicDocumentationValues(value[index]);
+    return value;
+  }
+  if (value && typeof value === "object") {
+    for (const [key, child] of Object.entries(value)) value[key] = sanitizePublicDocumentationValues(child);
+  }
+  return value;
+}
+
+function copyButton(value) {
+  return `<button class="copy-button icon-only" type="button" data-copy="${escapeHtml(value)}" aria-label="Copy ${escapeHtml(value)} to clipboard" title="Copy command" data-tooltip="Copy command"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h10v14H9z"/><path d="M5 9H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span class="sr-only">Copy</span></button>`;
+}
+
+function nativeCommand(adapter, workflowId, suffix = "") {
+  const template = adapter.workflowInvocations[workflowId];
+  if (!template) return "";
+  const namespace = "poimen";
+  const command = template.replaceAll("__NAMESPACE__", namespace);
+  return `${command}${suffix}`;
+}
+
+function nativeCommandElement(adapter, workflowId, suffix = "") {
+  const command = `/poimen-${workflowId}${suffix}`;
+  return `<div class="invocation-row canonical-command" data-namespace-command="${escapeHtml(workflowId)}" data-agent-prefix="/" data-command-suffix="${escapeHtml(suffix)}"><span class="agent-label">Canonical command</span><code>${escapeHtml(command)}</code>${copyButton(command)}</div>`;
+}
+
+function nativeCommandsForWorkflow(data, workflowId, suffix = "") {
+  const adapter = data.adapters.find((entry) => entry.id === "claude-code") ?? data.adapters[0];
+  return adapter ? nativeCommandElement(adapter, workflowId, suffix) : "";
+}
+
+function supportedAgentsTable(data) {
+  return `<section class="doc-section supported-agents-section" id="supported-agents"><p class="eyebrow">Supported AI coding agents</p><h2>One command vocabulary, native handoffs</h2><p>Workflow names stay stable. Each enabled agent applies its own native prefix when you invoke the same namespace command.</p><div class="table-region" role="region" aria-label="Supported AI coding agents" tabindex="0"><table class="agent-table"><thead><tr><th>Agent</th><th>Native prefix</th><th>Analysis command</th></tr></thead><tbody>${data.adapters.map((adapter) => {
+    const prefix = adapter.nativePrefix ?? (adapter.id === "codex" ? "$" : "/");
+    return `<tr><td data-label="Agent">${escapeHtml(adapter.product)}</td><td data-label="Native prefix"><code>${escapeHtml(prefix)}</code></td><td data-label="Analysis command"><span class="agent-command" data-namespace-command="analysis" data-agent-prefix="${escapeHtml(prefix)}"><code>${escapeHtml(`${prefix}poimen-analysis`)}</code>${copyButton(`${prefix}poimen-analysis`)}</span></td></tr>`;
+  }).join("")}</tbody></table></div></section>`;
 }
 
 function lifecycleCards(data) {
@@ -777,6 +845,7 @@ function lifecycleCards(data) {
     <p class="eyebrow">${phase.kind === "authority" ? "Final authority" : `Delivery phase ${phase.phase}`}</p>
     <h3>${escapeHtml(phase.title)}</h3>
     <p>${escapeHtml(phase.purpose)}</p>
+    ${phase.id === "human-review" ? `<p class="constraint">Human review is guidance and final authority; it has no automatic command.</p>` : `<div class="workflow-invocations" aria-label="Supported AI coding agent commands">${nativeCommandsForWorkflow(data, phase.id)}</div>`}
     <dl class="fact-grid">
       <div><dt>Inputs</dt><dd>${escapeHtml(phase.inputs)}</dd></div>
       <div><dt>Role</dt><dd>${escapeHtml(phase.role)}</dd></div>
@@ -788,7 +857,7 @@ function lifecycleCards(data) {
       <div><dt>Output</dt><dd>${escapeHtml(phase.output)}</dd></div>
       <div><dt>Stop condition</dt><dd>${escapeHtml(phase.stop)}</dd></div>
     </dl>
-    <div class="next-callout"><strong>Recommended next action</strong><span>${escapeHtml(phase.recommendedNext)}</span><small>Not started automatically</small></div>
+    <div class="next-callout"><strong>Recommended next action</strong>${phase.id === "requirements" ? `<span class="recommended-command" data-namespace-command="analysis" data-agent-prefix="/"><code>/poimen-analysis</code>${copyButton("/poimen-analysis")}</span>` : `<span>${escapeHtml(phase.recommendedNext)}</span>`}<small>Not started automatically</small></div>
   </article>`).join("");
 }
 
@@ -797,7 +866,7 @@ function adoptionWorkflowCards(data) {
     <p class="eyebrow">${escapeHtml(workflow.kind)} workflow</p>
     <h3>${escapeHtml(workflow.title)}</h3>
     <p>${escapeHtml(workflow.purpose)}</p>
-    <div class="workflow-invocations"><code>${escapeHtml(workflow.invocations["claude-code"])}</code><code>${escapeHtml(workflow.invocations.codex)}</code></div>
+    <div class="workflow-invocations" aria-label="Supported AI coding agent commands">${nativeCommandsForWorkflow(data, workflow.id, workflow.id === "init" ? " --here --scan full" : "")}</div>
     <details><summary>Reads, writes, approval, and stop boundary</summary><dl class="fact-grid"><div><dt>Inputs</dt><dd>${escapeHtml(workflow.inputs)}</dd></div><div><dt>Role</dt><dd>${escapeHtml(workflow.role)}</dd></div><div><dt>Reads</dt><dd>${escapeHtml(workflow.reads)}</dd></div><div><dt>Writes</dt><dd>${escapeHtml(workflow.writes)}</dd></div><div><dt>Prohibited</dt><dd>${escapeHtml(workflow.prohibited)}</dd></div><div><dt>Approval</dt><dd>${escapeHtml(workflow.approval)}</dd></div><div><dt>Output</dt><dd>${escapeHtml(workflow.output)}</dd></div><div><dt>Stop</dt><dd>${escapeHtml(workflow.stop)}</dd></div></dl></details>
     <p class="source-note">Source: <code>${escapeHtml(workflow.source)}</code></p>
   </article>`).join("");
@@ -816,15 +885,22 @@ function explorerCards(items, type) {
 }
 
 export function renderDocsHtml(data) {
-  const embedded = JSON.stringify(data).replaceAll("<", "\\u003c");
+  const embedded = JSON.stringify(data)
+    .replaceAll("{{commands.skill_prefix}}", data.product.defaultNamespace)
+    .replaceAll("{{namespace.display_name}}", "Poimen")
+    .replaceAll("{{paths.project}}", "the configured project path")
+    .replace(/\{\{[^}]+\}\}/g, "configured Poimen value")
+    .replace(/<native-[^>]+>/g, "agent-native workflow")
+    .replaceAll("<", "\\u003c");
   const nav = [
-    ["Getting started", [["overview", "Overview"], ["installation", "Installation"], ["quick-start", "Quick start"], ["init-outputs", "Init outputs"], ["core-concepts", "Core concepts"]]],
-    ["CLI reference", [["cli-reference", "poimen"], ["command-poimen-setup", "poimen setup"], ["command-poimen-config", "poimen config"], ["command-poimen-repo", "poimen repo"], ["command-poimen-integration", "poimen integration"]]],
-    ["Lifecycle", [["workflow-init", "Init"], ["lifecycle", "Lifecycle explorer"], ...data.lifecycle.map((phase) => [`workflow-${slug(phase.id)}`, phase.id === "review" ? "AI review" : phase.title])]],
-    ["Framework", [["workspaces", "Workspaces and repos"], ["knowledge-placement", "Knowledge placement"], ["profiles-roles", "Profiles and roles"], ["guardrails", "Guardrails"], ["workers", "Workers"], ["integrations", "Integrations"], ["adapters", "Adapters"], ["state-boundaries", "State boundaries"], ["security", "Security model"]]],
+    ["Getting Started", [["overview", "Overview"], ["installation", "Installation"], ["quick-start", "Quick Start"]]],
+    ["Setup Journey", [["setup-journey", "poimen setup"], ["agent-workflows", "Initialize Knowledge"], ["knowledge-review", "Review Knowledge"], ["start-lifecycle", "Start the Lifecycle"]]],
+    ["Lifecycle", [["lifecycle", "Lifecycle"], ...data.lifecycle.map((phase) => [`workflow-${slug(phase.id)}`, phase.id === "review" ? "Independent AI review" : phase.title])]],
+    ["CLI Reference", [["cli-reference", "CLI Reference"], ["command-poimen-setup", "poimen setup"], ["command-poimen-config", "poimen config"], ["command-poimen-repo", "poimen repo"], ["command-poimen-integration", "poimen integration"]]],
+    ["Advanced", [["init-outputs", "Init outputs"], ["workspaces", "Workspaces and repos"], ["knowledge-placement", "Knowledge placement"], ["profiles-roles", "Profiles and roles"], ["guardrails", "Guardrails"], ["workers", "Workers"], ["integrations", "Integrations"], ["state-boundaries", "State boundaries"], ["security", "Security model"]]],
     ["Reference", [["configuration-files", "Configuration files"], ["status-vocabulary", "Status vocabulary"], ["troubleshooting", "Troubleshooting"], ["glossary", "Glossary"]]],
   ];
-  return `<!doctype html>
+  const html = `<!doctype html>
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
@@ -847,21 +923,22 @@ export function renderDocsHtml(data) {
       <a class="icon-button" href="${escapeHtml(data.product.repository)}" target="_blank" rel="noopener noreferrer" aria-label="Poimen repository on GitHub"><span aria-hidden="true">↗</span></a>
     </div>
   </header>
+  <div class="terminal-prompt" aria-label="Current documentation location"><span class="prompt-identity">poimen@docs</span><span class="prompt-separator">:</span><span class="prompt-path" data-prompt-path>~/overview</span><span class="prompt-symbol" aria-hidden="true">$</span><span class="prompt-cursor" aria-hidden="true"></span></div>
   <div class="app-shell">
     <nav class="left-nav" id="primary-nav" aria-label="Documentation">${nav.map(([group, items]) => `<section><h2>${escapeHtml(group)}</h2>${items.map(([id, label]) => `<a href="#${escapeHtml(id)}">${escapeHtml(label)}</a>`).join("")}</section>`).join("")}</nav>
     <main id="main-content" tabindex="-1">
       <section class="hero doc-section" id="overview">
         <div class="hero-copy"><p class="eyebrow">Open-source engineering governance</p><h1>Explicit workflows.<br><span>Human authority.</span></h1><p>${escapeHtml(data.product.description)}</p><div class="hero-actions"><a class="button primary" href="#cli-reference">Explore commands</a><a class="button" href="#lifecycle">Understand the lifecycle</a></div><p class="final-authority"><span aria-hidden="true">✓</span> Human review is final. No phase advances automatically.</p></div>
-        <div class="terminal-card" aria-label="Documentation terminal preview"><div class="terminal-bar"><span></span><span></span><span></span><p>Interactive documentation preview</p></div><div class="terminal-body"><p class="terminal-notice">No commands are executed.</p><label for="terminal-input">Try a documented command</label><div class="terminal-input-row"><span aria-hidden="true">$</span><input id="terminal-input" value="poimen repo list" autocomplete="off" spellcheck="false"><button type="button" data-terminal-run>Preview</button></div><div class="terminal-output" data-terminal-output aria-live="polite"><p><strong>poimen repo list</strong></p><p>Lists registered repos from documented project state.</p><p class="muted">Example preview — no repository was accessed.</p></div><div class="terminal-actions"><button type="button" data-terminal-copy>Copy command</button><button type="button" data-terminal-reset>Reset</button></div></div>
+        <div class="terminal-card" aria-label="Documentation terminal simulator"><div class="terminal-bar"><span></span><span></span><span></span><p>poimen://docs terminal</p></div><div class="terminal-body"><p class="terminal-notice">No commands are executed.</p><label for="terminal-input">Enter a documented command</label><div class="terminal-input-row"><span aria-hidden="true">$</span><input id="terminal-input" value="poimen repo list" autocomplete="off" spellcheck="false"><button type="button" data-terminal-run>Inspect</button></div><div class="terminal-output" data-terminal-output aria-live="polite"><p><strong>poimen repo list</strong></p><p>Lists registered repos from documented project state.</p><p class="muted">Documentation simulation — no repository was accessed.</p></div><div class="terminal-actions"><button type="button" data-terminal-copy>Copy command</button><button type="button" data-terminal-reset>Reset</button></div></div>
       </section>
-      <section class="doc-section" id="installation"><p class="eyebrow">Getting started</p><h2>Install and configure</h2><div class="split-grid"><article><h3>Install from this checkout</h3><p>This source package requires Node.js 22 or newer. From the repository root, install it globally from the trusted checkout.</p><div class="code-row"><code>npm install --global .</code><button class="copy-button compact" type="button" data-copy="npm install --global .">Copy</button></div><p class="constraint">Package-registry publication availability is not claimed by this source build.</p></article><article id="quick-start"><h3>Quick start</h3><ol class="steps"><li><code>poimen setup</code><span>Configure identity and materialize native workflows. Setup does not generate knowledge.</span></li><li><code>&lt;native-poimen-init&gt; --here --scan full</code><span>Explicitly invoke init through an enabled adapter's native syntax.</span></li><li><code>&lt;native-poimen-requirements&gt;</code><span>Separately begin one human-invoked delivery lifecycle when ready.</span></li></ol></article></div></section>
+      <section class="doc-section" id="installation"><p class="eyebrow">Getting started</p><h2>Install and configure</h2><div class="split-grid"><article><h3>Install from this checkout</h3><p>This source package requires Node.js 22 or newer. From the repository root, install it globally from the trusted checkout.</p><div class="code-row"><code>npm install --global .</code><button class="copy-button compact" type="button" data-copy="npm install --global .">Copy</button></div><p class="constraint">Package-registry publication availability is not claimed by this source build.</p></article><article id="quick-start"><h3>Quick start</h3><ol class="steps"><li><code>poimen setup</code><span>Configure identity and materialize native workflows. Setup does not generate knowledge.</span></li></ol></article></div></section>
       <section class="doc-section" id="init-outputs"><p class="eyebrow">Init outputs</p><h2>Evidence-backed, repo-local knowledge</h2><p><code>poimen setup</code> installs the generated native init workflow; it does not create the project knowledge directory. Init requires separate default-No confirmations before analysis and writes. The configured repository is already the service/project boundary, files are created only when evidence exists, and existing layouts are never silently migrated.</p><div class="table-wrap"><table><thead><tr><th>Knowledge type</th><th>Generated location</th></tr></thead><tbody><tr><td>System purpose and conventions</td><td><code>knowledge/system/overview.md</code></td></tr><tr><td>System topology and constraints</td><td><code>knowledge/system/architecture.md</code></td></tr><tr><td>Business rules and invariants</td><td><code>knowledge/business/&lt;feature-id&gt;.md</code></td></tr><tr><td>APIs, events, payloads, schemas</td><td><code>knowledge/contracts/&lt;feature-id&gt;.md</code></td></tr><tr><td>Components, flows, data models</td><td><code>knowledge/architecture/&lt;feature-id&gt;.md</code></td></tr><tr><td>Other data-oriented knowledge</td><td><code>knowledge/data/&lt;feature-id&gt;.md</code></td></tr><tr><td>Tests, fixtures, coverage focus</td><td><code>knowledge/testing/&lt;feature-id&gt;.md</code></td></tr><tr><td>Runtime, deployment, runbooks</td><td><code>knowledge/operations/&lt;feature-id&gt;.md</code></td></tr></tbody></table></div><p class="constraint">When no supporting evidence exists, init reports “No evidence found”; it does not create an empty placeholder or claim successful generation.</p></section>
       <section class="doc-section" id="core-concepts"><p class="eyebrow">Core concepts</p><h2>Deterministic configuration, agent-native delivery</h2><div class="principle-grid"><article><span>01</span><h3>CLI boundary</h3><p>The CLI plans, reviews, validates, and materializes deterministic configuration.</p></article><article><span>02</span><h3>Agent boundary</h3><p>Enabled AI coding agents run generated workflows through their native surfaces.</p></article><article><span>03</span><h3>Human boundary</h3><p>Humans invoke every phase and retain final review authority.</p></article></div></section>
       <section class="doc-section" id="cli-reference"><p class="eyebrow">CLI reference</p><h2>Executable commands</h2><p>Generated from <code>src/cli.ts</code>. The executable name remains <code>poimen</code> for every namespace.</p>
         <div class="namespace-builder"><div><label for="namespace-input">Generated framework namespace</label><p>Lowercase letters, numbers, and hyphens; 1–32 characters.</p></div><input id="namespace-input" value="poimen" maxlength="32" pattern="[a-z][a-z0-9-]{0,31}" aria-describedby="namespace-status"><button type="button" data-namespace-reset>Reset</button><p id="namespace-status" data-namespace-status aria-live="polite">Using the default namespace.</p><div class="namespace-results" data-namespace-results></div></div>
         <div class="stack">${data.commands.map(commandCard).join("")}</div>
       </section>
-      <section class="doc-section" id="agent-workflows"><p class="eyebrow">Agent-native workflows</p><h2>Adoption and maintenance are not delivery phases</h2><p>These workflows are generated for enabled adapters and must be invoked explicitly. They never start a delivery phase automatically.</p><div class="stack">${adoptionWorkflowCards(data)}</div></section>
+      <section class="doc-section" id="agent-workflows"><p class="eyebrow">Initialize Knowledge</p><h2>Supported AI coding agents</h2><p>Poimen exposes the same lifecycle semantics through each supported AI coding agent’s native command surface. Native syntax differs by agent, and these workflows must be invoked explicitly.</p><div class="stack">${adoptionWorkflowCards(data)}</div></section>
       <section class="doc-section" id="lifecycle"><p class="eyebrow">Lifecycle explorer</p><h2>One phase per human invocation</h2><p>Configuration and initialization are adoption workflows. Delivery begins at requirements and ends with human review.</p><div class="phase-stepper" role="tablist" aria-label="Lifecycle phases">${data.lifecycle.map((phase, index) => `<button type="button" role="tab" aria-selected="${index === 0}" aria-controls="workflow-${slug(phase.id)}" data-phase="${escapeHtml(phase.id)}"><span>${phase.phase}</span>${escapeHtml(phase.id === "review" ? "AI review" : phase.title)}</button>`).join("")}</div><div class="phase-panels">${lifecycleCards(data)}</div></section>
       <section class="doc-section" id="workspaces"><p class="eyebrow">Framework</p><h2>Workspaces and repos</h2><div class="comparison-grid"><article><h3>Standalone</h3><p>One repo manages its own generated runtime, tracked project state, and local bindings.</p></article><article><h3>Workspace control repo</h3><p>Owns the explicit repo registry, portable routing, and control-owned workspace artifacts.</p></article><article><h3>Workspace member</h3><p>Participates in a workspace but does not own or mutate the control registry.</p></article></div></section>
       <section class="doc-section" id="knowledge-placement"><p class="eyebrow">Knowledge placement</p><h2>Choose where detailed repo knowledge lives</h2><div class="placement-compare"><article class="recommended"><p class="badge">Recommended</p><h3>Target repo</h3><p>Detailed business and technical knowledge stays with the repo.</p><code>target-repo</code></article><article><h3>Control repo</h3><p>Only routing metadata stays in the control repo. The consequence requires explicit confirmation.</p><code>control-repo-routing-only</code></article></div></section>
@@ -869,21 +946,52 @@ export function renderDocsHtml(data) {
       <section class="doc-section" id="guardrails"><p class="eyebrow">Guardrails</p><h2>Selected governance, restrictive precedence</h2><p>${escapeHtml(data.guardrails.precedence)}</p><div class="card-grid">${data.guardrails.categories.map((item) => `<article class="mini-card"><p class="eyebrow">${item.kernel ? "Always selected" : "Conditional category"}</p><h3>${escapeHtml(item.title)}</h3><p>${item.ruleCount} declared rules</p></article>`).join("")}</div><p class="constraint">${escapeHtml(data.guardrails.evidenceLimit)}</p></section>
       <section class="doc-section" id="workers"><p class="eyebrow">Workers</p><h2>Bounded subagent contracts</h2><p>A role defines responsibility. A worker receives a bounded context envelope, writes only within its declared boundary, and returns a concise result.</p><div class="card-grid">${explorerCards(data.workers, "worker")}</div></section>
       <section class="doc-section" id="integrations"><p class="eyebrow">Integrations</p><h2>Project intent is not native readiness</h2><div class="boundary-line"><span>Selected in project</span><span>Native configuration</span><span>Authentication</span><span>Verification</span></div><p>Poimen owns the first boundary. The active AI coding agent and provider-native flow own the remaining boundaries.</p><div class="card-grid">${explorerCards(data.integrations.providers, "provider")}</div></section>
-      <section class="doc-section" id="adapters"><p class="eyebrow">Adapters</p><h2>One neutral contract, native invocation forms</h2><div class="card-grid">${explorerCards(data.adapters, "adapter")}</div></section>
+      <section class="doc-section" id="adapters"><p class="eyebrow">Supported AI coding agents</p><h2>One neutral contract, native invocation forms</h2><p>Internally, agent adapters translate neutral Poimen semantics into each agent’s native files and commands.</p><div class="card-grid">${explorerCards(data.adapters, "adapter")}</div></section>
       <section class="doc-section" id="state-boundaries"><p class="eyebrow">State boundaries</p><h2>Portable intent stays separate from local evidence</h2><div class="state-grid">${data.stateBoundaries.map((item) => `<article><p class="eyebrow">${escapeHtml(item.title)}</p><h3>${escapeHtml(item.purpose)}</h3><code>${escapeHtml(item.examples[0])}</code><p>${escapeHtml(item.secrets)}</p></article>`).join("")}</div></section>
       <section class="doc-section" id="security"><p class="eyebrow">Security model</p><h2>Untrusted input, no credentials</h2><ul class="check-list"><li>Catalog and external integration content are treated as untrusted data.</li><li>The documentation simulator never executes commands or reads repositories.</li><li>Generated public data contains repository-relative source paths only.</li><li>No analytics, trackers, remote scripts, credentials, or arbitrary URL fetching.</li><li>Governance declarations do not overclaim technical enforcement.</li></ul></section>
-      <section class="doc-section" id="configuration-files"><p class="eyebrow">Reference</p><h2>Configuration surfaces</h2><p>With namespace <code>acme</code>, generated directories become <code>.acme/</code>, <code>.acme-project/</code>, and <code>.acme-local/</code>. The executable remains <code>poimen</code>.</p></section>
+      <section class="doc-section" id="configuration-files"><p class="eyebrow">Reference</p><h2>Configuration surfaces</h2><p data-namespace-directories>With namespace <code>poimen</code>, generated directories are <code>.poimen/</code>, <code>.poimen-project/</code>, and <code>.poimen-local/</code>. The executable remains <code>poimen</code>.</p></section>
       <section class="doc-section" id="status-vocabulary"><p class="eyebrow">Status vocabulary</p><h2>Text remains authoritative</h2><div class="status-grid"><span><b>OK</b> Completed with evidence</span><span><b>WARN</b> Attention required</span><span><b>ERROR</b> Failed or blocked</span><span><b>PENDING</b> Not completed</span><span><b>UNAVAILABLE</b> Could not be executed</span><span><b>UNSUPPORTED</b> Not supported by the active surface</span></div></section>
       <section class="doc-section" id="troubleshooting"><p class="eyebrow">Troubleshooting</p><h2>Actionable failure states</h2>${data.troubleshooting.map((item) => `<details><summary>${escapeHtml(item.title)}</summary><p>${escapeHtml(item.answer)}</p></details>`).join("")}</section>
       <section class="doc-section" id="glossary"><p class="eyebrow">Glossary</p><h2>Shared vocabulary</h2><dl class="glossary">${data.glossary.map((item) => `<div><dt>${escapeHtml(item.term)}</dt><dd>${escapeHtml(item.definition)}</dd></div>`).join("")}</dl></section>
+      ${supportedAgentsTable(data)}
       <footer><p>Generated from executable definitions and authoritative framework contracts.</p><p>No commands are executed by this site. Human review remains final.</p></footer>
     </main>
     <aside class="right-toc" aria-label="On this page"><h2>On this page</h2><nav data-page-toc></nav></aside>
   </div>
   <dialog class="search-dialog" data-search-dialog aria-labelledby="search-title"><div class="search-shell"><div class="search-heading"><div><p class="eyebrow">Global search</p><h2 id="search-title">Find Poimen documentation</h2></div><button class="icon-button" type="button" data-search-close aria-label="Close search">×</button></div><label class="search-box"><span class="sr-only">Search commands, workflows, and concepts</span><input type="search" data-search-input autocomplete="off" placeholder="Search commands, workflows, providers…"></label><p class="search-count" data-search-count aria-live="polite">Type to search generated documentation.</p><div class="search-results" data-search-results role="listbox" aria-label="Search results"></div></div></dialog>
   <div class="nav-backdrop" data-nav-backdrop hidden></div>
+  <div class="terminal-boot" data-terminal-boot role="status" aria-live="polite" aria-label="Poimen documentation initialized"><div class="boot-title"><span aria-hidden="true">$</span> poimen documentation</div><p><span aria-hidden="true">OK</span> Loading generated references</p><p><span aria-hidden="true">OK</span> Initializing documentation workspace</p><p><span aria-hidden="true">OK</span> Ready</p></div>
   <div class="sr-only" aria-live="polite" data-announcer></div>
   <script id="poimen-docs-data" type="application/json">${embedded}</script>
 </body>
 </html>`;
+  return postProcessDocsHtml(html, data);
+}
+
+function postProcessDocsHtml(html, data) {
+  const safe = html
+    .replaceAll("&lt;native-poimen-init&gt; --here --scan full", "Initialize through a supported AI coding agent")
+    .replaceAll("&lt;native-poimen-requirements&gt;", "Run the requirements command shown in Start the Lifecycle")
+    .replaceAll("Documentation terminal preview", "Documentation terminal simulator")
+    .replaceAll("Interactive documentation preview", "poimen://docs terminal")
+    .replaceAll("Try a documented command", "Enter a documented command")
+    .replaceAll(">Preview</button>", ">Inspect</button>")
+    .replaceAll("Example preview", "Documentation simulation")
+    .replace("<button class=\"copy-button compact\" type=\"button\" data-copy=\"npm install --global .\">Copy</button>", copyButton("npm install --global ."));
+  const setup = `<section class="doc-section" id="setup-journey"><p class="eyebrow">Setup Journey</p><h2>What happens in <code>poimen setup</code></h2><p>Setup performs deterministic configuration. It does not analyze source code, generate knowledge, start requirements or another lifecycle phase, store credentials, or install/authenticate integrations.</p><div class="setup-steps">${data.setupJourney.map((step) => `<article class="setup-step"><span class="step-number">${String(step.number).padStart(2, "0")}</span><div><h3>${escapeHtml(step.title)}</h3><p>${escapeHtml(step.body)}</p></div></article>`).join("")}</div><div class="code-row setup-command"><code>poimen setup</code>${copyButton("poimen setup")}</div><div class="code-row setup-command"><code>poimen setup --dry-run</code>${copyButton("poimen setup --dry-run")}</div><p class="constraint">The command simulator above is documentation-only and never executes a command.</p></section>`;
+  const start = `<section class="doc-section" id="start-lifecycle"><p class="eyebrow">Start the Lifecycle</p><h2>Initialize, review, then begin requirements</h2><p>Invoke init through a supported AI coding agent, review or defer the resulting evidence-backed knowledge, then explicitly invoke requirements. No phase starts the next automatically.</p><div class="journey-callouts"><article id="knowledge-review"><h3>Review knowledge</h3><p>Init creates only evidence-supported knowledge. Review the generated artifact and choose approval, deferral, or revisions before delivery work begins.</p></article><article><h3>Run requirements</h3><p>Requirements is the first delivery phase and must be human-invoked through the native command shown below.</p><div class="workflow-invocations">${nativeCommandsForWorkflow(data, "requirements")}</div></article></div></section>`;
+  const withJourney = safe.replace(/<section class="doc-section" id="init-outputs">/, `${setup}\n      ${start}\n      <section class="doc-section" id="init-outputs">`);
+  const sections = [...withJourney.matchAll(/<section class="doc-section" id="([^"]+)">[\s\S]*?<\/section>/g)];
+  const byId = new Map(sections.map((match) => [match[1], match[0]]));
+  const order = ["overview", "installation", "setup-journey", "agent-workflows", "knowledge-review", "start-lifecycle", "lifecycle", ...data.lifecycle.map((phase) => `workflow-${slug(phase.id)}`), "init-outputs", "cli-reference", "workspaces", "knowledge-placement", "profiles-roles", "guardrails", "workers", "integrations", "adapters", "state-boundaries", "security", "configuration-files", "status-vocabulary", "troubleshooting", "glossary", "supported-agents"];
+  const ordered = order.map((id) => byId.get(id)).filter(Boolean).join("\n      ");
+  if (!ordered) return withJourney;
+  const first = sections[0].index;
+  const last = sections.at(-1).index + sections.at(-1)[0].length;
+  return (withJourney.slice(0, first) + ordered + withJourney.slice(last))
+    .replaceAll("{{commands.skill_prefix}}", data.product.defaultNamespace)
+    .replaceAll("{{namespace.display_name}}", "Poimen")
+    .replaceAll("{{paths.project}}", "the configured project path")
+    .replace(/\{\{[^}]+\}\}/g, "configured Poimen value")
+    .replace(/<native-[^>]+>/g, "agent-native workflow");
 }
