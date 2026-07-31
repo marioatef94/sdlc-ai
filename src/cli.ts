@@ -16,6 +16,7 @@ import {
   runIntegrationStatusCommand,
   runRepoListCommand,
 } from "./commands/resource-commands.js";
+import { runKnowledgeValidateCommand } from "./commands/knowledge-command.js";
 
 const require = createRequire(import.meta.url);
 const pkg = require("../package.json") as { version: string };
@@ -156,6 +157,15 @@ program
     yes: boolean;
   }) => {
     process.exitCode = await runConfigCommand(process.cwd(), opts, deps);
+  });
+
+const knowledge = program.command("knowledge").description("Inspect and validate project knowledge");
+knowledge.command("validate")
+  .description("Validate the configured repository knowledge tree without writing")
+  .option("--approval-ready", "enforce the approval gate, including unresolved-conflict checks", false)
+  .option("--json", "emit a stable machine-readable validation result", false)
+  .action((opts: { approvalReady: boolean; json: boolean }) => {
+    process.exitCode = runKnowledgeValidateCommand(process.cwd(), opts, deps);
   });
 
 function renderFirstRun(): void {

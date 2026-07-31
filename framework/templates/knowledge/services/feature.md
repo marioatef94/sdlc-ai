@@ -5,9 +5,9 @@
 # selection. Keep frontmatter in sync with the service index entry.
 feature: ""                    # feature id, e.g. authentication
 service: ""                    # service id — matches services/<service-id>/
-category: ""                   # architecture | business | contracts | testing | operations
-status: draft                  # draft | approved | stale | contradicted
-trust: draft                   # verified | approved | draft | stale | contradicted
+category: ""                   # architecture | business | contracts | data | testing | operations
+status: draft                  # draft | approved | stale | conflicted
+trust: draft                   # verified | approved | draft | stale | conflicted
                                # (see governance/context-policy.md "Trust";
                                # external-untrusted never applies to project knowledge)
 owner: ""                      # team/human owner
@@ -38,6 +38,9 @@ evidence: []                   # paths/commands that ground the claims
        contracts/    — endpoints/events/queues, schemas, compatibility notes
        testing/      — test locations, commands, fixtures, coverage focus
        operations/   — configuration, alarms, dashboards, runbooks -->
+
+For `data/` documents, cover entities, relationships, ownership, persistence boundaries,
+retention/lifecycle, migrations, sensitive-data handling, and evidence-backed unknowns.
 
 ## Facts
 

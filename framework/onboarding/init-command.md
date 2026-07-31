@@ -43,14 +43,21 @@ descriptors verify.
    catalog, relationship, routing, status, and authoritative-reference records in the
    control repo.
 8. Require a second default-No confirmation before any write.
-9. Apply atomically where possible and validate every output. Before generation, explicitly
+9. Apply atomically where possible and generate new full scans from the canonical
+   `templates/knowledge/**` hierarchy: root index, two required system documents, one
+   human-confirmed index per service, and feature documents under `architecture`,
+   `business`, `contracts`, `data`, `testing`, and `operations`. Every full-scan service
+   accounts for all six categories; `unknown` and `not-applicable` include reason and
+   evidence. Before generation, explicitly
    test whether the knowledge directory exists; actual absence is expected and displays
    `○ Knowledge directory not created yet — expected before initialization`. Permission or
    accessibility errors always fail visibly.
 10. After generation, explicitly require the expected directory. If absent, display
    `✗ Knowledge output validation failed: the expected knowledge directory is missing` and
    do not show the decision menu.
-11. After successful post-write validation, show the exact validated revision summary and
+11. Run the read-only `poimen knowledge validate --json` after writes, then
+    `poimen knowledge validate --approval-ready --json` immediately before approval and
+    after approval persistence. After successful post-write validation, show the exact validated revision summary and
     ask `Approve knowledge`, `Review later`, or `Request revisions`.
 12. Approval is human-only and repository-scoped. Deferral preserves a valid draft and
     renders adapter-native `knowledge-approve` and draft-requirements next steps. Revision

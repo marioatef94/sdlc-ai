@@ -75,6 +75,15 @@ deliberate, human-approved act — never performed silently by init or any workf
 6. **Approve** — the migration lands as a reviewed change; `onboarding.knowledge_status`
    reflects the post-migration state honestly.
 
+### Canonical regeneration policy
+
+For a new full-scan replacement, contracts and data-model/access content move into
+`contracts/` and `data/`, and the service index accounts for all six categories. Every
+replacement is generated as `draft`; legacy `approved` metadata is not copied forward.
+Run `poimen knowledge validate --json` before retiring legacy files, then run
+`poimen knowledge validate --approval-ready --json` immediately before human approval and
+again after status persistence. The semantic revision must remain stable across promotion.
+
 ## Idempotency
 
 - Rerunning migration/init on a migrated project with no configuration change produces

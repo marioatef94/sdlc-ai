@@ -62,7 +62,8 @@ planned write; and no lifecycle phase is started by this adoption workflow.
 
 Load the project configuration, local bindings, runtime manifest, adapter descriptor,
 knowledge placement policy, current knowledge indexes/status, repo-analyst role, and this
-contract. Load `governance/mcp-readiness.md`, configured integrations for the active agent,
+contract. Load the canonical root, system, service-index, and feature templates under
+`templates/knowledge/**`; do not invent an alternate layout. Load `governance/mcp-readiness.md`, configured integrations for the active agent,
 and verified machine-local model mappings. Load source content only after the first
 confirmation.
 
@@ -141,6 +142,19 @@ Inspect only MCPs configured for the active AI coding agent. Render
 Detailed knowledge belongs to the target repo when placement permits. The control repo owns
 only catalog, relationship, routing, status, and authoritative-reference records.
 
+## Canonical generated tree
+
+New full scans use the `system -> service -> feature` hierarchy. Generate a root index
+with layout, repo ID, scan mode, coverage, aggregate status, and service routing;
+`system/overview.md`; `system/architecture.md`; and one human-confirmed service index per
+service. Feature documents live only under `architecture`, `business`, `contracts`,
+`data`, `testing`, or `operations` category directories.
+
+For a full scan, every service index accounts for all six categories. `covered` requires
+at least one category document. `unknown` and `not-applicable` require a reason and
+evidence; never silently omit a category. Every newly generated or replaced document is
+`draft`, even when migrating content previously marked approved.
+
 ## Approval gate
 
 Two independent human confirmations are mandatory and default to No:
@@ -152,7 +166,10 @@ Two independent human confirmations are mandatory and default to No:
 2. After analysis, show the exact cross-location mutation plan. Cancel writes nothing.
 
 After the second confirmation is accepted, apply the mutation plan and complete post-write
-validation before showing any decision menu. Show a concise review summary containing real
+validation before showing any decision menu by running
+`poimen knowledge validate --json`. Validation is deterministic,
+read-only, performs no semantic analysis, and writes no knowledge. A nonzero result blocks
+the decision menu. Show a concise review summary containing real
 available data only: target repo ID, scan mode, coverage, created/updated artifacts,
 classification counts when available, validation result, unresolved conflicts/unknowns,
 the resulting draft status, and a deterministic content revision/hashes (plus source
@@ -167,13 +184,16 @@ commit when available). Then ask:
 ### Approve knowledge
 
 Approval is human-only and covers the exact validated revision in the summary. Recompute
-the revision immediately before approval and block if it changed, validation failed,
+the revision immediately before approval by running
+`poimen knowledge validate --approval-ready --json`; block if it changed, validation failed,
 required artifacts are missing, references are broken, or unresolved conflicts exist.
 Transition only the selected repo's reviewed `draft` items to `approved`; update that
 repo's initialization status; reconcile aggregate onboarding without approving siblings;
 record non-secret approval metadata (`repo_id`, timestamp, `actor_type: human`,
 deterministic revision/artifact hashes, coverage, and source commit when available);
-revalidate persisted schemas, references, statuses, and postconditions; report; and stop.
+run `poimen knowledge validate --approval-ready --json` again after persistence; revalidate
+persisted schemas, references, statuses, and postconditions; report; and stop. The semantic
+content revision must remain stable across draft-to-approved promotion.
 
 ### Review later
 

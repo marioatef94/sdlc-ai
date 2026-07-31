@@ -25,6 +25,23 @@ describe("visual documentation contract", () => {
     expect(visual[0]?.desiredContent).not.toContain(".poimen/");
   });
 
+  it("materializes every canonical knowledge template in the adapter-neutral runtime", () => {
+    const ctx = loadFramework();
+    const ns = buildNamespaceContext("konovo");
+    const entries = planRuntimeSnapshot(
+      ctx, { root: process.cwd() }, ns, runtimePath(ns, "manifest.yaml"), "manifest\n", [],
+    );
+    for (const template of [
+      "templates/knowledge/index.md",
+      "templates/knowledge/system/overview.md",
+      "templates/knowledge/system/architecture.md",
+      "templates/knowledge/services/service-index.md",
+      "templates/knowledge/services/feature.md",
+    ]) {
+      expect(entries.filter((entry) => entry.path === runtimePath(ns, template)), template).toHaveLength(1);
+    }
+  });
+
   it("keeps conditional visualization in the authoritative init contract, not the launcher", () => {
     const ctx = loadFramework();
     const launcher = renderClaudeSkill(ctx, buildNamespaceContext("poimen"), ".poimen/workflows/init.md");

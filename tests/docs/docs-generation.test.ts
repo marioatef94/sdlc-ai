@@ -34,6 +34,8 @@ describe("generated documentation", () => {
       "poimen",
       "poimen setup",
       "poimen config",
+      "poimen knowledge",
+      "poimen knowledge validate",
       "poimen repo",
       "poimen repo list",
       "poimen repo add",

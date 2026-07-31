@@ -1,0 +1,406 @@
+import * as crypto from "node:crypto";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { parse as parseYaml } from "yaml";
+
+export const KNOWLEDGE_CATEGORIES = [
+  "architecture", "business", "contracts", "data", "testing", "operations",
+] as const;
+
+type KnowledgeCategory = typeof KNOWLEDGE_CATEGORIES[number];
+type KnowledgeStatus = "draft" | "approved" | "stale" | "conflicted";
+
+export interface KnowledgeValidationResult {
+  status: "valid" | "invalid";
+  repo_id: string;
+  layout: string | null;
+  scan_mode: string | null;
+  coverage: string | null;
+  content_revision: string;
+  artifact_hashes: Record<string, string>;
+  errors: string[];
+  warnings: string[];
+}
+
+interface ParsedKnowledgeFile {
+  relativePath: string;
+  absolutePath: string;
+  text: string;
+  body: string;
+  metadata: Record<string, any> | null;
+}
+
+interface CoverageEntry {
+  category?: string;
+  status?: string;
+  reason?: string;
+  evidence?: unknown;
+}
+
+const STATUS_WEIGHT: Record<KnowledgeStatus, number> = {
+  approved: 0,
+  draft: 1,
+  stale: 2,
+  conflicted: 3,
+};
+
+const STATUS_TRUST: Record<KnowledgeStatus, Set<string>> = {
+  draft: new Set(["draft"]),
+  approved: new Set(["approved", "verified"]),
+  stale: new Set(["stale"]),
+  conflicted: new Set(["conflicted", "contradicted"]),
+};
+
+export function validateKnowledgeTree(
+  repoRoot: string,
+  projectDir: string,
+  repoId: string,
+  approvalReady = false,
+): KnowledgeValidationResult {
+  const root = path.resolve(repoRoot);
+  const knowledgeRoot = path.join(root, projectDir, "knowledge");
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  if (!fs.existsSync(knowledgeRoot)) {
+    errors.push(`${projectDir}/knowledge: knowledge directory missing`);
+    return finish(repoId, null, null, null, [], errors, warnings);
+  }
+  if (!fs.statSync(knowledgeRoot).isDirectory()) {
+    errors.push(`${projectDir}/knowledge: expected a directory`);
+    return finish(repoId, null, null, null, [], errors, warnings);
+  }
+
+  const files = walkMarkdown(knowledgeRoot).map((absolutePath) =>
+    parseKnowledgeFile(knowledgeRoot, absolutePath, errors));
+  const rootIndex = files.find((file) => file.relativePath === "index.md");
+  if (!rootIndex) {
+    errors.push(`${projectDir}/knowledge/index.md: root knowledge index missing`);
+    return finish(repoId, null, null, null, files, errors, warnings);
+  }
+
+  const rootMeta = rootIndex.metadata;
+  if (!rootMeta) {
+    warnings.push("knowledge/index.md: legacy flat index has no structured frontmatter");
+    if (approvalReady) {
+      errors.push("knowledge/index.md: structured frontmatter is required for approval-ready validation");
+    }
+    validateLinks(files, knowledgeRoot, errors);
+    return finish(repoId, "flat", null, null, files, errors, warnings);
+  }
+
+  const layout = stringValue(rootMeta.layout);
+  const scanMode = stringValue(rootMeta.scan_mode);
+  const coverage = stringValue(rootMeta.coverage);
+  if (!layout) errors.push("knowledge/index.md: frontmatter field \"layout\" is required");
+  if (!stringValue(rootMeta.repo_id)) errors.push("knowledge/index.md: frontmatter field \"repo_id\" is required");
+  if (stringValue(rootMeta.repo_id) && rootMeta.repo_id !== repoId) {
+    errors.push(`knowledge/index.md: repo_id \"${rootMeta.repo_id}\" does not match configured repo \"${repoId}\"`);
+  }
+  if (!scanMode) errors.push("knowledge/index.md: frontmatter field \"scan_mode\" is required");
+  if (!coverage) errors.push("knowledge/index.md: frontmatter field \"coverage\" is required");
+  validateStatusTrust("knowledge/index.md", rootMeta, errors);
+
+  if (layout === "flat") {
+    warnings.push("knowledge/index.md: legacy flat layout remains supported but is not canonical for new initialization");
+    if (approvalReady) errors.push("knowledge/index.md: migrate the flat layout before approval-ready validation");
+    validateLinks(files, knowledgeRoot, errors);
+    return finish(repoId, layout, scanMode, coverage, files, errors, warnings);
+  }
+  if (layout !== "feature-oriented") {
+    errors.push(`knowledge/index.md: unsupported layout \"${layout ?? "missing"}\"`);
+  }
+
+  const systemFiles = ["system/overview.md", "system/architecture.md"];
+  for (const relativePath of systemFiles) {
+    const file = files.find((candidate) => candidate.relativePath === relativePath);
+    if (!file) {
+      errors.push(`knowledge/${relativePath}: required system document missing`);
+      continue;
+    }
+    validateDocumentMetadata(file, errors, false);
+  }
+
+  const servicesDir = path.join(knowledgeRoot, "services");
+  const serviceDirs = fs.existsSync(servicesDir)
+    ? fs.readdirSync(servicesDir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort()
+    : [];
+  const declaredServices = Array.isArray(rootMeta.services)
+    ? rootMeta.services
+      .map((entry: unknown) => typeof entry === "string" ? entry : stringValue((entry as any)?.id))
+      .filter((entry: string | null): entry is string => entry !== null)
+    : [];
+  if (!serviceDirs.length) errors.push("knowledge/services: at least one human-confirmed service is required");
+  for (const service of serviceDirs) {
+    if (!declaredServices.includes(service)) errors.push(`knowledge/index.md: service \"${service}\" is not declared in frontmatter services`);
+    validateService(service, files, scanMode, errors, warnings);
+  }
+  for (const service of declaredServices) {
+    if (!serviceDirs.includes(service)) errors.push(`knowledge/index.md: declared service \"${service}\" has no service directory`);
+  }
+
+  validateAggregateStatuses(rootMeta, files, serviceDirs, errors);
+  validateLinks(files, knowledgeRoot, errors);
+  if (approvalReady && files.some((file) => file.metadata?.status === "conflicted")) {
+    errors.push("knowledge: unresolved conflicted items block approval-ready validation");
+  }
+
+  return finish(repoId, layout, scanMode, coverage, files, errors, warnings);
+}
+
+function validateService(
+  service: string,
+  files: ParsedKnowledgeFile[],
+  scanMode: string | null,
+  errors: string[],
+  warnings: string[],
+): void {
+  const prefix = `services/${service}/`;
+  const index = files.find((file) => file.relativePath === `${prefix}index.md`);
+  if (!index) {
+    errors.push(`knowledge/${prefix}index.md: service index missing`);
+  } else if (!index.metadata) {
+    errors.push(`knowledge/${prefix}index.md: structured frontmatter missing`);
+  } else {
+    if (index.metadata.service !== service) {
+      errors.push(`knowledge/${prefix}index.md: service metadata must equal \"${service}\"`);
+    }
+    for (const field of ["purpose", "owner"]) {
+      if (!stringValue(index.metadata[field])) errors.push(`knowledge/${prefix}index.md: frontmatter field \"${field}\" is required`);
+    }
+    validateStatusTrust(`knowledge/${prefix}index.md`, index.metadata, errors);
+  }
+
+  const serviceDocuments = files.filter((file) => file.relativePath.startsWith(prefix) && file !== index);
+  const documentsByCategory = new Map<KnowledgeCategory, ParsedKnowledgeFile[]>();
+  for (const category of KNOWLEDGE_CATEGORIES) documentsByCategory.set(category, []);
+  for (const file of serviceDocuments) {
+    const tail = file.relativePath.slice(prefix.length);
+    const segments = tail.split("/");
+    if (segments.length < 2) {
+      errors.push(`knowledge/${file.relativePath}: feature documents must live under a category directory`);
+      continue;
+    }
+    const category = segments[0]!;
+    if (!KNOWLEDGE_CATEGORIES.includes(category as KnowledgeCategory)) {
+      errors.push(`knowledge/${file.relativePath}: unsupported knowledge category \"${category}\"`);
+      continue;
+    }
+    documentsByCategory.get(category as KnowledgeCategory)!.push(file);
+    validateDocumentMetadata(file, errors, true, service, category);
+  }
+
+  const coverageEntries = Array.isArray(index?.metadata?.category_coverage)
+    ? index.metadata.category_coverage as CoverageEntry[]
+    : [];
+  const coverageByCategory = new Map(coverageEntries.map((entry) => [entry.category, entry]));
+  if (scanMode === "full") {
+    for (const category of KNOWLEDGE_CATEGORIES) {
+      const entry = coverageByCategory.get(category);
+      if (!entry) {
+        errors.push(`knowledge/${prefix}index.md: full scan must account for category \"${category}\"`);
+        continue;
+      }
+      if (!["covered", "not-applicable", "unknown"].includes(entry.status ?? "")) {
+        errors.push(`knowledge/${prefix}index.md: category \"${category}\" has invalid coverage status`);
+        continue;
+      }
+      if (entry.status === "covered" && !(documentsByCategory.get(category)?.length)) {
+        errors.push(`knowledge/${prefix}index.md: category \"${category}\" is covered but has no feature document`);
+      }
+      if (entry.status !== "covered") {
+        if (!stringValue(entry.reason)) errors.push(`knowledge/${prefix}index.md: category \"${category}\" requires a coverage reason`);
+        if (!Array.isArray(entry.evidence) || entry.evidence.length === 0) {
+          errors.push(`knowledge/${prefix}index.md: category \"${category}\" requires coverage evidence`);
+        }
+        if (entry.status === "unknown") warnings.push(`knowledge/${prefix}index.md: category \"${category}\" remains unknown`);
+      }
+    }
+  }
+  for (const entry of coverageEntries) {
+    if (!KNOWLEDGE_CATEGORIES.includes(entry.category as KnowledgeCategory)) {
+      errors.push(`knowledge/${prefix}index.md: unsupported coverage category \"${entry.category ?? "missing"}\"`);
+    }
+  }
+}
+
+function validateDocumentMetadata(
+  file: ParsedKnowledgeFile,
+  errors: string[],
+  featureDocument: boolean,
+  service?: string,
+  category?: string,
+): void {
+  const label = `knowledge/${file.relativePath}`;
+  if (!file.metadata) {
+    errors.push(`${label}: structured frontmatter missing`);
+    return;
+  }
+  const fields = featureDocument
+    ? ["feature", "service", "category", "status", "trust", "owner", "topic_triggers", "path_triggers", "last_validated", "evidence"]
+    : ["status", "trust", "owner", "topic_triggers", "path_triggers", "last_validated", "evidence"];
+  for (const field of fields) {
+    if (!(field in file.metadata)) errors.push(`${label}: frontmatter field \"${field}\" is required`);
+  }
+  for (const field of ["owner"]) {
+    if (!stringValue(file.metadata[field])) errors.push(`${label}: frontmatter field \"${field}\" must be non-empty`);
+  }
+  for (const field of ["topic_triggers", "path_triggers", "evidence"]) {
+    if (!Array.isArray(file.metadata[field])) errors.push(`${label}: frontmatter field \"${field}\" must be an array`);
+  }
+  if (featureDocument) {
+    if (file.metadata.service !== service) errors.push(`${label}: service metadata must equal \"${service}\"`);
+    if (file.metadata.category !== category) errors.push(`${label}: category metadata must match directory \"${category}\"`);
+    if (!stringValue(file.metadata.feature)) errors.push(`${label}: feature metadata must be non-empty`);
+  }
+  validateStatusTrust(label, file.metadata, errors);
+}
+
+function validateStatusTrust(label: string, metadata: Record<string, any>, errors: string[]): void {
+  const status = metadata.status as KnowledgeStatus;
+  const trust = stringValue(metadata.trust);
+  if (!(status in STATUS_WEIGHT)) {
+    errors.push(`${label}: invalid status \"${metadata.status ?? "missing"}\"`);
+    return;
+  }
+  if (!trust || !STATUS_TRUST[status].has(trust)) {
+    errors.push(`${label}: trust \"${trust ?? "missing"}\" is inconsistent with status \"${status}\"`);
+  }
+}
+
+function validateAggregateStatuses(
+  rootMeta: Record<string, any>,
+  files: ParsedKnowledgeFile[],
+  services: string[],
+  errors: string[],
+): void {
+  const serviceStatuses: KnowledgeStatus[] = [];
+  for (const service of services) {
+    const prefix = `services/${service}/`;
+    const serviceIndex = files.find((file) => file.relativePath === `${prefix}index.md`);
+    const featureStatuses = files
+      .filter((file) => file.relativePath.startsWith(prefix) && file !== serviceIndex)
+      .map((file) => file.metadata?.status)
+      .filter(isKnowledgeStatus);
+    const expected = worstStatus(featureStatuses);
+    if (expected && serviceIndex?.metadata?.status !== expected) {
+      errors.push(`knowledge/${prefix}index.md: aggregate status must be \"${expected}\"`);
+    }
+    if (isKnowledgeStatus(serviceIndex?.metadata?.status)) serviceStatuses.push(serviceIndex.metadata.status);
+  }
+  const systemStatuses = files
+    .filter((file) => file.relativePath.startsWith("system/"))
+    .map((file) => file.metadata?.status)
+    .filter(isKnowledgeStatus);
+  const expectedRoot = worstStatus([...serviceStatuses, ...systemStatuses]);
+  if (expectedRoot && rootMeta.status !== expectedRoot) {
+    errors.push(`knowledge/index.md: aggregate status must be \"${expectedRoot}\"`);
+  }
+}
+
+function validateLinks(files: ParsedKnowledgeFile[], knowledgeRoot: string, errors: string[]): void {
+  for (const file of files) {
+    for (const match of file.body.matchAll(/\[[^\]]*\]\(([^)]+)\)/g)) {
+      const raw = match[1]!.trim().replace(/^<|>$/g, "").split("#")[0]!;
+      if (!raw || /^(?:https?:|mailto:)/i.test(raw)) continue;
+      const resolved = path.resolve(path.dirname(file.absolutePath), decodeURIComponent(raw));
+      const relative = path.relative(knowledgeRoot, resolved);
+      if (relative.startsWith("..") || path.isAbsolute(relative)) {
+        errors.push(`knowledge/${file.relativePath}: link escapes the knowledge boundary: ${raw}`);
+      } else if (!fs.existsSync(resolved)) {
+        errors.push(`knowledge/${file.relativePath}: broken link ${raw}`);
+      }
+    }
+  }
+}
+
+function parseKnowledgeFile(root: string, absolutePath: string, errors: string[]): ParsedKnowledgeFile {
+  const text = fs.readFileSync(absolutePath, "utf8").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
+  const relativePath = path.relative(root, absolutePath).replaceAll("\\", "/");
+  if (!text.startsWith("---\n")) return { relativePath, absolutePath, text, body: text, metadata: null };
+  const end = text.indexOf("\n---\n", 4);
+  if (end === -1) {
+    errors.push(`knowledge/${relativePath}: frontmatter closing delimiter missing`);
+    return { relativePath, absolutePath, text, body: text, metadata: null };
+  }
+  try {
+    const metadata = parseYaml(text.slice(4, end)) as Record<string, any>;
+    return { relativePath, absolutePath, text, body: text.slice(end + 5), metadata };
+  } catch (error) {
+    errors.push(`knowledge/${relativePath}: invalid YAML frontmatter: ${String(error)}`);
+    return { relativePath, absolutePath, text, body: text.slice(end + 5), metadata: null };
+  }
+}
+
+function finish(
+  repoId: string,
+  layout: string | null,
+  scanMode: string | null,
+  coverage: string | null,
+  files: ParsedKnowledgeFile[],
+  errors: string[],
+  warnings: string[],
+): KnowledgeValidationResult {
+  const artifactHashes: Record<string, string> = {};
+  const semanticParts: string[] = [];
+  for (const file of [...files].sort((a, b) => a.relativePath.localeCompare(b.relativePath))) {
+    artifactHashes[file.relativePath] = `sha256:${sha256(file.text)}`;
+    semanticParts.push(`${file.relativePath}\n${semanticFile(file)}`);
+  }
+  return {
+    status: errors.length ? "invalid" : "valid",
+    repo_id: repoId,
+    layout: layout ?? null,
+    scan_mode: scanMode ?? null,
+    coverage: coverage ?? null,
+    content_revision: `sha256:${sha256(semanticParts.join("\n\u0000\n"))}`,
+    artifact_hashes: artifactHashes,
+    errors: [...new Set(errors)].sort(),
+    warnings: [...new Set(warnings)].sort(),
+  };
+}
+
+function semanticFile(file: ParsedKnowledgeFile): string {
+  if (!file.metadata) return file.body.trimEnd();
+  const metadata = { ...file.metadata };
+  for (const field of ["status", "trust", "approval", "approved_at"]) delete metadata[field];
+  return `${stableJson(metadata)}\n---\n${file.body.trimEnd()}`;
+}
+
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.entries(value as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, item]) => `${JSON.stringify(key)}:${stableJson(item)}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
+function sha256(value: string): string {
+  return crypto.createHash("sha256").update(value, "utf8").digest("hex");
+}
+
+function walkMarkdown(root: string): string[] {
+  const files: string[] = [];
+  const walk = (directory: string) => {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const absolute = path.join(directory, entry.name);
+      if (entry.isDirectory()) walk(absolute);
+      else if (entry.isFile() && entry.name.endsWith(".md")) files.push(absolute);
+    }
+  };
+  walk(root);
+  return files;
+}
+
+function worstStatus(statuses: KnowledgeStatus[]): KnowledgeStatus | undefined {
+  return [...statuses].sort((a, b) => STATUS_WEIGHT[b] - STATUS_WEIGHT[a])[0];
+}
+
+function isKnowledgeStatus(value: unknown): value is KnowledgeStatus {
+  return typeof value === "string" && value in STATUS_WEIGHT;
+}
+
+function stringValue(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}

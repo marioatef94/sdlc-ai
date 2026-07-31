@@ -1,3 +1,36 @@
+---
+service: ""
+purpose: ""
+owner: ""
+status: draft
+trust: draft
+category_coverage:
+  - category: architecture
+    status: unknown
+    reason: "Not analyzed yet."
+    evidence: []
+  - category: business
+    status: unknown
+    reason: "Not analyzed yet."
+    evidence: []
+  - category: contracts
+    status: unknown
+    reason: "Not analyzed yet."
+    evidence: []
+  - category: data
+    status: unknown
+    reason: "Not analyzed yet."
+    evidence: []
+  - category: testing
+    status: unknown
+    reason: "Not analyzed yet."
+    evidence: []
+  - category: operations
+    status: unknown
+    reason: "Not analyzed yet."
+    evidence: []
+---
+
 # Service knowledge index: <service-id>
 
 <!-- Reusable framework template — defines the future generated file
@@ -25,6 +58,10 @@
        testing/       — how the feature is tested, its fixtures and checks
        operations/    — how the feature runs: config, alarms, runbooks -->
 
+The supported category directories are `architecture/`, `business/`, `contracts/`,
+`data/`, `testing/`, and `operations/`. Data documents cover entities, storage
+ownership, persistence rules, lifecycle, and migrations.
+
 - Service: <service-id>
 - Purpose: <one line — must agree with the root index entry>
 - Owner: <team/human owner>
@@ -42,13 +79,20 @@
 - Path: `{{paths.project}}/knowledge/services/<service-id>/architecture/<feature>.md`
 - Feature: <feature-id>
 - Purpose: <one line>
-- Status: draft <!-- draft | approved | stale | contradicted -->
+- Status: draft <!-- draft | approved | stale | conflicted -->
 - Trust: draft <!-- see context-policy.md "Trust" -->
 - Owner: <team/human owner>
 - Topic triggers: <feature terms>
 - Path triggers: <e.g. src/<service>/<feature>/**>
 - Last validated: <date + by whom/what>
 - Evidence references: <paths/commands>
+
+## Category coverage
+
+The frontmatter `category_coverage` list is authoritative for scan completeness. Every
+full scan accounts for all six categories. `covered` requires at least one indexed
+document in that category. `not-applicable` and `unknown` require a non-empty reason and
+at least one evidence reference; they never become invented content.
 
 ## Index maintenance
 

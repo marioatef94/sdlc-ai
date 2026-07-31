@@ -613,3 +613,27 @@ Core command and framework documentation remains readable without JavaScript. Th
 uses no backend, credentials, analytics, trackers, remote scripts, or required proprietary
 service. Generated HTML and normalized JSON are committed intentionally for offline use
 and portable static hosting.
+
+## D-032 — Canonical knowledge generation and deterministic validation
+
+```yaml
+id: D-032
+category: knowledge
+type: structural
+status: approved
+date: 2026-07-31
+implementation_status: implemented; local deterministic validation passed
+```
+
+New full repository scans generate the canonical `system -> service -> feature` tree from
+runtime-materialized templates. The feature taxonomy is `architecture`, `business`,
+`contracts`, `data`, `testing`, and `operations`; every service accounts for all six, and
+non-covered categories require an explicit reason and evidence.
+
+The public read-only `poimen knowledge validate` command discovers the configured
+namespace/project, validates structure, metadata, references, coverage, status aggregates,
+and conflicts, and returns deterministic artifact hashes plus a semantic content revision.
+Mutable approval/status metadata is excluded from that revision, so human promotion of an
+unchanged draft does not alter what was reviewed. Agent-native init and later approval run
+validation after generation, immediately before approval, and after approval persistence.
+The validator never performs source analysis, generates knowledge, or writes files.

@@ -1,3 +1,13 @@
+---
+status: draft
+trust: draft
+owner: ""
+topic_triggers: [architecture, components, contracts, dependencies]
+path_triggers: []
+last_validated: null
+evidence: []
+---
+
 # System architecture: <project-name>
 
 <!-- Reusable framework template — defines the future generated file
@@ -11,8 +21,6 @@
      service's feature belongs in that feature's document
      (knowledge/services/<service>/architecture/<feature>.md), never here.
      Contains STABLE facts only — never task details (PG-010). -->
-
-Status: draft
 
 ## Architecture topology
 

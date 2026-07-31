@@ -55,6 +55,8 @@ Load only the selected repository registration and binding, placement policy, on
 state, root knowledge index, referenced knowledge metadata, validation contracts, current
 content revision/hashes, source commit when available, and this workflow. Do not bulk-load
 knowledge or source content unless a validation failure requires a narrowly confirmed read.
+Run `poimen knowledge validate --approval-ready --json` before displaying an approval
+summary. The command is read-only and must not be replaced by agent-authored analysis.
 
 ## Guardrail selection
 
@@ -101,6 +103,11 @@ Approval is default-No and human-only. Immediately before mutation, recompute th
 deterministic revision and confirm it exactly matches the validated revision shown in the
 review summary. Any change, validation failure, missing artifact, broken reference, or
 unresolved conflict invalidates the approval request.
+
+After persistence, run `poimen knowledge validate --approval-ready --json` again. The
+semantic content revision must equal the reviewed draft revision; a status-only promotion
+must not change it. A nonzero result means approval persistence is not validated and must
+be reported as failed.
 
 ## Artifact ownership
 

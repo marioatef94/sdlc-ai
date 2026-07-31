@@ -538,3 +538,30 @@ below WCAG AA.
 - No analytics, tracker, credentials, backend, external runtime dependency, CLI behavior,
   lifecycle phase, approval gate, merge, commit, push, or publication was added or changed
   by the documentation implementation.
+
+---
+
+## Audit 2026-07-31 — canonical knowledge validation
+
+The implementation materializes all canonical knowledge templates, adds the dedicated
+`data` category and six-category full-scan accounting, and exposes read-only human and JSON
+validation through `poimen knowledge validate`. Init and later approval contracts invoke
+the validator after generation, immediately before approval, and after status persistence.
+
+### Executed evidence
+
+| Check | Status | Exact outcome |
+|---|---|---|
+| `npm run build` | EXECUTED-PASS | TypeScript compiled without diagnostics. |
+| `npm test` | EXECUTED-PASS | 31 files and 300 tests passed, including canonical/malformed trees, Apollo regression, data coverage, stable revisions, CLI help/output/exit codes, zero-write behavior, and runtime template materialization. |
+| `npm run test:package` | EXECUTED-PASS | Offline packed install passed; isolated dry-run made zero writes. |
+| `npm run docs:build` | EXECUTED-PASS | Generated and validated 13 command entries, 12 workflows, 5 adapters, and 8 providers. |
+| JavaScript syntax checks | EXECUTED-PASS | `node --check` passed for documentation client and generation/validation scripts. |
+| Final `git diff --check` | EXECUTED-PASS | Exit 0; line-ending conversion notices only. |
+
+### Boundaries and limitations
+
+- Apollo External API was inspected read-only. Its configuration, migration backup,
+  canonical init, legacy-file retirement, and approval remain separate human-invoked gates.
+- No application source, credentials, deployment configuration, commit, push, merge, or
+  deployment was changed or performed.

@@ -1,3 +1,13 @@
+---
+layout: feature-oriented
+repo_id: ""
+scan_mode: full
+coverage: ""
+status: draft
+trust: draft
+services: []
+---
+
 # Repo knowledge index: <project-name>
 
 <!-- Reusable framework template — defines the future generated file
@@ -35,7 +45,8 @@
      - Compatibility: legacy prose may say "contradicted"; migrate it to
        "conflicted" on the next validated init/approval write. -->
 
-- Layout: feature-oriented <!-- feature-oriented | flat (legacy) -->
+Layout is declared in frontmatter. New initialization uses `feature-oriented`; `flat`
+remains a compatibility-only legacy value.
 
 ## System documents
 

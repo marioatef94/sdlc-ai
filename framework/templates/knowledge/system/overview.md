@@ -1,3 +1,13 @@
+---
+status: draft
+trust: draft
+owner: ""
+topic_triggers: [system, services, domains, overview]
+path_triggers: []
+last_validated: null
+evidence: []
+---
+
 # System overview: <project-name>
 
 <!-- Reusable framework template — defines the future generated file
@@ -7,10 +17,8 @@
      stage.
 
      Contains STABLE system facts only — never task details (PG-010).
-     Status: draft | approved | stale | contradicted (tracked in the root
+     Status: draft | approved | stale | conflicted (tracked in the root
      index entry and mirrored in the Status line below). -->
-
-Status: draft
 
 ## What this system is
 

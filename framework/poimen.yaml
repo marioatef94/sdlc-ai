@@ -76,7 +76,8 @@ schemas:
   # JSON Schema Draft 2020-12 specifications for generated YAML contracts.
   # The framework source ships these as validation contracts; the Poimen CLI
   # validates instances (syntax + JSON Schema + semantic/reference) during
-  # config/init. The generated project runtime ships no validator.
+  # config/init. The public CLI provides read-only deterministic knowledge validation;
+  # generated runtimes include the canonical knowledge templates used by agent-native init.
   project: "{{paths.runtime}}/schemas/project.schema.json"
   local_config: "{{paths.runtime}}/schemas/local-config.schema.json"
   task_manifest: "{{paths.runtime}}/schemas/task-manifest.schema.json"
