@@ -182,6 +182,15 @@ For diagnosis, compare `where.exe <command>` with `<command> --version`. A pendi
 means no compatible candidate both exited successfully and produced adapter-recognized
 version output; it does not prevent optional configuration from completing.
 
+## Intent-first integration readiness
+
+CLI setup, catalog listing, and status never run native MCP discovery. Project selection
+is valid while native readiness is pending. The active AI coding agent's generated config
+workflow owns native configuration, authentication, discovery, verification, and
+diagnostics, and may write only sanitized non-secret readiness. `verified` requires
+evidence from an executed agent-native check; unsupported checks remain pending or
+unsupported with accurate instructions.
+
 ## Lifecycle preflight (lightweight)
 
 Every generated lifecycle skill must run this cheap check before its phase —

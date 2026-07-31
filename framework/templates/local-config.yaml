@@ -41,13 +41,13 @@ namespace_id: poimen
 #                                    # here, never in committed Poimen files.
 agents: {}
 
-# Agent-reported MCP discovery facts, keyed by agent ID and native MCP ID. Records contain
-# only status, timestamps, management source, and concise non-secret evidence.
+# Legacy MCP discovery representation. Preserved for explicit migration review only;
+# setup, integration list, and integration status never refresh or rely on it.
 mcp_discovery:
   agents: {}
   reports: {}
 
-# Per-integration local connection state. Keys are capability ids from
+# Per-integration agent-written readiness. Keys are capability ids from
 # .poimen/integrations/catalog.yaml.
 #
 #   issue-tracker:
@@ -59,11 +59,15 @@ mcp_discovery:
 #         connected: false
 #         authenticated: false
 #         available: false
-#         verification_status: pending
+#         verification_status: pending # pending | configured | verified | unavailable | unsupported
 #         verified_at: null
 #         verification_source: none
 #         verification_evidence: null
 integrations: {}
+
+# Agent-written readiness keyed by stable provider identity. Evidence is concise and
+# non-secret; raw native output and credentials are prohibited.
+integration_readiness: {}
 
 # Local-only federation references. Paths never belong in tracked project.yaml.
 workspace_connections: {}

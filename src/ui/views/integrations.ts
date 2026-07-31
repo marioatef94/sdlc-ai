@@ -1,73 +1,55 @@
 import { emitDataTable } from "../data-table.js";
 
 interface IntegrationViewRow {
-  connection: string;
-  classification: string;
+  integration: string;
+  capability: string;
+  selected: string;
+  nativeStatus: string;
   agent: string;
-  policy: string;
-  availability: string;
-}
-
-function legacyConnectionLabel(status: unknown): string {
-  if (status === "passed" || status === "verified") return "Verified (legacy)";
-  if (status === "failed") return "Failed (legacy)";
-  return "Pending (legacy)";
+  activation: string;
+  access: string;
 }
 
 export function integrationRows(project: any, local: any): IntegrationViewRow[] {
-  const selected = Object.entries<any>(project?.integrations?.connections ?? {});
-  if (selected.length) {
-    return selected.flatMap(([connectionId, policy]) => {
-      const agents = policy.allowed_agents?.length ? policy.allowed_agents : ["—"];
-      return agents.map((agent: string) => {
-        const native = Object.values<any>(local?.mcp_discovery?.agents?.[agent] ?? {})
-          .find((entry: any) => entry.logical_connection_id === connectionId);
-        return {
-          connection: policy.display_name ?? connectionId,
-          classification: policy.classification ?? "unclassified",
-          agent,
-          policy: policy.enabled ? policy.activation : "Disabled",
-          availability: native?.status ?? "Not discovered",
-        };
-      });
-    });
-  }
-
-  // Explicit compatibility view: legacy records remain readable but are never
-  // presented as discovered or available without native evidence.
-  return Object.entries<any>(project?.capabilities ?? {}).flatMap(([capability, policy]) => {
-    const bindings = Object.entries<any>(local?.integrations?.[capability]?.bindings ?? {});
-    if (bindings.length === 0) {
-      return [{
-        connection: capability,
-        classification: (policy.providers ?? [policy.provider]).filter(Boolean).join(", ") || "—",
-        agent: (policy.allowed_agents ?? policy.agents ?? []).join(", ") || "—",
-        policy: policy.enabled ? "Enabled" : "Disabled",
-        availability: "Legacy / not discovered",
-      }];
-    }
-    return bindings.map(([agent, binding]) => ({
-      connection: capability,
-      classification: String(binding.provider ?? "—"),
+  return Object.entries<any>(project?.integrations?.connections ?? {}).flatMap(([providerId, policy]) => {
+    const agents = policy.allowed_agents?.length ? policy.allowed_agents : ["—"];
+    return agents.map((agent: string) => ({
+      integration: policy.display_name ?? providerId,
+      capability: (policy.capabilities ?? []).join(", ") || "Unknown",
+      selected: policy.enabled ? "Yes" : "Disabled",
+      nativeStatus: local?.integration_readiness?.[providerId]?.agents?.[agent]?.status ?? "pending",
       agent,
-      policy: policy.enabled ? "Enabled" : "Disabled",
-      availability: legacyConnectionLabel(binding.verification_status),
+      activation: policy.activation ?? "on-demand",
+      access: Object.entries<string>(policy.permissions ?? {})
+        .map(([operation, value]) => `${operation}: ${value}`).join(", ") || "Restrictive",
     }));
   });
 }
 
 export function renderIntegrationsTable(project: any, local: any, out: (line: string) => void): void {
   const rows = integrationRows(project, local);
-  if (rows.length === 0) {
-    out("No MCP integrations selected for this project.");
-    out("Discover and select MCPs:  poimen config --integration");
+  if (!rows.length) {
+    out("No integrations selected.");
+    out("Add integrations:  poimen integration add");
     return;
   }
   emitDataTable(rows, [
-    { header: "MCP", value: (row) => row.connection },
-    { header: "CLASSIFICATION", value: (row) => row.classification },
-    { header: "AGENT", value: (row) => row.agent },
-    { header: "POLICY", value: (row) => row.policy },
-    { header: "AVAILABILITY", value: (row) => row.availability },
+    { header: "INTEGRATION", value: (row) => row.integration },
+    { header: "CAPABILITY", value: (row) => row.capability },
+    { header: "SELECTED", value: (row) => row.selected },
+    { header: "NATIVE STATUS", value: (row) => row.nativeStatus },
+  ], out);
+  const total = Object.keys(project?.integrations?.connections ?? {}).length;
+  out(`${total} integration${total === 1 ? "" : "s"}.`);
+}
+
+export function renderIntegrationReviewTable(project: any, local: any, out: (line: string) => void): void {
+  const rows = integrationRows(project, local);
+  emitDataTable(rows, [
+    { header: "INTEGRATION", value: (row) => row.integration },
+    { header: "ACTIVATION", value: (row) => row.activation },
+    { header: "ACCESS", value: (row) => row.access },
+    { header: "AGENTS", value: (row) => row.agent },
+    { header: "STATUS", value: (row) => row.nativeStatus },
   ], out);
 }

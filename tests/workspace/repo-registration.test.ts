@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { spawnSync } from "node:child_process";
 import {
   inferRepoRegistrationDefaults,
+  knowledgePlacementChoices,
   prepareRepoRegistrations,
   repoTypeChoices,
   type RepoType,
@@ -32,6 +33,14 @@ function workspaceDocuments() {
 }
 
 describe("shared workspace repo registration", () => {
+  it("keeps target-repo as the recommended first choice without changing enum values", () => {
+    expect(knowledgePlacementChoices.map((choice) => choice.value)).toEqual([
+      "target-repo", "control-repo-routing-only",
+    ]);
+    expect(knowledgePlacementChoices[0].label).toContain("Recommended");
+    expect(knowledgePlacementChoices[0].label).toContain("Detailed knowledge");
+    expect(knowledgePlacementChoices[1].label).toContain("Routing metadata only");
+  });
   it("infers editable ID and display-name defaults from path-first input", () => {
     const control = makeRepo(); dirs.push(control);
     const defaults = inferRepoRegistrationDefaults(

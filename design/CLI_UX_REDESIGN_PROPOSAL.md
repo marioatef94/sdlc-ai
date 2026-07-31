@@ -1,5 +1,12 @@
 # Poimen CLI Experience Redesign — Proposal
 
+> Approved implementation update (2026-07-31): structured collections now use shared
+> tables, centralized headings/status symbols, and a sub-64-column vertical fallback.
+> Integration onboarding is provider-centric and intent-first; it neither discovers nor
+> recommends native MCPs, and native configuration and verification belong to each
+> enabled AI coding agent. The separate lifecycle visualization proposal remains out of
+> scope and unimplemented.
+
 **Status:** Option A approved 2026-07-27 and implemented (decision D-018); Option B items remain unapproved future decisions
 **Date:** 2026-07-27
 **Supersedes on approval:** parts of `design/CLI_DESIGN_SYSTEM.md` (2026-07-24), which this

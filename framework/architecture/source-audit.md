@@ -464,6 +464,19 @@ and `tests/validation/validation.test.ts`.
 | Native MCP/CLI/plugin/API configuration and real authentication checks | UNAVAILABLE | Not executed; no native configuration or credentials were modified. |
 | Remote CI | UNAVAILABLE | No workflow was started or inspected for this uncommitted worktree. |
 
+## Audit 2026-07-31 — intent-first integration onboarding
+
+- **EXECUTED-PASS** — TypeScript build completed after setup/config stopped relying on
+  native MCP discovery and declarative catalog intent selection was added.
+- **EXECUTED-PASS** — Focused setup, workspace registration, integration configuration,
+  and updated command-surface tests passed.
+- **INSPECTED** — integration/repo list and integration status are read-only; mutation
+  paths retain preview, confirmation, apply, and post-write validation.
+- **UNAVAILABLE** — Native agent MCP configuration, authentication, and verification
+  were not executable in the validation environment.
+- No credentials, raw native output, native MCP configuration, lifecycle behavior,
+  deployment, or merge was changed.
+
 ### Evidence limitations and remaining limitations
 
 - Automated tests exercised disposable-repo authoring, cancellation, dry-run, ownership
@@ -476,3 +489,52 @@ and `tests/validation/validation.test.ts`.
   binding; project declarations do not infer native agent support.
 - No commit, push, publication, pull request, deployment, merge, or native integration mutation
   was performed.
+
+---
+
+## Audit 2026-07-31 — generated interactive static documentation
+
+The implementation adds a generated, backend-free documentation application under
+`docs/`. Command definitions come from `src/cli.ts`; current framework catalogs and
+contracts supply workflows, lifecycle, adapters, providers, workers, guardrails, roles,
+and profiles. The normalized JSON and HTML are committed generated artifacts. CSS and
+small client-side JavaScript are handwritten. The simulator performs documentation
+lookup only and contains no process, filesystem, credential, arbitrary-fetch, or dynamic
+code-execution path.
+
+During rendered inspection, validation found and corrected four defects before final
+evidence was recorded: two-argument Commander descriptions were initially repeated as
+defaults, the mobile header wrapped to a second row, Escape did not close search
+reliably, and root-command matching shadowed child and unknown commands. The light-theme
+cyan token was also adjusted after an automated contrast measurement reported 4.32:1,
+below WCAG AA.
+
+### Executed evidence
+
+| Check | Status | Exact outcome |
+|---|---|---|
+| `npm run build` | EXECUTED-PASS | TypeScript compiled without diagnostics. |
+| `npm test` | EXECUTED-PASS | 30 files, 291 tests passed; the documentation suite contributed 8 passing generation, content, security, link, accessibility-structure, contrast, and interaction-contract tests. |
+| `npm run test:package` | EXECUTED-PASS | Offline packed install passed; isolated dry-run made zero writes. |
+| `npm run docs:generate` | EXECUTED-PASS | Deterministically generated 11 command entries, 12 workflows, 5 adapters, and 8 providers. |
+| `npm run docs:validate` | EXECUTED-PASS | Source references, command fields, lifecycle invariants, generated freshness, accessibility structure, CSP shape, and public-path safety passed. |
+| `npm run docs:build` | EXECUTED-PASS | Generation followed by validation passed. |
+| JavaScript syntax checks | EXECUTED-PASS | `node --check` passed for the client script and all three documentation scripts. |
+| Responsive browser measurements | EXECUTED-PASS | In-app browser at 360, 768, 1024, and 1440 CSS pixels reported no horizontal page overflow, one `h1`, one `main`, appropriate drawer/sticky navigation, desktop-only right TOC, vertical mobile lifecycle controls, and no visible interactive target smaller than 44×44 in both dimensions. |
+| Browser interaction checks | EXECUTED-PASS | Mobile drawer and Escape/focus restoration; empty and filtered search; arrow selection; Ctrl+K opening; focus trap; theme toggle and reload persistence; valid, invalid, and reset namespaces; known/unknown terminal previews; command history; exact clipboard copy; lifecycle selection, keyboard navigation, deep links, Back/Forward; and semantic disclosure clicking passed. |
+| Visual theme inspection | EXECUTED-PASS | Desktop light-theme and mobile dark-theme rendered views were inspected; hierarchy, header, navigation, terminal treatment, responsive cards, and mobile landing layout remained readable. |
+| Browser console inspection | EXECUTED-PASS | No warnings or errors were reported during the inspected interaction journey. |
+| JavaScript-disabled browser run | UNAVAILABLE | The available browser-control surface did not expose a JavaScript-disable capability. Generated HTML was instead inspected and tested to contain core command/framework content without relying on runtime rendering; phase panels are hidden only under the JavaScript-added class. |
+| Reduced-motion runtime emulation | UNAVAILABLE | The browser-control surface did not expose media-feature emulation. The stylesheet contract and automated test confirm a `prefers-reduced-motion: reduce` override, but no runtime emulation is claimed. |
+
+### Boundaries and limitations
+
+- Browser checks are local rendered evidence, not a full assistive-technology audit.
+- Native `<details>` disclosure clicking was executed; keyboard behavior relies on the
+  browser's semantic control because the automation surface did not reliably dispatch
+  Space/Enter to `<summary>`.
+- Static hosting instructions were added, but no deployment was performed because Poimen
+  governance prohibits autonomous deployment.
+- No analytics, tracker, credentials, backend, external runtime dependency, CLI behavior,
+  lifecycle phase, approval gate, merge, commit, push, or publication was added or changed
+  by the documentation implementation.

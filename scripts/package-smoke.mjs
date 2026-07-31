@@ -73,8 +73,10 @@ try {
   const version = run(process.execPath, [binaryEntrypoint, "--version"], { cwd: installRoot }).trim();
   if (version !== "0.1.0") throw new Error(`Installed poimen --version returned ${JSON.stringify(version)}`);
   const help = run(process.execPath, [binaryEntrypoint, "--help"], { cwd: installRoot });
-  if (!help.includes("setup") || !help.includes("config")) throw new Error("Installed poimen --help is incomplete");
-  for (const removed of ["\n  init ", "\n  workspace ", "\n  repo "]) {
+  for (const required of ["setup", "config", "repo", "integration"]) {
+    if (!help.includes(required)) throw new Error(`Installed poimen --help is missing ${required}`);
+  }
+  for (const removed of ["\n  init ", "\n  workspace "]) {
     if (help.includes(removed)) throw new Error(`Installed poimen --help exposes removed route: ${removed.trim()}`);
   }
 

@@ -24,6 +24,7 @@ export interface RepoRegistrationPrompts {
   repoDisplayName(initial?: string): Promise<string>;
   repoType(initial: RepoType): Promise<RepoType>;
   knowledgePlacementPolicy?(initial: KnowledgePlacementPolicy): Promise<KnowledgePlacementPolicy>;
+  confirmRoutingOnly?(): Promise<boolean>;
   repoEnabled?(initial: boolean): Promise<boolean>;
   addAnotherRepo(initial: boolean): Promise<boolean>;
 }
@@ -68,6 +69,11 @@ export const interactiveRepoRegistrationPrompts: RepoRegistrationPrompts = {
       value: choice.value,
       name: choice.label,
     })), theme: poimenPromptTheme,
+  }),
+  confirmRoutingOnly: () => confirm({
+    message: question("Continue with routing-only registration"),
+    default: false,
+    theme: poimenPromptTheme,
   }),
   repoEnabled: (initial) => confirm({
     message: question("Enable this repo"),
@@ -137,7 +143,23 @@ export async function collectRepoRegistration(
     if (!displayName) deps.err("Display name is required. The entered value was preserved for correction.");
   }
   const repoType = await prompts.repoType("unspecified");
-  const knowledgePlacementPolicy = await prompts.knowledgePlacementPolicy?.("target-repo") ?? "target-repo";
+  let knowledgePlacementPolicy: KnowledgePlacementPolicy = "target-repo";
+  while (true) {
+    deps.out("Knowledge placement determines where generated business and technical");
+    deps.out("knowledge may be stored for this repo.");
+    deps.out("");
+    deps.out("Target repo stores detailed knowledge with the repo.");
+    deps.out("Routing-only keeps only workspace routing metadata in the control repo.");
+    deps.out("");
+    deps.out("PLACEMENT       STORAGE");
+    knowledgePlacementPolicy = await prompts.knowledgePlacementPolicy?.("target-repo") ?? "target-repo";
+    if (knowledgePlacementPolicy !== "control-repo-routing-only") break;
+    deps.out("");
+    deps.out("Routing-only registration will not store detailed business or technical knowledge");
+    deps.out("for this repo in the control repo.");
+    if (await prompts.confirmRoutingOnly?.()) break;
+    deps.out("Routing-only was not confirmed. Select the knowledge placement again.");
+  }
   const enabled = await prompts.repoEnabled?.(true) ?? true;
   return { path: configuredPath, id, displayName, repoType, knowledgePlacementPolicy, enabled };
 }

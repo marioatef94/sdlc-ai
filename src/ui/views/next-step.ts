@@ -1,6 +1,7 @@
 import type { FrameworkContext } from "../../types/index.js";
 import type { NamespaceContext } from "../../framework/namespace.js";
 import { emitDataTable } from "../data-table.js";
+import { createTerminalPresentation } from "../terminal.js";
 import { nativeInitCommand } from "../native-handoff.js";
 
 /**
@@ -40,6 +41,7 @@ export function renderNextStep(
   out: (line: string) => void,
   options: NextStepOptions = {},
 ): void {
+  const terminal = createTerminalPresentation();
   const target = options.target ?? (options.repoId ? "registered" : "here");
   const rows: NextStepRow[] = Object.entries<any>(project?.ai_agents ?? {}).flatMap(([id, policy]) => {
     if (!policy?.enabled) return [];
@@ -53,14 +55,14 @@ export function renderNextStep(
   });
   out("Repo knowledge has not been initialized.");
   out("");
-  out("Next");
+  out(terminal.heading("nextAction"));
   out("Initialize repo knowledge from an enabled AI coding agent:");
   out("");
   emitDataTable(rows, [
     { header: "AI CODING AGENT", value: (row) => row.agent },
     { header: "COMMAND", value: (row) => row.command },
     { header: "MODEL", value: (row) => row.model },
-  ], out);
+  ], out, { width: Math.max(process.stdout.columns ?? 0, 120), maxCellWidth: 72 });
   if (rows.some((row) => row.model === "Not configured" || row.model === "Pending mapping")) {
     out("");
     out("Map or verify models:  poimen config --manage-models");

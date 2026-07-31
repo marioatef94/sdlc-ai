@@ -6,33 +6,56 @@ export interface TableColumn<Row> {
 export interface DataTableOptions {
   width?: number;
   narrowAt?: number;
+  emptyMessage?: string;
+  maxCellWidth?: number;
 }
 
 export const TABLE_HEADERS = {
-  repos: ["REPO ID", "NAME", "TYPE", "BINDING"],
+  workspace: ["WORKSPACE", "ROLE", "CONTROL REPO", "STATUS"],
+  repos: ["REPO ID", "NAME", "TYPE", "PLACEMENT", "BINDING", "STATUS"],
   agents: ["AI CODING AGENT", "ENABLED", "AVAILABILITY", "VERIFICATION"],
-  integrations: ["CAPABILITY", "PROVIDER", "AGENT", "POLICY", "CONNECTION"],
-  mcpReadiness: ["MCP", "STATUS", "RECOMMENDATION", "REASON"],
+  integrations: ["INTEGRATION", "CAPABILITY", "SELECTED", "NATIVE STATUS"],
+  integrationReview: ["INTEGRATION", "ACTIVATION", "ACCESS", "AGENTS", "STATUS"],
   models: ["AI CODING AGENT", "CAPABILITY", "MODEL", "STATUS"],
   mutations: ["ACTION", "SCOPE", "PATH", "REASON"],
   validation: ["CHECK", "STATUS", "DETAIL"],
-  handoff: ["AI CODING AGENT", "COMMAND", "MODEL"],
+  handoff: ["AI CODING AGENT", "COMMAND", "PENDING ITEMS"],
+  diagnostics: ["FIELD", "DETAIL"],
+  actions: ["ACTION", "COMMAND", "REASON"],
+  artifactReview: ["SECTION", "STATUS", "FINDINGS", "EVIDENCE"],
 } as const;
+
+export type OutputMode = "tty" | "plain" | "redirected" | "json" | "yaml";
+
+export function detectOutputMode(
+  format: "table" | "json" | "yaml" = "table",
+  env: NodeJS.ProcessEnv = process.env,
+  isTty = Boolean(process.stdout.isTTY),
+): OutputMode {
+  if (format === "json" || format === "yaml") return format;
+  if (!isTty) return "redirected";
+  if (env.POIMEN_PLAIN === "1" || env.TERM === "dumb" || env.CI) return "plain";
+  return "tty";
+}
 
 export function renderDataTable<Row>(
   rows: readonly Row[],
   columns: readonly TableColumn<Row>[],
   options: DataTableOptions = {},
 ): string[] {
+  if (!rows.length) return [options.emptyMessage ?? "No results."];
   const width = options.width ?? process.stdout.columns ?? 80;
-  const narrowAt = options.narrowAt ?? 64;
-  if (width < narrowAt) return renderVertical(rows, columns);
-
-  const widths = columns.map((column) =>
-    Math.max(column.header.length, ...rows.map((row) => column.value(row).length)),
-  );
-  const line = (values: readonly string[]) =>
-    values.map((value, index) => value.padEnd(widths[index]!)).join("    ").trimEnd();
+  if (width < (options.narrowAt ?? 64)) return renderVertical(rows, columns);
+  const gap = 4 * Math.max(0, columns.length - 1);
+  const available = Math.max(columns.length * 8, width - gap);
+  const natural = columns.map((column) =>
+    Math.max(column.header.length, ...rows.map((row) => column.value(row).length)));
+  const maxCell = options.maxCellWidth ?? Math.max(12, Math.floor(available / columns.length));
+  const widths = natural.map((value, index) =>
+    Math.max(columns[index]!.header.length, Math.min(value, maxCell)));
+  const line = (values: readonly string[]) => values
+    .map((value, index) => truncate(value || "—", widths[index]!).padEnd(widths[index]!))
+    .join("    ").trimEnd();
   return [
     line(columns.map((column) => column.header)),
     ...rows.map((row) => line(columns.map((column) => column.value(row)))),
@@ -46,6 +69,38 @@ export function emitDataTable<Row>(
   options?: DataTableOptions,
 ): void {
   renderDataTable(rows, columns, options).forEach(out);
+}
+
+export const renderSummaryTable = renderDataTable;
+export const renderStatusTable = renderDataTable;
+export const renderMutationTable = renderDataTable;
+export const renderValidationTable = renderDataTable;
+export const renderDiagnosticTable = renderDataTable;
+export const renderActionTable = renderDataTable;
+
+export function renderChoiceTable<Row>(
+  rows: readonly Row[],
+  columns: readonly TableColumn<Row>[],
+): Array<{ value: Row; name: string }> {
+  const widths = columns.map((column) =>
+    Math.max(column.header.length, ...rows.map((row) => column.value(row).length)));
+  return rows.map((row) => ({
+    value: row,
+    name: columns.map((column, index) => column.value(row).padEnd(widths[index]!)).join("  ").trimEnd(),
+  }));
+}
+
+export function renderEmptyState(message: string, action?: string): string[] {
+  return [message, ...(action ? [action] : [])];
+}
+
+export function renderDetailDisclosure(summary: string, details: readonly string[], expanded = false): string[] {
+  return expanded ? [summary, ...details.map((detail) => `  ${detail}`)] : [summary];
+}
+
+function truncate(value: string, width: number): string {
+  if (value.length <= width) return value;
+  return width <= 3 ? value.slice(0, width) : `${value.slice(0, width - 1)}…`;
 }
 
 function renderVertical<Row>(rows: readonly Row[], columns: readonly TableColumn<Row>[]): string[] {

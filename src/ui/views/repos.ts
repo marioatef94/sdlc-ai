@@ -11,12 +11,16 @@ export function renderRepoTable(repos: any[], local: any, out: (line: string) =>
     id: String(repo.id),
     name: String(repo.display_name ?? repo.id),
     type: repoTypeLabel(repo.classification?.repo_type),
-    binding: local?.repo_connections?.[repo.id]?.path ? "Available" : "Not configured",
+    placement: String(repo.knowledge?.placement_policy ?? "Unknown"),
+    binding: local?.repo_connections?.[repo.id]?.path ? "Available" : "Missing",
+    status: repo.enabled === false ? "Disabled" : String(repo.knowledge?.initialization_status ?? "Registered"),
   })), [
     { header: "REPO ID", value: (row) => row.id },
     { header: "NAME", value: (row) => row.name },
     { header: "TYPE", value: (row) => row.type },
+    { header: "PLACEMENT", value: (row) => row.placement },
     { header: "BINDING", value: (row) => row.binding },
+    { header: "STATUS", value: (row) => row.status },
   ], out);
 }
 

@@ -11,6 +11,11 @@ import { createTerminalPresentation } from "./ui/terminal.js";
 import { probeVersion } from "./utils/process-detection.js";
 import { isoNow } from "./utils/timestamps.js";
 import { interactiveIntegrationPrompts } from "./ui/integration-prompts.js";
+import {
+  runIntegrationListCommand,
+  runIntegrationStatusCommand,
+  runRepoListCommand,
+} from "./commands/resource-commands.js";
 
 const require = createRequire(import.meta.url);
 const pkg = require("../package.json") as { version: string };
@@ -54,6 +59,68 @@ program
     process.exitCode = await runSetupCommand(
       process.cwd(), opts, deps, undefined, undefined, undefined, undefined, interactiveIntegrationPrompts,
     );
+  });
+
+const repo = program.command("repo").description("Manage workspace repo registrations");
+repo.command("list")
+  .description("List every registered workspace repo")
+  .action(() => { process.exitCode = runRepoListCommand(process.cwd(), deps); });
+repo.command("add")
+  .description("Register source repos in a workspace control repo")
+  .option("--dry-run", "preview changes without writing", false)
+  .option("--yes", "approve the reviewed registration changes", false)
+  .action(async (opts: { dryRun: boolean; yes: boolean }) => {
+    process.exitCode = await runConfigCommand(process.cwd(), {
+      agent: [], manageRepos: true, integration: false, manageModels: false,
+      dryRun: opts.dryRun, yes: opts.yes,
+    }, deps);
+  });
+
+const integration = program.command("integration").description("Manage project integration intent");
+integration.command("list")
+  .description("List declarative catalog integrations and project selection")
+  .option("--filter <query>", "filter by ID, name, purpose, or capability")
+  .action((opts: { filter?: string }) => {
+    process.exitCode = runIntegrationListCommand(process.cwd(), opts.filter, deps);
+  });
+integration.command("add")
+  .description("Select project integration intent; native setup remains pending")
+  .option("--dry-run", "preview changes without writing", false)
+  .option("--yes", "approve the reviewed intent changes", false)
+  .action(async (opts: { dryRun: boolean; yes: boolean }) => {
+    process.exitCode = await runConfigCommand(process.cwd(), {
+      agent: [], manageRepos: false, integration: true, manageModels: false,
+      dryRun: opts.dryRun, yes: opts.yes,
+    }, deps, undefined, undefined, {
+      ...interactiveIntegrationPrompts,
+      action: async () => "select",
+    });
+  });
+integration.command("remove")
+  .description("Remove only Poimen project intent; native agent configuration is unchanged")
+  .argument("<integration-id>")
+  .option("--dry-run", "preview changes without writing", false)
+  .option("--yes", "approve the reviewed intent removal", false)
+  .action(async (integrationId: string, opts: { dryRun: boolean; yes: boolean }) => {
+    process.exitCode = await runConfigCommand(process.cwd(), {
+      agent: [], manageRepos: false, integration: true, manageModels: false,
+      dryRun: opts.dryRun, yes: opts.yes,
+    }, deps, undefined, undefined, {
+      ...interactiveIntegrationPrompts,
+      action: async () => "remove",
+      connection: async (choices) => {
+        if (!choices.some((choice) => choice.value === integrationId)) {
+          throw new CliError(`Unknown or unselected integration "${integrationId}".`);
+        }
+        return integrationId;
+      },
+    });
+  });
+integration.command("status")
+  .description("Show stored agent-native readiness without discovery")
+  .argument("[integration-id]")
+  .action((integrationId?: string) => {
+    process.exitCode = runIntegrationStatusCommand(process.cwd(), integrationId, deps);
   });
 
 program

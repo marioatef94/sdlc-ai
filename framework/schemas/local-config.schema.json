@@ -149,7 +149,7 @@
                     "connected": { "type": "boolean" },
                     "authenticated": { "type": "boolean" },
                     "available": { "type": "boolean" },
-                    "verification_status": { "enum": ["pending", "passed", "failed", "unavailable", "manual-review-required"] },
+                    "verification_status": { "enum": ["pending", "configured", "verified", "passed", "failed", "unavailable", "unsupported", "manual-review-required"] },
                     "verified_at": { "$ref": "#/$defs/nullableTimestamp" },
                     "verification_source": { "enum": ["none", "automated", "user-reported", "legacy-reconciled"] },
                     "verification_evidence": { "type": ["string", "null"] }
@@ -174,6 +174,36 @@
             { "required": ["bindings"] },
             { "required": ["connected", "authenticated", "available", "verified"] }
           ]
+        }
+      }
+    },
+    "integration_readiness": {
+      "type": "object",
+      "description": "Agent-written, non-secret readiness keyed by stable provider identity.",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^[a-z][a-z0-9-]*$": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["agents"],
+          "properties": {
+            "agents": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^[a-z][a-z0-9-]*$": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["status", "verified_at", "evidence"],
+                  "properties": {
+                    "status": { "enum": ["pending", "configured", "verified", "unavailable", "unsupported"] },
+                    "verified_at": { "$ref": "#/$defs/nullableTimestamp" },
+                    "evidence": { "type": ["string", "null"], "maxLength": 240 }
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },

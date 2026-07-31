@@ -59,6 +59,11 @@ workers:
     contract: .poimen/workers/cross-repo-impact-analyst.md
     default_capability: deep-reasoning
 
+  requirements-source-reader:
+    group: core
+    contract: .poimen/workers/requirements-source-reader.md
+    default_capability: fast-bounded-worker
+
   atlassian-context-agent:
     group: integrations
     contract: .poimen/workers/atlassian-context-agent.md

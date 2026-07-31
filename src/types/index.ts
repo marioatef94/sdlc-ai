@@ -159,6 +159,15 @@ export interface FrameworkContext {
     }>;
     [k: string]: any;
   }>;
+  integrationProviders: Record<string, {
+    id: string;
+    display_name: string;
+    capabilities: string[];
+    purpose: string;
+    default_permissions: Record<string, "allowed" | "approval-required" | "prohibited">;
+    custom?: boolean;
+    [k: string]: any;
+  }>;
   profileCatalog: Record<string, { detection_hints?: string[]; [k: string]: unknown }>;
   workflowCatalog: Record<string, WorkflowCatalogEntry>;
   workerCatalog: Record<string, WorkerCatalogEntry>;

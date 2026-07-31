@@ -40,23 +40,23 @@ describe("custom integration authoring", () => {
     const root = await configured();
     const plan = composeCustomProvider(loadFramework(), { root }, buildNamespaceContext("poimen"), {
       capability: "source-control",
-      id: "gitlab",
-      displayName: "GitLab",
+      id: "gitea",
+      displayName: "Gitea",
       supportedTransports: ["mcp"],
       supportedBindings: { "claude-code": ["mcp"] },
     });
     applyPlan({ root }, plan);
     const ctx = withProjectIntegrationCatalog(loadFramework(), root, buildNamespaceContext("poimen"));
-    expect(ctx.integrationCatalog["source-control"].providers.find((provider) => provider.id === "gitlab"))
-      .toMatchObject({ display_name: "GitLab", verification_policy: "manual-review-required" });
-    expect(fs.readFileSync(path.join(root, ".poimen-project/integrations/source-control/providers/gitlab.md"), "utf8"))
+    expect(ctx.integrationCatalog["source-control"].providers.find((provider) => provider.id === "gitea"))
+      .toMatchObject({ display_name: "Gitea", verification_policy: "manual-review-required" });
+    expect(fs.readFileSync(path.join(root, ".poimen-project/integrations/source-control/providers/gitea.md"), "utf8"))
       .toContain("supplies no executable verifier");
   });
 
   it("uses the active custom namespace for every generated path", () => {
     const root = makeRepo(); roots.push(root);
     const plan = composeCustomProvider(loadFramework(), { root }, buildNamespaceContext("konovo"), {
-      capability: "source-control", id: "gitlab", supportedTransports: ["mcp"],
+      capability: "source-control", id: "gitea", supportedTransports: ["mcp"],
     });
     expect(plan.entries.every((entry) => entry.path.startsWith(".konovo-project/integrations/"))).toBe(true);
   });
@@ -91,7 +91,7 @@ describe("custom integration authoring", () => {
       ...interactiveIntegrationPrompts,
       action: async () => "custom-provider" as const,
       customProvider: async () => ({
-        capability: "source-control", id: "gitlab", supportedTransports: ["mcp"],
+        capability: "source-control", id: "gitea", supportedTransports: ["mcp"],
       }),
     };
     expect(await runConfigCommand(
@@ -120,7 +120,7 @@ describe("custom integration authoring", () => {
     for (const contract of values) {
       fs.mkdirSync(path.dirname(catalogFile), { recursive: true });
       fs.writeFileSync(catalogFile, yaml({ providers: {
-        "source-control": [{ id: "gitlab", supported_transports: ["mcp"], provider_contract: contract }],
+        "source-control": [{ id: "gitea", supported_transports: ["mcp"], provider_contract: contract }],
       } }));
       expect(() => withProjectIntegrationCatalog(loadFramework(), root, buildNamespaceContext("poimen"))).toThrow();
     }
@@ -141,7 +141,7 @@ describe("custom integration authoring", () => {
     }
     fs.writeFileSync(path.join(root, ".poimen-project/integrations/catalog.yaml"), yaml({ providers: {
       "source-control": [{
-        id: "gitlab", supported_transports: ["mcp"], provider_contract: "escape/provider.md",
+        id: "gitea", supported_transports: ["mcp"], provider_contract: "escape/provider.md",
       }],
     } }));
     expect(() => withProjectIntegrationCatalog(loadFramework(), root, buildNamespaceContext("poimen")))

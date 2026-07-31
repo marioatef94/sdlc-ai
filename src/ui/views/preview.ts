@@ -96,7 +96,7 @@ export function renderPreviewDetail(plan: Plan, out: (line: string) => void): vo
     { header: "SCOPE", value: (entry) => entry.owner === "core" ? "Framework" : entry.owner },
     { header: "PATH", value: (entry) => entry.path },
     { header: "REASON", value: (entry) => entry.reason || "—" },
-  ], out);
+  ], out, { width: Math.max(process.stdout.columns ?? 0, 160), maxCellWidth: 72 });
 }
 
 function displayAction(action: PlanEntry["action"]): string {

@@ -34,8 +34,8 @@ export const repoTypeChoices = [
 export type RepoType = typeof repoTypeChoices[number]["value"];
 
 export const knowledgePlacementChoices = [
-  { value: "target-repo", label: "Target repo (detailed knowledge)" },
-  { value: "control-repo-routing-only", label: "Control repo (routing metadata only)" },
+  { value: "target-repo", placement: "Target repo", storage: "Detailed knowledge (Recommended)", label: "Target repo     Detailed knowledge (Recommended)" },
+  { value: "control-repo-routing-only", placement: "Control repo", storage: "Routing metadata only", label: "Control repo    Routing metadata only" },
 ] as const;
 
 export type KnowledgePlacementPolicy = typeof knowledgePlacementChoices[number]["value"];

@@ -39,7 +39,7 @@ workflows:
     kind: delivery
     phase: 1
     contract: .poimen/workflows/requirements.md
-    neutral_command: "poimen requirements"
+    neutral_command: "<native-requirements> [request | --file <path>]"
     claude_invocation: "/{{commands.skill_prefix}}-requirements"
     codex_invocation: "${{commands.skill_prefix}}-requirements"
 

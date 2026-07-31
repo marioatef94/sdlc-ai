@@ -403,7 +403,7 @@ the superseded workspace command module, `src/workspace/repo-registration.ts`,
 id: D-023
 category: integrations
 type: structural
-status: approved
+status: superseded
 date: 2026-07-26
 implementation_status: implemented, subject to validation evidence
 ```
@@ -424,6 +424,10 @@ order `allowed < approval-required < prohibited`. Provider transport support is 
 but insufficient for a binding: an explicit agent/capability/provider/transport compatibility
 entry is also required. Project-scoped contract paths are normalized relative Markdown files
 confined to the active project integration directory.
+
+D-028 supersedes the capability-keyed connection identity and CLI-owned readiness
+portions of D-023. Its declarative custom-catalog safety, non-weakening policy, and
+contract-path confinement remain normative.
 
 ## D-025 — Exact-revision knowledge approval and interactive back navigation
 
@@ -505,7 +509,7 @@ and changes no lifecycle phase, ordering, approval gate, ownership, or stop cond
 id: D-027
 category: integrations
 type: behavioral
-status: approved
+status: superseded
 date: 2026-07-30
 implementation_status: implemented; local deterministic validation passed; native product-runtime execution not verified
 ```
@@ -520,3 +524,92 @@ Native MCP installation, authentication, credential storage, transport configura
 connection management remain owned by the AI coding agent. Poimen owns project selection,
 portable governance, non-secret local references, on-demand lifecycle activation, and
 honest discovery and availability reporting.
+
+D-027 is superseded by D-028 where it requires agent-reported discovery for setup
+selection or Poimen CLI availability reporting.
+
+## D-028 — Intent-first integration onboarding with agent-native MCP ownership
+
+```yaml
+id: D-028
+category: integrations
+type: behavioral
+status: approved
+date: 2026-07-31
+implementation_status: implemented; local deterministic validation passed; native product-runtime execution not verified
+```
+
+Poimen setup and CLI integration management record desired project integrations and
+portable governance policy from a flat searchable declarative catalog. They do not
+discover, install, authenticate, configure, or verify native MCP servers.
+
+Native MCP configuration, authentication, discovery, verification, and diagnostics are
+owned by the invoked AI coding agent through its Poimen integration workflow.
+Machine-local state records only non-secret readiness results.
+
+D-027 is superseded in full. D-023 is superseded where it models connection identity by
+capability or assigns native readiness collection to the CLI. GitHub and GitLab each
+retain one provider identity while advertising multiple capabilities.
+
+## D-029 — Shared table-based human CLI presentation
+
+```yaml
+id: D-029
+category: cli
+type: structural
+status: approved
+date: 2026-07-31
+implementation_status: implemented; local deterministic validation passed
+```
+
+Structured human-readable CLI collections use shared tables with canonical uppercase
+headers, stable column order, explicit empty states, safe truncation, and a vertical
+fallback below 64 columns. Interactive rows remain single keyboard-selectable choices.
+Headings and semantic symbols come from one presentation layer and retain text meaning
+in plain, redirected, CI, dumb-terminal, and limited-Unicode environments. JSON and YAML
+remain undecorated.
+
+## D-030 — Requirements file input through a bounded worker
+
+```yaml
+id: D-030
+category: lifecycle
+type: behavioral
+status: approved
+date: 2026-07-31
+implementation_status: implemented as generated contracts; local deterministic validation passed; native runtime execution not verified
+```
+
+The human-invoked requirements workflow accepts exactly one `--file` source in addition
+to existing pasted and tracker sources. A bounded `requirements-source-reader` may read
+only that file and its generated context envelope, treats embedded instructions as
+untrusted content, records provenance, and writes only the designated requirements source
+section. Failure never becomes guessed requirements. The workflow stops at the existing
+requirements approval gate and never starts analysis.
+
+## D-031 — Generated interactive static documentation
+
+```yaml
+id: D-031
+category: documentation
+type: structural
+status: approved
+date: 2026-07-31
+implementation_status: implemented; local deterministic and browser validation passed with documented limitations
+```
+
+Poimen provides a static, terminal-inspired interactive documentation site. Public
+documentation is generated from or validated against executable CLI definitions and
+authoritative framework catalogs and contracts, using an explicit precedence order.
+Conflicting command or contract data fails validation rather than being published
+silently.
+
+The terminal component simulates documented CLI interaction for education only. It never
+executes commands, spawns processes, reads repositories or credentials, claims runtime
+verification, or changes Poimen state. Lifecycle recommendations remain human-invoked and
+human review remains final.
+
+Core command and framework documentation remains readable without JavaScript. The site
+uses no backend, credentials, analytics, trackers, remote scripts, or required proprietary
+service. Generated HTML and normalized JSON are committed intentionally for offline use
+and portable static hosting.

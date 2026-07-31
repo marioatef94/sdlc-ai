@@ -55,5 +55,12 @@ setup will not analyze source, generate business or technical knowledge, start a
 phase, store credentials, install integrations, authenticate, or mutate native MCP/agent
 configuration.
 
+Integration setup is intent-first: after a provider-neutral introduction, one flat
+searchable declarative catalog is shown. Existing selections remain selected. Safe
+catalog policy defaults are summarized before review; custom/unknown definitions stay
+restrictive and external content remains untrusted. Selected integrations are persisted
+with pending agent readiness. Setup performs no native discovery and discovery failure
+warnings are never part of this journey.
+
 After post-write validation, setup renders the adapter-native Poimen init handoff. It never
 launches an agent or performs semantic analysis.

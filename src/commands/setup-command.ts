@@ -21,7 +21,7 @@ import {
   readNormalizedOperatingIdentity,
   workspaceInference,
 } from "../config/scope.js";
-import { CliError, type AgentMcpDiscoveryReport, type Deps, type FrameworkContext, type LogicalMcpConnection, type Plan } from "../types/index.js";
+import { CliError, type Deps, type FrameworkContext, type Plan } from "../types/index.js";
 import { interactiveSetupPrompts, type SetupPrompts } from "../ui/setup-prompts.js";
 import { createTerminalPresentation } from "../ui/terminal.js";
 import { presentAgentStatus } from "../ui/agent-status.js";
@@ -56,17 +56,15 @@ import {
 } from "../ui/navigation.js";
 import { renderRepoTable } from "../ui/views/repos.js";
 import {
-  collectIntegrationConfiguration,
   interactiveIntegrationPrompts,
   type IntegrationPrompts,
 } from "../ui/integration-prompts.js";
 import {
-  composeIntegrationConfiguration,
-  composeDiscoveredMcpSelection,
-  type IntegrationConfigurationInput,
+  composeProviderIntentSelection,
 } from "../integrations/configuration.js";
-import { discoverMcpConnections, logicalMcpConnections } from "../integrations/discovery.js";
 import { withProjectIntegrationCatalog } from "../integrations/project-catalog.js";
+import { emitDataTable } from "../ui/data-table.js";
+import { nativeConfigCommand } from "../ui/native-handoff.js";
 
 export interface SetupOptions { dryRun: boolean; }
 
@@ -309,70 +307,45 @@ async function runSetupWizard(
 
   deps.out("");
   deps.out("[5/6] Integrations");
-  deps.out(terminal.line("muted", "Agent-reported MCPs. Credentials remain in your agents' native secure storage."));
-  deps.out("Poimen will not install, authenticate, or modify native MCP or agent configuration.");
-  const integrationInputs: IntegrationConfigurationInput[] = [];
-  let discovered: LogicalMcpConnection[] = [];
-  let discoveryReports: AgentMcpDiscoveryReport[] = [];
-  let selectedConnectionIds: string[] = [];
+  deps.out("Integrations allow your AI coding agents to access external systems and supporting tools.");
+  deps.out("");
+  deps.out("Poimen records which integrations this workspace intends to use.");
+  deps.out("Configuration, authentication, and verification are completed later through your");
+  deps.out("AI coding agent.");
+  let selectedProviderIds: string[] = [];
   if (await integrationPrompts.configureNow(false)) {
-    const refreshDiscovery = () => {
-      deps.out("Checking MCP integrations configured in selected AI coding agents...");
-      discoveryReports = discoverMcpConnections(
-        selectedAgents.map((agent) => loadAdapterDescriptor(ctx, agent)),
-        (command, args) => deps.probeVersion(command, args),
-        deps.now(),
+    if (integrationPrompts.catalogSelection) {
+      selectedProviderIds = await integrationPrompts.catalogSelection(
+        ctx, Object.keys(base.project.integrations?.connections ?? {}),
       );
-      for (const report of discoveryReports) {
-        const product = String(ctx.adapterCatalog[report.agent_id]?.product ?? report.agent_id);
-        deps.out(report.status === "completed"
-          ? `[OK] ${product} — ${count(report.connections.length, "MCP")} found`
-          : `[WARN] ${product} — ${report.status === "unsupported-by-agent" ? "discovery is not supported by this adapter" : "discovery failed"}`);
-      }
-      discovered = logicalMcpConnections(discoveryReports, ctx);
-    };
-    refreshDiscovery();
-    while (discovered.length === 0 && integrationPrompts.missingMcpAction) {
-      const product = String(ctx.adapterCatalog[selectedAgents[0]!]?.product ?? selectedAgents[0]);
-      const missingAction = await integrationPrompts.missingMcpAction(product);
-      if (missingAction === "continue") break;
-      if (missingAction === "back") throw new JourneyRestartError("Integration step requested back navigation.");
-      if (missingAction === "configure-native") {
-        deps.out(`Configure the MCP through ${product} in another terminal. Poimen will not install, authenticate, or configure it.`);
-        continue;
-      }
-      refreshDiscovery();
-    }
-    if (integrationPrompts.discoveredConnections) {
-      if (discovered.length) {
-        selectedConnectionIds = await integrationPrompts.discoveredConnections(
-          discovered,
-          Object.keys(base.project.integrations?.connections ?? {}),
-        );
-      }
     } else {
-      while (true) {
-        integrationInputs.push(await collectIntegrationConfiguration(
-          ctx, selectedAgents, integrationPrompts, false, base.project, base.local,
-        ));
-        if (!await integrationPrompts.addAnother(false)) break;
-      }
+      // Compatibility for injected/non-interactive prompt adapters. The shipped
+      // interactive journey always uses the provider-centric catalog selection.
+      const capability = await integrationPrompts.capability(
+        Object.values(ctx.integrationCatalog).map((entry: any) => ({
+          value: entry.id,
+          name: entry.display_name ?? entry.id,
+        })),
+      );
+      const providers = ctx.integrationCatalog[capability]?.providers ?? [];
+      selectedProviderIds = providers.length
+        ? [await integrationPrompts.provider(providers.map((provider: any) => ({
+          value: provider.id,
+          name: provider.display_name ?? provider.id,
+        })))]
+        : [];
     }
   } else {
-    deps.out("Optional integrations skipped. Configure later:  poimen config --integration");
+    deps.out("Integrations skipped. Configure later:  poimen integration add");
   }
 
   const composition = progress.run(
     "Preparing and validating consolidated setup plan",
     () => {
       const repos = composeRepoRegistrations(prepared.target, prepared.ns, prepared.plan, registrationInputs);
-      const integrations = discovered.length || selectedConnectionIds.length
-        ? composeDiscoveredMcpSelection(
-          prepared.target, prepared.ns, repos.plan, discovered, selectedConnectionIds, discoveryReports,
-        )
-        : composeIntegrationConfiguration(
-          ctx, prepared.target, prepared.ns, repos.plan, integrationInputs, deps.now(),
-        );
+      const integrations = composeProviderIntentSelection(
+        ctx, prepared.target, prepared.ns, repos.plan, selectedProviderIds, selectedAgents,
+      );
       prepared.plan = integrations.plan;
       services.validateConfiguration(prepared);
       validateCompositeWorkspace(prepared, integrations.project, integrations.local);
@@ -385,7 +358,7 @@ async function runSetupWizard(
   deps.out("[6/6] Review and apply");
   renderSetupReview(prepared, selectedAgents, composition.registrations, composition.project, composition.local, deps);
   deps.out("");
-  deps.out("Planned changes");
+  deps.out(terminal.heading("plannedChanges"));
   await renderPreviewWithDisclosure(prepared.plan, prepared.ns, deps, {
     forceDetail: opts.dryRun,
     interactive: !opts.dryRun,
@@ -515,7 +488,8 @@ function renderSetupReview(
   local: any,
   deps: Pick<Deps, "out">,
 ): void {
-  deps.out("Review setup");
+  const terminal = createTerminalPresentation();
+  deps.out(`${terminal.heading("review")} setup`);
   deps.out("Current state and proposed configuration");
   deps.out("");
   deps.out("Framework");
@@ -542,7 +516,7 @@ function renderSetupReview(
   for (const [label, value] of identity) deps.out(`  ${label.padEnd(width)}   ${value}`);
   if (prepared.scope.mode === "workspace" && prepared.scope.workspaceRole === "root") {
     deps.out("");
-    deps.out("Registered repos");
+    deps.out(terminal.heading("repos"));
     const registered = project.workspace?.repos ?? [];
     const bindingLocal = {
       repo_connections: Object.fromEntries(registered.map((repo: any) => [
@@ -557,7 +531,7 @@ function renderSetupReview(
     deps.out(count(registered.length, "repo"));
   }
   deps.out("");
-  deps.out("Integrations");
+  deps.out(terminal.heading("integrations"));
   renderIntegrationsTable(project, local, deps.out);
 }
 
@@ -572,6 +546,32 @@ function renderCompletion(
 ): void {
   const terminal = createTerminalPresentation();
   const products = prepared.descriptors.map((descriptor) => String(descriptor.adapter.product));
+  const selectedIntegrations = Object.keys(project?.integrations?.connections ?? {})
+    .filter((id) => project.integrations.connections[id]?.enabled);
+  const renderIntegrationHandoff = () => {
+    if (!selectedIntegrations.length) return;
+    deps.out("Integrations prepared.");
+    deps.out("");
+    deps.out("Poimen recorded the workspace intent and governance policy.");
+    deps.out("No MCP was installed, authenticated, discovered, or verified.");
+    deps.out("");
+    deps.out("Configure pending integrations through an enabled AI coding agent using its");
+    deps.out("native Poimen integration workflow.");
+    deps.out("");
+    emitDataTable(prepared.descriptors.map((descriptor) => ({
+      agent: String(descriptor.adapter.product),
+      command: nativeConfigCommand(prepared.ctx, prepared.ns, descriptor.adapter.id) ?? "Unavailable",
+      pending: `${selectedIntegrations.length} integration${selectedIntegrations.length === 1 ? "" : "s"}`,
+    })), [
+      { header: "AI CODING AGENT", value: (row) => row.agent },
+      { header: "COMMAND", value: (row) => row.command },
+      { header: "PENDING ITEMS", value: (row) => row.pending },
+    ], deps.out, { width: Math.max(process.stdout.columns ?? 0, 120) });
+    if (prepared.descriptors.length > 1) {
+      deps.out("Native MCP configuration is agent-specific; complete it independently in each enabled agent.");
+    }
+    deps.out("");
+  };
   const summarize = () => {
     const pairs: Array<[string, string]> = [
       ["Namespace", prepared.ns.id],
@@ -588,12 +588,14 @@ function renderCompletion(
   if (mode === "standalone") {
     renderSuccess(terminal, deps, "Poimen setup completed");
     summarize();
+    renderIntegrationHandoff();
     renderNextStep(prepared.ctx, prepared.ns, project, local, deps.out);
     return;
   }
   if (workspaceRole === "member") {
     renderSuccess(terminal, deps, "Poimen workspace member setup completed");
     summarize();
+    renderIntegrationHandoff();
     deps.out("This repo does not control the workspace registry.");
     deps.out("Use the workspace control repo to register and initialize source repos.");
     deps.out("");
@@ -603,6 +605,7 @@ function renderCompletion(
   const total = project?.workspace?.repos?.length ?? 0;
   renderSuccess(terminal, deps, "Poimen workspace setup completed");
   summarize();
+  renderIntegrationHandoff();
   if (total === 0) {
     deps.out("No source repos are registered yet.");
     deps.out("Add repos later:  poimen config --manage-repos");

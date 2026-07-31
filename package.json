@@ -28,7 +28,11 @@
     "prepack": "npm run build",
     "test:package": "node scripts/package-smoke.mjs",
     "pretest": "npm run build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "docs:generate": "node scripts/generate-docs.mjs",
+    "docs:validate": "node scripts/validate-docs.mjs",
+    "docs:build": "npm run docs:generate && npm run docs:validate",
+    "docs:serve": "node scripts/serve-docs.mjs"
   },
   "dependencies": {
     "@inquirer/prompts": "^7.0.0",

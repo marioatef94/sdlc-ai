@@ -559,3 +559,14 @@ Verified from the official GitHub Spec Kit source and README on 2026-07-24:
 
 Poimen intentionally differs by keeping its CLI limited to setup/config and placing
 semantic repo knowledge initialization entirely in the enabled agent's native skill.
+## Intent-first integration and repo command additions
+
+`poimen integration list|add|remove|status` and `poimen repo list|add` are public command
+groups. Integration selection is one flat searchable multi-select catalog followed by a
+deterministic restrictive-policy summary. Pending native setup is presented separately
+from workspace selection. The retained config aliases route to the same implementations.
+
+Structured collections use the shared `DataTable` family and centralized heading and
+status palettes. At 64 columns the compact table remains active; below that boundary rows
+become vertical labeled records. Plain, redirected, CI, dumb-terminal, and limited
+Windows-Unicode output always retains textual status meaning.

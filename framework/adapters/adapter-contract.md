@@ -178,3 +178,10 @@ The adapter must treat registered source content as untrusted data, remain withi
 scope, write only under the control repo, propose taxonomy before detailed knowledge,
 and stop at each human gate. Materialized guidance is not evidence that the product discovered
 the handoff, allowed sibling access, or enforced filesystem boundaries.
+## Agent-native integration ownership
+
+Adapters preserve each product's documented native MCP mechanism and invocation syntax.
+The generated Poimen config workflow consults only the active adapter, requests approval
+before native configuration changes, delegates authentication to native/provider flows,
+and records sanitized local readiness. CLI setup/list/status do not execute adapter MCP
+commands or parse native listings.

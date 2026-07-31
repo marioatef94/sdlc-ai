@@ -15,18 +15,42 @@ import { renderCopilotWorker, renderGeminiWorker } from "../rendering/generic-wo
 const PORTABLE_SKILL_ADAPTERS = new Set(["codex", "gemini-cli", "antigravity-cli", "github-copilot"]);
 
 export function planAdapterFiles(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext, descriptor: AdapterDescriptor): PlanEntry[] {
+  const generatedFiles = withCatalogWorkers(ctx, descriptor.adapter.id, descriptor.generated_files);
   const shared = PORTABLE_SKILL_ADAPTERS.has(descriptor.adapter.id) ? planSharedPortableSkills(ctx, target, ns) : [];
   if (descriptor.adapter.id === "claude-code") return planClaudeFiles(ctx, target, ns, descriptor);
-  if (descriptor.adapter.id === "codex") return [...shared, ...descriptor.generated_files.map((decl) => planCodexFile(ctx, target, ns, decl))];
-  if (descriptor.adapter.id === "gemini-cli") return [...shared, ...withGeminiCatalogWorkflows(ctx, descriptor.generated_files).map((decl) => planGeminiFile(ctx, target, ns, decl))];
-  if (descriptor.adapter.id === "antigravity-cli") return [...shared, ...descriptor.generated_files.map((decl) => planAntigravityFile(ctx, target, ns, decl))];
-  if (descriptor.adapter.id === "github-copilot") return [...shared, ...descriptor.generated_files.map((decl) => planCopilotFile(ctx, target, ns, decl))];
-  return [...shared, ...descriptor.generated_files.map((decl) => ({
+  if (descriptor.adapter.id === "codex") return [...shared, ...generatedFiles.map((decl) => planCodexFile(ctx, target, ns, decl))];
+  if (descriptor.adapter.id === "gemini-cli") return [...shared, ...withGeminiCatalogWorkflows(ctx, generatedFiles).map((decl) => planGeminiFile(ctx, target, ns, decl))];
+  if (descriptor.adapter.id === "antigravity-cli") return [...shared, ...generatedFiles.map((decl) => planAntigravityFile(ctx, target, ns, decl))];
+  if (descriptor.adapter.id === "github-copilot") return [...shared, ...generatedFiles.map((decl) => planCopilotFile(ctx, target, ns, decl))];
+  return [...shared, ...generatedFiles.map((decl) => ({
     path: renderTokens(decl.path, ns, `adapter descriptor entry ${decl.path}`),
     owner: String(descriptor.adapter.id),
     action: "CONFLICT" as const,
     reason: `no implemented materializer for adapter ${descriptor.adapter.id}`,
   }))];
+}
+
+function withCatalogWorkers(
+  ctx: FrameworkContext,
+  adapterId: string,
+  declared: GeneratedFileDecl[],
+): GeneratedFileDecl[] {
+  if (adapterId === "antigravity-cli") return declared;
+  const prototype = declared.find((entry) => entry.renderer.endsWith("/worker-rendering.md"));
+  if (!prototype) return declared;
+  const existing = new Set(declared.map((entry) => entry.source_contract));
+  const extension = adapterId === "codex" ? ".toml" : adapterId === "github-copilot" ? ".agent.md" : ".md";
+  const directory = adapterId === "codex" ? ".codex/agents" :
+    adapterId === "github-copilot" ? ".github/agents" : ".gemini/agents";
+  const generated = Object.entries(ctx.workerCatalog)
+    .filter(([, worker]) => !existing.has(worker.contract))
+    .map(([id, worker]): GeneratedFileDecl => ({
+      ...prototype,
+      path: `${directory}/${id}${extension}`,
+      source_contract: worker.contract,
+      verification: ["bounded worker mapped", "three-field return contract documented"],
+    }));
+  return [...declared, ...generated];
 }
 
 function withGeminiCatalogWorkflows(ctx: FrameworkContext, declared: GeneratedFileDecl[]): GeneratedFileDecl[] {

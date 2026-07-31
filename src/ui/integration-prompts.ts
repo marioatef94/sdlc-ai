@@ -28,11 +28,16 @@ export type IntegrationAction =
   | "edit-policy"
   | "verify"
   | "disable"
-  | "remove";
+  | "remove"
+  | "migrate-legacy";
 
 export interface IntegrationPrompts {
   readonly navigation?: boolean;
   configureNow(initial: boolean): Promise<boolean>;
+  catalogSelection?(
+    ctx: FrameworkContext,
+    selected: readonly string[],
+  ): Promise<string[]>;
   action?(initial?: IntegrationAction): Promise<IntegrationAction>;
   discoveredConnections?(choices: LogicalMcpConnection[], selected: readonly string[]): Promise<string[]>;
   connection?(choices: { value: string; name: string }[], initial?: string): Promise<string>;
@@ -70,7 +75,7 @@ export interface IntegrationPrompts {
 export const interactiveIntegrationPrompts: IntegrationPrompts = {
   navigation: true,
   configureNow: (initial) => confirm({
-    message: question("Configure optional integrations now"),
+    message: question("Prepare integrations for this workspace"),
     default: initial,
     theme: poimenPromptTheme,
   }),
@@ -78,20 +83,43 @@ export const interactiveIntegrationPrompts: IntegrationPrompts = {
     message: selection("Select an action"),
     default: initial,
     choices: [
-      { value: "list", name: "List discovered and selected MCPs" },
-      { value: "select", name: "Select discovered MCPs for this project" },
-      { value: "refresh", name: "Refresh discovery" },
-      { value: "show", name: "Show one MCP connection" },
-      { value: "edit-policy", name: "Edit Poimen project policy" },
-      { value: "verify", name: "Verify availability from adapter evidence" },
-      { value: "disable", name: "Disable project use" },
-      { value: "remove", name: "Remove only from this Poimen project" },
-      { value: "configure-native", name: "Configure another MCP through an enabled agent" },
+      { value: "list", name: "List catalog and selected integrations" },
+      { value: "select", name: "Add integrations to this project" },
+      { value: "show", name: "Show stored integration readiness" },
+      { value: "edit-policy", name: "Review advanced Poimen policy" },
+      { value: "disable", name: "Disable project intent" },
+      { value: "remove", name: "Remove only Poimen project intent" },
+      { value: "migrate-legacy", name: "Review legacy MCP readiness migration" },
+      { value: "configure-native", name: "Show agent-native configuration handoff" },
       { value: "custom-provider", name: "Author a custom provider" },
       { value: "custom-capability", name: "Author a custom capability" },
     ],
     theme: poimenPromptTheme,
   }),
+  catalogSelection: async (ctx, selected) => {
+    const queryText = (await input({
+      message: question("Search integrations"),
+      theme: poimenPromptTheme,
+    })).trim().toLocaleLowerCase("en-US");
+    const entries = Object.entries<any>(ctx.integrationProviders);
+    const searchable = ([id, entry]: [string, any]) => [
+      id, entry.display_name, entry.purpose,
+      ...(entry.capabilities ?? []), ...Object.keys(entry.default_permissions ?? {}),
+    ].filter(Boolean).join(" ").toLocaleLowerCase("en-US");
+    const visible = queryText ? entries.filter((entry) => searchable(entry).includes(queryText)) : entries;
+    const visibleIds = new Set(visible.map(([id]) => id));
+    const chosen = await checkbox({
+      message: selection("Select the integrations you want to prepare"),
+      choices: visible.map(([id, entry]) => ({
+        value: id,
+        name: `${String(entry.display_name ?? display(id)).padEnd(20)} ${(entry.capabilities ?? []).join(", ")}`,
+        checked: selected.includes(id),
+      })),
+      instructions: checkboxInstructions(),
+      theme: poimenPromptTheme,
+    });
+    return [...new Set([...selected.filter((id) => !visibleIds.has(id)), ...chosen])];
+  },
   discoveredConnections: async (choices, selected) => {
     const queryText = (await input({
       message: question("Search integrations (leave blank to show all)"),

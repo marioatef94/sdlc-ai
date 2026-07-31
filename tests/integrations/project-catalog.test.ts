@@ -19,12 +19,23 @@ function writeCatalog(value: unknown): string {
 }
 
 describe("project-scoped custom integration catalogs", () => {
+  it("merges multi-capability providers into one stable provider identity", () => {
+    const ctx = loadFramework();
+    expect(ctx.integrationProviders.github.capabilities.sort())
+      .toEqual(["issue-tracker", "source-control"]);
+    expect(ctx.integrationProviders.gitlab.capabilities.sort())
+      .toEqual(["issue-tracker", "source-control"]);
+    expect(Object.keys(ctx.integrationProviders).filter((id) => id === "github")).toHaveLength(1);
+    expect(ctx.integrationProviders.bitbucket.capabilities).toEqual(["source-control"]);
+    expect(ctx.integrationProviders["azure-devops"].capabilities).toEqual(["issue-tracker"]);
+  });
+
   it("registers a custom provider for a built-in capability deterministically", () => {
     const root = writeCatalog({ providers: {
-      "source-control": [{ id: "gitlab", supported_transports: ["mcp", "api"] }],
+      "source-control": [{ id: "gitea", supported_transports: ["mcp", "api"] }],
     } });
     const ctx = withProjectIntegrationCatalog(loadFramework(), root, buildNamespaceContext("poimen"));
-    expect(ctx.integrationCatalog["source-control"].providers.map((p) => p.id)).toContain("gitlab");
+    expect(ctx.integrationCatalog["source-control"].providers.map((p) => p.id)).toContain("gitea");
   });
 
   it("registers a fully declarative custom capability with pending-only verification", () => {

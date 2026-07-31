@@ -17,36 +17,63 @@ catalog_version: 1
 capabilities:
   issue-tracker:
     id: issue-tracker
+    display_name: Issue tracker
+    purpose: Read and manage project work items and linked documentation.
+    capabilities: [work-items, project-planning, linked-documents]
     status: draft
     capability_contract: .poimen/integrations/issue-tracker/capability.md
     default_permissions:
       read-work-item: allowed
       read-linked-document: allowed
-      write-comment: approval-required
-      update-work-item: approval-required
+      write-comment: prohibited
+      update-work-item: prohibited
       transition-work-item: prohibited
     default_fallback:
       type: pasted-content
       description: Use ticket content supplied directly by a human.
     providers:
       - id: atlassian
+        display_name: Atlassian
+        capabilities: [issue-tracker]
         provider_contract: .poimen/integrations/issue-tracker/providers/atlassian.md
         supported_transports: [native-integration, cli, mcp, api]
         supported_bindings:
           claude-code: [mcp]
           codex: [mcp]
           gemini-cli: [mcp]
+      - id: github
+        display_name: GitHub Issues
+        capabilities: [source-control, issue-tracker]
+        provider_contract: .poimen/integrations/issue-tracker/providers/github.md
+        supported_transports: [native-integration, cli, mcp, api]
+        supported_bindings:
+          claude-code: [mcp]
+          codex: [mcp]
+          gemini-cli: [mcp]
+      - id: gitlab
+        display_name: GitLab Issues
+        capabilities: [source-control, issue-tracker]
+        provider_contract: .poimen/integrations/issue-tracker/providers/gitlab.md
+        supported_transports: [cli, mcp, api]
+      - id: azure-devops
+        display_name: Azure Boards
+        capabilities: [issue-tracker]
+        provider_contract: .poimen/integrations/issue-tracker/providers/azure-devops.md
+        supported_transports: [cli, mcp, api]
 
   source-control:
     id: source-control
+    display_name: Source control
+    purpose: Read repositories, pull requests, checks, and governed collaboration metadata.
+    capabilities: [repositories, pull-requests, checks]
     status: draft
     capability_contract: .poimen/integrations/source-control/capability.md
     default_permissions:
       read-repository: allowed
       read-pull-request: allowed
       read-checks: allowed
-      create-pull-request: approval-required
-      write-issue: approval-required
+      create-pull-request: prohibited
+      write-issue: prohibited
       push: prohibited
       merge: prohibited
       delete-branch: prohibited
@@ -55,20 +82,35 @@ capabilities:
       description: Use the local Git checkout when remote access is unavailable.
     providers:
       - id: github
+        display_name: GitHub
+        capabilities: [source-control, issue-tracker]
         provider_contract: .poimen/integrations/source-control/providers/github.md
         supported_transports: [native-integration, cli, mcp, api]
         supported_bindings:
           claude-code: [mcp]
           codex: [mcp]
           gemini-cli: [mcp]
+      - id: bitbucket
+        display_name: Bitbucket
+        capabilities: [source-control]
+        provider_contract: .poimen/integrations/source-control/providers/bitbucket.md
+        supported_transports: [cli, mcp, api]
+      - id: gitlab
+        display_name: GitLab
+        capabilities: [source-control, issue-tracker]
+        provider_contract: .poimen/integrations/source-control/providers/gitlab.md
+        supported_transports: [cli, mcp, api]
 
   cloud:
     id: cloud
+    display_name: Cloud
+    purpose: Read governed cloud evidence without deployment or secret access.
+    capabilities: [cloud-evidence, infrastructure]
     status: draft
     capability_contract: .poimen/integrations/cloud/capability.md
     default_permissions:
       read-evidence: allowed
-      write-evidence: approval-required
+      write-evidence: prohibited
       mutate-resource: prohibited
       deploy: prohibited
       invoke: prohibited
@@ -78,6 +120,8 @@ capabilities:
       description: Classify cloud evidence as setup-required or human-only.
     providers:
       - id: aws
+        display_name: AWS
+        capabilities: [cloud]
         provider_contract: .poimen/integrations/cloud/providers/aws.md
         supported_transports: [cli, mcp, api]
         supported_bindings:
@@ -87,17 +131,22 @@ capabilities:
 
   design:
     id: design
+    display_name: Design
+    purpose: Read design context and perform explicitly approved design updates.
+    capabilities: [design-context, design-assets]
     status: draft
     capability_contract: .poimen/integrations/design/capability.md
     default_permissions:
       read-design: allowed
-      write-design: approval-required
+      write-design: prohibited
       publish-design: prohibited
     default_fallback:
       type: human-verification
       description: Record human-verified frame references when native design access is unavailable.
     providers:
       - id: figma
+        display_name: Figma
+        capabilities: [design]
         provider_contract: .poimen/integrations/design/providers/figma.md
         supported_transports: [mcp, api]
         supported_bindings:
@@ -107,6 +156,9 @@ capabilities:
 
   browser-testing:
     id: browser-testing
+    display_name: Browser testing
+    purpose: Inspect pages and run governed browser tests.
+    capabilities: [browser, testing, page-inspection]
     status: draft
     capability_contract: .poimen/integrations/browser-testing/capability.md
     default_permissions:
@@ -118,6 +170,8 @@ capabilities:
       description: Classify browser testing as setup-required or human-only.
     providers:
       - id: playwright
+        display_name: Playwright
+        capabilities: [browser-testing]
         provider_contract: .poimen/integrations/browser-testing/providers/playwright.md
         supported_transports: [cli, mcp]
         supported_bindings:

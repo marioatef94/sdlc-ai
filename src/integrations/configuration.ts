@@ -10,7 +10,7 @@ import { readTextIfExists } from "../utils/filesystem.js";
 
 export type ActivationPolicy = "on-demand" | "manual-only" | "disabled";
 export type ProjectRequirement = "required" | "optional";
-export type VerificationStatus = "pending" | "passed" | "failed" | "unavailable" | "manual-review-required";
+export type VerificationStatus = "pending" | "configured" | "verified" | "passed" | "failed" | "unavailable" | "unsupported" | "manual-review-required";
 
 export interface IntegrationBindingInput {
   agent: string;
@@ -61,6 +61,127 @@ export interface LegacyIntegrationMigrationPreview {
   required: boolean;
   connections: LogicalMcpConnection[];
   pending_manual_classification: string[];
+}
+
+export function composeProviderIntentSelection(
+  ctx: FrameworkContext,
+  target: TargetRepoContext,
+  ns: NamespaceContext,
+  plan: Plan,
+  providerIds: readonly string[],
+  agents: readonly string[],
+): IntegrationComposition {
+  const project = structuredClone(effectiveDocument(target, plan, projectPath(ns, "project.yaml")));
+  const local = structuredClone(effectiveDocument(target, plan, localPath(ns, "config.yaml")));
+  const enabledAgents = new Set(Object.entries<any>(project.ai_agents ?? {})
+    .filter(([, state]) => state?.enabled).map(([id]) => id));
+  const allowedAgents = [...new Set(agents)];
+  if (!allowedAgents.length || allowedAgents.some((agent) => !enabledAgents.has(agent))) {
+    throw new CliError("Integration intent must reference one or more enabled AI coding agents.");
+  }
+  project.integrations ??= { connections: {} };
+  project.integrations.connections ??= {};
+  local.integration_readiness ??= {};
+
+  for (const providerId of [...new Set(providerIds)]) {
+    const provider = ctx.integrationProviders[providerId];
+    if (!provider) throw new CliError(`Unknown integration provider "${providerId}".`);
+    const existing = project.integrations.connections[providerId];
+    project.integrations.connections[providerId] = {
+      display_name: existing?.display_name ?? provider.display_name,
+      enabled: existing?.enabled ?? true,
+      capabilities: existing?.capabilities?.length ? existing.capabilities : [...provider.capabilities],
+      activation: existing?.activation ?? "on-demand",
+      allowed_agents: existing?.allowed_agents?.length ? existing.allowed_agents : allowedAgents,
+      classification: existing?.classification ?? "optional",
+      classification_source: existing?.classification_source ?? (provider.custom ? "none" : "poimen-catalog"),
+      configuration_owner: "agent-native",
+      permissions: preserveStricterPermissions(existing?.permissions, provider.default_permissions ?? {
+        "read-external": "approval-required",
+        "write-external": "prohibited",
+      }),
+    };
+    local.integration_readiness[providerId] ??= { agents: {} };
+    local.integration_readiness[providerId].agents ??= {};
+    for (const agent of project.integrations.connections[providerId].allowed_agents) {
+      local.integration_readiness[providerId].agents[agent] ??= {
+        status: "pending", verified_at: null, evidence: null,
+      };
+    }
+  }
+  return compositionFromDocuments(target, ns, plan, project, local, "record provider integration intent and pending readiness");
+}
+
+export function composeProviderIntentAction(
+  target: TargetRepoContext,
+  ns: NamespaceContext,
+  plan: Plan,
+  providerId: string,
+  action: "disable" | "remove",
+): IntegrationComposition {
+  const project = structuredClone(effectiveDocument(target, plan, projectPath(ns, "project.yaml")));
+  const local = structuredClone(effectiveDocument(target, plan, localPath(ns, "config.yaml")));
+  const connection = project.integrations?.connections?.[providerId];
+  if (!connection) throw new CliError(`Integration "${providerId}" is not selected for this project.`);
+  if (action === "disable") {
+    connection.enabled = false;
+    connection.activation = "disabled";
+  } else {
+    delete project.integrations.connections[providerId];
+    if (local.integration_readiness) delete local.integration_readiness[providerId];
+  }
+  return compositionFromDocuments(target, ns, plan, project, local, `${action} Poimen provider intent only`);
+}
+
+/**
+ * Explicitly translates legacy discovery observations into conservative,
+ * non-secret readiness. The legacy block remains intact as migration evidence;
+ * only a later, separately approved cleanup may remove it.
+ */
+export function composeLegacyMcpReadinessMigration(
+  target: TargetRepoContext,
+  ns: NamespaceContext,
+  plan: Plan,
+): IntegrationComposition {
+  const project = structuredClone(effectiveDocument(target, plan, projectPath(ns, "project.yaml")));
+  const local = structuredClone(effectiveDocument(target, plan, localPath(ns, "config.yaml")));
+  const legacyAgents = local.mcp_discovery?.agents ?? {};
+  if (!Object.keys(legacyAgents).length) {
+    throw new CliError("No legacy MCP discovery state is available to migrate.");
+  }
+  local.integration_readiness ??= {};
+  let matched = 0;
+  for (const [providerId, intent] of Object.entries<any>(project.integrations?.connections ?? {})) {
+    local.integration_readiness[providerId] ??= { agents: {} };
+    for (const agentId of intent.allowed_agents ?? []) {
+      const records = Object.values<any>(legacyAgents[agentId] ?? {});
+      const record = records.find((candidate) =>
+        candidate.logical_connection_id === providerId ||
+        candidate.native_id === providerId ||
+        String(candidate.display_name ?? "").toLocaleLowerCase("en-US").includes(providerId));
+      if (!record) continue;
+      matched += 1;
+      const status = record.status === "unsupported-by-agent"
+        ? "unsupported"
+        : record.status === "unavailable" || record.status === "discovery-failed"
+          ? "unavailable"
+          : record.status === "available" || record.status === "pending-authentication"
+            ? "configured"
+            : "pending";
+      local.integration_readiness[providerId].agents[agentId] = {
+        status,
+        verified_at: null,
+        evidence: `Migrated from legacy status "${record.status}"; agent-native re-check required.`,
+      };
+    }
+  }
+  if (!matched) {
+    throw new CliError("Legacy MCP discovery state does not match any selected provider intent.");
+  }
+  return compositionFromDocuments(
+    target, ns, plan, project, local,
+    "migrate legacy MCP discovery to conservative readiness while preserving source evidence",
+  );
 }
 
 export function composeDiscoveredMcpSelection(

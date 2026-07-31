@@ -63,6 +63,7 @@ function registrationPrompts(
     repoDisplayName: async (value) => entries[index]?.displayName ?? value ?? "",
     repoType: async () => entries[index]?.repoType ?? "unspecified",
     knowledgePlacementPolicy: async () => entries[index]?.knowledgePlacementPolicy ?? "target-repo",
+    confirmRoutingOnly: async () => true,
     repoEnabled: async () => {
       const enabled = entries[index]?.enabled ?? true;
       index += 1;
@@ -158,18 +159,17 @@ describe("workspace-aware setup registration", () => {
       root, { dryRun: false }, makeDeps().deps, setupPrompts("standalone"), undefined,
       setupServices(), registrationPrompts([]), integrationPrompts(input),
     )).toBe(0);
-    expect(project(root).capabilities["source-control"]).toMatchObject({
-      configured: true,
+    expect(project(root).integrations.connections.github).toMatchObject({
       enabled: true,
-      providers: ["github"],
+      capabilities: ["issue-tracker", "source-control"],
       allowed_agents: ["claude-code"],
-      project_requirement: "optional",
+      classification: "optional",
+      configuration_owner: "agent-native",
     });
-    expect(local(root).integrations["source-control"].bindings["claude-code"]).toMatchObject({
-      connected: false,
-      verification_status: "pending",
-      verification_source: "none",
-      connection_reference: "work-github-mcp",
+    expect(local(root).integration_readiness.github.agents["claude-code"]).toMatchObject({
+      status: "pending",
+      verified_at: null,
+      evidence: null,
     });
     expect(JSON.stringify({ project: project(root), local: local(root) })).not.toMatch(/token|password|secret/i);
   });
@@ -202,13 +202,11 @@ describe("workspace-aware setup registration", () => {
       registrationPrompts([]),
       integrationPrompts(input, true),
     )).toBe(0);
-    expect(project(root).capabilities["source-control"]).toMatchObject({ configured: true, enabled: true });
-    expect(local(root).integrations["source-control"].bindings["claude-code"]).toMatchObject({
-      connected: false,
-      authenticated: false,
-      available: false,
-      verification_status: "pending",
-      verification_source: "none",
+    expect(project(root).integrations.connections.github).toMatchObject({ enabled: true });
+    expect(local(root).integration_readiness.github.agents["claude-code"]).toMatchObject({
+      status: "pending",
+      verified_at: null,
+      evidence: null,
     });
   });
 
@@ -330,6 +328,38 @@ describe("workspace-aware setup registration", () => {
     )).toBe(1);
     expect(snapshot(root)).toEqual(before);
     expect(config.output).toContain("Configuration cancelled. No files were changed.");
+  });
+
+  it("explains placement and returns safely when routing-only confirmation is rejected", async () => {
+    const root = controlRepo();
+    const source = sourceRepo("Placement Source");
+    await runSetupCommand(
+      root, { dryRun: false }, makeDeps().deps, setupPrompts("workspace"),
+      undefined, setupServices(), registrationPrompts([]),
+    );
+    const selections = ["control-repo-routing-only", "target-repo"] as const;
+    let selection = 0;
+    const confirmRoutingOnly = vi.fn(async () => false);
+    const config = makeDeps({ confirm: async () => true });
+    const input: RepoRegistrationInput = {
+      path: source, id: "placement-source", displayName: "Placement Source",
+      repoType: "service", knowledgePlacementPolicy: "target-repo", enabled: true,
+    };
+    expect(await runConfigCommand(
+      root,
+      { agent: [], manageRepos: true, dryRun: false, yes: false },
+      config.deps,
+      undefined,
+      registrationPrompts([input], {
+        knowledgePlacementPolicy: async () => selections[selection++] ?? "target-repo",
+        confirmRoutingOnly,
+      }),
+    )).toBe(0);
+    expect(confirmRoutingOnly).toHaveBeenCalledOnce();
+    expect(project(root).workspace.repos[0].knowledge.placement_policy).toBe("target-repo");
+    expect(config.output.join("\n")).toContain("Knowledge placement determines");
+    expect(config.output.join("\n")).toContain("Routing-only registration will not store detailed");
+    expect(config.output.join("\n")).toContain("Select the knowledge placement again");
   });
 
   it("workspace member compatibility mode never offers control-repo registration", async () => {

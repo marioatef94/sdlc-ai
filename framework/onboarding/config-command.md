@@ -29,22 +29,23 @@ registry or machine-local binding is written.
 Repo management appends to the existing configuration. It does not replace existing
 registrations or introduce another CLI command.
 
-`poimen config --integration` opens action-based management for flat agent-reported MCP
-discovery and project policy keyed by stable connection ID. Config never installs,
-authenticates, enables, disables, or changes native MCP permissions. `--yes` may skip only
-the reviewed Poimen file confirmation; it never broadens filesystem, integration, MCP, or
-authentication authority.
+`poimen config --integration` remains a backward-compatible route to intent-first
+integration management. `poimen integration list|add|remove|status` is the preferred
+surface. Catalog listing and status read stored declarative intent/readiness only and
+never execute native MCP discovery. Native configuration, authentication, discovery,
+verification, and diagnostics belong to the invoked AI coding agent.
 
-The normal actions are deliberately separate:
+`poimen repo list` is a read-only workspace-control command. `poimen repo add` and
+`poimen config --manage-repos` invoke the same registration implementation.
 
-- List discovered and selected MCPs.
-- Select discovered MCPs in one flat searchable list, without a capability/provider hierarchy.
-- Refresh discovery independently for every enabled adapter.
-- Show one MCP connection and only the non-secret evidence actually proven.
-- Edit Poimen project policy without changing native configuration.
-- Verify availability only when adapter evidence supports it.
+Integration actions are deliberately separate:
+
+- List/search declarative catalog entries and show project selection.
+- Add intent with safe policy defaults and pending agent readiness.
+- Show stored readiness without executing native discovery.
+- Edit advanced Poimen policy without changing native configuration.
 - Disable project use or remove only the Poimen project association.
-- Hand off missing MCP configuration to an enabled native agent.
+- Hand native configuration and verification to each enabled agent independently.
 - Add custom provider/capability authors declarative catalog YAML and starter Markdown
   contracts under `{{paths.project}}/integrations/` as an advanced path, not the normal
   selection questionnaire.

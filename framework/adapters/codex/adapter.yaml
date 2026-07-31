@@ -15,6 +15,17 @@ runtime:
   verification: "codex --version"
   version_pattern: '(?:^|\s)v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)\b'
 
+integration_workflow:
+  owner: agent-native
+  invocation: "${{commands.skill_prefix}}-config"
+  cli_discovery: prohibited
+  readiness_location: "{{paths.local}}/config.yaml"
+
+requirements_file_input:
+  invocation: "${{commands.skill_prefix}}-requirements --file <path>"
+  worker: requirements-source-reader
+  absolute_paths: environment-permission-dependent
+
 mcp_discovery:
   supported: true
   command: codex

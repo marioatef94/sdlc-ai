@@ -6,6 +6,7 @@ import type { NamespaceContext } from "../framework/namespace.js";
 import { projectPath } from "../framework/paths.js";
 import { CliError } from "../types/index.js";
 import { SchemaValidator } from "../validation/schema-validator.js";
+import { providerCatalogFromCapabilities } from "../config/framework-loader.js";
 
 const ID = /^[a-z][a-z0-9-]*$/;
 const REQUIRED_CAPABILITY_FIELDS = [
@@ -96,7 +97,7 @@ export function withProjectIntegrationCatalog(
       known.add(provider.id);
     }
   }
-  return { ...ctx, integrationCatalog: merged };
+  return { ...ctx, integrationCatalog: merged, integrationProviders: providerCatalogFromCapabilities(merged) };
 }
 
 function validateProviders(capability: string, providers: any): void {

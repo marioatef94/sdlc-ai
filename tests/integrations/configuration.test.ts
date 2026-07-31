@@ -11,7 +11,9 @@ import {
   composeIntegrationPolicyEdit,
   composeDiscoveredMcpSelection,
   composeLegacyIntegrationMigration,
+  composeLegacyMcpReadinessMigration,
   composeMcpProjectAction,
+  composeProviderIntentSelection,
   previewLegacyIntegrationMigration,
   type IntegrationConfigurationInput,
 } from "../../src/integrations/configuration.js";
@@ -381,5 +383,35 @@ describe("integration configuration integrity", () => {
     expect(migrated.project.capabilities).toEqual({});
     expect(migrated.local.integrations).toEqual({});
     expect(migrated.project.integrations.connections["github-work"].permissions.push).toBe("prohibited");
+  });
+
+  it("explicitly migrates legacy discovery to conservative readiness without discarding it", async () => {
+    const root = await configured(["claude-code"]);
+    const localFile = path.join(root, ".poimen-local/config.yaml");
+    const local = parseYaml(fs.readFileSync(localFile, "utf8"));
+    local.mcp_discovery = { agents: { "claude-code": { github: {
+      agent_id: "claude-code",
+      native_id: "github",
+      display_name: "GitHub",
+      status: "available",
+      managed_by: "user",
+      discovered_at: "2026-07-30T00:00:00Z",
+      discovery_source: "native-agent",
+      evidence: "legacy sanitized observation",
+      logical_connection_id: "github",
+    } } } };
+    fs.writeFileSync(localFile, yaml(local));
+    const selected = composeProviderIntentSelection(
+      loadFramework(), { root }, buildNamespaceContext("poimen"), base(),
+      ["github"], ["claude-code"],
+    );
+    const migrated = composeLegacyMcpReadinessMigration(
+      { root }, buildNamespaceContext("poimen"), selected.plan,
+    );
+    expect(migrated.local.integration_readiness.github.agents["claude-code"]).toMatchObject({
+      status: "configured",
+      verified_at: null,
+    });
+    expect(migrated.local.mcp_discovery.agents["claude-code"].github).toBeDefined();
   });
 });

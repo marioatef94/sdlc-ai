@@ -31,6 +31,31 @@ function loadJsonFile(assets: FrameworkAssetContext, relPath: string): object {
   }
 }
 
+export function providerCatalogFromCapabilities(capabilities: Record<string, any>): FrameworkContext["integrationProviders"] {
+  const providers: FrameworkContext["integrationProviders"] = {};
+  for (const [capabilityId, capability] of Object.entries<any>(capabilities)) {
+    for (const provider of capability.providers ?? []) {
+      const current = providers[provider.id];
+      const custom = Boolean(current?.custom || capability.custom || provider.custom);
+      const permissions = Object.fromEntries(Object.entries<any>(capability.default_permissions ?? {})
+        .map(([operation, value]) => [operation, /(?:write|update|create|transition|mutate|deploy|publish|invoke|delete)/.test(operation)
+          ? "prohibited" : custom ? "approval-required" : value]));
+      providers[provider.id] = {
+        ...(current ?? {}),
+        ...provider,
+        id: provider.id,
+        display_name: provider.display_name ?? current?.display_name ?? provider.id,
+        capabilities: [...new Set([...(current?.capabilities ?? []), capabilityId])],
+        purpose: [...new Set([current?.purpose, capability.purpose].filter(Boolean))].join(" "),
+        default_permissions: { ...(current?.default_permissions ?? {}), ...permissions },
+        default_fallback: current?.default_fallback ?? capability.default_fallback,
+        custom,
+      };
+    }
+  }
+  return providers;
+}
+
 /**
  * Load and syntax-validate the framework sources the pilot consumes.
  * Assets are resolved from the installed package (never from the target
@@ -76,6 +101,7 @@ export function loadFramework(assets: FrameworkAssetContext = loadFrameworkAsset
     frameworkVersion: assets.frameworkVersion,
     adapterCatalog,
     integrationCatalog,
+    integrationProviders: providerCatalogFromCapabilities(integrationCatalog),
     profileCatalog,
     workflowCatalog,
     workerCatalog,

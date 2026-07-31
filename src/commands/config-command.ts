@@ -42,26 +42,14 @@ import {
   type RepoRegistrationInput,
 } from "../workspace/repo-registration.js";
 import {
-  collectIntegrationConfiguration,
   interactiveIntegrationPrompts,
   type IntegrationPrompts,
 } from "../ui/integration-prompts.js";
 import {
-  composeIntegrationConfiguration,
-  composeIntegrationBinding,
-  composeIntegrationPolicyEdit,
-  composeIntegrationPolicyAction,
-  composeIntegrationVerification,
-  composeDiscoveredMcpSelection,
-  composeMcpPolicyEdit,
-  composeMcpProjectAction,
-  composeLegacyIntegrationMigration,
-  previewLegacyIntegrationMigration,
-  compatibleTransports,
-  type IntegrationConfigurationInput,
+  composeProviderIntentSelection,
+  composeProviderIntentAction,
+  composeLegacyMcpReadinessMigration,
 } from "../integrations/configuration.js";
-import { discoverMcpConnections, logicalMcpConnections } from "../integrations/discovery.js";
-import { verifyIntegrationBindings } from "../integrations/verification.js";
 import {
   collectModelMapping,
   interactiveModelMappingPrompts,
@@ -257,8 +245,6 @@ async function runIntegrationManagement(
   const local = parseYaml(fs.readFileSync(path.join(target.root, localRel), "utf8")) as any;
   const manifest = parseYaml(fs.readFileSync(path.join(target.root, manifestRel), "utf8")) as any;
   const agents = Object.entries<any>(project.ai_agents ?? {}).filter(([, state]) => state?.enabled).map(([id]) => id);
-  const inputs: IntegrationConfigurationInput[] = [];
-
   deps.out("Poimen configuration — integrations");
   deps.out(promptNavigationInstructions());
   deps.out("");
@@ -269,24 +255,10 @@ async function runIntegrationManagement(
     { path: projectRel, action: "NO_CHANGE", owner: "core", reason: "integration capability policy" },
     { path: localRel, action: "NO_CHANGE", owner: "core", reason: "non-secret integration connection state" },
   ] };
-  deps.out("Checking MCP integrations configured in selected AI coding agents...");
-  const descriptors = agents.map((agent) => loadAdapterDescriptor(ctx, agent));
-  const discoveryReports = discoverMcpConnections(
-    descriptors,
-    (command, args) => deps.probeVersion(command, args),
-    deps.now(),
-  );
-  for (const report of discoveryReports) {
-    const product = String(ctx.adapterCatalog[report.agent_id]?.product ?? report.agent_id);
-    deps.out(report.status === "completed"
-      ? `[OK] ${product} — ${count(report.connections.length, "MCP")} found`
-      : `[WARN] ${product} — ${report.status === "unsupported-by-agent" ? "discovery is not supported by this adapter" : "discovery failed"}`);
-  }
-  const discoveredConnections = logicalMcpConnections(discoveryReports, ctx);
   const selectedIds = Object.keys(project.integrations?.connections ?? {});
   const action = prompts.action
     ? await prompts.action("list")
-    : prompts.discoveredConnections ? "select" : "configure";
+    : "select";
   if (action === "custom-provider" || action === "custom-capability") {
     const customPlan = action === "custom-provider"
       ? composeCustomProvider(ctx, target, ns, await requiredPrompt(prompts.customProvider, "custom provider")(ctx))
@@ -318,94 +290,40 @@ async function runIntegrationManagement(
     renderIntegrationsTable(project, local, deps.out);
     return 0;
   } else if (action === "show") {
-    const ids = [...new Set([...selectedIds, ...discoveredConnections.map((entry) => entry.connection_id)])];
-    if (!ids.length) throw new CliError("No MCP connections are discovered or selected.");
+    if (!selectedIds.length) throw new CliError("No integrations are selected for this project.");
     const id = await requiredPrompt(prompts.connection, "MCP connection")(
-      ids.map((value) => ({ value, name: value })),
+      selectedIds.map((value) => ({ value, name: value })),
     );
-    const logical = discoveredConnections.find((entry) => entry.connection_id === id);
     deps.out(JSON.stringify({
-      connection_id: id,
+      integration_id: id,
       project_policy: project.integrations?.connections?.[id] ?? null,
-      discovery: logical?.native_connections ?? [],
+      readiness: local.integration_readiness?.[id]?.agents ?? {},
     }, null, 2));
     return 0;
   } else if (action === "configure-native") {
-    deps.out("Configure the MCP through an enabled AI coding agent, then choose Refresh discovery.");
-    deps.out("Poimen will not install, authenticate, or configure its native transport.");
+    deps.out("Invoke the Poimen configuration workflow in each enabled AI coding agent.");
+    deps.out("The agent owns native MCP configuration, authentication, discovery, and verification.");
     return 0;
-  } else if (action === "select" || action === "refresh" || action === "verify") {
-    let chosen = selectedIds.filter((id) => discoveredConnections.some((entry) => entry.connection_id === id));
-    let confirmedMigration: ReturnType<typeof previewLegacyIntegrationMigration> | undefined;
-    if (action === "select") {
-      const migration = previewLegacyIntegrationMigration(ctx, project, local);
-      if (migration.required && selectedIds.length === 0) {
-        deps.out("Legacy integration migration preview");
-        for (const connection of migration.connections) {
-          deps.out(`  ${connection.connection_id}: ${connection.classification} (${connection.agents.join(", ")})`);
-        }
-        if (migration.pending_manual_classification.length) {
-          deps.out(`  Pending manual classification: ${migration.pending_manual_classification.join(", ")}`);
-        }
-        const migrate = await deps.confirm("Apply this migration with the selected discovered MCPs? [y/N]");
-        if (!migrate) {
-          renderCancelled(deps, "Legacy integration migration");
-          return 1;
-        }
-        confirmedMigration = migration;
-        for (const connection of migration.connections) {
-          if (!discoveredConnections.some((entry) => entry.connection_id === connection.connection_id)) {
-            discoveredConnections.push(connection);
-          }
-        }
-        chosen = migration.connections.map((entry) => entry.connection_id);
-      }
-      chosen = await requiredPrompt(prompts.discoveredConnections, "flat discovered MCP selection")(
-        discoveredConnections,
-        chosen.length ? chosen : selectedIds,
-      );
-    }
-    composition = confirmedMigration
-      ? composeLegacyIntegrationMigration(
-        target,
-        ns,
-        base,
-        discoveredConnections.filter((entry) => chosen.includes(entry.connection_id)),
-      )
-      : composeDiscoveredMcpSelection(target, ns, base, discoveredConnections, chosen, discoveryReports);
   } else if (action === "disable" || action === "remove") {
-    if (!selectedIds.length) throw new CliError("No MCP connections are selected for this project.");
+    if (!selectedIds.length) throw new CliError("No integrations are selected for this project.");
     const connectionId = await requiredPrompt(prompts.connection, "MCP connection")(
-      selectedIds.map((value) => ({ value, name: project.integrations.connections[value].display_name })),
+      selectedIds.map((value) => ({ value, name: value })),
     );
-    composition = composeMcpProjectAction(target, ns, base, connectionId, action);
+    composition = composeProviderIntentAction(target, ns, base, connectionId, action);
+  } else if (action === "migrate-legacy") {
+    composition = composeLegacyMcpReadinessMigration(target, ns, base);
   } else if (action === "edit-policy") {
-    if (!selectedIds.length) throw new CliError("No MCP connections are selected for this project.");
-    const connectionId = await requiredPrompt(prompts.connection, "MCP connection")(
-      selectedIds.map((value) => ({ value, name: project.integrations.connections[value].display_name })),
-    );
-    const policy = project.integrations.connections[connectionId];
-    const allowed = await prompts.agents(agents.map((value) => ({
-      value, name: String(ctx.adapterCatalog[value]?.product ?? value),
-      checked: (policy.allowed_agents ?? []).includes(value),
-    })));
-    const enabled = await prompts.enabled(policy.enabled);
-    const activation = enabled ? await prompts.activation(policy.activation ?? "on-demand") : "disabled";
-    const permissions = structuredClone(policy.permissions);
-    for (const [operation, initial] of Object.entries<any>(permissions)) {
-      if (prompts.permission) permissions[operation] = await prompts.permission(
-        operation, initial, initial,
-      );
-    }
-    composition = composeMcpPolicyEdit(target, ns, base, connectionId, {
-      enabled, activation, allowed_agents: allowed, permissions,
-    });
+    deps.out("Advanced policy editing remains in the dedicated governance mechanism.");
+    deps.out("No integration intent or native configuration was changed.");
+    return 0;
   } else {
-    while (true) {
-      inputs.push(await collectIntegrationConfiguration(ctx, agents, prompts, false, project, local));
-      if (!await prompts.addAnother(false)) break;
+    const chosen = prompts.catalogSelection
+      ? await prompts.catalogSelection(ctx, selectedIds)
+      : [await prompts.provider(Object.keys(ctx.integrationProviders).map((value) => ({ value, name: value })))];
+    for (const providerId of chosen) {
+      if (!ctx.integrationProviders[providerId]) throw new CliError(`Unknown integration provider "${providerId}".`);
     }
-    composition = composeIntegrationConfiguration(ctx, target, ns, base, inputs, deps.now());
+    composition = composeProviderIntentSelection(ctx, target, ns, base, chosen, agents);
   }
   validateWorkspaceRegistrationDocuments(ctx, ns, composition.project, composition.local, manifest);
 
@@ -436,10 +354,10 @@ async function runIntegrationManagement(
   deps.out("No credentials, MCP installation, authentication, or native permissions were changed.");
   deps.out("");
   deps.out("Next");
-  deps.out("Complete any missing installation or authentication in the selected");
-  deps.out("native AI coding agent, then rerun verification:");
+  deps.out("Complete native configuration, authentication, and verification through");
+  deps.out("each enabled AI coding agent's Poimen configuration workflow:");
   deps.out("");
-  deps.out("  poimen config --integration");
+  deps.out(`  ${ns.skillPrefix}-config`);
   return 0;
 }
 

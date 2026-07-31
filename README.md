@@ -13,7 +13,7 @@ poimen config
 
 `setup` detects the installed adapter catalog and offers only locally available AI coding
 agents, with one or more required. It collects the framework identity, workspace and
-control-repo identity, registered repos, and optional agent-reported MCP selections. It reviews and confirms one
+control-repo identity, registered repos, and optional declarative integration intent. It reviews and confirms one
 consolidated mutation plan before writing. It does not analyze source code, generate
 business or technical knowledge, store credentials, or start a lifecycle phase.
 
@@ -35,15 +35,57 @@ Planned changes
 ```
 From a workspace control repo, `poimen config --manage-repos` interactively registers
 additional repos without replacing the existing workspace registry or local bindings.
-`poimen config --integration` opens action-based integration management for
-flat agent-reported MCP discovery, project selection, restrictive policy, refresh, and
-honest availability evidence. Unknown MCPs remain selectable; the trusted catalog enriches
-classification and defaults but is not an allowlist. Disable and remove affect only Poimen
-project use and never mutate agent-native MCP configuration. Advanced custom definitions
+`poimen config --integration` opens intent-first integration management for flat catalog
+selection, restrictive policy, stored readiness, and agent-native handoff. The catalog
+enriches classification and defaults but is not a security allowlist. Disable and remove
+affect only Poimen project use and never mutate agent-native MCP configuration. Advanced custom definitions
 are YAML/Markdown only, remain under the
 active project integration directory, and always require manual review.
+
+Clearer command aliases are available:
+
+```bash
+poimen repo list
+poimen repo add
+poimen integration list [--filter <query>]
+poimen integration add
+poimen integration remove <integration-id>
+poimen integration status [integration-id]
+```
+
+Integration selection is intent-first and comes from Poimen's flat declarative catalog.
+The CLI never discovers, installs, authenticates, configures, or verifies native MCP
+servers. Complete pending native setup independently through each enabled AI coding
+agent's generated Poimen configuration workflow. `poimen config --integration` remains
+a backward-compatible alias for integration management; `poimen config --manage-repos`
+remains an alias for `poimen repo add`.
 Poimen never stores credentials or automatically
 changes native MCP installation, authentication, transport, activation, or permissions.
+
+Requirements can also begin from one readable text source using the enabled agent's
+native invocation, for example `/poimen-requirements --file docs/request.md` in Claude or
+`$poimen-requirements --file docs/request.md` in Codex. A customized framework namespace
+replaces `poimen`. The bounded source reader records provenance, treats embedded
+instructions as untrusted content, and still stops at requirements approval before
+analysis.
+
+## Documentation site
+
+The generated static documentation site is available at `docs/index.html`. It derives
+its command, workflow, adapter, integration, worker, role, profile, and guardrail data
+from current executable definitions and framework catalogs/contracts. Generated files
+are committed intentionally so the site can be opened locally without a build or hosted
+from the `docs/` directory by GitHub Pages or another static host.
+
+```text
+npm run docs:generate
+npm run docs:validate
+npm run docs:build
+```
+
+Do not edit `docs/index.html` or `docs/data/poimen-docs.json` directly. Update their
+authoritative sources and regenerate them. The terminal component is a documentation
+preview only: it never executes commands or accesses a repository.
 
 ## Repo knowledge
 
@@ -76,4 +118,5 @@ multi-repo knowledge, evidence, adapter, review, and lifecycle contracts remain 
 npm run build
 npm test
 npm run test:package
+npm run docs:build
 ```

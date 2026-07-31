@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { cleanup, makeDeps, makeRepo } from "../helpers.js";
-import { renderDataTable, TABLE_HEADERS } from "../../src/ui/data-table.js";
+import { detectOutputMode, renderDataTable, TABLE_HEADERS } from "../../src/ui/data-table.js";
 import { loadFramework } from "../../src/config/framework-loader.js";
 import { buildNamespaceContext } from "../../src/framework/namespace.js";
 import { nativeInitCommand } from "../../src/ui/native-handoff.js";
@@ -16,14 +16,31 @@ afterEach(() => {
 
 describe("CLI design system", () => {
   it("defines every canonical table schema", () => {
-    expect(TABLE_HEADERS.repos).toEqual(["REPO ID", "NAME", "TYPE", "BINDING"]);
+    expect(TABLE_HEADERS.workspace).toEqual(["WORKSPACE", "ROLE", "CONTROL REPO", "STATUS"]);
+    expect(TABLE_HEADERS.repos).toEqual(["REPO ID", "NAME", "TYPE", "PLACEMENT", "BINDING", "STATUS"]);
     expect(TABLE_HEADERS.agents).toEqual(["AI CODING AGENT", "ENABLED", "AVAILABILITY", "VERIFICATION"]);
-    expect(TABLE_HEADERS.integrations).toEqual(["CAPABILITY", "PROVIDER", "AGENT", "POLICY", "CONNECTION"]);
-    expect(TABLE_HEADERS.mcpReadiness).toEqual(["MCP", "STATUS", "RECOMMENDATION", "REASON"]);
+    expect(TABLE_HEADERS.integrations).toEqual(["INTEGRATION", "CAPABILITY", "SELECTED", "NATIVE STATUS"]);
+    expect(TABLE_HEADERS.integrationReview).toEqual(["INTEGRATION", "ACTIVATION", "ACCESS", "AGENTS", "STATUS"]);
     expect(TABLE_HEADERS.models).toEqual(["AI CODING AGENT", "CAPABILITY", "MODEL", "STATUS"]);
     expect(TABLE_HEADERS.mutations).toEqual(["ACTION", "SCOPE", "PATH", "REASON"]);
     expect(TABLE_HEADERS.validation).toEqual(["CHECK", "STATUS", "DETAIL"]);
-    expect(TABLE_HEADERS.handoff).toEqual(["AI CODING AGENT", "COMMAND", "MODEL"]);
+    expect(TABLE_HEADERS.handoff).toEqual(["AI CODING AGENT", "COMMAND", "PENDING ITEMS"]);
+    expect(TABLE_HEADERS.artifactReview).toEqual(["SECTION", "STATUS", "FINDINGS", "EVIDENCE"]);
+  });
+
+  it("honors the 64-column boundary, truncation, empty states, and output modes", () => {
+    const rows = [{ value: "a very long value that cannot fit inside a compact terminal cell" }];
+    const columns = [{ header: "VALUE", value: (row: typeof rows[number]) => row.value }];
+    expect(renderDataTable(rows, columns, { width: 64, maxCellWidth: 18 }).join("\n")).toContain("…");
+    expect(renderDataTable(rows, columns, { width: 63, narrowAt: 64 }).join("\n"))
+      .toContain("VALUE  a very long value");
+    expect(renderDataTable([], columns, { emptyMessage: "Nothing configured." }))
+      .toEqual(["Nothing configured."]);
+    expect(detectOutputMode("table", {}, true)).toBe("tty");
+    expect(detectOutputMode("table", { POIMEN_PLAIN: "1" }, true)).toBe("plain");
+    expect(detectOutputMode("table", {}, false)).toBe("redirected");
+    expect(detectOutputMode("json", {}, false)).toBe("json");
+    expect(detectOutputMode("yaml", {}, false)).toBe("yaml");
   });
 
   it("preserves display-name acronyms and switches to vertical narrow output", () => {

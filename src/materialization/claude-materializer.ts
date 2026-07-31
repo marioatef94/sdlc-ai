@@ -17,7 +17,23 @@ import { ownedSettingsKeys, renderClaudeRootSection } from "../rendering/claude-
  * {{commands.skill_prefix}}) — resolved here via renderTokens() before use.
  */
 export function planClaudeFiles(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext, descriptor: AdapterDescriptor): PlanEntry[] {
-  return withCatalogWorkflows(ctx, descriptor.generated_files).map((decl) => planClaudeFile(ctx, target, ns, decl));
+  return withCatalogWorkers(ctx, withCatalogWorkflows(ctx, descriptor.generated_files))
+    .map((decl) => planClaudeFile(ctx, target, ns, decl));
+}
+
+function withCatalogWorkers(ctx: FrameworkContext, declared: GeneratedFileDecl[]): GeneratedFileDecl[] {
+  const prototype = declared.find((entry) => entry.renderer.endsWith("/worker-rendering.md"));
+  if (!prototype) return declared;
+  const existing = new Set(declared.map((entry) => entry.source_contract));
+  const generated = Object.entries(ctx.workerCatalog)
+    .filter(([, worker]) => !existing.has(worker.contract))
+    .map(([id, worker]): GeneratedFileDecl => ({
+      ...prototype,
+      path: `.claude/agents/${worker.group}/${id}.md`,
+      source_contract: worker.contract,
+      verification: ["bounded worker mapped", "three-field return contract documented"],
+    }));
+  return [...declared, ...generated];
 }
 
 function withCatalogWorkflows(ctx: FrameworkContext, declared: GeneratedFileDecl[]): GeneratedFileDecl[] {

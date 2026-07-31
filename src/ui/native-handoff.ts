@@ -27,6 +27,16 @@ export function nativeInitCommand(
     .replace("<target-args>", targetArgs);
 }
 
+export function nativeConfigCommand(
+  ctx: FrameworkContext,
+  ns: NamespaceContext,
+  agentId: string,
+): string | undefined {
+  const invocation = (ctx.adapterCatalog[agentId] as any)?.integration_workflow?.invocation;
+  if (typeof invocation !== "string") return undefined;
+  return renderTokens(invocation, ns, `adapter ${agentId} native integration handoff`);
+}
+
 export function renderNativeHandoff(
   ctx: FrameworkContext,
   ns: NamespaceContext,
@@ -46,5 +56,5 @@ export function renderNativeHandoff(
     { header: "AI CODING AGENT", value: (row) => row.agent },
     { header: "COMMAND", value: (row) => row.command },
     { header: "STATUS", value: (row) => row.status },
-  ], out);
+  ], out, { width: Math.max(process.stdout.columns ?? 0, 140), maxCellWidth: 72 });
 }

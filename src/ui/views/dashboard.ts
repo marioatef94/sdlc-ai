@@ -6,6 +6,7 @@ import { renderIntegrationsTable } from "./integrations.js";
 import { renderModelsTable } from "./models.js";
 import { renderNextStep } from "./next-step.js";
 import { renderReposSection } from "./repos.js";
+import { createTerminalPresentation } from "../terminal.js";
 
 export interface DashboardModel {
   ctx: FrameworkContext;
@@ -24,6 +25,7 @@ function keyValues(pairs: Array<[string, string]>, out: (line: string) => void):
 
 export function renderDashboard(model: DashboardModel, out: (line: string) => void): void {
   const { ctx, ns, identity, project, local } = model;
+  const terminal = createTerminalPresentation();
   out("Poimen configuration");
   out("");
   out("Identity");
@@ -51,7 +53,7 @@ export function renderDashboard(model: DashboardModel, out: (line: string) => vo
   renderAgentsTable(agentRows, out);
 
   out("");
-  out("Repos");
+  out(terminal.heading("repos"));
   const repos = project.workspace?.repos ?? [];
   if (identity?.mode !== "workspace") {
     out("No repos registered. A standalone repo manages only itself.");
@@ -60,7 +62,7 @@ export function renderDashboard(model: DashboardModel, out: (line: string) => vo
   }
 
   out("");
-  out("Integrations");
+  out(terminal.heading("integrations"));
   renderIntegrationsTable(project, local, out);
 
   out("");

@@ -37,6 +37,8 @@ export function renderClaudeSkill(ctx: FrameworkContext, ns: NamespaceContext, s
     "disable-model-invocation: true",
     ...(workflowId === "init"
       ? ['argument-hint: "[repo --id <repo-id> | --here] --scan <mode> [mode options]"']
+      : workflowId === "requirements"
+        ? ['argument-hint: "[request | --file <path>]"']
       : workflowId === "knowledge-approve"
         ? ['argument-hint: "[repo --id <repo-id> | --here]"']
         : []),

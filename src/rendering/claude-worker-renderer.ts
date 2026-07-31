@@ -21,6 +21,7 @@ const TOOL_TABLE: Record<string, string[]> = {
   "independent-reviewer": READ_ONLY,
   "external-repo-explorer": READ_ONLY,
   "cross-repo-impact-analyst": READ_ONLY,
+  "requirements-source-reader": [...READ_ONLY, "Edit", "Write"],
   "evidence-runner": [...READ_ONLY, "Bash"],
   "playwright-test-agent": [...READ_ONLY, "Bash"],
   "atlassian-context-agent": [...READ_ONLY, "Edit", "Write"],
