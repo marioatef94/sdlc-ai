@@ -39,7 +39,7 @@ Lifecycle preflight passed · human-confirmed requirements exist
 Role `repo-analyst` · `lifecycle.md` · `templates/analysis.md` · context
 discovery per `governance/context-discovery.md` under the active context mode
 (`project.yaml → context.mode`): mandatory set always; knowledge candidates via the
-hierarchical index chain (root index → service index → feature metadata), loaded only
+canonical index chain (root index → feature metadata), loaded only
 after selection.
 
 ## Guardrail selection

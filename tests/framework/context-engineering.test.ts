@@ -90,7 +90,10 @@ describe("context-engineering conformance", () => {
     const policy = ctx.readText("governance/context-policy.md");
     const workers = ctx.readText("governance/worker-envelope.md");
 
-    expect(discovery).toMatch(/service whose index entry\s+matches no topic or path trigger is never descended into/);
+    expect(discovery).toMatch(/Root Knowledge Index[\s\S]*Feature Metadata[\s\S]*Candidate List[\s\S]*Selection/);
+    expect(discovery).toContain("knowledge/<category>/<feature-id>.md");
+    expect(discovery).toContain("legacy service-oriented repository");
+    expect(discovery).toContain("never migrated implicitly");
     expect(discovery).toMatch(/changed paths.*mapped against path triggers/);
     expect(discovery).toContain("mandatory set is identical in every context mode");
     expect(discovery).toMatch(/Trust travels with the selection/);

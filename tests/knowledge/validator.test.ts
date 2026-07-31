@@ -5,7 +5,9 @@ import { spawnSync } from "node:child_process";
 import { makeRepo, cleanup } from "../helpers.js";
 import { validateKnowledgeTree } from "../../src/knowledge/validator.js";
 import { runKnowledgeValidateCommand } from "../../src/commands/knowledge-command.js";
+import { findBrokenKnowledgeTree } from "../../src/validation/reference-validator.js";
 
+const categories = ["architecture", "business", "contracts", "data", "testing", "operations"];
 const roots: string[] = [];
 afterEach(() => { while (roots.length) cleanup(roots.pop()!); });
 
@@ -21,17 +23,33 @@ function documentMeta(extra = "", status = "draft"): string {
 
 function canonicalFixture(): string {
   const root = makeRepo(); roots.push(root);
+  const coverage = categories.map((category) => `  - category: ${category}\n    status: covered`).join("\n");
+  const links = categories.map((category) => `- [${category}](./${category}/main.md)`).join("\n");
+  write(root, ".konovo-project/knowledge/index.md", documentMeta(
+    `layout: repo-feature-oriented\nrepo_id: api\nscan_mode: full\ncoverage: complete\ncategory_coverage:\n${coverage}\n`,
+  ) + `# Knowledge\n${links}\n`);
+  write(root, ".konovo-project/knowledge/system/overview.md", documentMeta() + "# Overview\n");
+  write(root, ".konovo-project/knowledge/system/architecture.md", documentMeta() + "# Architecture\n");
+  for (const category of categories) {
+    write(root, `.konovo-project/knowledge/${category}/main.md`, documentMeta(
+      `feature: main-${category}\ncategory: ${category}\n`,
+    ) + `# ${category}\n`);
+  }
+  return root;
+}
+
+function legacyServiceFixture(): string {
+  const root = makeRepo(); roots.push(root);
+  const coverage = categories.map((category) => `  - category: ${category}\n    status: covered`).join("\n");
   write(root, ".konovo-project/knowledge/index.md", documentMeta(
     "layout: feature-oriented\nrepo_id: api\nscan_mode: full\ncoverage: complete\nservices: [api]\n",
   ) + "# Knowledge\n[Service](services/api/index.md)\n");
   write(root, ".konovo-project/knowledge/system/overview.md", documentMeta() + "# Overview\n");
   write(root, ".konovo-project/knowledge/system/architecture.md", documentMeta() + "# Architecture\n");
-  const coverage = ["architecture", "business", "contracts", "data", "testing", "operations"]
-    .map((category) => `  - category: ${category}\n    status: covered`).join("\n");
   write(root, ".konovo-project/knowledge/services/api/index.md", documentMeta(
     `service: api\npurpose: Public API\ncategory_coverage:\n${coverage}\n`,
   ) + "# API\n");
-  for (const category of ["architecture", "business", "contracts", "data", "testing", "operations"]) {
+  for (const category of categories) {
     write(root, `.konovo-project/knowledge/services/api/${category}/main.md`, documentMeta(
       `feature: main-${category}\nservice: api\ncategory: ${category}\n`,
     ) + `# ${category}\n`);
@@ -56,55 +74,72 @@ function replaceAll(root: string, from: string, to: string): void {
 }
 
 describe("knowledge validator", () => {
-  it("accepts a canonical full-scan tree including the data category", () => {
+  it("accepts canonical repo-local knowledge with all six supported categories", () => {
     const result = validate(canonicalFixture(), true);
     expect(result.status).toBe("valid");
+    expect(result.layout).toBe("repo-feature-oriented");
     expect(result.errors).toEqual([]);
-    expect(Object.keys(result.artifact_hashes)).toHaveLength(10);
+    expect(Object.keys(result.artifact_hashes)).toHaveLength(9);
   });
 
-  it("reports actionable failures for the current Apollo-style flat service tree", () => {
-    const root = makeRepo(); roots.push(root);
-    write(root, ".konovo-project/knowledge/index.md", "# Knowledge\n");
-    for (const name of ["architecture", "auth-and-guardrails", "data-access", "versioning"]) {
-      write(root, `.konovo-project/knowledge/services/apollo-external-api/${name}.md`, "---\nstatus: approved\ntrust: approved\n---\n# Legacy\n");
-    }
-    const result = validateKnowledgeTree(root, ".konovo-project", "apollo-external-api", true);
-    expect(result.status).toBe("invalid");
-    expect(result.errors.join("\n")).toMatch(/structured frontmatter is required/);
-    expect(result.warnings.join("\n")).toMatch(/legacy flat index/);
-  });
-
-  it("detects missing system documents, service indexes, metadata, and wrong category directories", () => {
+  it("requires every repo-local feature document to be indexed exactly once", () => {
     const root = canonicalFixture();
-    fs.rmSync(path.join(root, ".konovo-project/knowledge/system/overview.md"));
-    fs.rmSync(path.join(root, ".konovo-project/knowledge/services/api/index.md"));
-    write(root, ".konovo-project/knowledge/services/api/invalid/item.md", "# Missing metadata\n");
-    const result = validate(root);
-    expect(result.errors.join("\n")).toMatch(/required system document missing/);
-    expect(result.errors.join("\n")).toMatch(/service index missing/);
-    expect(result.errors.join("\n")).toMatch(/unsupported knowledge category/);
+    const index = path.join(root, ".konovo-project/knowledge/index.md");
+    fs.writeFileSync(index, fs.readFileSync(index, "utf8").replace("- [business](./business/main.md)\n", ""));
+    expect(validate(root).errors.join("\n")).toMatch(/business\/main\.md.*not indexed/);
+    fs.appendFileSync(index, "[business](./business/main.md)\n[business again](business/main.md)\n");
+    expect(validate(root).errors.join("\n")).toMatch(/business\/main\.md.*indexed more than once/);
   });
 
-  it("requires reasons and evidence for unknown or not-applicable full-scan coverage", () => {
+  it("rejects unsupported categories and nested feature documents", () => {
     const root = canonicalFixture();
-    const index = path.join(root, ".konovo-project/knowledge/services/api/index.md");
+    write(root, ".konovo-project/knowledge/invalid/item.md", documentMeta("feature: bad\ncategory: invalid\n") + "# Bad\n");
+    write(root, ".konovo-project/knowledge/business/nested/item.md", documentMeta("feature: nested\ncategory: business\n") + "# Nested\n");
+    const errors = validate(root).errors.join("\n");
+    expect(errors).toMatch(/unsupported knowledge category "invalid"/);
+    expect(errors).toMatch(/live directly under their category directory/);
+  });
+
+  it("requires feature metadata and rejects empty placeholders", () => {
+    const root = canonicalFixture();
+    const feature = path.join(root, ".konovo-project/knowledge/business/main.md");
+    fs.writeFileSync(feature, documentMeta("category: business\n") + "");
+    const errors = validate(root).errors.join("\n");
+    expect(errors).toMatch(/frontmatter field "feature" is required/);
+    expect(errors).toMatch(/empty placeholder documents are prohibited/);
+  });
+
+  it("requires complete full-scan coverage and documents for covered categories", () => {
+    const root = canonicalFixture();
+    const index = path.join(root, ".konovo-project/knowledge/index.md");
+    fs.writeFileSync(index, fs.readFileSync(index, "utf8").replace(/  - category: data\n    status: covered\n/, ""));
+    expect(validate(root).errors.join("\n")).toMatch(/full scan must account for category "data"/);
     fs.writeFileSync(index, fs.readFileSync(index, "utf8")
-      .replace("category: data\n    status: covered", "category: data\n    status: unknown"));
-    fs.rmSync(path.join(root, ".konovo-project/knowledge/services/api/data/main.md"));
-    const invalid = validate(root, true);
-    expect(invalid.errors.join("\n")).toMatch(/category "data" requires a coverage reason/);
-    expect(invalid.errors.join("\n")).toMatch(/category "data" requires coverage evidence/);
-    fs.writeFileSync(index, fs.readFileSync(index, "utf8")
-      .replace("status: unknown", "status: unknown\n    reason: Source evidence was inconclusive\n    evidence: [inspection-log]"));
-    const valid = validate(root, true);
-    expect(valid.status).toBe("valid");
-    expect(valid.warnings.join("\n")).toMatch(/remains unknown/);
+      .replace("  - category: testing", "  - category: data\n    status: covered\n  - category: testing"));
+    fs.rmSync(path.join(root, ".konovo-project/knowledge/data/main.md"));
+    expect(validate(root).errors.join("\n")).toMatch(/category "data" is covered but has no feature document/);
   });
 
-  it("detects broken references, invalid status/trust, aggregate status, and approval conflicts", () => {
+  it("requires reasons and evidence for unknown and not-applicable coverage", () => {
     const root = canonicalFixture();
-    const feature = path.join(root, ".konovo-project/knowledge/services/api/business/main.md");
+    const index = path.join(root, ".konovo-project/knowledge/index.md");
+    fs.writeFileSync(index, fs.readFileSync(index, "utf8")
+      .replace("category: data\n    status: covered", "category: data\n    status: unknown")
+      .replace("- [data](./data/main.md)\n", ""));
+    fs.rmSync(path.join(root, ".konovo-project/knowledge/data/main.md"));
+    let result = validate(root, true);
+    expect(result.errors.join("\n")).toMatch(/category "data" requires a coverage reason/);
+    expect(result.errors.join("\n")).toMatch(/category "data" requires coverage evidence/);
+    fs.writeFileSync(index, fs.readFileSync(index, "utf8")
+      .replace("status: unknown", "status: unknown\n    reason: No evidence found\n    evidence: [inspection-log]"));
+    result = validate(root, true);
+    expect(result.status).toBe("valid");
+    expect(result.warnings.join("\n")).toMatch(/remains unknown/);
+  });
+
+  it("validates aggregate root status, broken references, and approval conflicts", () => {
+    const root = canonicalFixture();
+    const feature = path.join(root, ".konovo-project/knowledge/business/main.md");
     fs.writeFileSync(feature, fs.readFileSync(feature, "utf8")
       .replace("status: draft\ntrust: draft", "status: conflicted\ntrust: approved") + "\n[Missing](missing.md)\n");
     const result = validate(root, true);
@@ -112,6 +147,41 @@ describe("knowledge validator", () => {
     expect(result.errors.join("\n")).toMatch(/aggregate status must be "conflicted"/);
     expect(result.errors.join("\n")).toMatch(/broken link/);
     expect(result.errors.join("\n")).toMatch(/unresolved conflicted items/);
+  });
+
+  it("preserves legacy flat and service-oriented read compatibility", () => {
+    const service = validate(legacyServiceFixture(), true);
+    expect(service.status).toBe("valid");
+    expect(service.warnings.join("\n")).toMatch(/service-oriented.*compatibility/);
+    const root = makeRepo(); roots.push(root);
+    write(root, ".konovo-project/knowledge/index.md", "# Legacy knowledge\n");
+    const flat = validate(root);
+    expect(flat.status).toBe("valid");
+    expect(flat.layout).toBe("flat");
+    expect(validate(root, true).errors.join("\n")).toMatch(/structured frontmatter is required/);
+  });
+
+  it("reports actionable approval failures for an Apollo-style legacy tree", () => {
+    const root = makeRepo(); roots.push(root);
+    write(root, ".konovo-project/knowledge/index.md", "# Knowledge\n");
+    for (const name of ["architecture", "auth-and-guardrails", "data-access", "versioning"]) {
+      write(root, `.konovo-project/knowledge/services/apollo-external-api/${name}.md`,
+        "---\nstatus: approved\ntrust: approved\n---\n# Legacy\n");
+    }
+    const result = validateKnowledgeTree(root, ".konovo-project", "apollo-external-api", true);
+    expect(result.status).toBe("invalid");
+    expect(result.errors.join("\n")).toMatch(/structured frontmatter is required/);
+    expect(result.warnings.join("\n")).toMatch(/legacy flat index/);
+  });
+
+  it("checks canonical and legacy reference routes without bulk-loading knowledge", () => {
+    const canonical = canonicalFixture();
+    expect(findBrokenKnowledgeTree(canonical, ".konovo-project")).toEqual([]);
+    fs.rmSync(path.join(canonical, ".konovo-project/knowledge/contracts/main.md"));
+    expect(findBrokenKnowledgeTree(canonical, ".konovo-project").join("\n")).toMatch(/broken reference.*contracts\/main\.md/);
+
+    const legacy = legacyServiceFixture();
+    expect(findBrokenKnowledgeTree(legacy, ".konovo-project")).toEqual([]);
   });
 
   it("keeps semantic revision stable across ordering and approval promotion but changes on body edits", () => {
@@ -127,13 +197,13 @@ describe("knowledge validator", () => {
     expect(validate(root, true).content_revision).not.toBe(first);
   });
 
-  it("exposes human and JSON CLI output with exit codes and performs zero writes", () => {
+  it("exposes human and JSON CLI output and performs zero writes", () => {
     const root = canonicalFixture();
     write(root, ".konovo/manifest.yaml", `schema_version: 1\nengine:\n  id: poimen\nnamespace:\n  id: konovo\n  display_name: Konovo\n  locked: true\npaths:\n  runtime: .konovo\n  project: .konovo-project\n  local: .konovo-local\ncommands:\n  skill_prefix: konovo\nidentity:\n  mode: standalone\n  repo:\n    id: api\n`);
     const before = snapshot(root);
     const json: string[] = [];
     expect(runKnowledgeValidateCommand(root, { approvalReady: false, json: true }, { out: (line) => json.push(line) })).toBe(0);
-    expect(JSON.parse(json.join("\n"))).toMatchObject({ status: "valid", repo_id: "api", layout: "feature-oriented" });
+    expect(JSON.parse(json.join("\n"))).toMatchObject({ status: "valid", repo_id: "api", layout: "repo-feature-oriented" });
     const human: string[] = [];
     expect(runKnowledgeValidateCommand(root, { approvalReady: true, json: false }, { out: (line) => human.push(line) })).toBe(0);
     expect(human.join("\n")).toContain("Knowledge validation: VALID (approval-ready)");

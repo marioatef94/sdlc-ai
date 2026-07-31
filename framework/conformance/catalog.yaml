@@ -76,6 +76,6 @@ suites:
   knowledge-discovery:
     id: knowledge-discovery
     suite: .poimen/conformance/knowledge-discovery.md
-    subject: feature-oriented knowledge, hierarchical discovery, context modes
+    subject: repo-feature-oriented knowledge, hierarchical discovery, context modes
     cases: 6
     status: partially-implemented

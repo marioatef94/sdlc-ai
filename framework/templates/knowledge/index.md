@@ -1,111 +1,110 @@
 ---
-layout: feature-oriented
+layout: repo-feature-oriented
 repo_id: ""
 scan_mode: full
 coverage: ""
 status: draft
 trust: draft
-services: []
+category_coverage:
+  - category: architecture
+    status: unknown
+    reason: "No evidence found"
+    evidence: ["<inspected scope>"]
+  - category: business
+    status: unknown
+    reason: "No evidence found"
+    evidence: ["<inspected scope>"]
+  - category: contracts
+    status: unknown
+    reason: "No evidence found"
+    evidence: ["<inspected scope>"]
+  - category: data
+    status: unknown
+    reason: "No evidence found"
+    evidence: ["<inspected scope>"]
+  - category: testing
+    status: unknown
+    reason: "No evidence found"
+    evidence: ["<inspected scope>"]
+  - category: operations
+    status: unknown
+    reason: "No evidence found"
+    evidence: ["<inspected scope>"]
 ---
 
 # Repo knowledge index: <project-name>
 
-<!-- Reusable framework template — defines the future generated file
-     {{paths.project}}/knowledge/index.md: the ROOT KNOWLEDGE INDEX, the top of
-     the hierarchical discovery chain
-     ({{paths.runtime}}/governance/context-discovery.md):
+<!-- Canonical generated root index. The configured repository is already the
+     service/project knowledge boundary, so new initialization does not add a
+     services/<service-id> tier.
 
-       Root Knowledge Index → Service Index → Feature Metadata
-         → Candidate List → Selection
+       Root Knowledge Index -> Feature Metadata -> Candidate List -> Selection
 
-     Generated (draft) by the init workflow; approved by a human. The generated
-     instance does not exist at the framework-source stage.
+     This file is always-loaded context. Keep it concise (about 150 lines or
+     fewer), list each repo-local feature document exactly once, and never put
+     detailed knowledge bodies here. Discovery reads document frontmatter before
+     selecting a body and never recursively bulk-loads knowledge/**.
 
-     This index is ALWAYS-LOADED context ({{paths.runtime}}/governance/context-policy.md)
-     — keep it small (≤ ~150 lines): it lists SYSTEM-level documents and ONE
-     entry per service/domain, never every feature document. Breadth lives in
-     service indexes; depth in feature metadata. Never bulk-load knowledge/**.
+     `repo-feature-oriented` is canonical for new initialization. `flat` and the
+     service-oriented `feature-oriented` layout remain read-compatible legacy
+     paths and are migrated only with explicit human approval.
 
-     Layout marker (binding): feature-oriented is the default for new
-     initializations; flat is the legacy layout (documents listed directly in
-     this index, no service hop) and remains fully supported — migration:
-     {{paths.runtime}}/onboarding/existing-project-migration.md.
-
-     Rules (binding):
-     - Init generates DRAFT knowledge only; a human approval moves a document
-       to approved.
-     - Task-specific information never enters permanent knowledge (PG-010);
-       stable project facts may be reconciled in-branch during a delivery task
-       when the approved plan requires it.
-     - Stale or conflicted knowledge is REPORTED (status updated, finding
-       recorded) — approved content is never silently overwritten.
-     - Canonical persisted statuses: draft | approved | stale | conflicted.
-     - Trust (first-class context attribute, see context-policy.md "Trust"):
-       verified | approved | draft | stale | conflicted | external-untrusted.
-     - Compatibility: legacy prose may say "contradicted"; migrate it to
-       "conflicted" on the next validated init/approval write. -->
-
-Layout is declared in frontmatter. New initialization uses `feature-oriented`; `flat`
-remains a compatibility-only legacy value.
+     Binding rules:
+     - Init generates draft knowledge; only a human can approve it.
+     - Stable project facts only; task-specific details never enter permanent
+       knowledge (PG-010).
+     - Stale or conflicted knowledge is reported, never silently overwritten.
+     - Persisted statuses are draft | approved | stale | conflicted and trust
+       follows governance/context-policy.md. -->
 
 ## System documents
 
-<!-- Cross-service knowledge: system structure, shared contracts, system-wide
-     operations. One entry per document; all fields required. -->
+<!-- Add only evidence-supported system documents. Omit unsupported documents;
+     do not create empty placeholders. -->
 
-### system/overview.md
+- [System overview](system/overview.md) — purpose, users, domains, and shared conventions
+- [System architecture](system/architecture.md) — topology, shared components, and system-wide constraints
 
-- Path: `{{paths.project}}/knowledge/system/overview.md`
-- Purpose: What this system is, its services/domains, and how they relate
-- Status: draft <!-- draft | approved | stale | conflicted -->
-- Trust: draft <!-- see context-policy.md "Trust" -->
-- Owner: <team/human owner>
-- Load category: on-demand <!-- per context-policy loading categories -->
-- Topic triggers: system, services, domains, boundaries, overview
-- Path triggers: <e.g. src/**, packages/**>
-- Last validated: <date + by whom/what>
-- Evidence references: <paths/commands that ground the claims>
+## Feature documents
 
-### system/architecture.md
+<!-- Add one concise entry for every generated feature document, grouped by
+     category. Each path must occur exactly once. Remove examples that are not
+     backed by inspected evidence. -->
 
-- Path: `{{paths.project}}/knowledge/system/architecture.md`
-- Purpose: Cross-service structure, shared components, and inter-service contracts
-- Status: draft
-- Trust: draft
-- Owner: <team/human owner>
-- Load category: on-demand
-- Topic triggers: architecture, components, contracts, dependencies, integration
-- Path triggers: <e.g. src/**, lib/**>
-- Last validated: <date + by whom/what>
-- Evidence references: <paths/commands>
+### architecture
 
-## Services
+- [`architecture/<feature-id>.md`](architecture/<feature-id>.md) — <one-line purpose>
 
-<!-- ONE entry per service/domain — never individual feature documents (those
-     live in the service index). Service boundaries are never guessed by
-     tooling: entries are added with human approval during analysis or
-     knowledge reconciliation (PG-018). Entry shape (all fields required):
+### business
 
-     ### service-id
-     - Service index: {{paths.project}}/knowledge/services/service-id/index.md
-       (template: {{paths.runtime}}/templates/knowledge/services/service-index.md)
-     - Purpose: one line - what this service/domain does
-     - Status: draft            (aggregate: worst status of the service's documents)
-     - Owner: team/human owner
-     - Topic triggers: service-level terms that should descend into this service
-     - Path triggers: e.g. src/service/**, services/service/**                  -->
+- [`business/<feature-id>.md`](business/<feature-id>.md) — <one-line purpose>
 
-None yet — service/domain boundaries require human review; deterministic discovery
-never invents them. Add entries per the commented shape above.
+### contracts
+
+- [`contracts/<feature-id>.md`](contracts/<feature-id>.md) — <one-line purpose>
+
+### data
+
+- [`data/<feature-id>.md`](data/<feature-id>.md) — <one-line purpose>
+
+### testing
+
+- [`testing/<feature-id>.md`](testing/<feature-id>.md) — <one-line purpose>
+
+### operations
+
+- [`operations/<feature-id>.md`](operations/<feature-id>.md) — <one-line purpose>
+
+## Coverage
+
+For a full scan, frontmatter accounts for all six supported feature categories.
+`covered` requires at least one evidence-backed document. `unknown` and
+`not-applicable` require an honest reason and evidence reference. If inspection
+finds nothing, report `No evidence found`; never claim the category was generated.
 
 ## Index maintenance
 
-- New system documents and new services are added here with all fields the
-  moment they are created; new FEATURE documents are added to their service
-  index, never here.
-- A document whose claims fail validation is marked `stale` or `conflicted`
-  (here for system docs, in its service index for feature docs) and in a
-  finding — never silently edited.
-- Trigger lists are kept precise so hierarchical discovery stays cheap: a
-  service whose triggers match nothing is never descended into; a document
-  that always loads belongs in the always category only with human approval.
+- Add or remove a feature reference in the same approved artifact plan as its document.
+- Keep status equal to the worst status among system and feature documents.
+- Keep trigger and evidence detail in document metadata, not in this index.
+- Never silently migrate an existing flat or service-oriented repository.

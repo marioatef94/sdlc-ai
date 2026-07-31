@@ -62,8 +62,9 @@ planned write; and no lifecycle phase is started by this adoption workflow.
 
 Load the project configuration, local bindings, runtime manifest, adapter descriptor,
 knowledge placement policy, current knowledge indexes/status, repo-analyst role, and this
-contract. Load the canonical root, system, service-index, and feature templates under
-`templates/knowledge/**`; do not invent an alternate layout. Load `governance/mcp-readiness.md`, configured integrations for the active agent,
+contract. Load the canonical root, system, and feature templates under
+`templates/knowledge/**`; load legacy flat/service templates only when reading or planning
+an explicit migration. Do not invent an alternate layout. Load `governance/mcp-readiness.md`, configured integrations for the active agent,
 and verified machine-local model mappings. Load source content only after the first
 confirmation.
 
@@ -142,18 +143,37 @@ Inspect only MCPs configured for the active AI coding agent. Render
 Detailed knowledge belongs to the target repo when placement permits. The control repo owns
 only catalog, relationship, routing, status, and authoritative-reference records.
 
+## Evidence-driven artifact plan
+
+After semantic analysis and before the write confirmation, present an artifact plan. For
+every artifact, show its exact destination, knowledge category, supporting evidence,
+`create`/`update`/`unchanged` disposition, and coverage boundary. List every omitted or
+unknown supported category; when inspection found nothing, say `No evidence found` and do
+not claim that category was generated. The artifact plan is the exact mutation plan used
+by the existing default-No write gate.
+
+After writing, compare actual output with the approved plan. A missing planned artifact,
+undisclosed omission, unindexed or multiply indexed feature, broken reference,
+incorrect/unsupported category, missing metadata, or empty placeholder fails validation
+and blocks the decision menu.
+
 ## Canonical generated tree
 
-New full scans use the `system -> service -> feature` hierarchy. Generate a root index
-with layout, repo ID, scan mode, coverage, aggregate status, and service routing;
-`system/overview.md`; `system/architecture.md`; and one human-confirmed service index per
-service. Feature documents live only under `architecture`, `business`, `contracts`,
-`data`, `testing`, or `operations` category directories.
+The configured repository is already the service/project knowledge boundary. New
+initialization uses `layout: repo-feature-oriented`: a concise `knowledge/index.md`,
+evidence-supported system documents under `knowledge/system/`, and feature documents
+directly at `knowledge/<category>/<feature-id>.md`. Supported feature categories are
+`architecture`, `business`, `contracts`, `data`, `testing`, and `operations`. Do not add
+`services/<service-id>/`, generic `api-contract.md`, `data-model.md`, or
+`business-knowledge.md` files, empty placeholders, or directories without artifacts.
 
-For a full scan, every service index accounts for all six categories. `covered` requires
-at least one category document. `unknown` and `not-applicable` require a reason and
-evidence; never silently omit a category. Every newly generated or replaced document is
-`draft`, even when migrating content previously marked approved.
+The root index records repo ID, scan mode, coverage, aggregate status, category coverage,
+and exactly one concise reference to every repo-local feature document. Generate only
+artifacts supported by inspected evidence. Every newly generated or replaced document is
+`draft`, even when explicitly migrating content previously marked approved.
+
+Legacy flat and service-oriented layouts remain readable. Never migrate them implicitly;
+migration is a distinct, human-approved artifact plan.
 
 ## Approval gate
 
@@ -163,9 +183,11 @@ Two independent human confirmations are mandatory and default to No:
    agent, verified model mapping (or the unavailable message), MCP readiness, coverage
    implications, and possible write locations. Cancel writes nothing and performs no
    semantic analysis.
-2. After analysis, show the exact cross-location mutation plan. Cancel writes nothing.
+2. After analysis, show the exact evidence-driven artifact plan described above. Cancel
+   writes nothing.
 
-After the second confirmation is accepted, apply the mutation plan and complete post-write
+After the second confirmation is accepted, apply the artifact plan, compare actual output
+to every planned disposition and omission, and complete post-write
 validation before showing any decision menu by running
 `poimen knowledge validate --json`. Validation is deterministic,
 read-only, performs no semantic analysis, and writes no knowledge. A nonzero result blocks
@@ -251,6 +273,19 @@ not advance a product-delivery lifecycle phase.
 Only `full` may produce complete-repo coverage, and only when every allowed path was
 actually inspected and validated. `business`, `technical`, `feature`, `changed`, and
 `paths` always record bounded coverage and must never mark the complete repo initialized.
+
+| Mode | Required output boundary |
+|---|---|
+| `full` | Account for all six supported feature categories across confirmed repo scope; generate every evidenced artifact and record `not-applicable` or `unknown` with reason and evidence. |
+| `business` | Generate every evidenced business artifact; include only bounded contract/architecture context needed to explain behavior. |
+| `technical` | Generate every evidenced architecture, contracts, data, testing, and operations artifact; record discovered but unauthorized business knowledge as a gap. |
+| `feature` | Generate every evidenced category for the named feature only. |
+| `changed` | Update only artifacts affected by the confirmed diff; record the exact baseline and coverage. |
+| `paths` | Generate only artifacts supported by confirmed paths; record exact path coverage. |
+
+For `full`, root `category_coverage` accounts for `architecture`, `business`, `contracts`,
+`data`, `testing`, and `operations`. `covered` requires supporting documents;
+`not-applicable` and `unknown` require an honest reason and evidence reference.
 Examples:
 
 ```text

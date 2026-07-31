@@ -564,4 +564,38 @@ the validator after generation, immediately before approval, and after status pe
 - Apollo External API was inspected read-only. Its configuration, migration backup,
   canonical init, legacy-file retirement, and approval remain separate human-invoked gates.
 - No application source, credentials, deployment configuration, commit, push, merge, or
-  deployment was changed or performed.
+  deployment was changed or performed in that audit.
+
+## Audit 2026-07-31 — repo-local init knowledge generation
+
+D-033 replaces the default new-init service nesting with the
+`repo-feature-oriented` contract. The init workflow now plans every evidence-backed
+artifact before the existing write confirmation, reports unavailable categories honestly,
+and compares actual output with the approved plan. Deterministic validation recognizes
+repo-local feature categories (including `data`), required metadata, full-scan coverage,
+aggregate status, exact-once root references, broken references, unsupported structure,
+empty placeholders, and approval conflicts. Flat and service-oriented layouts remain
+read-compatible and require explicit human-approved migration.
+
+Public and generated documentation now distinguish setup materialization from explicit
+agent-native init and show repo-local output locations. Generated HTML was regenerated from
+`scripts/docs-lib.mjs`; it was not edited independently.
+
+### Executed evidence
+
+| Check | Result | Evidence |
+|---|---|---|
+| `npm ci` | EXECUTED-PASS | 94 packages installed; 95 audited; 0 vulnerabilities. |
+| `npm run build` | EXECUTED-PASS | TypeScript compilation completed with exit 0. |
+| `npm test` | EXECUTED-PASS | 31 test files passed; 306 tests passed. |
+| `npm run docs:generate` | EXECUTED-PASS | Generated 13 commands, 12 workflows, 5 adapters, and 8 providers. |
+| `npm run docs:validate` | EXECUTED-PASS | Source, reference, command, lifecycle, accessibility, deterministic-output, and public-path checks passed. |
+| `npm run docs:build` | EXECUTED-PASS | Regeneration and validation both passed. |
+| `npm run test:package` | EXECUTED-PASS | Offline package install passed; isolated dry-run made zero writes. |
+| `git diff --check` | EXECUTED-PASS | No whitespace errors; Git emitted only line-ending conversion warnings. |
+| Native agent init runtime | NOT EXECUTED | The generated init workflow was not run through a supported coding-agent runtime in this implementation environment. |
+
+### Boundaries and limitations
+
+- Lifecycle order, manual phase invocation, and human approval gates were unchanged.
+- No credentials, integrations, native MCP configuration, or deployment behavior changed.

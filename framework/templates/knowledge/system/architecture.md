@@ -11,15 +11,15 @@ evidence: []
 # System architecture: <project-name>
 
 <!-- Reusable framework template — defines the future generated file
-     {{paths.project}}/knowledge/system/architecture.md (feature-oriented
+     {{paths.project}}/knowledge/system/architecture.md (repo-feature-oriented
      layout, SYSTEM level). Generated (draft) by the init workflow; approved
      by a human. The generated instance does not exist at the framework-source
      stage.
 
      SYSTEM-level architecture only: cross-service structure, shared
      components, inter-service contracts. Architecture internal to one
-     service's feature belongs in that feature's document
-     (knowledge/services/<service>/architecture/<feature>.md), never here.
+     feature belongs in its repo-local document
+     (knowledge/architecture/<feature-id>.md), never here.
      Contains STABLE facts only — never task details (PG-010). -->
 
 ## Architecture topology

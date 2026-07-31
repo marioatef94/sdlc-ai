@@ -119,7 +119,7 @@ describe("poimen config", () => {
     expect(initContract).toContain("repo --id <registered-repo-id>");
     expect(initContract).toContain("--feature <name>");
     expect(initContract).toContain("Two independent human confirmations");
-    expect(initContract).toContain("exact cross-location mutation plan");
+    expect(initContract).toContain("exact evidence-driven artifact plan");
     expect(initContract).toContain("No duplicated detailed knowledge");
     expect(initContract).toContain("Approve knowledge");
     expect(initContract).toContain("Review later");

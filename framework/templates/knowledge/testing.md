@@ -1,8 +1,8 @@
 # Testing knowledge: <project-name>
 
 <!-- Reusable framework template — LEGACY FLAT LAYOUT (Layout: flat); new
-     initializations default to feature-oriented knowledge (testing/ category
-     under knowledge/services/<service>/) — migration:
+     initializations default to repo-feature-oriented knowledge at
+     knowledge/testing/<feature-id>.md — migration:
      {{paths.runtime}}/onboarding/existing-project-migration.md.
      Defines the future generated file
      {{paths.project}}/knowledge/testing.md. Generated (draft) by init; approved

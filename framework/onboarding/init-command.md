@@ -38,21 +38,25 @@ descriptors verify.
    relationships, meaningful flows, or exact mappings, load
    `governance/visual-documentation.md` and use its conditional Mermaid/table rules.
    Business-only or structurally simple scans do not require a diagram.
-6. Generate a precise cross-location mutation plan.
+6. After analysis, generate an evidence-driven artifact plan. For every exact destination,
+   show category, supporting evidence, create/update/unchanged disposition, coverage
+   boundary, and all omitted or unknown categories. Use `No evidence found` honestly.
 7. Keep detailed draft knowledge in the target repo when placement permits. Keep only
    catalog, relationship, routing, status, and authoritative-reference records in the
    control repo.
 8. Require a second default-No confirmation before any write.
-9. Apply atomically where possible and generate new full scans from the canonical
-   `templates/knowledge/**` hierarchy: root index, two required system documents, one
-   human-confirmed index per service, and feature documents under `architecture`,
-   `business`, `contracts`, `data`, `testing`, and `operations`. Every full-scan service
-   accounts for all six categories; `unknown` and `not-applicable` include reason and
-   evidence. Before generation, explicitly
+9. Apply atomically where possible. New initialization uses
+   `layout: repo-feature-oriented`: the configured repo is already the knowledge boundary,
+   and evidence-backed feature documents live directly at
+   `knowledge/<category>/<feature-id>.md`. The root index accounts for all six categories
+   and references every feature document exactly once. Do not create redundant service
+   nesting, generic documents, empty placeholders, or unsupported directories. Before generation, explicitly
    test whether the knowledge directory exists; actual absence is expected and displays
    `○ Knowledge directory not created yet — expected before initialization`. Permission or
    accessibility errors always fail visibly.
-10. After generation, explicitly require the expected directory. If absent, display
+10. After generation, compare actual output with the approved artifact plan, then explicitly
+    require the expected directory. Missing planned artifacts, undisclosed omissions,
+    index/reference/category/metadata errors, and empty placeholders block validation. If absent, display
    `✗ Knowledge output validation failed: the expected knowledge directory is missing` and
    do not show the decision menu.
 11. Run the read-only `poimen knowledge validate --json` after writes, then
