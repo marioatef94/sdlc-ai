@@ -34,12 +34,14 @@ repo_knowledge_impact:
   reason: ""
 ```
 
-## Task breakdown (M)
+## Implementation sequence / workstreams (M)
 
-<!-- Small, ordered, independently reviewable. Every task traces to a requirement (Rn)
-     or a recorded technical justification, and states its validation. -->
+<!-- High-level sequence only. Use stable PLAN-WORKSTREAM IDs and preserve complete
+     requirement coverage. Detailed executable units belong only in tasks.md when the
+     optional Tasks phase is used. The plan must still support direct implementation for
+     a small straightforward change. -->
 
-| # | Task | Traces to | Validation (how we prove it) | Capability profile |
+| ID | Workstream / sequence | Traces to | Affected components | Validation strategy |
 |---|---|---|---|---|
 
 ## Cross-repo coordination (if applicable)
@@ -55,9 +57,9 @@ SUMMARY: …
 DETAILS: …
 ```
 
-Checklist verified: requirement coverage · task justification · architectural
+Checklist verified: requirement coverage · workstream justification · architectural
 consistency · cross-repo impact recorded · no unapproved assumptions · rollback
-for high-risk · test/evidence expectations per task · knowledge impact recorded ·
+for high-risk · validation strategy · direct-implementation sufficiency · knowledge impact recorded ·
 no scope expansion.
 
 ## Plan gate (M)

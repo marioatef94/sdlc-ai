@@ -68,9 +68,17 @@ workflows:
     claude_invocation: "/{{commands.skill_prefix}}-plan"
     codex_invocation: "${{commands.skill_prefix}}-plan"
 
-  implementation:
+  tasks:
     kind: delivery
     phase: 5
+    contract: .poimen/workflows/tasks.md
+    neutral_command: "poimen tasks [--resume | --cancel]"
+    claude_invocation: "/{{commands.skill_prefix}}-tasks"
+    codex_invocation: "${{commands.skill_prefix}}-tasks"
+
+  implementation:
+    kind: delivery
+    phase: 6
     contract: .poimen/workflows/implementation.md
     neutral_command: "poimen implement [--resume | --cancel]"
     claude_invocation: "/{{commands.skill_prefix}}-implement"
@@ -78,7 +86,7 @@ workflows:
 
   testing:
     kind: delivery
-    phase: 6
+    phase: 7
     contract: .poimen/workflows/testing.md
     neutral_command: "poimen test [--resume | --cancel]"
     claude_invocation: "/{{commands.skill_prefix}}-test"
@@ -86,7 +94,7 @@ workflows:
 
   review:
     kind: delivery
-    phase: 7
+    phase: 8
     contract: .poimen/workflows/review.md
     neutral_command: "poimen review [--resume | --cancel]"
     claude_invocation: "/{{commands.skill_prefix}}-review"

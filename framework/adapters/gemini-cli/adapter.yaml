@@ -149,6 +149,15 @@ generated_files:
     conflict_strategy: report-conflict
     removal_strategy: remove-owned-file
     verification: [explicit command]
+  - path: .gemini/commands/{{commands.skill_prefix}}-tasks.toml
+    owner: adapter
+    renderer: .poimen/adapters/gemini-cli/rendering/command-rendering.md
+    source_contract: .poimen/workflows/tasks.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification: [explicit command, optional Tasks phase has no approval gate]
   - path: .gemini/commands/{{commands.skill_prefix}}-test.toml
     owner: adapter
     renderer: .poimen/adapters/gemini-cli/rendering/command-rendering.md

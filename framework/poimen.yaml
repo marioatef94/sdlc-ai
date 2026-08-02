@@ -81,6 +81,7 @@ schemas:
   project: "{{paths.runtime}}/schemas/project.schema.json"
   local_config: "{{paths.runtime}}/schemas/local-config.schema.json"
   task_manifest: "{{paths.runtime}}/schemas/task-manifest.schema.json"
+  tasks: "{{paths.runtime}}/schemas/tasks.schema.json"
   task_runtime: "{{paths.runtime}}/schemas/task-runtime.schema.json"
   context_envelope: "{{paths.runtime}}/schemas/context-envelope.schema.json"
   guardrail_category: "{{paths.runtime}}/schemas/guardrail-category.schema.json"

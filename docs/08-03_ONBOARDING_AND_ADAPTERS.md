@@ -401,7 +401,7 @@ across three top-level directories:
 | Tier | Directory | Git | Contents |
 |---|---|---|---|
 | **Framework** | `.konovo/` | committed | Provider/project-neutral, reusable: governance, guardrails (catalog/core), roles, integrations, adapters, onboarding, templates, profiles, `konovo.yaml`. Portable across repos. |
-| **Project** | `.konovo-project/` | committed | This repo's content: `project.yaml`, project `guardrails.md`, `knowledge/**`, and task artifacts `tasks/<task-id>/**` (`requirements.md`, `analysis.md`, `clarification.md`, `plan.md`, `implementation.md`, `testing.md`, `review.md`, `manifest.yaml`). The auditable SDLC trail — reviewed in PRs. |
+| **Project** | `.konovo-project/` | committed | This repo's content: `project.yaml`, project `guardrails.md`, `knowledge/**`, and task artifacts `tasks/<task-id>/**` (`requirements.md`, `analysis.md`, `clarification.md`, `plan.md`, optional `tasks.md`, `implementation.md`, `testing.md`, `review.md`, `manifest.yaml`). The auditable SDLC trail — reviewed in PRs. |
 | **Local** | `.konovo-local/` | **gitignored** | Machine-local, never committed: `config.yaml` (agent detection, model mappings, connection references, verification status) and raw evidence `tasks/<task-id>/raw/**`. No secrets — those stay in native secure config. |
 
 Nothing project-specific lives in `.konovo/`; nothing committed-worthy (knowledge, task

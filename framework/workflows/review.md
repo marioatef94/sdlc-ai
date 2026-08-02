@@ -35,7 +35,8 @@ planner and not the implementer (PG-006). Works only on the current task.
 
 ## Inputs
 
-The full diff · all task artifacts (requirements → testing) · the manifest.
+The full diff · all task artifacts (requirements → testing, including `tasks.md` when
+present) · the manifest.
 
 ## Required context
 

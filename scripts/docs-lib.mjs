@@ -415,6 +415,7 @@ function buildWorkflows(root) {
 
 function buildAdapters(root, workflows) {
   const catalog = readYaml(root, "framework/adapters/catalog.yaml").adapters;
+  const capabilities = readYaml(root, "framework/adapters/capabilities.yaml").adapters;
   const entries = Object.entries(catalog).map(([id, value]) => {
     assertReferencedFile(root, "framework/adapters/catalog.yaml", value.descriptor);
     const descriptorSource = publicPath(value.descriptor);
@@ -436,6 +437,7 @@ function buildAdapters(root, workflows) {
       specificationStatus: value.specification_status,
       materializerStatus: value.materializer_status,
       runtimeValidationStatus: value.runtime_validation_status,
+      lifecycleParity: capabilities[id]?.status?.lifecycle_parity ?? "not-declared",
       nativePrefix: value.native_invocation_prefix,
       integrationInvocation: integrationInvocation.replaceAll("{{commands.skill_prefix}}", "poimen"),
       requirementsFileInvocation: requirementsInvocation.replaceAll("{{commands.skill_prefix}}", "poimen"),
@@ -695,6 +697,7 @@ export function buildDocsData(root) {
       "framework/workflows/catalog.yaml",
       "framework/governance/lifecycle.md",
       "framework/adapters/catalog.yaml",
+      "framework/adapters/capabilities.yaml",
       "framework/integrations/catalog.yaml",
       "framework/workers/catalog.yaml",
       "framework/guardrails/catalog.yaml",
@@ -733,7 +736,7 @@ export function validateDocsData(root, data) {
     );
   }
   const phaseIds = data.lifecycle.map((entry) => entry.id);
-  const expected = ["requirements", "analysis", "clarification", "plan", "implementation", "testing", "review", "human-review"];
+  const expected = ["requirements", "analysis", "clarification", "plan", "tasks", "implementation", "testing", "review", "human-review"];
   if (JSON.stringify(phaseIds) !== JSON.stringify(expected)) {
     throw new Error(`Lifecycle order conflicts with governance: ${phaseIds.join(" -> ")}`);
   }
@@ -834,9 +837,9 @@ function nativeCommandsForWorkflow(data, workflowId, suffix = "") {
 }
 
 function supportedAgentsTable(data) {
-  return `<section class="doc-section supported-agents-section" id="supported-agents"><p class="eyebrow">Supported AI coding agents</p><h2>One command vocabulary, native handoffs</h2><p>Workflow names stay stable. Each enabled agent applies its own native prefix when you invoke the same namespace command.</p><div class="table-region" role="region" aria-label="Supported AI coding agents" tabindex="0"><table class="agent-table"><thead><tr><th>Agent</th><th>Native prefix</th><th>Analysis command</th></tr></thead><tbody>${data.adapters.map((adapter) => {
+  return `<section class="doc-section supported-agents-section" id="supported-agents"><p class="eyebrow">Supported AI coding agents</p><h2>Catalog support, stated precisely</h2><p>Poimen materializes only adapters in the checked-in catalog. Workflow names stay stable, while each enabled agent keeps its native prefix and files. Lifecycle parity and materializer status are framework capabilities, not proof that an agent is installed or verified on the current machine.</p><div class="table-region" role="region" aria-label="Supported AI coding agents" tabindex="0"><table class="agent-table"><thead><tr><th>Agent</th><th>Native prefix</th><th>Tasks command</th><th>Lifecycle parity</th><th>Materializer</th></tr></thead><tbody>${data.adapters.map((adapter) => {
     const prefix = adapter.nativePrefix ?? (adapter.id === "codex" ? "$" : "/");
-    return `<tr><td data-label="Agent">${escapeHtml(adapter.product)}</td><td data-label="Native prefix"><code>${escapeHtml(prefix)}</code></td><td data-label="Analysis command"><span class="agent-command" data-namespace-command="analysis" data-agent-prefix="${escapeHtml(prefix)}"><code>${escapeHtml(`${prefix}poimen-analysis`)}</code>${copyButton(`${prefix}poimen-analysis`)}</span></td></tr>`;
+    return `<tr><td data-label="Agent">${escapeHtml(adapter.product)}</td><td data-label="Native prefix"><code>${escapeHtml(prefix)}</code></td><td data-label="Tasks command"><span class="agent-command" data-namespace-command="tasks" data-agent-prefix="${escapeHtml(prefix)}"><code>${escapeHtml(`${prefix}poimen-tasks`)}</code>${copyButton(`${prefix}poimen-tasks`)}</span></td><td data-label="Lifecycle parity">${escapeHtml(adapter.lifecycleParity)}</td><td data-label="Materializer">${escapeHtml(adapter.materializerStatus)}</td></tr>`;
   }).join("")}</tbody></table></div></section>`;
 }
 

@@ -30,6 +30,7 @@ include:
   - templates/analysis.md
   - templates/clarification.md
   - templates/plan.md
+  - templates/tasks.md
   - templates/implementation.md
   - templates/testing.md
   - templates/review.md

@@ -35,6 +35,11 @@ adopting repo's `{{paths.project}}/migrations/`, never in the reusable framework
   adapter descriptor. First-time materialization of a newly selected agent belongs to
   `poimen config --agent <agent-id>`, never to migration/init; missing materialization
   is reported and directed back to configuration.
+- When a framework upgrade adds the optional Tasks workflow, normal configuration
+  reconciliation adds the missing namespace-aware native Tasks entry point, runtime
+  workflow/template/schema files, and catalog entry. Existing task history and valid
+  user content remain untouched; drift in an existing generated file is reported rather
+  than overwritten.
 
 ## Adding a second agent to an existing project
 

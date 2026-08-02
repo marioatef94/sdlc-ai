@@ -121,8 +121,7 @@ Legacy manifests normalize deterministically to manual/not-requested before vali
 ```markdown
 # Implementation: <task-id>
 
-<!-- Phase 5 artifact. Role: senior-engineer. Fresh session recommended after plan
-     approval. Load: manifest + plan.md. Mandatory sections marked (M). -->
+<!-- Phase 6 artifact. Role: senior-engineer. Load manifest + plan.md + tasks.md when present. -->
 
 ## Preconditions verified (M)
 
@@ -130,12 +129,22 @@ Legacy manifests normalize deterministically to manual/not-requested before vali
 - Human plan approval recorded — yes | no
 <!-- If either is "no": stop. Do not implement. -->
 
+## Effective task selection (M)
+
+- Source: tasks.md | plan.md (Tasks skipped)
+- Selection mode: complete-plan | all-pending | explicit
+- Requested task IDs: []
+- Effective task IDs: []
+- Dependency resolution: []
+- Execution batches: []
+- Complete plan selected: true | false
+
 ## Task execution (M)
 
 | # | Task | Status | Targeted checks run after | Result | Diff reviewed | Notes |
 |---|---|---|---|---|---|---|
 
-<!-- Status: done | deferred (why) | blocked (why).
+<!-- Status: done | deferred (why) | blocked (why) | pending.
      Targeted checks after EVERY task (build + relevant tests), results honest.
      "Diff reviewed": task-specific diff self-reviewed before moving on. -->
 
@@ -152,9 +161,31 @@ Legacy manifests normalize deterministically to manual/not-requested before vali
 
 <!-- Candidates for follow-up tasks. Fixing them here = silent scope expansion (KG-003). -->
 
+## Completion summary (M)
+
+- Completed / deferred / blocked / pending task IDs: []
+- Scope implemented: complete plan | partial plan
+- Validation evidence references: []
+
 ## Phase transition (M)
 
 <!-- phase_result block per .konovo/governance/lifecycle.md. Next phase: testing. -->
+```
+
+---
+
+## Source: `.konovo/templates/tasks.md`
+
+```markdown
+# Tasks: <task-id>
+
+<!-- Optional, recommended phase. Keep exactly one fenced YAML document. -->
+
+The YAML document contains `schema_version: 1` and a `tasks` array. Every task records a
+stable `T-###` ID, title, goal, requirement and `PLAN-WORKSTREAM` traces, dependencies,
+explicit in/out scope, deliverables, task acceptance criteria with validation, expected
+areas, validation expectations, risk, capability profile, and status. Detailed task
+definitions live here only; decomposition adds no approval gate and cannot expand scope.
 ```
 
 ---
@@ -198,12 +229,12 @@ repo_knowledge_impact:
   reason: ""
 ```
 
-## Task breakdown (M)
+## Implementation sequence / workstreams (M)
 
-<!-- Small, ordered, independently reviewable. Every task traces to a requirement (Rn)
-     or a recorded technical justification, and states its validation. -->
+<!-- High-level sequence with stable PLAN-WORKSTREAM IDs. Detailed executable units
+     belong only in optional tasks.md. The plan remains sufficient when Tasks is skipped. -->
 
-| # | Task | Traces to | Validation (how we prove it) | Capability profile |
+| ID | Workstream / sequence | Traces to | Affected components | Validation strategy |
 |---|---|---|---|---|
 
 ## Cross-repo coordination (if applicable)
@@ -219,9 +250,9 @@ SUMMARY: …
 DETAILS: …
 ```
 
-Checklist verified: requirement coverage · task justification · architectural
+Checklist verified: requirement coverage · workstream justification · architectural
 consistency · cross-repo impact recorded · no unapproved assumptions · rollback
-for high-risk · test/evidence expectations per task · knowledge impact recorded ·
+for high-risk · validation strategy · direct-implementation sufficiency · knowledge impact recorded ·
 no scope expansion.
 
 ## Human plan approval (M)
@@ -301,7 +332,7 @@ no scope expansion.
 
 ## Review inputs (M)
 
-- Artifacts read: requirements, analysis, clarification, plan, implementation, testing
+- Artifacts read: requirements, analysis, clarification, plan, tasks (when present), implementation, testing
 - Diff reviewed (ref):
 - Reviewer identity/context: fresh-session | independent-subagent
 

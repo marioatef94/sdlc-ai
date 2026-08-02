@@ -676,8 +676,8 @@ supersedes: D-001 unconditional-transition portion only
 implementation_status: implemented
 ```
 
-**Current state:** Every lifecycle phase requires human invocation and selected human
-approval gates. **Problem:** Small, bounded work incurs repeated invocation and routine
+**Prior state:** Every lifecycle phase required human invocation and selected human
+approval gates. **Problem:** Small, bounded work incurred repeated invocation and routine
 approval friction. **Options:** (1) keep manual-only, (2) add a global project automatic
 mode, or (3) select a task-local opt-in mode at requirements invocation.
 
@@ -691,3 +691,27 @@ backward-compatible.
 less intermediate human inspection. More responsibility therefore rests on honest risk
 classification, pause logic, independent readiness/review, persisted state, and evidence
 integrity. Final human review is unchanged and mandatory.
+
+## D-035 — Optional Tasks phase and plan/execution responsibility split
+
+```yaml
+id: D-035
+category: lifecycle
+type: structural
+status: approved
+date: 2026-08-02
+implementation_status: implemented
+```
+
+Poimen adds an optional, recommended Tasks phase between Plan and Implementation in both
+manual and task-local auto modes. Tasks creates a committed, machine-validatable
+`tasks.md` with stable task IDs, dependencies, requirement and plan-workstream traces,
+scope, deliverables, task acceptance criteria, validation expectations, risk, capability,
+and status. It adds no approval gate.
+
+Plan owns technical approach, architecture/contracts, affected components, risks and
+recovery, knowledge impact, high-level workstreams, and validation strategy. It remains
+sufficient for direct implementation of a small change. Implementation owns effective
+selection, dependency resolution, execution batches, outcome states, deviations,
+evidence, and complete-versus-partial plan reporting. Detailed executable units are not
+duplicated in Plan.

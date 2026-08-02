@@ -199,14 +199,13 @@ load: skill
 
 # Konovo Lifecycle
 
-Seven explicit AI-executed phases plus final human review. Every phase is invoked
-explicitly by a human, completes only its own phase, produces one artifact in
-`.konovo-project/tasks/<task-id>/`, ends with a phase-transition recommendation
-(schema below). Manual mode stops after the phase; eligible auto mode conditionally
-continues only under the authoritative pause and transition policy.
+Seven required AI-executed phases, one optional recommended Tasks phase, and final human
+review produce task-local artifacts and phase-transition recommendations. Manual mode
+uses a separate human invocation and stops after each phase; eligible task-local auto
+mode conditionally continues only under the authoritative pause and transition policy.
 
 ```
-requirements → analysis → clarification → plan → implementation → testing → review → HUMAN REVIEW
+requirements → analysis → clarification → plan → tasks (optional, recommended) → implementation → testing → review → HUMAN REVIEW
 ```
 
 Testing precedes independent review because the reviewer needs the completed evidence
@@ -220,11 +219,12 @@ implementation checks, not the testing phase.
 | 1. Requirements | Capture and normalize the request into testable acceptance criteria; record traceability | Tracker item or local request | `requirements.md` + `manifest.yaml` | requirements-analyst | balanced-engineering |
 | 2. Analysis | Understand existing behavior, affected code/infra/contracts/tests, validate knowledge | Approved requirements | `analysis.md` | repo-analyst | balanced-engineering |
 | 3. Clarification | Resolve every open question, contradiction, edge case, and assumption; lock scope | Requirements + analysis | `clarification.md` | requirements-analyst | balanced-engineering |
-| 4. Plan | Options, chosen approach, full impact (incl. rollback), small traced tasks, independent readiness validation | Locked scope | `plan.md` | solution-architect | deep-reasoning |
-| 5. Implementation | Execute approved tasks one at a time with targeted checks; record deviations | Approved plan | `implementation.md` + code | senior-engineer | balanced-engineering |
-| 6. Testing | Test matrix, classified scenarios, executed evidence, honest gaps | Implemented branch | `testing.md` | test-engineer | balanced-engineering |
-| 7. Review | Independent adversarial AI review of everything | Diff + all artifacts | `review.md` | independent-reviewer | deep-reasoning |
-| 8. Human review | Final authority; approve, request changes, or reject | Review artifact + PR | — | human | — |
+| 4. Plan | Technical approach, architecture/contracts, risks/recovery, high-level traced workstreams, validation strategy, independent readiness validation | Locked scope | `plan.md` | solution-architect | deep-reasoning |
+| 5. Tasks (optional, recommended) | Convert approved workstreams into small executable units with stable IDs, dependencies, traceability, acceptance criteria, validation, risk, capability, and status | Approved plan | `tasks.md` | solution-architect | balanced-engineering |
+| 6. Implementation | Execute all pending or explicitly selected tasks; record dependency resolution, batches, outcomes, evidence, and deviations | Approved plan + optional tasks | `implementation.md` + code | senior-engineer | balanced-engineering |
+| 7. Testing | Test matrix, classified scenarios, executed evidence, honest gaps | Implemented branch | `testing.md` | test-engineer | balanced-engineering |
+| 8. Review | Independent adversarial AI review of everything | Diff + all artifacts | `review.md` | independent-reviewer | deep-reasoning |
+| 9. Human review | Final authority; approve, request changes, or reject | Review artifact + PR | — | human | — |
 
 Escalation guidance per phase: see `.konovo/governance/model-routing.md`.
 
@@ -235,8 +235,9 @@ Escalation guidance per phase: see `.konovo/governance/model-routing.md`.
 | Requirements | Testable acceptance criteria; no-regression list; requirements separated from implementation ideas; traceability recorded (warning raised if missing) | Human confirms requirements |
 | Analysis | Affected surface documented with evidence; knowledge validated, staleness reported; unresolved questions listed | None (feeds clarification) |
 | Clarification | All BLOCKING questions answered; assumptions explicitly approved; scope locked with in/out lists | **Human confirms scope** |
-| Plan | Every requirement covered by tasks; every task traced + has validation; rollback defined for high-risk; knowledge impact recorded; **independent readiness validation passed** (never by the plan author) | **Human approves plan** |
-| Implementation | All tasks done/deferred explicitly; checks green after each task; deviations recorded; knowledge updated in-branch when required | None mid-phase (deviations excepted) |
+| Plan | Every requirement covered by stable workstreams; approach, risks/recovery, knowledge impact, sequence, and validation strategy recorded; sufficient when Tasks is skipped; **independent readiness validation passed** | Manual human approval or eligible auto `not-required` |
+| Tasks (optional) | Schema-valid, uniquely identified, traced, acyclic executable units with no scope growth | None |
+| Implementation | Effective selection/dependencies, batches, outcomes, evidence, deviations, and complete-vs-partial plan result recorded | None mid-phase (deviations excepted) |
 | Testing | Every acceptance criterion evidenced or honestly gap-classified; executed vs proposed distinguished | None (feeds review) |
 | Review | Findings resolved or explicitly accepted; no unresolved BLOCKED items | **Human review — final, mandatory** |
 

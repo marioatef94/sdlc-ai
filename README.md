@@ -93,6 +93,26 @@ Do not edit `docs/index.html` or `docs/data/poimen-docs.json` directly. Update t
 authoritative sources and regenerate them. The terminal component is a documentation
 preview only: it never executes commands or accesses a repository.
 
+## Supported AI coding agents
+
+Poimen currently has checked-in adapters for Claude Code, OpenAI Codex, Gemini CLI,
+Antigravity CLI, and GitHub Copilot. Adapter presence means Poimen can detect and
+materialize the declared native files; it does not mean the agent is installed,
+authenticated, or runtime-verified on the current machine.
+
+| Agent | Native workflow form | Lifecycle parity | Materializer status |
+|---|---|---|---|
+| Claude Code | `/poimen-<workflow>` | complete | partial |
+| OpenAI Codex | `$poimen-<workflow>` | complete | partial |
+| Gemini CLI | `/poimen-<workflow>` | partial | partial |
+| Antigravity CLI | advisory `/poimen-<workflow>` skill use | partial | partial |
+| GitHub Copilot | `/poimen-<workflow>` | partial | partial |
+
+These statuses come from the adapter catalog and capability matrix. Poimen preserves
+each agent's native instruction, command, skill, worker, and settings conventions; it
+does not translate Claude-only metadata into Codex or other adapters. A customized
+namespace replaces `poimen` consistently, including `/acme-tasks` or `$acme-tasks`.
+
 ## Repo knowledge
 
 `poimen setup` installs/materializes the enabled agents' native Poimen workflows. It does

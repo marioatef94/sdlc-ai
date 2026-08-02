@@ -109,6 +109,29 @@ checks:
     allowed_catalog: .poimen/adapters/catalog.yaml
     allowed_path: adapters.<key>
 
+  # ---- optional executable tasks artifact --------------------------------
+  - id: tasks-requirement-traceability
+    kind: membership
+    document: "{{paths.project}}/tasks/<task-id>/tasks.md"
+    value_path: tasks[].traces_to.requirements[]
+    allowed_catalog: "{{paths.project}}/tasks/<task-id>/requirements.md"
+    allowed_path: requirement IDs
+
+  - id: tasks-plan-traceability
+    kind: membership
+    document: "{{paths.project}}/tasks/<task-id>/tasks.md"
+    value_path: tasks[].traces_to.plan[]
+    allowed_catalog: "{{paths.project}}/tasks/<task-id>/plan.md"
+    allowed_path: PLAN-WORKSTREAM IDs
+
+  - id: tasks-dependency-membership
+    kind: membership
+    document: "{{paths.project}}/tasks/<task-id>/tasks.md"
+    value_path: tasks[].dependencies[]
+    allowed_catalog: "{{paths.project}}/tasks/<task-id>/tasks.md"
+    allowed_path: tasks[].id
+    notes: IDs and acceptance-criterion IDs must be unique; dependencies must also be acyclic.
+
   # ---- framework-source references (run at source stage) ------------------
   - id: workflow-worker-reference
     kind: membership

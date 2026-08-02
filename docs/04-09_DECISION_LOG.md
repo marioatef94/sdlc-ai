@@ -1,5 +1,13 @@
 # Decision Log
 
+## D-035 — Optional Tasks phase
+
+Poimen adds an optional, recommended Tasks phase between Plan and Implementation. It has
+no approval gate. Plan retains high-level implementation workstreams and remains
+sufficient for small direct implementations; `tasks.md` owns detailed executable units;
+Implementation records effective selection, dependencies, batches, outcomes, evidence,
+deviations, and complete-versus-partial delivery.
+
 ## D-034 — Task-local opt-in automatic lifecycle execution
 
 Poimen chooses task-local `--mode auto` at human requirements invocation; manual remains
@@ -29,11 +37,12 @@ AI-coding-agent, model, provider, project, and technology agnostic at its core.
 **Status:** Accepted
 
 ```text
-config → init → requirements → analysis → clarification → plan → implementation →
+config → init → requirements → analysis → clarification → plan → tasks (optional) → implementation →
 testing → independent AI review → human review
 ```
 
-Each phase is invoked explicitly and cannot start the next phase automatically.
+Manual mode invokes each phase explicitly. A human-selected task-local auto mode may
+continue under the persisted pause policy; native workflow entry points remain explicit.
 
 ### D-004 — Initial coding-agent adapters
 

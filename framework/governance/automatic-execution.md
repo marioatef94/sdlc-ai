@@ -40,8 +40,14 @@ scope, plan, and final-review gates, and stop-after-phase behavior.
 
 `auto` is task-local authorization for this chain only:
 
-`requirements -> analysis -> clarification -> plan -> implementation -> testing ->
-independent AI review -> stop for human review`.
+`requirements -> analysis -> clarification -> plan -> tasks (recommended; may be skipped
+for a small, sufficiently explicit plan) -> implementation -> testing -> independent AI
+review -> stop for human review`.
+
+Auto runs Tasks by default. A skip must be persisted before Implementation with the
+reason and `phases.tasks: skipped`; it is not an approval and does not waive plan
+readiness or the plan gate. Manual mode offers Tasks as the recommended next phase while
+still allowing a human to invoke Implementation directly.
 
 Before crossing a phase boundary, orchestration atomically persists the phase result,
 manifest, next `current_phase`, and auto-run state. The next phase resolves its own role,

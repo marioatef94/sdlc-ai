@@ -77,7 +77,7 @@ describe("generated documentation", () => {
     const data = buildDocsData(root);
     expect(data.lifecycle.map((phase: any) => phase.id)).toEqual([
       "requirements", "analysis", "clarification", "plan",
-      "implementation", "testing", "review", "human-review",
+      "tasks", "implementation", "testing", "review", "human-review",
     ]);
     expect(data.lifecycle.slice(0, -1).every((phase: any) => phase.automatic === "conditional-auto")).toBe(true);
     expect(data.lifecycle.at(-1).automatic).toBe(false);
@@ -116,6 +116,8 @@ describe("generated documentation", () => {
     expect(html).not.toContain("Initialize through a supported AI coding agent");
     expect(html).not.toContain("Run the requirements command shown in Start the Lifecycle");
     expect(html).toContain('id="supported-agents"');
+    expect(html).toContain('data-namespace-command="tasks"');
+    expect(html).toContain("Lifecycle parity");
     expect(html).toContain('class="copy-button icon-only"');
   });
 

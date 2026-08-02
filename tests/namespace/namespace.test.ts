@@ -71,6 +71,7 @@ describe("default namespace", () => {
     expect(fs.existsSync(path.join(r, ".poimen-project", "project.yaml"))).toBe(true);
     expect(fs.existsSync(path.join(r, ".poimen-local", "config.yaml"))).toBe(true);
     expect(fs.existsSync(path.join(r, ".claude", "skills", "poimen-plan", "SKILL.md"))).toBe(true);
+    expect(fs.existsSync(path.join(r, ".claude", "skills", "poimen-tasks", "SKILL.md"))).toBe(true);
     expect(fs.existsSync(path.join(r, ".claude", "skills", "poimen-config", "SKILL.md"))).toBe(true);
 
     const manifest = parseYaml(fs.readFileSync(path.join(r, ".poimen", "manifest.yaml"), "utf8"));
@@ -95,12 +96,14 @@ describe("custom namespace", () => {
     expect(fs.existsSync(path.join(r, ".konovo-project", "project.yaml"))).toBe(true);
     expect(fs.existsSync(path.join(r, ".konovo-local", "config.yaml"))).toBe(true);
     expect(fs.existsSync(path.join(r, ".claude", "skills", "konovo-plan", "SKILL.md"))).toBe(true);
+    expect(fs.existsSync(path.join(r, ".claude", "skills", "konovo-tasks", "SKILL.md"))).toBe(true);
     expect(fs.existsSync(path.join(r, ".claude", "skills", "konovo-config", "SKILL.md"))).toBe(true);
     // Old-style default paths must not exist alongside a custom namespace.
     expect(fs.existsSync(path.join(r, ".poimen"))).toBe(false);
     expect(fs.existsSync(path.join(r, ".poimen-project"))).toBe(false);
     expect(fs.existsSync(path.join(r, ".poimen-local"))).toBe(false);
     expect(fs.existsSync(path.join(r, ".claude", "skills", "poimen-plan"))).toBe(false);
+    expect(fs.existsSync(path.join(r, ".claude", "skills", "poimen-tasks"))).toBe(false);
 
     const manifest = parseYaml(fs.readFileSync(path.join(r, ".konovo", "manifest.yaml"), "utf8"));
     expect(manifest.engine.id).toBe("poimen"); // engine identity stays machine-readable regardless of namespace

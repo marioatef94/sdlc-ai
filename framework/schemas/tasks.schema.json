@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://poimen.dev/schemas/tasks.schema.json",
+  "title": "Poimen executable tasks artifact",
+  "description": "Schema for the YAML document embedded in {{paths.project}}/tasks/<task-id>/tasks.md. Cross-document traceability, unique IDs, dependency membership, and acyclic dependencies require semantic validation in addition to this shape contract.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "tasks"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "tasks": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/task" }
+    }
+  },
+  "$defs": {
+    "nonEmptyString": { "type": "string", "minLength": 1 },
+    "taskId": { "type": "string", "pattern": "^T-[0-9]{3,}$" },
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "goal", "traces_to", "dependencies", "scope", "deliverables", "acceptance_criteria", "expected_areas", "validation", "risk", "capability_profile", "status"],
+      "properties": {
+        "id": { "$ref": "#/$defs/taskId" },
+        "title": { "$ref": "#/$defs/nonEmptyString" },
+        "goal": { "$ref": "#/$defs/nonEmptyString" },
+        "traces_to": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["requirements", "plan"],
+          "properties": {
+            "requirements": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "pattern": "^R-[0-9]{3,}$" } },
+            "plan": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "pattern": "^PLAN-WORKSTREAM-[0-9]{2,}$" } }
+          }
+        },
+        "dependencies": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/taskId" } },
+        "scope": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["includes", "excludes"],
+          "properties": {
+            "includes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/nonEmptyString" } },
+            "excludes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/nonEmptyString" } }
+          }
+        },
+        "deliverables": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/nonEmptyString" } },
+        "acceptance_criteria": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "criterion", "validation"],
+            "properties": {
+              "id": { "type": "string", "pattern": "^AC-T[0-9]{3,}-[0-9]{2,}$" },
+              "criterion": { "$ref": "#/$defs/nonEmptyString" },
+              "validation": { "$ref": "#/$defs/nonEmptyString" }
+            }
+          }
+        },
+        "expected_areas": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/nonEmptyString" } },
+        "validation": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/nonEmptyString" } },
+        "risk": { "enum": ["low", "medium", "high", "critical"] },
+        "capability_profile": { "enum": ["frontier-long-horizon", "deep-reasoning", "balanced-engineering", "fast-bounded-worker"] },
+        "status": { "enum": ["pending", "in-progress", "completed", "deferred", "blocked"] }
+      }
+    }
+  }
+}

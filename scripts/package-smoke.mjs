@@ -25,6 +25,12 @@ function run(command, args, options = {}) {
   return result.stdout ?? "";
 }
 
+function runInstalledBinary(binary, args, options = {}) {
+  if (process.platform !== "win32") return run(binary, args, options);
+  const commandInterpreter = process.env.ComSpec ?? "cmd.exe";
+  return run(commandInterpreter, ["/d", "/s", "/c", "call", binary, ...args], options);
+}
+
 function snapshot(root) {
   const entries = [];
   function walk(directory) {
@@ -70,9 +76,9 @@ try {
   const binary = path.join(installRoot, "node_modules", ".bin", process.platform === "win32" ? "poimen.cmd" : "poimen");
   if (!fs.existsSync(binary)) throw new Error("npm did not create the installed poimen binary");
   const binaryEntrypoint = path.join(installRoot, "node_modules", "poimen-cli-local", "dist", "cli.js");
-  const version = run(process.execPath, [binaryEntrypoint, "--version"], { cwd: installRoot }).trim();
+  const version = runInstalledBinary(binary, ["--version"], { cwd: installRoot }).trim();
   if (version !== "0.1.0") throw new Error(`Installed poimen --version returned ${JSON.stringify(version)}`);
-  const help = run(process.execPath, [binaryEntrypoint, "--help"], { cwd: installRoot });
+  const help = runInstalledBinary(binary, ["--help"], { cwd: installRoot });
   for (const required of ["setup", "config", "repo", "integration"]) {
     if (!help.includes(required)) throw new Error(`Installed poimen --help is missing ${required}`);
   }
@@ -89,6 +95,6 @@ try {
 
   process.stdout.write(`Package smoke passed: ${path.basename(tarballPath)} installed offline; isolated dry-run made zero writes.\n`);
 } finally {
-  for (const root of temporaryRoots) fs.rmSync(root, { recursive: true, force: true });
-  if (tarballPath) fs.rmSync(tarballPath, { force: true });
+  for (const root of temporaryRoots) fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  if (tarballPath) fs.rmSync(tarballPath, { force: true, maxRetries: 5, retryDelay: 50 });
 }

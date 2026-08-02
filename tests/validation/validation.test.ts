@@ -13,6 +13,7 @@ import {
 } from "../../src/validation/semantic-validator.js";
 import { runConfigCommand } from "../../src/commands/config-command.js";
 import { ValidationFailure } from "../../src/types/index.js";
+import { parseTasksArtifact } from "../../src/lifecycle/tasks.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -36,7 +37,7 @@ function repo(): string {
 }
 
 describe("schema validation (layer 2)", () => {
-  it("all four reusable templates validate against their schemas", () => {
+  it("all reusable YAML templates validate against their schemas", () => {
     const ctx = loadFramework();
     const schemas = new SchemaValidator(ctx);
     const pairs: Array<[string, string]> = [
@@ -49,6 +50,8 @@ describe("schema validation (layer 2)", () => {
       const doc = parseYaml(ctx.readText(tpl));
       expect(schemas.isValid(schema, doc), `${tpl} vs ${schema}`).toBe(true);
     }
+    const tasks = parseTasksArtifact(ctx.readText("templates/tasks.md"));
+    expect(schemas.isValid("tasks.schema.json", tasks), "templates/tasks.md vs tasks.schema.json").toBe(true);
   });
 
   it("an invalid pre-existing project config fails before any write", async () => {
@@ -245,6 +248,14 @@ describe("task lifecycle execution state", () => {
     const completedTooEarly = validAuto();
     completedTooEarly.lifecycle.auto_run.status = "completed";
     expect(schemas.isValid("task-manifest.schema.json", completedTooEarly)).toBe(false);
+  });
+
+  it("keeps pre-Tasks manifests schema-valid for normal upgrade reconciliation", () => {
+    const schemas = new SchemaValidator(loadFramework());
+    const legacy = manifest();
+    delete legacy.phases.tasks;
+    delete legacy.implementation_selection;
+    expect(schemas.isValid("task-manifest.schema.json", legacy)).toBe(true);
   });
 
   it("never permits final human review to become not-required automatically", () => {

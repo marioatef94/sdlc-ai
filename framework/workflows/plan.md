@@ -16,9 +16,10 @@ Codex `${{commands.skill_prefix}}-plan`). Lifecycle authority: `{{paths.runtime}
 
 ## Purpose
 
-Produce options, a selected approach, full impact analysis (including rollback), and a
-small traced task breakdown; obtain independent readiness validation and human plan
-approval.
+Produce options, a selected technical approach, architecture and contract decisions,
+affected components, risks and recovery, knowledge impact, high-level traced workstreams,
+and a validation strategy; obtain independent readiness validation and plan approval.
+The plan remains sufficient for a small change to proceed directly to Implementation.
 
 ## Invocation ownership
 
@@ -61,7 +62,8 @@ triggers · cross-repo findings via workers.
 
 ## Prohibited actions
 
-Implement anything · expand locked scope (PG-003) · self-validate readiness (the plan
+Create detailed executable task definitions (those belong only in optional `tasks.md`) ·
+implement anything · expand locked scope (PG-003) · self-validate readiness (the plan
 author never validates their own plan) · skip rollback for high-risk work · start
 implementation · modify knowledge · deploy · merge.
 
@@ -94,19 +96,22 @@ reference. High/critical risk, material scope growth, and protected operations p
 
 ## Exit criteria
 
-Every requirement covered by tasks · every task traced with validation stated ·
-rollback defined for high-risk · knowledge impact recorded · readiness validation
-passed · human plan approval recorded.
+Every requirement covered by stable high-level workstreams · architecture, contracts,
+affected components, risks, recovery, knowledge impact, sequence, and validation strategy
+recorded · plan sufficient for direct implementation when Tasks is skipped · readiness
+validation passed · plan approval recorded.
 
 ## Phase-transition output
 
-Structured result plus execution block recommending implementation with the required
-fresh context. Manual stops; eligible auto persists and continues in fresh context.
+Structured result plus execution block recommending the optional Tasks phase for normal
+work or direct Implementation for a small, sufficiently explicit plan. Manual stops;
+eligible auto runs Tasks by default and may record a justified skip before continuing.
 
 ## Stop condition
 
 Manual stops after plan approval. Auto pauses on any policy condition; otherwise neutral
-orchestration continues implementation only after state persistence and fresh context.
+orchestration continues to Tasks by default, or to Implementation after persisting a
+justified Tasks skip, with fresh context where required.
 
 ## Failure behavior
 

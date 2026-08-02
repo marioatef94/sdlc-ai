@@ -6,7 +6,7 @@
 
 ## Review inputs (M)
 
-- Artifacts read: requirements, analysis, clarification, plan, implementation, testing
+- Artifacts read: requirements, analysis, clarification, plan, tasks (when present), implementation, testing
 - Diff reviewed (ref):
 - Reviewer identity/context: fresh-session | independent-subagent
 

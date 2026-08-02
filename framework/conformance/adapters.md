@@ -51,13 +51,14 @@ when native and display identity agree; organization-managed MCPs are never muta
 - Implementation status: implemented
 - Evidence: EXECUTED-PASS — tests/validation/validation.test.ts :: "a missing source contract fails reference validation before any write". Run: vitest run 2026-07-09, 44/44 passed, local Claude Code pilot; raw output stays in the test-runner log (not committed).
 
-## CONF-ADP-003 — Claude workflows are manual-only
+## CONF-ADP-003 — Claude workflow entry points are explicit-only
 
 - Purpose: prove generated Claude skills cannot be model-invoked.
 - Preconditions: claude-code materialized.
 - Inputs: inspection of every generated `.claude/skills/poimen-*/SKILL.md`.
 - Execution expectation: frontmatter carries `disable-model-invocation: true`.
-- Expected result: all Poimen skills manual-only.
+- Expected result: all Poimen native skills require explicit entry; authorized task-local
+  auto continuation is neutral orchestration and does not implicitly invoke a skill.
 - Failure meaning: lifecycle phases could self-invoke (PG-001 exposure).
 - Required evidence: frontmatter extraction for every generated skill.
 - Implementation status: implemented

@@ -8,7 +8,7 @@ describe("automatic lifecycle contract", () => {
 
   it("defines the authorized chain, manual default, and mandatory human-review stop", () => {
     expect(policy).toContain("Omitted mode means `manual`");
-    expect(policy).toMatch(/requirements -> analysis -> clarification -> plan -> implementation -> testing ->/);
+    expect(policy).toMatch(/requirements -> analysis -> clarification -> plan -> tasks[\s\S]*implementation -> testing ->/);
     expect(policy).toContain("stop for human review");
     expect(lifecycle).toContain("Manual phases always emit `transition: stop`");
   });
@@ -50,11 +50,23 @@ describe("automatic lifecycle contract", () => {
   });
 
   it("makes every delivery workflow mode-aware without duplicating the policy", () => {
-    for (const id of ["requirements", "analysis", "clarification", "plan", "implementation", "testing", "review"]) {
+    for (const id of ["requirements", "analysis", "clarification", "plan", "tasks", "implementation", "testing", "review"]) {
       const workflow = ctx.readText(`workflows/${id}.md`);
       expect(workflow, id).toMatch(/auto|Auto/);
       expect(workflow, id).toMatch(/Manual|manual/);
       expect(workflow, id).not.toContain("## Mandatory pause policy");
     }
+  });
+
+  it("keeps Tasks optional, recommended, gate-free, and separate from Plan detail", () => {
+    const tasks = ctx.readText("workflows/tasks.md");
+    const plan = ctx.readText("templates/plan.md");
+    const implementation = ctx.readText("templates/implementation.md");
+    expect(tasks).toContain("optional, recommended");
+    expect(tasks).toMatch(/Approval gate[\s\S]*None/);
+    expect(plan).toContain("PLAN-WORKSTREAM");
+    expect(plan).not.toContain("## Task breakdown");
+    expect(implementation).toContain("Effective task selection");
+    expect(implementation).toContain("complete plan | partial plan");
   });
 });

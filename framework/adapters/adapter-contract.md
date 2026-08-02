@@ -98,6 +98,8 @@ Adapters preserve, but do not redefine, neutral semantics:
 
 - lifecycle order, entry authorization, approvals, and transitions:
   `.poimen/governance/lifecycle.md` and `.poimen/governance/automatic-execution.md`
+- optional Tasks materialization and native invocation come from the neutral workflow
+  catalog; adapters preserve their native command surface and do not add a Tasks gate
 - safety, authority, scope, evidence, secrets, deploy/merge, and external-input rules:
   `.poimen/guardrails/core.yaml`
 - context modes and progressive loading: `.poimen/governance/context-policy.md` and

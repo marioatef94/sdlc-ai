@@ -31,7 +31,7 @@ Design a robust framework that lets software teams configure their AI coding age
 initialize repo knowledge, and run a controlled lifecycle:
 
 configuration → initialization → requirements → analysis → clarification → planning →
-implementation → testing → independent AI review → human review.
+tasks (optional, recommended) → implementation → testing → independent AI review → human review.
 
 The framework is not only a specification generator. It is an engineering delivery,
 governance, evidence, and context-management layer for AI-assisted development.

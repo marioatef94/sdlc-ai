@@ -45,7 +45,7 @@ risk:
 
 lifecycle:
   current_phase: ""                 # requirements | analysis | clarification | plan |
-                                    # implementation | testing | review | human-review | done
+                                    # tasks | implementation | testing | review | human-review | done
   execution_mode: manual            # manual | auto
   auto_run:
     status: not-requested            # not-requested | running | paused | completed | cancelled
@@ -58,12 +58,13 @@ lifecycle:
     resumed_at: null                 # ISO-8601 timestamp with timezone
 
 phases:
-  # Phase status: pending | passed | failed | conditionally-passed | waived-by-human
+  # Phase status: pending | passed | failed | conditionally-passed | waived-by-human | skipped
   requirements: pending
   analysis: pending
   clarification: pending
   plan: pending
   readiness_validation: pending
+  tasks: pending                     # optional phase; set skipped with a recorded reason when omitted
   implementation: pending
   testing: pending
   ai_review: pending
@@ -93,6 +94,18 @@ repo_knowledge_impact:
   required: false
   affected_documents: []
   reason: ""
+
+# Populated by Implementation before code writes. When tasks.md is absent, mode is
+# complete-plan and task IDs remain empty; plan.md remains sufficient for direct execution.
+implementation_selection:
+  mode: complete-plan                # complete-plan | all-pending | explicit
+  requested_task_ids: []
+  effective_task_ids: []
+  dependency_resolution: []
+  # Each dependency resolution entry:
+  # - task_id: T-001
+  #   included_for: T-002
+  complete_plan: null                # true | false | null until implementation selection
 
 approvals:
   # Structured HUMAN approval records (see {{paths.runtime}}/governance/lifecycle.md).

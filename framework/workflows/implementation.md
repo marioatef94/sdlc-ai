@@ -2,14 +2,14 @@
 scope: framework
 workflow: implementation
 kind: delivery
-phase: 5
+phase: 6
 status: draft
 owner_role: engineering-governance-owner
 version: 0.1.0
 load: skill
 ---
 
-# Workflow contract: implementation (phase 5)
+# Workflow contract: implementation (phase 6)
 
 Neutral source contract for the future implementation skill (Claude Code
 `/{{commands.skill_prefix}}-implement`, Codex `${{commands.skill_prefix}}-implement`). Lifecycle authority:
@@ -17,8 +17,9 @@ Neutral source contract for the future implementation skill (Claude Code
 
 ## Purpose
 
-Execute the approved plan's tasks one at a time with targeted checks after each,
-recording deviations honestly; update knowledge in-branch only when the plan requires it.
+Execute every pending task by default or an explicitly selected task set, resolving
+dependencies before writes and recording the effective selection, batches, outcomes,
+deviations, and evidence. When Tasks was skipped, execute the complete approved plan.
 
 ## Invocation ownership
 
@@ -34,7 +35,7 @@ on the current task.
 
 ## Inputs
 
-`plan.md` + `manifest.yaml` (fresh session recommended after plan approval).
+`plan.md` + optional `tasks.md` + `manifest.yaml` (fresh session recommended after plan approval).
 
 ## Required context
 
@@ -57,7 +58,7 @@ Task artifacts · repo code · test output.
 
 ## Allowed writes
 
-Repo code and tests **within the approved plan's scope** ·
+Repo code and tests **within the approved plan's and task selection's scope** ·
 `{{paths.project}}/tasks/<task-id>/implementation.md` · manifest phase status ·
 `{{paths.project}}/knowledge/**` only when `repo_knowledge_impact.required` and
 only for the listed documents (stable facts, in-branch).
@@ -86,7 +87,7 @@ PG-009/PG-013). `design` on demand for implementation reference.
 
 ## Artifact ownership
 
-Owns `implementation.md` and the in-scope code changes; owns in-branch knowledge
+Owns `implementation.md`, manifest `implementation_selection`, and the in-scope code changes; owns in-branch knowledge
 updates only when the approved plan requires them.
 
 ## Approval gate
@@ -96,9 +97,11 @@ planning; human-granted per-task exceptions follow `guardrails/core.md`.
 
 ## Exit criteria
 
-All plan tasks done or explicitly deferred with reasons · targeted checks green after
-each task · deviations recorded (none material unresolved) · out-of-scope observations
-recorded, not fixed · required knowledge updates made in-branch.
+Selection resolved before writes (all pending by default, or explicit IDs plus required
+dependencies) · unknown IDs rejected · completed, deferred, blocked, and pending tasks
+recorded · execution batches and complete-vs-partial plan outcome recorded · targeted
+checks and evidence recorded · deviations recorded (none material unresolved) ·
+out-of-scope observations not fixed · required knowledge updates made in-branch.
 
 ## Phase-transition output
 

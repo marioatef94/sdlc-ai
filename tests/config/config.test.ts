@@ -51,6 +51,7 @@ describe("poimen config", () => {
       "CLAUDE.md",
       ".claude/settings.json",
       ".claude/skills/poimen-plan/SKILL.md",
+      ".claude/skills/poimen-tasks/SKILL.md",
       ".claude/agents/core/readiness-validator.md",
       ".gitignore",
     ]) {
@@ -119,6 +120,9 @@ describe("poimen config", () => {
     const requirementsSkill = fs.readFileSync(path.join(r, ".claude/skills/poimen-requirements/SKILL.md"), "utf8");
     expect(requirementsSkill).toContain('argument-hint: "[[--mode manual|auto] [request | --file <path>] | --resume | --cancel]"');
     expect(requirementsSkill).toContain("disable-model-invocation: true");
+    const tasksSkill = fs.readFileSync(path.join(r, ".claude/skills/poimen-tasks/SKILL.md"), "utf8");
+    expect(tasksSkill).toContain("Load `.poimen/workflows/tasks.md` at startup");
+    expect(tasksSkill).toContain("disable-model-invocation: true");
     const initContract = fs.readFileSync(path.join(r, ".poimen/workflows/init.md"), "utf8");
     expect(initContract).toContain("repo --id <registered-repo-id>");
     expect(initContract).toContain("--feature <name>");
@@ -188,6 +192,8 @@ describe("poimen config", () => {
       ".codex/config.toml",
       ".agents/skills/poimen-plan/SKILL.md",
       ".agents/skills/poimen-plan/agents/openai.yaml",
+      ".agents/skills/poimen-tasks/SKILL.md",
+      ".agents/skills/poimen-tasks/agents/openai.yaml",
       ".agents/skills/poimen-add-skill/SKILL.md",
       ".agents/skills/poimen-add-skill/agents/openai.yaml",
       ".agents/skills/poimen-add-guardrail/SKILL.md",
@@ -211,6 +217,9 @@ describe("poimen config", () => {
     expect(skill).toContain("Slash-command agents: /poimen-plan");
     expect(skill).toContain("Confirm this entry point was human-invoked, or load persisted task-local auto authorization");
     expect(skill).not.toContain("## MCP readiness");
+    const tasksSkill = fs.readFileSync(path.join(r, ".agents/skills/poimen-tasks/SKILL.md"), "utf8");
+    expect(tasksSkill).toContain("Codex: $poimen-tasks");
+    expect(parseYaml(fs.readFileSync(path.join(r, ".agents/skills/poimen-tasks/agents/openai.yaml"), "utf8")).policy.allow_implicit_invocation).toBe(false);
     const init = fs.readFileSync(path.join(r, ".agents/skills/poimen-init/SKILL.md"), "utf8");
     expect(init).toContain("## Usage");
     expect(init).toContain("<poimen-init> --help");
@@ -525,6 +534,20 @@ describe("poimen config", () => {
     expect(again).toBe(0);
     expect(t3.output.join("\n")).toContain("No changes required.");
     expect(snapshotsEqual(after, snapshot(r))).toBe(true);
+  });
+
+  it("reconciliation adds a missing Tasks workflow while preserving valid user content", async () => {
+    const r = repo();
+    await applyConfig(r);
+    fs.rmSync(path.join(r, ".claude", "skills", "poimen-tasks"), { recursive: true });
+    fs.rmSync(path.join(r, ".poimen", "workflows", "tasks.md"));
+    fs.appendFileSync(path.join(r, "AGENTS.md"), "\n# User-owned tail\nkeep this\n");
+
+    const result = await applyConfig(r);
+    expect(result.code).toBe(0);
+    expect(fs.existsSync(path.join(r, ".claude", "skills", "poimen-tasks", "SKILL.md"))).toBe(true);
+    expect(fs.existsSync(path.join(r, ".poimen", "workflows", "tasks.md"))).toBe(true);
+    expect(fs.readFileSync(path.join(r, "AGENTS.md"), "utf8")).toContain("# User-owned tail\nkeep this");
   });
 
   it("no credentials or secret material is written to any generated file", async () => {

@@ -21,10 +21,11 @@ The **complete Poimen flow** is:
 ```
 framework adoption (config → init)
 → per-change delivery lifecycle (requirements → analysis → clarification → plan
-  → implementation → testing → independent AI review → human review)
+  → tasks (optional, recommended) → implementation → testing → independent AI review → human review)
 ```
 
-The per-change delivery lifecycle has seven AI-executed phases plus final human review.
+The per-change delivery lifecycle has seven required AI-executed phases, one optional
+recommended Tasks phase, and final human review.
 Execution mode is selected only by an explicit human requirements invocation. `manual`
 is the default: every phase is separately human-invoked and stops after its own work.
 `auto` is task-local authorization for conditional continuation through the same phase
@@ -45,7 +46,7 @@ Approving one repository never approves a sibling. Aggregate workspace status ma
 knowledge is initialized without claiming that every repository is approved.
 
 ```
-requirements → analysis → clarification → plan → implementation → testing → review → HUMAN REVIEW
+requirements → analysis → clarification → plan → tasks (optional, recommended) → implementation → testing → review → HUMAN REVIEW
 ```
 
 Testing precedes independent review because the reviewer needs the completed evidence
@@ -59,11 +60,12 @@ implementation checks, not the testing phase.
 | 1. Requirements | Capture and normalize the request into testable acceptance criteria; record traceability | Tracker item or local request | `requirements.md` + `manifest.yaml` | requirements-analyst | balanced-engineering |
 | 2. Analysis | Understand existing behavior, affected code/infra/contracts/tests, validate knowledge | Approved requirements | `analysis.md` | repo-analyst | balanced-engineering |
 | 3. Clarification | Resolve every open question, contradiction, edge case, and assumption; lock scope | Requirements + analysis | `clarification.md` | requirements-analyst | balanced-engineering |
-| 4. Plan | Options, chosen approach, full impact (incl. rollback), small traced tasks, independent readiness validation | Locked scope | `plan.md` | solution-architect | deep-reasoning |
-| 5. Implementation | Execute approved tasks one at a time with targeted checks; record deviations | Approved plan | `implementation.md` + code | senior-engineer | balanced-engineering |
-| 6. Testing | Test matrix, classified scenarios, executed evidence, honest gaps | Implemented branch | `testing.md` | test-engineer | balanced-engineering |
-| 7. Review | Independent adversarial AI review of everything | Diff + all artifacts | `review.md` | independent-reviewer | deep-reasoning |
-| 8. Human review | Final authority; approve, request changes, or reject | Review artifact + PR | — | human | — |
+| 4. Plan | Chosen approach, architecture/contracts, affected components, risks/recovery, knowledge impact, high-level traced workstreams, validation strategy, independent readiness validation | Locked scope | `plan.md` | solution-architect | deep-reasoning |
+| 5. Tasks (optional, recommended) | Convert approved workstreams into small executable units with stable IDs, dependencies, traceability, acceptance criteria, validation, risk, capability, and status | Approved plan | `tasks.md` | solution-architect | balanced-engineering |
+| 6. Implementation | Execute all pending or explicitly selected tasks, resolve dependencies, and record batches, outcomes, evidence, and deviations; execute the complete plan when Tasks is skipped | Approved plan + optional tasks | `implementation.md` + code | senior-engineer | balanced-engineering |
+| 7. Testing | Test matrix, classified scenarios, executed evidence, honest gaps | Implemented branch | `testing.md` | test-engineer | balanced-engineering |
+| 8. Review | Independent adversarial AI review of everything | Diff + all artifacts | `review.md` | independent-reviewer | deep-reasoning |
+| 9. Human review | Final authority; approve, request changes, or reject | Review artifact + PR | — | human | — |
 
 Escalation guidance per phase: see `{{paths.runtime}}/governance/model-routing.md`.
 
@@ -74,8 +76,9 @@ Escalation guidance per phase: see `{{paths.runtime}}/governance/model-routing.m
 | Requirements | Testable acceptance criteria; no-regression list; requirements separated from implementation ideas; traceability recorded (warning raised if missing) | Manual: human confirms. Eligible auto: auditable `not-required` |
 | Analysis | Affected surface documented with evidence; knowledge validated, staleness reported; unresolved questions listed | None (feeds clarification) |
 | Clarification | All BLOCKING questions answered; assumptions explicitly approved; scope locked with in/out lists | Manual: **human confirms scope**. Eligible auto: auditable `not-required`; blocking/approval questions pause |
-| Plan | Every requirement covered by tasks; every task traced + has validation; rollback defined for high-risk; knowledge impact recorded; **independent readiness validation passed** (never by the plan author) | Manual: **human approves plan**. Eligible auto: auditable `not-required` |
-| Implementation | All tasks done/deferred explicitly; checks green after each task; deviations recorded; knowledge updated in-branch when required | None mid-phase (deviations excepted) |
+| Plan | Every requirement covered by stable workstreams; technical approach, architecture/contracts, affected components, risk/recovery, knowledge impact, sequence, and validation strategy recorded; sufficient for direct implementation; **independent readiness validation passed** (never by the plan author) | Manual: **human approves plan**. Eligible auto: auditable `not-required` |
+| Tasks (optional) | Embedded YAML schema-valid; unique IDs; known requirement/workstream traces; dependencies known and acyclic; no scope growth; each unit executable and verifiable | None — this phase adds no approval gate |
+| Implementation | Effective selection and dependency resolution recorded before writes; completed/deferred/blocked/pending outcomes, batches, evidence, deviations, and complete-vs-partial plan result recorded; knowledge updated in-branch when required | None mid-phase (deviations excepted) |
 | Testing | Every acceptance criterion evidenced or honestly gap-classified; executed vs proposed distinguished | None (feeds review) |
 | Review | Findings resolved or explicitly accepted; no unresolved BLOCKED items | **Human review — final, mandatory** |
 
@@ -84,6 +87,10 @@ Escalation guidance per phase: see `{{paths.runtime}}/governance/model-routing.m
 - Allowed forward: each phase → next only after exit criteria, applicable approval, and
   the automatic-execution pause policy. Manual transitions require a new human invocation;
   eligible auto transitions require persisted task-local authorization.
+- Tasks is optional but recommended. Manual execution may invoke Tasks after Plan or
+  proceed directly to Implementation. Auto runs Tasks by default and may skip it only for
+  a small, sufficiently explicit plan, recording `phases.tasks: skipped` and the
+  reason; skipping Tasks creates no new approval gate.
 - Return to earlier phases when:
   - Analysis/clarification reveals wrong requirements → back to Requirements.
   - Planning uncovers unknown scope → back to Clarification.

@@ -104,6 +104,7 @@
             "analysis",
             "clarification",
             "plan",
+            "tasks",
             "implementation",
             "testing",
             "review",
@@ -121,7 +122,7 @@
             "authorized_by": { "type": ["string", "null"] },
             "authorized_at": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/iso8601Timestamp" }] },
             "source_reference": { "type": ["string", "null"] },
-            "paused_at_phase": { "type": ["string", "null"], "enum": [null, "requirements", "analysis", "clarification", "plan", "implementation", "testing", "review"] },
+            "paused_at_phase": { "type": ["string", "null"], "enum": [null, "requirements", "analysis", "clarification", "plan", "tasks", "implementation", "testing", "review"] },
             "pause_reason": { "type": ["string", "null"] },
             "resumed_by": { "type": ["string", "null"] },
             "resumed_at": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/iso8601Timestamp" }] }
@@ -189,6 +190,7 @@
         "clarification": { "$ref": "#/$defs/phaseStatus" },
         "plan": { "$ref": "#/$defs/phaseStatus" },
         "readiness_validation": { "$ref": "#/$defs/phaseStatus" },
+        "tasks": { "enum": ["pending", "passed", "failed", "conditionally-passed", "waived-by-human", "skipped"] },
         "implementation": { "$ref": "#/$defs/phaseStatus" },
         "testing": { "$ref": "#/$defs/phaseStatus" },
         "ai_review": { "$ref": "#/$defs/phaseStatus" },
@@ -235,6 +237,30 @@
         "required": { "type": "boolean" },
         "affected_documents": { "type": "array", "items": { "type": "string" } },
         "reason": { "type": "string" }
+      }
+    },
+    "implementation_selection": {
+      "type": "object",
+      "description": "Implementation's persisted effective selection. complete-plan is used when the optional tasks artifact is absent; all-pending and explicit resolve against tasks.md before implementation writes.",
+      "additionalProperties": false,
+      "required": ["mode", "requested_task_ids", "effective_task_ids", "dependency_resolution", "complete_plan"],
+      "properties": {
+        "mode": { "enum": ["complete-plan", "all-pending", "explicit"] },
+        "requested_task_ids": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^T-[0-9]{3,}$" } },
+        "effective_task_ids": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^T-[0-9]{3,}$" } },
+        "dependency_resolution": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["task_id", "included_for"],
+            "properties": {
+              "task_id": { "type": "string", "pattern": "^T-[0-9]{3,}$" },
+              "included_for": { "type": "string", "pattern": "^T-[0-9]{3,}$" }
+            }
+          }
+        },
+        "complete_plan": { "type": ["boolean", "null"] }
       }
     },
     "approvals": {

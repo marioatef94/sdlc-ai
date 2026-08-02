@@ -80,6 +80,19 @@ authoring.
 - Implementation status: implemented
 - Evidence: EXECUTED-PASS — tests/validation/validation.test.ts :: "all four reusable templates validate against their schemas". Run: vitest run 2026-07-09, 44/44 passed, local Claude Code pilot; raw output stays in the test-runner log (not committed).
 
+### CONF-SS-004A — Tasks template validates and dependency semantics fail closed
+
+- Purpose: prove optional executable tasks are machine-validatable before implementation.
+- Preconditions: common.
+- Input: `.poimen/templates/tasks.md`, `.poimen/schemas/tasks.schema.json`, known
+  requirement/workstream IDs, and positive/negative dependency fixtures.
+- Expected result: the template shape passes; unknown traces/dependencies, duplicate IDs,
+  self-dependencies, and cycles fail before implementation writes.
+- Failure meaning: task selection could execute unapproved or unordered work.
+- Evidence required: schema and semantic-validation results.
+- Implementation status: implemented
+- Evidence: `tests/lifecycle/tasks.test.ts`.
+
 ## Negative schema validation
 
 ### CONF-SS-005 — Unknown approval status fails
