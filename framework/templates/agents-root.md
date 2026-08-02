@@ -23,10 +23,12 @@ instructions, or write there merely because they are registered.
 
 ## Global boundaries
 
-- Every lifecycle phase is invoked by a human; complete one phase, recommend the next,
-  and stop—never start the next phase (PG-001; `{{paths.runtime}}/governance/lifecycle.md`).
+- Delivery defaults to manual: each phase is human-invoked and stops. Only a human
+  requirements invocation with `--mode auto` authorizes conditional task-local
+  continuation under the pause policy (PG-001; `{{paths.runtime}}/governance/automatic-execution.md`).
 - Work only within the approved task/repo scope; never expand it silently (PG-003).
-- Human approval is final at requirements, scope, plan, and review gates (PG-005).
+- Manual requirements, scope, and plan gates remain human approvals; eligible auto gates
+  may be auditable `not-required`. Final human review is mandatory in every mode (PG-005).
 - Evidence is honest: executed, inspected, proposed, and unavailable results are
   distinct (PG-004; `{{paths.runtime}}/governance/evidence-policy.md`).
 - Never deploy, never merge, never write secrets (PG-012, PG-013, PG-007).
@@ -49,8 +51,9 @@ the per-execution set through `guardrails/selection.md` and `guardrails/injectio
 
 ## Lifecycle
 
-The order, transitions, and approval gates live only in
-`{{paths.runtime}}/governance/lifecycle.md`. Invoke phases through the agent's
+The order, transitions, approval gates, and auto pause/resume rules live in
+`{{paths.runtime}}/governance/lifecycle.md` and `automatic-execution.md`. Invoke entry
+points through the agent's
 {{namespace.display_name}} workflows (Claude `/{{commands.skill_prefix}}-*`; Codex
 `${{commands.skill_prefix}}-*`).
 <!-- {{managed.marker_prefix}}:managed:end -->

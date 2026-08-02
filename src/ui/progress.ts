@@ -1,5 +1,6 @@
 import type { Deps } from "../types/index.js";
 import { colorsEnabled, createTerminalPresentation } from "./terminal.js";
+import { StatusLine } from "./status-line.js";
 
 export interface ProgressOptions {
   env?: NodeJS.ProcessEnv;
@@ -18,23 +19,25 @@ export function progressAnimationEnabled(
 }
 
 export function createProgressPresenter(
-  deps: Pick<Deps, "out">,
+  deps: Pick<Deps, "out"> & { replaceLine?: (line: string) => void, clearLine?: () => void },
   options: ProgressOptions = {},
 ): ProgressPresenter {
+  const isTty = options.isTty ?? Boolean(process.stdout.isTTY);
   const styled = createTerminalPresentation(
-    progressAnimationEnabled(options.env, options.isTty),
+    progressAnimationEnabled(options.env, isTty),
   );
   return {
     run<T>(label: string, operation: () => T, completedLabel = label): T {
-      deps.out(styled.line("active", `${styled.symbol("active")} ${label}`));
+      const status = new StatusLine(deps, { isTty });
+      status.update(styled.line("active", `${styled.symbol("active")} ${label}`));
       try {
         const result = operation();
-        deps.out(styled.line("success", `${styled.symbol("success")} ${completedLabel}`));
+        status.commit(styled.line("success", `${styled.symbol("success")} ${completedLabel}`));
         return result;
       } catch (error) {
         const cancelled = error instanceof Error && error.name === "ExitPromptError";
         const kind = cancelled ? "pending" : "error";
-        deps.out(styled.line(
+        status.commit(styled.line(
           cancelled ? "muted" : "error",
           `${styled.symbol(kind)} ${label} ${cancelled ? "cancelled" : "failed"}`,
         ));

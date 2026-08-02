@@ -49,7 +49,7 @@ if (/data-preview-command=|class="[^"]*preview-button/i.test(html)) {
 if (!html.includes("Supported AI coding agents") || !html.includes("data-namespace-command")) {
   throw new Error("Generated documentation is missing supported-agent or namespace-dependent command content.");
 }
-if (!html.includes("No phase starts the next automatically") || !html.includes("Human review remains final")) {
-  throw new Error("Generated documentation lost lifecycle governance boundaries.");
+if (!html.includes("Manual (default)") || !html.includes("Human review is final in manual and auto modes")) {
+  throw new Error("Generated documentation lost lifecycle execution-mode boundaries.");
 }
 console.log("Documentation validation passed: sources, references, commands, lifecycle, accessibility structure, deterministic outputs, and public-path safety.");

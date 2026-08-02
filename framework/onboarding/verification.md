@@ -160,7 +160,7 @@ needs (`required-by-current-phase`).
 |---|---|
 | Descriptor | `.poimen/adapters/<id>/adapter.yaml` exists and lists generated files |
 | Materialization | All generated files for enabled agents exist and match the descriptor |
-| Manual-only policy | Claude skills carry `disable-model-invocation: true`; Codex shared skills carry `agents/openai.yaml` with `allow_implicit_invocation: false`; Gemini CLI commands/shared skills and Antigravity/Copilot shared guidance state explicit-only invocation |
+| Explicit-entry policy | Claude skills carry `disable-model-invocation: true`; Codex shared skills carry `agents/openai.yaml` with `allow_implicit_invocation: false`; Gemini CLI commands/shared skills and Antigravity/Copilot shared guidance keep native entry points explicit. Authorized auto continuation is neutral orchestration, not native skill invocation. |
 | Runtime | The adapter-defined version command executes successfully and its output matches the adapter's version contract |
 
 If the runtime is not locally installed, runtime verification is **pending**, not PASS.

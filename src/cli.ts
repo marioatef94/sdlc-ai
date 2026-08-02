@@ -37,6 +37,18 @@ const deps: Deps = {
   probeVersion,
   out: (line) => process.stdout.write(`${line}\n`),
   err: (line) => process.stderr.write(`${line}\n`),
+  replaceLine: (line) => {
+    if (process.stdout.isTTY) {
+      process.stdout.write(`\r\x1b[K${line}`);
+    } else {
+      process.stdout.write(`${line}\n`);
+    }
+  },
+  clearLine: () => {
+    if (process.stdout.isTTY) {
+      process.stdout.write(`\r\x1b[K`);
+    }
+  },
 };
 
 const program = new Command();

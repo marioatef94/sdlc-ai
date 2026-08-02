@@ -21,7 +21,10 @@ export function renderPortableSkill(ctx: FrameworkContext, ns: NamespaceContext,
       : catalogEntry.kind === "maintenance"
         ? `${ns.displayName} project maintenance (${workflowId})`
         : `${ns.displayName} adoption (${workflowId})`;
-  const description = `${label}: ${firstSentence(purpose)} Use only when the human explicitly invokes or explicitly requests this workflow. Do not infer or begin another workflow automatically.`;
+  const invocationRule = catalogEntry.kind === "delivery"
+    ? "Use only when the human explicitly invokes this entry point, or when neutral orchestration continues a task already authorized with --mode auto. Never infer automatic authorization."
+    : "Use only when the human explicitly invokes or explicitly requests this workflow. Do not infer or begin another workflow automatically.";
+  const description = `${label}: ${firstSentence(purpose)} ${invocationRule}`;
   const authoritativeContractPath = runtimePath(ns, sourceContract.replace(/^\.poimen\//, ""));
 
   const lines = [
@@ -35,6 +38,7 @@ export function renderPortableSkill(ctx: FrameworkContext, ns: NamespaceContext,
       heading: `${skillName} - ${workflowId}`,
       invocation: [`Codex: $${skillName}`, `Slash-command agents: /${skillName}`],
       authoritativeContractPath,
+      automaticEligible: catalogEntry.kind === "delivery",
     }),
   ];
   return renderTokens(lines.join("\n"), ns, sourceContract);

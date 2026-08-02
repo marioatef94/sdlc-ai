@@ -1,4 +1,8 @@
 # Lifecycle Templates Snapshot
+
+The canonical manifest records `lifecycle.execution_mode` and auditable
+`lifecycle.auto_run` authorization, pause, resume, completion, or cancellation state.
+Legacy manifests normalize deterministically to manual/not-requested before validation.
 > Source snapshot generated from the uploaded framework archive. Each section preserves its original relative path.
 
 ---

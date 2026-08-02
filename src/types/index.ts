@@ -225,6 +225,8 @@ export interface Deps {
   /** Output sinks. */
   out(line: string): void;
   err(line: string): void;
+  replaceLine?(line: string): void;
+  clearLine?(): void;
 }
 
 export class CliError extends Error {

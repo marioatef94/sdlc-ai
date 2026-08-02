@@ -116,6 +116,9 @@ describe("poimen config", () => {
     expect(initSkill).toContain('argument-hint: "[repo --id <repo-id> | --here] --scan <mode> [mode options]"');
     expect(initSkill).toContain("begin requirements");
     expect(initSkill).not.toContain("## MCP readiness");
+    const requirementsSkill = fs.readFileSync(path.join(r, ".claude/skills/poimen-requirements/SKILL.md"), "utf8");
+    expect(requirementsSkill).toContain('argument-hint: "[[--mode manual|auto] [request | --file <path>] | --resume | --cancel]"');
+    expect(requirementsSkill).toContain("disable-model-invocation: true");
     const initContract = fs.readFileSync(path.join(r, ".poimen/workflows/init.md"), "utf8");
     expect(initContract).toContain("repo --id <registered-repo-id>");
     expect(initContract).toContain("--feature <name>");
@@ -206,7 +209,7 @@ describe("poimen config", () => {
     const skill = fs.readFileSync(path.join(r, ".agents/skills/poimen-plan/SKILL.md"), "utf8");
     expect(skill).toContain("Codex: $poimen-plan");
     expect(skill).toContain("Slash-command agents: /poimen-plan");
-    expect(skill).toContain("Confirm this workflow was human-invoked");
+    expect(skill).toContain("Confirm this entry point was human-invoked, or load persisted task-local auto authorization");
     expect(skill).not.toContain("## MCP readiness");
     const init = fs.readFileSync(path.join(r, ".agents/skills/poimen-init/SKILL.md"), "utf8");
     expect(init).toContain("## Usage");

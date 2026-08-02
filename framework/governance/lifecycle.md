@@ -24,12 +24,14 @@ framework adoption (config → init)
   → implementation → testing → independent AI review → human review)
 ```
 
-The per-change delivery lifecycle: seven explicit AI-executed phases plus final human
-review. Every phase is invoked explicitly by a human, completes only its own phase,
-produces one artifact in `{{paths.project}}/tasks/<task-id>/`, ends with a
-phase-transition recommendation (structured block below), and **stops** — no automatic
-transition to the next phase, ever. `config` and `init` are adoption workflows, not
-repeatable task phases.
+The per-change delivery lifecycle has seven AI-executed phases plus final human review.
+Execution mode is selected only by an explicit human requirements invocation. `manual`
+is the default: every phase is separately human-invoked and stops after its own work.
+`auto` is task-local authorization for conditional continuation through the same phase
+contracts, stopping at mandatory human review or any pause condition. The authoritative
+argument, eligibility, pause, resume, cancel, and safety contract is
+`{{paths.runtime}}/governance/automatic-execution.md`. `config` and `init` are adoption
+workflows and never enter auto mode.
 
 ## Selected-repository knowledge preflight
 
@@ -69,17 +71,19 @@ Escalation guidance per phase: see `{{paths.runtime}}/governance/model-routing.m
 
 | Phase | Exit criteria (all required) | Approval to proceed |
 |---|---|---|
-| Requirements | Testable acceptance criteria; no-regression list; requirements separated from implementation ideas; traceability recorded (warning raised if missing) | Human confirms requirements |
+| Requirements | Testable acceptance criteria; no-regression list; requirements separated from implementation ideas; traceability recorded (warning raised if missing) | Manual: human confirms. Eligible auto: auditable `not-required` |
 | Analysis | Affected surface documented with evidence; knowledge validated, staleness reported; unresolved questions listed | None (feeds clarification) |
-| Clarification | All BLOCKING questions answered; assumptions explicitly approved; scope locked with in/out lists | **Human confirms scope** |
-| Plan | Every requirement covered by tasks; every task traced + has validation; rollback defined for high-risk; knowledge impact recorded; **independent readiness validation passed** (never by the plan author) | **Human approves plan** |
+| Clarification | All BLOCKING questions answered; assumptions explicitly approved; scope locked with in/out lists | Manual: **human confirms scope**. Eligible auto: auditable `not-required`; blocking/approval questions pause |
+| Plan | Every requirement covered by tasks; every task traced + has validation; rollback defined for high-risk; knowledge impact recorded; **independent readiness validation passed** (never by the plan author) | Manual: **human approves plan**. Eligible auto: auditable `not-required` |
 | Implementation | All tasks done/deferred explicitly; checks green after each task; deviations recorded; knowledge updated in-branch when required | None mid-phase (deviations excepted) |
 | Testing | Every acceptance criterion evidenced or honestly gap-classified; executed vs proposed distinguished | None (feeds review) |
 | Review | Findings resolved or explicitly accepted; no unresolved BLOCKED items | **Human review — final, mandatory** |
 
 ## Transitions
 
-- Allowed forward: each phase → next, only after exit criteria + required approval.
+- Allowed forward: each phase → next only after exit criteria, applicable approval, and
+  the automatic-execution pause policy. Manual transitions require a new human invocation;
+  eligible auto transitions require persisted task-local authorization.
 - Return to earlier phases when:
   - Analysis/clarification reveals wrong requirements → back to Requirements.
   - Planning uncovers unknown scope → back to Clarification.
@@ -116,9 +120,9 @@ review) follows this loop:
    questions and the phase's required approval. If any BLOCKING item is unanswered, the
    phase stays stopped and re-presents the outstanding items.
 
-Recording an answer in the conversation **is** how the gate is satisfied; it never removes
-a required human approval (PG-005) — obtaining the answer and the approval is the same
-conversational step, captured by the agent, never delegated back to manual file edits.
+Recording an answer in the conversation **is** how a required human gate is satisfied.
+Auto mode may mark routine requirements, scope, and plan gates `not-required` only under
+`automatic-execution.md`; it never removes a pause-required decision or final review.
 
 ## Human approval records (structured, auditable)
 
@@ -187,7 +191,18 @@ required_context: []
 required_integrations: []          # capability names from project.yaml
 required_subagents: []
 human_approval_required: true | false
+execution:
+  mode: manual | auto
+  auto_status: not-requested | running | paused | completed | cancelled
+  transition: stop | continue | pause
+  reason: ""
+  pause_conditions: []
 ```
+
+Manual phases always emit `transition: stop`. Auto phases may emit `continue` only after
+the manifest is atomically updated, exit criteria pass, and no pause condition applies.
+`pause` names the exact blocker and human action. Final human review and cancellation
+always emit `stop`.
 
 The agent adapter maps `recommended_capability` to a concrete provider/model
 (mapping: `{{paths.local}}/config.yaml`). The concrete provider/model actually used per

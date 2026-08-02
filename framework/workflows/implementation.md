@@ -22,13 +22,13 @@ recording deviations honestly; update knowledge in-branch only when the plan req
 
 ## Invocation ownership
 
-Human-invoked only; one workflow per human invocation. Never started by another
-workflow; never starts one.
+Manual mode is human-invoked and stops after this phase. Auto mode may enter only from
+persisted task-local authorization under `governance/automatic-execution.md`.
 
 ## Preconditions
 
 Lifecycle preflight passed · **readiness validation passed** and **human plan approval
-recorded** (`approvals.plan` approved) — readiness validation is re-verified from
+recorded** (`approvals.plan` approved or eligible auto `not-required`) — readiness validation is re-verified from
 `plan.md` before any code change; either missing → stop, do not implement. Works only
 on the current task.
 
@@ -102,13 +102,13 @@ recorded, not fixed · required knowledge updates made in-branch.
 
 ## Phase-transition output
 
-Structured `phase_result` block recommending `testing` with a capability profile.
-Recommendation only.
+Structured result plus execution block. Manual recommends testing and stops. Eligible
+auto persists and continues; any material deviation pauses and returns to planning.
 
 ## Stop condition
 
-Stops after recording task execution and the recommendation. Never begins the testing
-phase (its targeted checks are continuous implementation checks, not phase 6).
+Manual stops after recording task execution. Auto continues to testing only with no
+material deviation or other pause condition and after atomic persistence.
 
 ## Failure behavior
 

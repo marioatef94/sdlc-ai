@@ -22,8 +22,8 @@ conversation with the human; lock scope with explicit in/out lists.
 
 ## Invocation ownership
 
-Human-invoked only; one workflow per human invocation. Never started by another
-workflow; never starts one.
+Manual mode is human-invoked and stops after this phase. Auto mode may enter only from
+persisted task-local authorization under `governance/automatic-execution.md`.
 
 ## Preconditions
 
@@ -85,24 +85,25 @@ manifest.
 
 ## Approval gate
 
-**Human scope confirmation** — structured approval record (`approvals.scope` + the
-artifact's "Human scope confirmation" section). Scope cannot lock while any BLOCKING
-question or unapproved assumption remains.
+Manual: **human scope confirmation**. Eligible auto: auditable `not-required` with null
+approver fields. Any BLOCKING question, approval-requiring assumption, contradiction, or
+material scope change pauses and requires a real human decision before scope can lock.
 
 ## Exit criteria
 
 All BLOCKING questions answered · assumptions explicitly approved with approver ·
-contradictions resolved · locked in/out scope recorded · human scope confirmation
-recorded.
+contradictions resolved · locked in/out scope recorded · applicable human confirmation
+or eligible auto `not-required` decision recorded.
 
 ## Phase-transition output
 
-Structured `phase_result` block recommending `plan` with a capability profile.
-Recommendation only.
+Structured result plus execution block. Manual recommends plan and stops; eligible auto
+persists the transition and continues.
 
 ## Stop condition
 
-Stops after scope lock and the recommendation. Never begins planning.
+Manual stops after scope lock. Auto pauses for unresolved human decisions; otherwise
+neutral orchestration continues planning after atomic persistence.
 
 ## Failure behavior
 

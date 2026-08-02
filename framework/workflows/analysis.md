@@ -22,13 +22,14 @@ questions. Findings only — no scope lock, no design.
 
 ## Invocation ownership
 
-Human-invoked only; one workflow per human invocation. Never started by another
-workflow; never starts one.
+Manual mode is human-invoked and stops after this phase. Auto mode may enter only from
+persisted task-local authorization under `governance/automatic-execution.md`; native
+entry points remain explicit-only.
 
 ## Preconditions
 
-Lifecycle preflight passed · human-confirmed requirements exist
-(`approvals.requirements` approved). Works only on the current task.
+Lifecycle preflight passed · requirements exist and `approvals.requirements` is either
+human-approved or eligible `not-required` in auto mode. Works only on the current task.
 
 ## Inputs
 
@@ -96,11 +97,12 @@ unresolved questions listed for clarification.
 ## Phase-transition output
 
 Structured `phase_result` block recommending `clarification` with a capability profile.
-Recommendation only.
+Manual: recommendation and `stop`. Eligible auto: persist the transition and `continue`.
 
 ## Stop condition
 
-Stops after writing `analysis.md` and the recommendation. Never begins clarification.
+Manual stops after `analysis.md`. Auto pauses when policy requires human input;
+otherwise neutral orchestration continues clarification after atomic persistence.
 
 ## Failure behavior
 

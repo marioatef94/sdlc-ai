@@ -1,4 +1,9 @@
 # Guardrails Snapshot
+
+PG-001 now prohibits **unauthorized** lifecycle transitions. Manual transitions require a
+human phase invocation. Auto transitions require task-local human authorization, passed
+exit criteria, persisted state, and pause-policy evaluation; they never override another
+guardrail or external approval policy.
 > Source snapshot generated from the uploaded framework archive. Each section preserves its original relative path.
 
 ---
@@ -92,7 +97,7 @@ including a clean independent review — never substitutes for human approval.
 
 guardrails:
   - id: KG-001
-    title: No automatic lifecycle transitions
+    title: No unauthorized lifecycle transitions
     category: lifecycle
     scope: universal
     risk: high

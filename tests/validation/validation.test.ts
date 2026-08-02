@@ -213,6 +213,49 @@ describe("task guardrail references", () => {
   });
 });
 
+describe("task lifecycle execution state", () => {
+  const manifest = () => parseYaml(loadFramework().readText("templates/task-manifest.yaml")) as any;
+  const validAuto = () => {
+    const value = manifest();
+    value.lifecycle.execution_mode = "auto";
+    value.lifecycle.auto_run = {
+      status: "running", authorized_by: "human:mario",
+      authorized_at: "2026-08-01T10:00:00+02:00", source_reference: "conversation:7177",
+      paused_at_phase: null, pause_reason: null, resumed_by: null, resumed_at: null,
+    };
+    return value;
+  };
+
+  it("accepts auditable auto state and rejects impossible mode/status combinations", () => {
+    const schemas = new SchemaValidator(loadFramework());
+    expect(schemas.isValid("task-manifest.schema.json", validAuto())).toBe(true);
+    const manualRunning = manifest();
+    manualRunning.lifecycle.auto_run.status = "running";
+    expect(schemas.isValid("task-manifest.schema.json", manualRunning)).toBe(false);
+    const autoMissingActor = validAuto();
+    autoMissingActor.lifecycle.auto_run.authorized_by = null;
+    expect(schemas.isValid("task-manifest.schema.json", autoMissingActor)).toBe(false);
+    const pausedWithoutReason = validAuto();
+    pausedWithoutReason.lifecycle.auto_run.status = "paused";
+    expect(schemas.isValid("task-manifest.schema.json", pausedWithoutReason)).toBe(false);
+    const manualSkippedGate = manifest();
+    manualSkippedGate.approvals.requirements.status = "not-required";
+    manualSkippedGate.approvals.requirements.reason = "skip";
+    expect(schemas.isValid("task-manifest.schema.json", manualSkippedGate)).toBe(false);
+    const completedTooEarly = validAuto();
+    completedTooEarly.lifecycle.auto_run.status = "completed";
+    expect(schemas.isValid("task-manifest.schema.json", completedTooEarly)).toBe(false);
+  });
+
+  it("never permits final human review to become not-required automatically", () => {
+    const schemas = new SchemaValidator(loadFramework());
+    const value = validAuto();
+    value.approvals.human_review.status = "not-required";
+    value.approvals.human_review.reason = "automatic";
+    expect(schemas.isValid("task-manifest.schema.json", value)).toBe(false);
+  });
+});
+
 describe("worker context envelope", () => {
   const ctx = loadFramework();
   const validEnvelope = () => ({

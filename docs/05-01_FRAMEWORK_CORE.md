@@ -1,4 +1,11 @@
 # Framework Core Snapshot
+
+## Current lifecycle execution modes
+
+`manual` is the default and preserves one human invocation plus the established gates per
+phase. `auto` is a task-local requirements option for bounded low-risk work; it persists
+each transition, pauses under the authoritative safety policy, and always stops at final
+human review. See `framework/governance/automatic-execution.md`.
 > Source snapshot generated from the uploaded framework archive. Each section preserves its original relative path.
 
 ---
@@ -195,7 +202,8 @@ load: skill
 Seven explicit AI-executed phases plus final human review. Every phase is invoked
 explicitly by a human, completes only its own phase, produces one artifact in
 `.konovo-project/tasks/<task-id>/`, ends with a phase-transition recommendation
-(schema below), and **stops** — no automatic transition to the next phase, ever.
+(schema below). Manual mode stops after the phase; eligible auto mode conditionally
+continues only under the authoritative pause and transition policy.
 
 ```
 requirements → analysis → clarification → plan → implementation → testing → review → HUMAN REVIEW

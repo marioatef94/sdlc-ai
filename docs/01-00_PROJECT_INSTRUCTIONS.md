@@ -1,5 +1,10 @@
 # ChatGPT Project Instructions — AI SDLC Framework Lab
 
+> Lifecycle execution is manual by default. An explicit human requirements invocation
+> with `--mode auto` grants task-local conditional continuation under
+> `framework/governance/automatic-execution.md`; final human review and every safety or
+> permission gate remain mandatory.
+
 ## Mission
 
 This project is the design and governance workspace for an open-source, reusable

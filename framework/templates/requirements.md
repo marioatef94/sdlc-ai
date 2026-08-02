@@ -43,11 +43,12 @@
 
 <!-- BLOCKING / IMPORTANT / OPTIONAL — carried into clarification. -->
 
-## Human requirements confirmation (M)
+## Requirements gate (M)
 
-<!-- Structured human approval record — must agree with the manifest
+<!-- Manual: structured human approval. Eligible auto: auditable not-required with null
+     approver fields and authorization reference. Must agree with the manifest
      approvals.requirements record ({{paths.runtime}}/governance/lifecycle.md
-     "Human approval records"). Required before analysis. -->
+     "Human approval records") and automatic-execution.md before analysis. -->
 
 - Reviewer/approver:
 - Date:

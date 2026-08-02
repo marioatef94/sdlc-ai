@@ -25,6 +25,10 @@ The launcher must load it at startup; it must not copy the complete contract.
 name: "<skill-name>"
 description: ""
 disable-model-invocation: true
+
+This explicit-entry control remains enabled in both lifecycle execution modes. An auto
+task continues through provider-neutral orchestration and never by model invocation of
+another Claude skill.
 ```
 
 `<skill-name>` comes from `.poimen/workflows/catalog.yaml`. The description is the

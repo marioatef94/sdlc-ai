@@ -11,23 +11,28 @@ load: skill
 
 # Workflow contract: requirements (phase 1)
 
-Native invocation: Claude Code `/{{commands.skill_prefix}}-requirements [--file <path>]`;
-Codex `${{commands.skill_prefix}}-requirements [--file <path>]`. Lifecycle authority:
-`{{paths.runtime}}/governance/lifecycle.md`.
+Native invocation: Claude Code `/{{commands.skill_prefix}}-requirements [--mode manual|auto] [request | --file <path>]`;
+Codex `${{commands.skill_prefix}}-requirements [--mode manual|auto] [request | --file <path>]`.
+Lifecycle authorities: `{{paths.runtime}}/governance/lifecycle.md` and
+`{{paths.runtime}}/governance/automatic-execution.md`.
 
 ## Purpose
 
 Capture and normalize one request into testable acceptance criteria with traceability;
-create the task manifest and stop at human requirements confirmation.
+create the task manifest, then stop or conditionally continue according to execution mode.
 
 ## Invocation ownership
 
-Human-invoked only. Never started by another workflow and never starts analysis.
+Human-invoked entry point only. This invocation is the sole place that may select
+`--mode auto`; neutral orchestration, not native skill invocation, performs later
+authorized transitions.
 
 ## Preconditions
 
 Configured and initialized, otherwise BLOCKED. Draft knowledge warns and continues. One
-current task only. `--file` accepts exactly one source path.
+current task only. Accept zero or one `--mode`; omitted means `manual`; accepted values
+are exactly `manual | auto`. Unknown, missing-value, or duplicate mode values are
+BLOCKED before writes. Preserve exactly one request source; `--file` accepts one path.
 
 ## Inputs
 
@@ -81,23 +86,28 @@ Owns `requirements.md` and the initial `manifest.yaml`.
 
 ## Approval gate
 
-Human requirements confirmation over the resolved source, normalized requirements,
+Manual: human requirements confirmation over the resolved source, normalized requirements,
 acceptance criteria, constraints, non-regression expectations, open questions,
-provenance, and separately labeled implementation ideas.
+provenance, and separately labeled implementation ideas. Eligible auto records
+`approvals.requirements: not-required` with the authorization reference and null
+approver fields; any pause condition still requires a human.
 
 ## Exit criteria
 
 Testable acceptance criteria; non-regression list; implementation ideas separated;
 traceability/provenance recorded; resolved file source displayed when used; open
-questions carried forward; human confirmation recorded.
+questions carried forward; applicable manual approval or eligible auto `not-required`
+decision recorded; auto authorization persisted before transition.
 
 ## Phase-transition output
 
-Recommend analysis in the structured phase result. Recommendation only.
+Emit the structured result and execution block. Manual recommends analysis and stops.
+Eligible auto persists `current_phase: analysis`, then emits `continue`.
 
 ## Stop condition
 
-Stop after requirements confirmation and recommendation. Never begin analysis.
+Manual stops after confirmation and recommendation. Auto pauses on any mandatory
+condition, otherwise neutral orchestration continues analysis. Cancellation stops.
 
 ## Failure behavior
 

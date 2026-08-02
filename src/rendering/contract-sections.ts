@@ -62,6 +62,7 @@ export interface ThinWorkflowSkillOptions {
   heading: string;
   invocation: string[];
   authoritativeContractPath: string;
+  automaticEligible?: boolean;
 }
 
 /**
@@ -98,11 +99,15 @@ export function renderThinWorkflowSkillBody(
     "",
     "## Startup action",
     "",
-    "1. Confirm this workflow was human-invoked and no other lifecycle phase is being started.",
+    options.automaticEligible
+      ? "1. Confirm this entry point was human-invoked, or load persisted task-local auto authorization before a continued phase."
+      : "1. Confirm this workflow was human-invoked and no other workflow is being started.",
     "2. Load the authoritative workflow contract above.",
     "3. From that contract, resolve required context and the effective guardrail set; run every mandatory check block at its point of action.",
     "4. Verify all contract preconditions before acting. If any fails, stop and report the contract-defined failure.",
-    "5. Follow the loaded contract through its artifact and exit criteria, then stop and recommend—never start—the next suitable workflow.",
+    options.automaticEligible
+      ? "5. Follow the loaded contract through its artifact and exit criteria, then apply the authoritative execution-mode transition policy."
+      : "5. Follow the loaded contract through its artifact and exit criteria, then stop and recommend—never start—another workflow.",
     "",
     "## Critical precondition summary",
     "",
@@ -116,7 +121,9 @@ export function renderThinWorkflowSkillBody(
     "",
     getSection(contract, "Stop condition"),
     "",
-    "Stop here. Do not begin another workflow.",
+    options.automaticEligible
+      ? "In manual mode stop here. In auto mode continue only through neutral orchestration after persisted authorization and pause-policy evaluation."
+      : "Stop here. Do not begin another workflow.",
     "",
     "## Failure behavior",
     "",

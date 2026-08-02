@@ -58,7 +58,11 @@ describe("context-engineering conformance", () => {
           expect(skill).toContain("## Failure behavior");
           expect(skill).toContain("effective guardrail set");
           expect(skill).toContain("mandatory check block");
-          expect(skill).toContain("recommend—never start");
+          if (entry.kind === "delivery") {
+            expect(skill).toContain("authoritative execution-mode transition policy");
+          } else {
+            expect(skill).toContain("recommend—never start");
+          }
           expect(skill).not.toContain("## Allowed actions");
           expect(skill).not.toContain("## Prohibited actions");
           expect(skill).not.toContain("## Approval gate");

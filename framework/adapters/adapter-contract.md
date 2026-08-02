@@ -59,7 +59,8 @@ Each `.poimen/adapters/<agent-id>/adapter.yaml` describes:
 2. Official documentation sources.
 3. Root/instruction files and how neutral `AGENTS.md` reaches the agent.
 4. Skill/workflow file paths and native invocation syntax.
-5. Manual-only invocation mechanism.
+5. Explicit-entry invocation mechanism; native entry points stay non-implicit while the
+   neutral lifecycle orchestrator may continue an authorized task-local auto chain.
 6. Subagent / custom-agent paths and format.
 7. Settings and permission/sandbox mappings.
 8. MCP configuration paths and verification commands.
@@ -95,8 +96,8 @@ captured version remain machine-local.
 
 Adapters preserve, but do not redefine, neutral semantics:
 
-- lifecycle order, human invocation, approvals, and transitions:
-  `.poimen/governance/lifecycle.md`
+- lifecycle order, entry authorization, approvals, and transitions:
+  `.poimen/governance/lifecycle.md` and `.poimen/governance/automatic-execution.md`
 - safety, authority, scope, evidence, secrets, deploy/merge, and external-input rules:
   `.poimen/guardrails/core.yaml`
 - context modes and progressive loading: `.poimen/governance/context-policy.md` and

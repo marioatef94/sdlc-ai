@@ -73,13 +73,14 @@ describe("generated documentation", () => {
     expect(serialized).not.toMatch(/api[_-]?key\s*[:=]\s*["'][^"']+/i);
   });
 
-  it("keeps lifecycle order manual and human review final", () => {
+  it("keeps lifecycle order conditionally automatic and human review final", () => {
     const data = buildDocsData(root);
     expect(data.lifecycle.map((phase: any) => phase.id)).toEqual([
       "requirements", "analysis", "clarification", "plan",
       "implementation", "testing", "review", "human-review",
     ]);
-    expect(data.lifecycle.every((phase: any) => phase.automatic === false)).toBe(true);
+    expect(data.lifecycle.slice(0, -1).every((phase: any) => phase.automatic === "conditional-auto")).toBe(true);
+    expect(data.lifecycle.at(-1).automatic).toBe(false);
     expect(data.product.humanReviewFinal).toBe(true);
   });
 
@@ -125,6 +126,9 @@ describe("generated documentation", () => {
     expect(html).toContain("/poimen-init --here --scan full");
     expect(html).not.toContain("$poimen-init --here --scan full");
     expect(html).toContain("/poimen-requirements");
+    expect(html).toContain("/poimen-requirements --mode auto --file docs/request.md");
+    expect(html).toContain("Manual (default)");
+    expect(html).toContain("final human review");
     expect(html).toContain("/poimen-analysis");
     expect(html).toContain(".poimen-project/");
   });

@@ -1,5 +1,12 @@
 # Decision Log
 
+## D-034 — Task-local opt-in automatic lifecycle execution
+
+Poimen chooses task-local `--mode auto` at human requirements invocation; manual remains
+the default. This supersedes only the unconditional-transition portion of the earlier
+lifecycle decision. Auto authorization is auditable and pause-constrained and never
+authorizes deployment, merge, destructive action, production mutation, or final approval.
+
 Use this file as the canonical cross-conversation decision ledger.
 
 ## Accepted decisions

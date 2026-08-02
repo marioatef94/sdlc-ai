@@ -663,3 +663,31 @@ Legacy flat and service-oriented layouts remain readable and are never migrated
 implicitly. Migration is explicit and human-approved.
 
 This decision does not change lifecycle order or human approval gates.
+
+## D-034 — Task-local opt-in automatic lifecycle execution
+
+```yaml
+id: D-034
+category: lifecycle
+type: behavioral
+status: approved
+date: 2026-08-01
+supersedes: D-001 unconditional-transition portion only
+implementation_status: implemented
+```
+
+**Current state:** Every lifecycle phase requires human invocation and selected human
+approval gates. **Problem:** Small, bounded work incurs repeated invocation and routine
+approval friction. **Options:** (1) keep manual-only, (2) add a global project automatic
+mode, or (3) select a task-local opt-in mode at requirements invocation.
+
+**Decision:** Choose task-local `--mode auto`; the default remains `manual`. Automatic
+authorization is task-scoped, auditable, risk- and pause-policy constrained, and never
+authorizes deployment, merge, destructive actions, production mutation, or final
+approval. Native phase entry points remain explicit-only. Manual behavior remains
+backward-compatible.
+
+**Consequences and trade-offs:** Eligible low-risk work has less routine friction and
+less intermediate human inspection. More responsibility therefore rests on honest risk
+classification, pause logic, independent readiness/review, persisted state, and evidence
+integrity. Final human review is unchanged and mandatory.

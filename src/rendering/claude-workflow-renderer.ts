@@ -38,7 +38,9 @@ export function renderClaudeSkill(ctx: FrameworkContext, ns: NamespaceContext, s
     ...(workflowId === "init"
       ? ['argument-hint: "[repo --id <repo-id> | --here] --scan <mode> [mode options]"']
       : workflowId === "requirements"
-        ? ['argument-hint: "[request | --file <path>]"']
+        ? ['argument-hint: "[[--mode manual|auto] [request | --file <path>] | --resume | --cancel]"']
+      : catalogEntry.kind === "delivery"
+        ? ['argument-hint: "[--resume | --cancel]"']
       : workflowId === "knowledge-approve"
         ? ['argument-hint: "[repo --id <repo-id> | --here]"']
         : []),
@@ -49,6 +51,7 @@ export function renderClaudeSkill(ctx: FrameworkContext, ns: NamespaceContext, s
       heading: `/${skillName} — ${workflowId}`,
       invocation: [`/${skillName}`],
       authoritativeContractPath,
+      automaticEligible: catalogEntry.kind === "delivery",
     }),
   ];
   return renderTokens(lines.join("\n"), ns, sourceContract);

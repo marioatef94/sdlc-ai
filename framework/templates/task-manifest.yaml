@@ -46,6 +46,16 @@ risk:
 lifecycle:
   current_phase: ""                 # requirements | analysis | clarification | plan |
                                     # implementation | testing | review | human-review | done
+  execution_mode: manual            # manual | auto
+  auto_run:
+    status: not-requested            # not-requested | running | paused | completed | cancelled
+    authorized_by: null              # initiating human; never an AI identity
+    authorized_at: null              # ISO-8601 timestamp with timezone
+    source_reference: null           # conversation/request reference
+    paused_at_phase: null
+    pause_reason: null
+    resumed_by: null                 # resuming human; never an AI identity
+    resumed_at: null                 # ISO-8601 timestamp with timezone
 
 phases:
   # Phase status: pending | passed | failed | conditionally-passed | waived-by-human

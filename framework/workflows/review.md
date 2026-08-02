@@ -23,8 +23,9 @@ producing a decision-ready record for the final human review. The AI verdict is 
 
 ## Invocation ownership
 
-Human-invoked only; one workflow per human invocation. Never started by another
-workflow; never starts one.
+Manual mode is human-invoked. Auto mode may enter only from persisted task-local
+authorization and must still use fresh/independent context. Native entry points remain
+explicit-only.
 
 ## Preconditions
 
@@ -100,12 +101,12 @@ questions · no unresolved BLOCKED items hidden · verdict recorded
 
 ## Phase-transition output
 
-Structured `phase_result` block recommending **human review** (outside AI control).
-Recommendation only.
+Structured result plus execution block naming **human review**. Set auto status to
+`completed`, transition to `stop`, and leave `approvals.human_review` pending.
 
 ## Stop condition
 
-Stops after `review.md` and the recommendation. Human review and merge remain human
+Always stops after `review.md` and the recommendation. Human review and merge remain human
 actions; after behavior-affecting changes the cycle is implementation → re-test →
 re-review → human review.
 

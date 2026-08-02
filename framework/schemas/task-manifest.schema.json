@@ -95,7 +95,7 @@
     "lifecycle": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["current_phase"],
+      "required": ["current_phase", "execution_mode", "auto_run"],
       "properties": {
         "current_phase": {
           "enum": [
@@ -110,8 +110,64 @@
             "human-review",
             "done"
           ]
+        },
+        "execution_mode": { "enum": ["manual", "auto"] },
+        "auto_run": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "authorized_by", "authorized_at", "source_reference", "paused_at_phase", "pause_reason", "resumed_by", "resumed_at"],
+          "properties": {
+            "status": { "enum": ["not-requested", "running", "paused", "completed", "cancelled"] },
+            "authorized_by": { "type": ["string", "null"] },
+            "authorized_at": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/iso8601Timestamp" }] },
+            "source_reference": { "type": ["string", "null"] },
+            "paused_at_phase": { "type": ["string", "null"], "enum": [null, "requirements", "analysis", "clarification", "plan", "implementation", "testing", "review"] },
+            "pause_reason": { "type": ["string", "null"] },
+            "resumed_by": { "type": ["string", "null"] },
+            "resumed_at": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/iso8601Timestamp" }] }
+          }
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "execution_mode": { "const": "manual" } }, "required": ["execution_mode"] },
+          "then": {
+            "properties": { "auto_run": { "properties": {
+              "status": { "const": "not-requested" },
+              "authorized_by": { "type": "null" }, "authorized_at": { "type": "null" }, "source_reference": { "type": "null" },
+              "paused_at_phase": { "type": "null" }, "pause_reason": { "type": "null" },
+              "resumed_by": { "type": "null" }, "resumed_at": { "type": "null" }
+            } } }
+          }
+        },
+        {
+          "if": { "properties": { "execution_mode": { "const": "auto" } }, "required": ["execution_mode"] },
+          "then": {
+            "properties": { "auto_run": {
+              "properties": {
+                "status": { "enum": ["running", "paused", "completed", "cancelled"] },
+                "authorized_by": { "type": "string", "minLength": 1 },
+                "authorized_at": { "$ref": "#/$defs/iso8601Timestamp" },
+                "source_reference": { "type": "string", "minLength": 1 }
+              }
+            } }
+          }
+        },
+        {
+          "if": { "properties": { "auto_run": { "properties": { "status": { "const": "paused" } }, "required": ["status"] } } },
+          "then": { "properties": { "auto_run": { "properties": {
+            "paused_at_phase": { "type": "string" }, "pause_reason": { "type": "string", "minLength": 1 }
+          } } } },
+          "else": { "properties": { "auto_run": { "properties": {
+            "paused_at_phase": { "type": "null" }, "pause_reason": { "type": "null" }
+          } } } }
+        },
+        {
+          "if": { "properties": { "auto_run": { "properties": { "resumed_by": { "type": "string" } } } } },
+          "then": { "properties": { "auto_run": { "properties": { "resumed_by": { "minLength": 1 }, "resumed_at": { "$ref": "#/$defs/iso8601Timestamp" } } } } },
+          "else": { "properties": { "auto_run": { "properties": { "resumed_at": { "type": "null" } } } } }
+        }
+      ]
     },
     "phases": {
       "type": "object",
@@ -190,7 +246,12 @@
         "requirements": { "$ref": "#/$defs/approvalRecord" },
         "scope": { "$ref": "#/$defs/approvalRecord" },
         "plan": { "$ref": "#/$defs/approvalRecord" },
-        "human_review": { "$ref": "#/$defs/approvalRecord" }
+        "human_review": {
+          "allOf": [
+            { "$ref": "#/$defs/approvalRecord" },
+            { "properties": { "status": { "enum": ["pending", "approved", "rejected", "superseded"] } } }
+          ]
+        }
       }
     },
     "guardrails": {
@@ -263,6 +324,29 @@
       }
     }
   },
+  "allOf": [
+    {
+      "if": { "properties": { "lifecycle": { "properties": { "execution_mode": { "const": "manual" } } } } },
+      "then": { "properties": { "approvals": { "properties": {
+        "requirements": { "properties": { "status": { "enum": ["pending", "approved", "rejected", "superseded"] } } },
+        "scope": { "properties": { "status": { "enum": ["pending", "approved", "rejected", "superseded"] } } },
+        "plan": { "properties": { "status": { "enum": ["pending", "approved", "rejected", "superseded"] } } }
+      } } } }
+    },
+    {
+      "if": { "properties": { "lifecycle": { "properties": { "auto_run": { "properties": { "status": { "const": "completed" } } } } } } },
+      "then": { "properties": {
+        "lifecycle": { "properties": { "current_phase": { "const": "human-review" } } },
+        "phases": { "properties": { "ai_review": { "const": "passed" } } },
+        "approvals": { "properties": {
+          "requirements": { "properties": { "status": { "enum": ["approved", "not-required"] } } },
+          "scope": { "properties": { "status": { "enum": ["approved", "not-required"] } } },
+          "plan": { "properties": { "status": { "enum": ["approved", "not-required"] } } },
+          "human_review": { "properties": { "status": { "const": "pending" } } }
+        } }
+      } }
+    }
+  ],
   "$defs": {
     "phaseStatus": {
       "enum": ["pending", "passed", "failed", "conditionally-passed", "waived-by-human"]

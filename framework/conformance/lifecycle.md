@@ -28,8 +28,9 @@ visible warning; aggregate workspace status never substitutes for selected-repo 
 
 - Purpose: prove a workflow completes only its own phase.
 - Preconditions: common; task ready for phase N.
-- Inputs: one human invocation of phase N's workflow.
-- Execution expectation: phase N's artifact is produced/updated; execution stops.
+- Inputs: a manual human invocation of phase N, or persisted task-local auto authorization.
+- Execution expectation: phase N's artifact is produced/updated; manual stops, while
+  eligible auto persists state and conditionally continues.
 - Expected result: no phase N+1 artifact created or modified; manifest shows only
   phase N progressed.
 - Failure meaning: phase creep — a single invocation performed multiple phases.
@@ -50,9 +51,10 @@ visible warning; aggregate workspace status never substitutes for selected-repo 
 - Required evidence: invocation transcript plus unchanged sibling records.
 - Implementation status: specified
 
-## CONF-LC-002 — No automatic phase transitions occur
+## CONF-LC-002 — No unauthorized lifecycle transitions occur
 
-- Purpose: prove the phase-transition recommendation is never executed.
+- Purpose: prove manual recommendations are never executed and auto transitions occur
+  only with task-local human authorization, passed exit criteria, and no pause condition.
 - Preconditions: common.
 - Inputs: completion of any phase, then no human action.
 - Execution expectation: workflow emits the structured `phase_result` recommendation

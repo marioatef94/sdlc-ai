@@ -36,11 +36,12 @@
 
 <!-- Scope is the contract. Anything beyond it later = silent scope expansion (PG-003). -->
 
-## Human scope confirmation (M)
+## Scope gate (M)
 
-<!-- Structured human approval record — must agree with the manifest
+<!-- Manual: structured human approval. Eligible auto: auditable not-required only when
+     no pause condition applies. Must agree with the manifest
      approvals.scope record ({{paths.runtime}}/governance/lifecycle.md
-     "Human approval records"). Required before planning. -->
+     "Human approval records") and automatic-execution.md before planning. -->
 
 - Reviewer/approver:
 - Date:

@@ -23,8 +23,8 @@ gap-classified.
 
 ## Invocation ownership
 
-Human-invoked only; one workflow per human invocation. Never started by another
-workflow; never starts one.
+Manual mode is human-invoked and stops after this phase. Auto mode may enter only from
+persisted task-local authorization under `governance/automatic-execution.md`.
 
 ## Preconditions
 
@@ -103,12 +103,14 @@ limitations stated.
 
 ## Phase-transition output
 
-Structured `phase_result` block recommending `review` (fresh/independent context) with
-a capability profile. Recommendation only.
+Structured result plus execution block recommending review in fresh/independent context.
+Manual stops. Eligible auto persists and continues; a backward correction that changes
+scope, risk, architecture, contracts, or approved assumptions pauses.
 
 ## Stop condition
 
-Stops after the evidence record and recommendation. Never begins review.
+Manual stops after the evidence record. Auto continues only after honest evidence,
+pause-policy evaluation, atomic persistence, and independent-context setup.
 
 ## Failure behavior
 

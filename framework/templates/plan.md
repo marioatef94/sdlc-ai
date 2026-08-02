@@ -60,11 +60,13 @@ consistency · cross-repo impact recorded · no unapproved assumptions · rollba
 for high-risk · test/evidence expectations per task · knowledge impact recorded ·
 no scope expansion.
 
-## Human plan approval (M)
+## Plan gate (M)
 
-<!-- Structured human approval record — must agree with the manifest
+<!-- Readiness validation always passes first. Manual: structured human approval.
+     Eligible low-risk auto: auditable not-required only when no pause condition applies.
+     Must agree with the manifest
      approvals.plan record ({{paths.runtime}}/governance/lifecycle.md
-     "Human approval records"). Required before implementation. -->
+     "Human approval records") and automatic-execution.md before implementation. -->
 
 - Reviewer/approver:
 - Date:

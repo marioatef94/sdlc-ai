@@ -22,13 +22,13 @@ approval.
 
 ## Invocation ownership
 
-Human-invoked only; one workflow per human invocation. Never started by another
-workflow; never starts one.
+Manual mode is human-invoked and stops after this phase. Auto mode may enter only from
+persisted task-local authorization under `governance/automatic-execution.md`.
 
 ## Preconditions
 
-Lifecycle preflight passed · scope locked (`approvals.scope` approved). Works only on
-the current task.
+Lifecycle preflight passed · scope locked (`approvals.scope` approved or eligible auto
+`not-required`). Works only on the current task.
 
 ## Inputs
 
@@ -87,9 +87,10 @@ Owns `plan.md`; records readiness validation and the plan approval in the manife
 
 ## Approval gate
 
-Two gates, in order: **independent readiness validation** (worker verdict recorded in
-`plan.md`; a failed validation blocks the approval ask) and **human plan approval** —
-structured record (`approvals.plan` + the artifact's "Human plan approval" section).
+Independent readiness validation always runs first; failed or unavailable validation
+pauses auto mode. Manual then requires human plan approval. Eligible low-risk auto mode
+records `approvals.plan: not-required` with null approver fields and the authorization
+reference. High/critical risk, material scope growth, and protected operations pause.
 
 ## Exit criteria
 
@@ -99,12 +100,13 @@ passed · human plan approval recorded.
 
 ## Phase-transition output
 
-Structured `phase_result` block recommending `implementation` (fresh session per
-context policy) with a capability profile. Recommendation only.
+Structured result plus execution block recommending implementation with the required
+fresh context. Manual stops; eligible auto persists and continues in fresh context.
 
 ## Stop condition
 
-Stops after plan approval and the recommendation. Never begins implementation.
+Manual stops after plan approval. Auto pauses on any policy condition; otherwise neutral
+orchestration continues implementation only after state persistence and fresh context.
 
 ## Failure behavior
 

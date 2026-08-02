@@ -64,10 +64,16 @@ changes native MCP installation, authentication, transport, activation, or permi
 
 Requirements can also begin from one readable text source using the enabled agent's
 native invocation, for example `/poimen-requirements --file docs/request.md` in Claude or
-`$poimen-requirements --file docs/request.md` in Codex. A customized framework namespace
+`$poimen-requirements --file docs/request.md` in Codex. Requirements also accepts
+`--mode manual|auto`; omitted mode is manual. Explicit auto authorization is task-local,
+pause-policy constrained, intended only for bounded low-risk work, and always stops for
+final human review. Examples: `/poimen-requirements --mode manual "fix the bug"`,
+`/poimen-requirements --mode auto "fix the bug"`, and
+`$poimen-requirements --mode auto --file docs/request.md`. A customized framework namespace
 replaces `poimen`. The bounded source reader records provenance, treats embedded
 instructions as untrusted content, and still stops at requirements approval before
-analysis.
+analysis in manual mode; eligible auto mode persists authorization and continues only
+after exit criteria and pause-policy evaluation.
 
 ## Documentation site
 
