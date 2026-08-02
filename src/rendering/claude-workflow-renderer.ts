@@ -24,6 +24,8 @@ export function renderClaudeSkill(ctx: FrameworkContext, ns: NamespaceContext, s
   const label =
     catalogEntry.kind === "delivery"
       ? `${ns.displayName} phase ${catalogEntry.phase} (${workflowId})`
+      : catalogEntry.kind === "outcome"
+        ? `${ns.displayName} bounded outcome (${workflowId})`
       : catalogEntry.kind === "maintenance"
         ? `${ns.displayName} project maintenance (${workflowId})`
         : `${ns.displayName} adoption (${workflowId})`;
@@ -39,6 +41,8 @@ export function renderClaudeSkill(ctx: FrameworkContext, ns: NamespaceContext, s
       ? ['argument-hint: "[repo --id <repo-id> | --here] --scan <mode> [mode options]"']
       : workflowId === "requirements"
         ? ['argument-hint: "[[--mode manual|auto] [request | --file <path>] | --resume | --cancel]"']
+      : workflowId === "goal"
+        ? ['argument-hint: "[<request> | --from-file <path> | --resume <goal-id>] [--dry-run] [--risk low|medium|high|critical]"']
       : catalogEntry.kind === "delivery"
         ? ['argument-hint: "[--resume | --cancel]"']
       : workflowId === "knowledge-approve"

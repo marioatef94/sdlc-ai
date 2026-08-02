@@ -18,6 +18,8 @@ export function renderPortableSkill(ctx: FrameworkContext, ns: NamespaceContext,
   const label =
     catalogEntry.kind === "delivery"
       ? `${ns.displayName} phase ${catalogEntry.phase} (${workflowId})`
+      : catalogEntry.kind === "outcome"
+        ? `${ns.displayName} bounded outcome (${workflowId})`
       : catalogEntry.kind === "maintenance"
         ? `${ns.displayName} project maintenance (${workflowId})`
         : `${ns.displayName} adoption (${workflowId})`;

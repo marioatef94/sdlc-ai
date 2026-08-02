@@ -236,6 +236,20 @@
         }
       }
     },
+    "goal": {
+      "type": "object",
+      "description": "Optional bounded Goal workflow policy. Absence uses the documented defaults for compatibility.",
+      "additionalProperties": false,
+      "required": ["enabled", "max_fix_cycles", "max_parallel_workers", "max_duration_minutes", "require_independent_review", "committed_artifacts"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "max_fix_cycles": { "type": "integer", "minimum": 0, "maximum": 10 },
+        "max_parallel_workers": { "type": "integer", "minimum": 1, "maximum": 8 },
+        "max_duration_minutes": { "type": "integer", "minimum": 1, "maximum": 480 },
+        "require_independent_review": { "type": "boolean" },
+        "committed_artifacts": { "type": "boolean" }
+      }
+    },
     "environment_policy": {
       "type": "object",
       "description": "Policy classes only — never account IDs, environment identifiers, endpoints, or credentials.",

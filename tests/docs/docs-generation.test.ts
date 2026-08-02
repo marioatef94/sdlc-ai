@@ -82,6 +82,8 @@ describe("generated documentation", () => {
     expect(data.lifecycle.slice(0, -1).every((phase: any) => phase.automatic === "conditional-auto")).toBe(true);
     expect(data.lifecycle.at(-1).automatic).toBe(false);
     expect(data.product.humanReviewFinal).toBe(true);
+    expect(data.lifecycle.some((phase: any) => phase.id === "goal")).toBe(false);
+    expect(data.workflows.find((workflow: any) => workflow.id === "goal").kind).toBe("outcome");
   });
 
   it("uses analysis as the canonical workflow command across agents", () => {
@@ -117,6 +119,10 @@ describe("generated documentation", () => {
     expect(html).not.toContain("Run the requirements command shown in Start the Lifecycle");
     expect(html).toContain('id="supported-agents"');
     expect(html).toContain('data-namespace-command="tasks"');
+    expect(html).toContain('id="goal"');
+    expect(html).toContain('data-namespace-command="goal"');
+    expect(html).toContain("focused delivery outside the lifecycle");
+    expect(html).toContain("--resume GOAL-YYYY-NNN");
     expect(html).toContain("Lifecycle parity");
     expect(html).toContain('class="copy-button icon-only"');
   });

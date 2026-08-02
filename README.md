@@ -75,6 +75,22 @@ instructions as untrusted content, and still stops at requirements approval befo
 analysis in manual mode; eligible auto mode persists authorization and continues only
 after exit criteria and pause-policy evaluation.
 
+## Goal workflow
+
+Goal delivers one focused, measurable repository outcome outside the formal lifecycle.
+Invoke `/poimen-goal "fix the parser regression"` in slash-command agents or
+`$poimen-goal "fix the parser regression"` in Codex; a custom namespace replaces
+`poimen`. It also supports `--from-file <path>`, `--dry-run`,
+`--resume GOAL-YYYY-NNN`, and `--risk low|medium|high|critical`.
+
+Goal is distinct from lifecycle auto mode. It owns separate
+`.poimen-project/goals/<goal-id>/goal.md` and `result.md` artifacts and never creates,
+advances, or completes lifecycle state. A suitability gate clarifies ambiguous work,
+recommends requirements for broad or high-risk work, and prohibits deployment, merge,
+push, publication, destructive external actions, credential changes, and secret writes.
+Completion requires explicit criteria evidence, bounded scope, guardrail compliance,
+honest validation grading, and configured independent review from a distinct context.
+
 ## Documentation site
 
 The generated static documentation site is available at `docs/index.html`. It derives

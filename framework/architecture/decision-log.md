@@ -715,3 +715,30 @@ sufficient for direct implementation of a small change. Implementation owns effe
 selection, dependency resolution, execution batches, outcome states, deviations,
 evidence, and complete-versus-partial plan reporting. Detailed executable units are not
 duplicated in Plan.
+
+## D-036 — Agent-native bounded Goal workflow outside the lifecycle
+
+```yaml
+id: D-036
+category: workflow
+type: structural
+status: approved
+date: 2026-08-02
+implementation_status: implemented
+```
+
+Poimen adds an explicitly human-invoked Goal workflow for one focused, measurable
+repository outcome. Goal is an `outcome` workflow kind, not an adoption or delivery
+phase, and is excluded from lifecycle ordering and automatic continuation. It owns
+separate project Goal/result artifacts and a resumable state machine; it never mutates
+task manifests, phase approvals, or lifecycle completion.
+
+Suitability is explicit: eligible, clarification required, lifecycle recommended, or
+prohibited. Project policy bounds fix cycles, parallel workers, duration, independent
+review, and artifact tracking. A supplied risk is a floor, never evidence for lowering
+observed risk. Completion requires criterion-level evidence, guardrail satisfaction,
+bounded scope, honest validation grading, and genuinely separate review when configured.
+Escalation may create a draft requirements seed but cannot invoke requirements.
+
+This design accepts additional artifact and review overhead in exchange for auditability
+and a hard boundary against using a convenience workflow to bypass lifecycle authority.

@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://poimen.dev/schemas/goal-result.schema.json",
+  "title": "Poimen bounded Goal result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "goal_id", "final_status", "completion_criteria_results", "changes_made", "files_changed", "validation_executed", "validation_grade", "limitation_acceptance", "independent_review", "remaining_limitations", "deferred_or_excluded_observations", "stop_reason", "human_review", "unsatisfied_guardrails", "unfinished_scope", "scope_expanded", "budget_stop_reason", "external_actions_performed"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "goal_id": { "type": "string", "pattern": "^GOAL-[0-9]{4}-[0-9]{3}$" },
+    "final_status": { "$ref": "goal.schema.json#/$defs/status" },
+    "completion_criteria_results": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["id", "result", "evidence"], "properties": { "id": { "type": "string", "pattern": "^GC-[0-9]{3}$" }, "result": { "enum": ["passed", "failed", "accepted_limitation"] }, "evidence": { "type": "string", "minLength": 1 } } } },
+    "changes_made": { "$ref": "#/$defs/strings" },
+    "files_changed": { "$ref": "#/$defs/strings" },
+    "validation_executed": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["command", "result", "evidence"], "properties": { "command": { "type": "string", "minLength": 1 }, "result": { "enum": ["passed", "failed", "unavailable"] }, "evidence": { "type": "string", "minLength": 1 } } } },
+    "validation_grade": { "enum": ["verified", "partial", "unverified", "blocked"] },
+    "limitation_acceptance": { "oneOf": [{ "type": "null" }, { "type": "object", "additionalProperties": false, "required": ["accepted_by", "accepted_at", "reason"], "properties": { "accepted_by": { "type": "string", "minLength": 1 }, "accepted_at": { "type": "string", "format": "date-time" }, "reason": { "type": "string", "minLength": 1 } } }] },
+    "independent_review": { "type": "object", "additionalProperties": false, "required": ["required", "status", "reviewer_context", "implementation_context", "blocking_findings", "findings", "corrections"], "properties": { "required": { "type": "boolean" }, "status": { "enum": ["passed", "blocked", "unavailable"] }, "reviewer_context": { "type": ["string", "null"] }, "implementation_context": { "type": "string", "minLength": 1 }, "blocking_findings": { "$ref": "#/$defs/strings" }, "findings": { "$ref": "#/$defs/strings" }, "corrections": { "$ref": "#/$defs/strings" } } },
+    "remaining_limitations": { "$ref": "#/$defs/strings" },
+    "deferred_or_excluded_observations": { "$ref": "#/$defs/strings" },
+    "stop_reason": { "type": "string" },
+    "human_review": { "enum": ["recommended", "required"] },
+    "unsatisfied_guardrails": { "$ref": "#/$defs/strings" },
+    "unfinished_scope": { "$ref": "#/$defs/strings" },
+    "scope_expanded": { "type": "boolean" },
+    "budget_stop_reason": { "type": ["string", "null"] },
+    "external_actions_performed": { "$ref": "#/$defs/strings", "description": "Normally empty. If an unexpected external side effect is observed, disclose it here and use a non-completed status." }
+  },
+  "$defs": { "strings": { "type": "array", "items": { "type": "string", "minLength": 1 } } },
+  "allOf": [
+    { "if": { "properties": { "final_status": { "const": "completed" } }, "required": ["final_status"] }, "then": { "properties": { "validation_grade": { "enum": ["verified", "partial"] }, "scope_expanded": { "const": false }, "unsatisfied_guardrails": { "maxItems": 0 }, "unfinished_scope": { "maxItems": 0 }, "completion_criteria_results": { "items": { "properties": { "result": { "enum": ["passed", "accepted_limitation"] } } } } } } }
+  ]
+}

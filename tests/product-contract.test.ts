@@ -156,4 +156,21 @@ describe("approved product-contract enhancements", () => {
       expect(approvals.map((entry) => entry.path).join("\n"), adapter).not.toContain("poimen-knowledge-approve");
     }
   });
+
+  it("materializes namespace-aware Goal entry points for every registered adapter", () => {
+    const root = makeRepo();
+    materializationDirs.push(root);
+    const ctx = loadFramework();
+    const ns = buildNamespaceContext("konovo");
+    expect(ctx.workflowCatalog.goal.kind).toBe("outcome");
+    expect(Object.values(ctx.workflowCatalog).filter((entry) => entry.kind === "delivery").some((entry) => entry === ctx.workflowCatalog.goal)).toBe(false);
+    for (const adapter of ["claude-code", "codex", "gemini-cli", "github-copilot", "antigravity-cli"]) {
+      const entries = planAdapterFiles(ctx, { root }, ns, loadAdapterDescriptor(ctx, adapter));
+      const generated = entries.filter((entry) => entry.path.includes("konovo-goal"));
+      expect(generated.length, adapter).toBeGreaterThan(0);
+      expect(generated.every((entry) => entry.action === "CREATE"), adapter).toBe(true);
+      expect(generated.map((entry) => entry.path).join("\n"), adapter).not.toContain("poimen-goal");
+      expect(generated.map((entry) => entry.desiredContent).join("\n"), adapter).toMatch(/outside the lifecycle|outside lifecycle|bounded outcome/i);
+    }
+  });
 });

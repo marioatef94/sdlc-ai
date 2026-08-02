@@ -82,6 +82,8 @@ schemas:
   local_config: "{{paths.runtime}}/schemas/local-config.schema.json"
   task_manifest: "{{paths.runtime}}/schemas/task-manifest.schema.json"
   tasks: "{{paths.runtime}}/schemas/tasks.schema.json"
+  goal: "{{paths.runtime}}/schemas/goal.schema.json"
+  goal_result: "{{paths.runtime}}/schemas/goal-result.schema.json"
   task_runtime: "{{paths.runtime}}/schemas/task-runtime.schema.json"
   context_envelope: "{{paths.runtime}}/schemas/context-envelope.schema.json"
   guardrail_category: "{{paths.runtime}}/schemas/guardrail-category.schema.json"
@@ -94,6 +96,7 @@ paths:
   project_root: "{{paths.project}}"
   project_knowledge: "{{paths.project}}/knowledge"
   tasks: "{{paths.project}}/tasks"
+  goals: "{{paths.project}}/goals"
   # local tier ({{paths.local}}/) — gitignored, machine-local
   local_root: "{{paths.local}}"
   local_config: "{{paths.local}}/config.yaml"

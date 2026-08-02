@@ -36,6 +36,13 @@ workflows:
     claude_invocation: "/{{commands.skill_prefix}}-knowledge-approve"
     codex_invocation: "${{commands.skill_prefix}}-knowledge-approve"
 
+  goal:
+    kind: outcome
+    contract: .poimen/workflows/goal.md
+    neutral_command: "<native-goal> [<request> | --from-file <path> | --resume <goal-id>] [--dry-run] [--risk <level>]"
+    claude_invocation: "/{{commands.skill_prefix}}-goal"
+    codex_invocation: "${{commands.skill_prefix}}-goal"
+
   requirements:
     kind: delivery
     phase: 1

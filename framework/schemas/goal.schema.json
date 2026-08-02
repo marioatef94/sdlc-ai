@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://poimen.dev/schemas/goal.schema.json",
+  "title": "Poimen bounded Goal contract",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "title", "original_request", "completion_criteria", "scope", "constraints", "risk", "suitability", "profile", "status", "selected_knowledge", "selected_guardrails", "capability_profile", "validation_expectations", "independent_review", "human_clarifications", "budget", "external_actions_excluded", "history", "dry_run"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "id": { "type": "string", "pattern": "^GOAL-[0-9]{4}-[0-9]{3}$" },
+    "title": { "type": "string", "minLength": 1 },
+    "original_request": { "type": "string", "minLength": 1 },
+    "completion_criteria": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/criterion" } },
+    "scope": { "type": "object", "additionalProperties": false, "required": ["includes", "excludes"], "properties": { "includes": { "$ref": "#/$defs/nonEmptyStrings" }, "excludes": { "$ref": "#/$defs/strings" } } },
+    "constraints": { "$ref": "#/$defs/nonEmptyStrings" },
+    "risk": { "enum": ["low", "medium", "high", "critical"] },
+    "suitability": { "enum": ["eligible", "clarification_required", "lifecycle_recommended", "prohibited"] },
+    "profile": { "enum": ["bug-fix", "refactoring", "documentation", "test-repair", "ui-correction", "dependency-maintenance", "focused-change"] },
+    "status": { "$ref": "#/$defs/status" },
+    "selected_knowledge": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["path", "reason"], "properties": { "path": { "type": "string", "minLength": 1 }, "reason": { "type": "string", "minLength": 1 } } } },
+    "selected_guardrails": { "type": "object", "additionalProperties": false, "required": ["catalog_version", "catalog_hash", "rules", "unsatisfied"], "properties": { "catalog_version": { "type": "integer", "minimum": 0 }, "catalog_hash": { "type": "string" }, "rules": { "$ref": "#/$defs/strings" }, "unsatisfied": { "$ref": "#/$defs/strings" } } },
+    "capability_profile": { "enum": ["native-workers", "custom-agents", "parent-only", "unavailable"] },
+    "validation_expectations": { "$ref": "#/$defs/nonEmptyStrings" },
+    "independent_review": { "type": "object", "additionalProperties": false, "required": ["required", "reviewer_context"], "properties": { "required": { "type": "boolean" }, "reviewer_context": { "type": ["string", "null"] } } },
+    "human_clarifications": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["question", "status"], "properties": { "question": { "type": "string", "minLength": 1 }, "status": { "enum": ["open", "answered"] }, "answer": { "type": ["string", "null"] } } } },
+    "budget": { "type": "object", "additionalProperties": false, "required": ["max_fix_cycles", "max_parallel_workers", "max_duration_minutes", "fix_cycles_used"], "properties": { "max_fix_cycles": { "type": "integer", "minimum": 0 }, "max_parallel_workers": { "type": "integer", "minimum": 1 }, "max_duration_minutes": { "type": "integer", "minimum": 1 }, "fix_cycles_used": { "type": "integer", "minimum": 0 } } },
+    "external_actions_excluded": { "$ref": "#/$defs/nonEmptyStrings" },
+    "history": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["status", "at", "reason"], "properties": { "status": { "$ref": "#/$defs/status" }, "at": { "type": "string", "format": "date-time" }, "reason": { "type": "string", "minLength": 1 }, "human_approval_reference": { "type": ["string", "null"] } } } },
+    "dry_run": { "type": "boolean" }
+  },
+  "$defs": {
+    "criterion": { "type": "object", "additionalProperties": false, "required": ["id", "criterion", "validation"], "properties": { "id": { "type": "string", "pattern": "^GC-[0-9]{3}$" }, "criterion": { "type": "string", "minLength": 1 }, "validation": { "type": "string", "minLength": 1 } } },
+    "status": { "enum": ["preparing", "in_progress", "waiting_for_human", "blocked", "completed", "cancelled", "escalated_to_lifecycle", "dry_run_completed"] },
+    "strings": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+    "nonEmptyStrings": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } }
+  },
+  "allOf": [
+    { "if": { "properties": { "dry_run": { "const": true } }, "required": ["dry_run"] }, "then": { "properties": { "status": { "enum": ["preparing", "waiting_for_human", "blocked", "cancelled", "escalated_to_lifecycle", "dry_run_completed"] } } } }
+  ]
+}

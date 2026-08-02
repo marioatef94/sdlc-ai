@@ -310,3 +310,14 @@ versus the redesigned output).
 **Affected sources**
 
 - ...
+
+## D-036 — Agent-native bounded Goal workflow outside the lifecycle
+
+**Date:** 2026-08-02
+**Status:** Accepted
+
+Goal is an explicitly human-invoked bounded outcome workflow outside the lifecycle. It
+owns separate Goal/result artifacts and never advances task lifecycle state. Suitability,
+risk, budgets, validation grades, worktree protection, resumability, and genuinely
+independent review are explicit. Broad/high-risk work is recommended for requirements;
+prohibited external actions remain prohibited. Escalation never starts requirements.

@@ -33,6 +33,14 @@ export function buildProjectConfig(ctx: FrameworkContext, ns: NamespaceContext, 
     capabilities: {}, // no integration enabled by default
     profiles: { enabled: [] }, // no profile enabled by default
     context: { mode: "knowledge-aware" }, // default context mode; human-owned once set
+    goal: {
+      enabled: true,
+      max_fix_cycles: 3,
+      max_parallel_workers: 3,
+      max_duration_minutes: 45,
+      require_independent_review: true,
+      committed_artifacts: true,
+    },
     environment_policy: {},
   };
 }

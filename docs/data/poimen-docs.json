@@ -651,6 +651,27 @@
       "source": "framework/workflows/knowledge-approve.md"
     },
     {
+      "id": "goal",
+      "title": "Goal",
+      "kind": "outcome",
+      "phase": null,
+      "invocations": {
+        "claude-code": "/poimen-goal",
+        "codex": "$poimen-goal"
+      },
+      "purpose": "Deliver one focused, verifiable repository outcome without entering or advancing the formal delivery lifecycle. Goal is suitable for bounded bug fixes, refactors, documentation changes, test repairs, UI corrections, and dependency maintenance; it is not a shortcut around requirements, scope, plan, review, deployment, or merge gates.",
+      "inputs": "See the workflow contract.",
+      "role": "Not declared.",
+      "workers": "None declared.",
+      "reads": "See the workflow contract.",
+      "writes": "See the workflow contract.",
+      "prohibited": "See the workflow contract.",
+      "approval": "No explicit gate declared.",
+      "output": "Goal exclusively owns: the configured project path/goals/<goal-id>/goal.md, conforming to configured Poimen value/schemas/goal.schema.json. the configured project path/goals/<goal-id>/result.md, conforming to configured Poimen value/schemas/goal-result.schema.json. Artifacts are tracked when goal.committed_artifacts is true, but Goal never commits, pushes, merges, deploys, or writes secrets. Each Markdown artifact contains exactly one fenced YAML document. Append status history; never erase prior human decisions or evidence. No Goal artifact belongs under the configured project path/tasks/.",
+      "stop": "Stop after persisting the terminal or paused state and a result summary. Recommend the formal requirements phase when escalation is appropriate, but never invoke it. Never transition lifecycle state as a Goal side effect.",
+      "source": "framework/workflows/goal.md"
+    },
+    {
       "id": "requirements",
       "title": "Requirements",
       "kind": "delivery",
@@ -1114,6 +1135,7 @@
         "config": "/poimen-config",
         "init": "/poimen-init",
         "knowledge-approve": "/poimen-knowledge-approve",
+        "goal": "/poimen-goal",
         "requirements": "/poimen-requirements",
         "analysis": "/poimen-analysis",
         "clarification": "/poimen-clarification",
@@ -1142,6 +1164,7 @@
         "config": "/poimen-config",
         "init": "/poimen-init",
         "knowledge-approve": "/poimen-knowledge-approve",
+        "goal": "/poimen-goal",
         "requirements": "/poimen-requirements",
         "analysis": "/poimen-analysis",
         "clarification": "/poimen-clarify",
@@ -1170,6 +1193,7 @@
         "config": "/poimen-config",
         "init": "/poimen-init",
         "knowledge-approve": "/poimen-knowledge-approve",
+        "goal": "/poimen-goal",
         "requirements": "/poimen-requirements",
         "analysis": "/poimen-analysis",
         "clarification": "/poimen-clarification",
@@ -1198,6 +1222,7 @@
         "config": "/poimen-config",
         "init": "/poimen-init",
         "knowledge-approve": "/poimen-knowledge-approve",
+        "goal": "/poimen-goal",
         "requirements": "/poimen-requirements",
         "analysis": "/poimen-analysis",
         "clarification": "/poimen-clarification",
@@ -1226,6 +1251,7 @@
         "config": "$poimen-config",
         "init": "$poimen-init",
         "knowledge-approve": "$poimen-knowledge-approve",
+        "goal": "$poimen-goal",
         "requirements": "$poimen-requirements",
         "analysis": "$poimen-analysis",
         "clarification": "$poimen-clarify",
@@ -2106,6 +2132,13 @@
       "title": "Knowledge Approve",
       "summary": "Review and, only with explicit human approval, approve the exact validated knowledge revision for exactly one configured repository, then stop.",
       "location": "#workflow-knowledge-approve"
+    },
+    {
+      "id": "Workflow:goal",
+      "type": "Workflow",
+      "title": "Goal",
+      "summary": "Deliver one focused, verifiable repository outcome without entering or advancing the formal delivery lifecycle. Goal is suitable for bounded bug fixes, refactors, documentation changes, test repairs, UI corrections, and dependency maintenan",
+      "location": "#workflow-goal"
     },
     {
       "id": "Workflow:requirements",

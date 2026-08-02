@@ -104,6 +104,15 @@ generated_files:
     conflict_strategy: report-conflict
     removal_strategy: remove-owned-file
     verification: [explicit command]
+  - path: .gemini/commands/{{commands.skill_prefix}}-goal.toml
+    owner: adapter
+    renderer: .poimen/adapters/gemini-cli/rendering/command-rendering.md
+    source_contract: .poimen/workflows/goal.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification: [explicit command, outside lifecycle]
   - path: .gemini/commands/{{commands.skill_prefix}}-requirements.toml
     owner: adapter
     renderer: .poimen/adapters/gemini-cli/rendering/command-rendering.md

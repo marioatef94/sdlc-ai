@@ -125,7 +125,7 @@ export interface LogicalMcpConnection {
 }
 
 export interface WorkflowCatalogEntry {
-  kind: "adoption" | "delivery" | "maintenance";
+  kind: "adoption" | "outcome" | "delivery" | "maintenance";
   phase?: number;
   contract: string;
   neutral_command: string;

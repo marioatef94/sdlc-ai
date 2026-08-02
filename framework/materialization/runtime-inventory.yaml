@@ -34,6 +34,8 @@ include:
   - templates/implementation.md
   - templates/testing.md
   - templates/review.md
+  - templates/goal.md
+  - templates/goal-result.md
   - templates/task-manifest.yaml
   - templates/task-runtime.yaml
   - templates/context-envelope.yaml

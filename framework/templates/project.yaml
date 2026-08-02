@@ -137,6 +137,16 @@ profiles:
 context:
   mode: knowledge-aware        # knowledge-aware | cost-optimized
 
+# Bounded Goal workflow policy. Goal is outside the delivery lifecycle and
+# never advances lifecycle state. These defaults may be made stricter by a human.
+goal:
+  enabled: true
+  max_fix_cycles: 3
+  max_parallel_workers: 3
+  max_duration_minutes: 45
+  require_independent_review: true
+  committed_artifacts: true
+
 # Environment policy — project-neutral in this reusable template. An adopting
 # project records POLICY classes only (e.g. which environment classes agents
 # may read, whether non-production deployment is ever permitted per PG-012).

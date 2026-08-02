@@ -237,3 +237,12 @@ A later full baseline review should include all of those paths.
 4. Move actual model mappings to local configuration.
 5. Upload the corrected snapshot to the ChatGPT Project.
 6. Use the project for naming, positioning, roadmap, and public-repo design.
+
+## 2026-08-02 Goal workflow addendum
+
+The current source (not the older snapshot limitations above) declares Goal as a catalog
+`outcome`, outside lifecycle phase selection. Five registered adapters derive native or
+portable Goal entry points. Namespace-aware Goal/result schemas and local semantic guards
+cover suitability, risk floors, resumable transitions, budgets, path overlap, completion
+evidence, and distinct-context review. No agent-native runtime execution is claimed by
+this addendum; local materialization and automated tests are the available evidence.

@@ -599,3 +599,47 @@ agent-native init and show repo-local output locations. Generated HTML was regen
 
 - Lifecycle order, manual phase invocation, and human approval gates were unchanged.
 - No credentials, integrations, native MCP configuration, or deployment behavior changed.
+
+---
+
+## Audit 2026-08-02 — bounded Goal workflow
+
+The workflow catalog now declares Goal as a non-lifecycle `outcome`. The neutral contract,
+project policy defaults, schemas, templates, TypeScript policy/status/completion guards,
+and generated adapter entry points share that declaration. Lifecycle construction still
+selects only `delivery` entries, so Goal cannot acquire a phase number or automatic
+transition through catalog inclusion.
+
+### Inspected and implemented evidence
+
+- The five registered adapters are Claude Code, Codex, Gemini CLI, Antigravity CLI, and
+  GitHub Copilot. Claude/Codex/Gemini receive native declarations; portable skill
+  materialization supplies the shared entry point for compatible registered adapters.
+- Adapter capabilities remain authoritative. A parent-only fallback cannot satisfy a
+  required independent review; the workflow must report that review unavailable.
+- Goal artifacts are under the namespace-aware project `goals/` path, separate from task
+  artifacts. Their schemas reject unknown fields and semantic checks add ID uniqueness,
+  placeholder, criterion, transition, and completion invariants.
+- The implementation contains no deployment, merge, push, publication, credential, or
+  external-write executor. These actions are excluded by contract and result schema.
+
+### Boundaries
+
+- Agent-native Goal execution was not invoked in an external coding-agent runtime during
+  implementation. Materialization and contract behavior are covered locally; runtime
+  availability remains adapter- and machine-dependent.
+- Goal may prepare a requirements seed only. Human invocation remains required to begin
+  the lifecycle.
+
+### Executed validation
+
+| Check | Result | Evidence |
+|---|---|---|
+| `npm ci` | EXECUTED-PASS | 94 packages installed; 95 audited; 0 vulnerabilities. |
+| `npm run build` | EXECUTED-PASS | TypeScript compiled without diagnostics. |
+| Focused Goal/product/docs tests | EXECUTED-PASS | 3 files and 32 tests passed, including both schemas and all five registered adapter materializers. |
+| `npm test` | EXECUTED-PARTIAL | Goal and related suites passed; the full repository retained two unrelated baseline failures in prompt prefix and uppercase setup-output expectations. |
+| `npm run test:package` | EXECUTED-PASS | Offline package install passed; isolated dry-run made zero writes. |
+| `npm run docs:build` | EXECUTED-PASS | Generated and validated 13 commands, 14 workflows, 5 adapters, and 8 providers. |
+| `git diff --check` | EXECUTED-PASS | No whitespace errors; Git emitted line-ending conversion notices only. |
+| lint | UNAVAILABLE | `package.json` defines no lint script. |
