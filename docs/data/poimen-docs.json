@@ -1920,29 +1920,23 @@
     {
       "id": "runtime",
       "title": "Framework/runtime",
-      "purpose": "Generated lifecycle and governance contracts.",
-      "examples": [
-        ".<namespace>/"
-      ],
-      "secrets": "Credentials prohibited."
+      "purpose": "Compact generated lifecycle, governance, schema, template, role, guardrail, and selected-adapter runtime contracts. It is not the full Poimen source repository.",
+      "suffix": "",
+      "secrets": "No credentials."
     },
     {
       "id": "project",
       "title": "Project/tracked",
-      "purpose": "Portable project intent, task artifacts, and knowledge.",
-      "examples": [
-        ".<namespace>-project/"
-      ],
-      "secrets": "Credentials prohibited."
+      "purpose": "Repo-specific configuration, knowledge, tasks, decisions, approvals, and portable policy. Intended to be committed with the repo.",
+      "suffix": "-project",
+      "secrets": "No credentials."
     },
     {
       "id": "local",
       "title": "Local/gitignored",
-      "purpose": "Machine paths, readiness, model mappings, and sanitized evidence references.",
-      "examples": [
-        ".<namespace>-local/"
-      ],
-      "secrets": "Credentials and raw native output prohibited."
+      "purpose": "Machine paths, agent availability, model mappings, non-secret connection references, verification state, and local raw evidence. Never committed.",
+      "suffix": "-local",
+      "secrets": "No credentials, tokens, passwords, or private keys."
     }
   ],
   "troubleshooting": [
@@ -2214,92 +2208,36 @@
       "id": "Supported AI coding agent:antigravity-cli",
       "type": "Supported AI coding agent",
       "title": "Antigravity CLI",
-      "summary": "google draft",
-      "location": "#adapter-antigravity-cli"
+      "summary": "Checked-in adapter declaration",
+      "location": "#supported-agents"
     },
     {
       "id": "Supported AI coding agent:claude-code",
       "type": "Supported AI coding agent",
       "title": "Claude",
-      "summary": "anthropic draft",
-      "location": "#adapter-claude-code"
+      "summary": "Checked-in adapter declaration",
+      "location": "#supported-agents"
     },
     {
       "id": "Supported AI coding agent:gemini-cli",
       "type": "Supported AI coding agent",
       "title": "Gemini CLI",
-      "summary": "google draft",
-      "location": "#adapter-gemini-cli"
+      "summary": "Checked-in adapter declaration",
+      "location": "#supported-agents"
     },
     {
       "id": "Supported AI coding agent:github-copilot",
       "type": "Supported AI coding agent",
       "title": "GitHub Copilot",
-      "summary": "github draft",
-      "location": "#adapter-github-copilot"
+      "summary": "Checked-in adapter declaration",
+      "location": "#supported-agents"
     },
     {
       "id": "Supported AI coding agent:codex",
       "type": "Supported AI coding agent",
       "title": "OpenAI Codex",
-      "summary": "openai draft",
-      "location": "#adapter-codex"
-    },
-    {
-      "id": "Provider:atlassian",
-      "type": "Provider",
-      "title": "Atlassian",
-      "summary": "issue-tracker",
-      "location": "#provider-atlassian"
-    },
-    {
-      "id": "Provider:aws",
-      "type": "Provider",
-      "title": "AWS",
-      "summary": "cloud",
-      "location": "#provider-aws"
-    },
-    {
-      "id": "Provider:azure-devops",
-      "type": "Provider",
-      "title": "Azure Boards",
-      "summary": "issue-tracker",
-      "location": "#provider-azure-devops"
-    },
-    {
-      "id": "Provider:bitbucket",
-      "type": "Provider",
-      "title": "Bitbucket",
-      "summary": "source-control",
-      "location": "#provider-bitbucket"
-    },
-    {
-      "id": "Provider:figma",
-      "type": "Provider",
-      "title": "Figma",
-      "summary": "design",
-      "location": "#provider-figma"
-    },
-    {
-      "id": "Provider:github",
-      "type": "Provider",
-      "title": "GitHub Issues",
-      "summary": "issue-tracker, source-control",
-      "location": "#provider-github"
-    },
-    {
-      "id": "Provider:gitlab",
-      "type": "Provider",
-      "title": "GitLab Issues",
-      "summary": "issue-tracker, source-control",
-      "location": "#provider-gitlab"
-    },
-    {
-      "id": "Provider:playwright",
-      "type": "Provider",
-      "title": "Playwright",
-      "summary": "browser-testing",
-      "location": "#provider-playwright"
+      "summary": "Checked-in adapter declaration",
+      "location": "#supported-agents"
     },
     {
       "id": "Worker:context-validator",
@@ -2523,42 +2461,42 @@
       "type": "Glossary",
       "title": "Adapter",
       "summary": "A declarative contract mapping neutral Poimen workflows to one AI coding agent's native surfaces.",
-      "location": "#glossary"
+      "location": "#vocabulary"
     },
     {
       "id": "Glossary:control-repo",
       "type": "Glossary",
       "title": "Control repo",
       "summary": "The workspace root that owns the portable registry and control-owned workspace knowledge.",
-      "location": "#glossary"
+      "location": "#vocabulary"
     },
     {
       "id": "Glossary:intent",
       "type": "Glossary",
       "title": "Integration intent",
       "summary": "Tracked selection and governance policy for a provider; it is separate from native configuration, authentication, and verification.",
-      "location": "#glossary"
+      "location": "#vocabulary"
     },
     {
       "id": "Glossary:namespace",
       "type": "Glossary",
       "title": "Namespace",
       "summary": "A stable lowercase identifier used in generated directories and workflow names. It does not rename the poimen executable.",
-      "location": "#glossary"
+      "location": "#vocabulary"
     },
     {
       "id": "Glossary:role",
       "type": "Glossary",
       "title": "Role",
       "summary": "Engineering responsibility and behavior for a workflow.",
-      "location": "#glossary"
+      "location": "#vocabulary"
     },
     {
       "id": "Glossary:worker",
       "type": "Glossary",
       "title": "Worker",
       "summary": "A bounded execution contract receiving a generated context envelope and returning STATUS, SUMMARY, and DETAILS.",
-      "location": "#glossary"
+      "location": "#vocabulary"
     }
   ]
 }
