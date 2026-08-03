@@ -58,6 +58,12 @@ if ([...html.matchAll(/<(?:button|a)[^>]*class="[^"]*icon-only[^"]*"[^>]*>/gi)].
 if (!html.includes('class="docs-icon"') || !html.includes('data-theme-icon="light"') || !html.includes('aria-label="Poimen repository on GitHub"')) {
   throw new Error("Shared theme, GitHub, copy, or security icons are missing.");
 }
+if (!/class="search-box"><svg class="docs-icon"/.test(html) || !/data-search-close[^>]*aria-label="Close search">\s*<svg class="docs-icon"/.test(html)) {
+  throw new Error("Search input or close icons are missing.");
+}
+if (!css.includes(".search-box > .docs-icon") || !css.includes("padding: 0.7rem 2.75rem 0.7rem 3rem")) {
+  throw new Error("Search input icon layout is missing.");
+}
 if (!css.includes('[data-theme="light"]') || !css.includes("--bg: #071018") || !css.includes("--bg: #f5f7f8")) throw new Error("Complete dark and light theme tokens are required.");
 for (const asset of [
   "assets/brand/poimen-favicon.png",

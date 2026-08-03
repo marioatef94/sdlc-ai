@@ -1224,13 +1224,28 @@ footer {
   font-size: 1.5rem;
 }
 
+.search-box {
+  position: relative;
+  display: block;
+}
+
+.search-box > .docs-icon {
+  position: absolute;
+  top: 50%;
+  left: 1rem;
+  z-index: 1;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+
 .search-box input {
   width: 100%;
   min-height: 50px;
   border: 1px solid var(--line-strong);
   border-radius: 0.65rem;
   background: var(--bg-deep);
-  padding: 0.7rem 0.9rem;
+  padding: 0.7rem 2.75rem 0.7rem 3rem;
   color: var(--text);
 }
 
@@ -2119,6 +2134,10 @@ p, li, dt, dd, th, td, label, .button, .left-nav a, .right-toc a {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--cyan) 12%, transparent), inset 0 1px rgba(255, 255, 255, 0.04);
 }
 
+.search-trigger > .docs-icon {
+  color: var(--cyan);
+}
+
 .terminal-prompt {
   position: sticky;
   top: 58px;
@@ -2447,6 +2466,10 @@ details[open] > summary::before {
   color: var(--terminal-prompt);
   font-family: var(--mono);
   content: "$ find ./docs";
+}
+
+.search-heading > .icon-button {
+  color: var(--text);
 }
 
 .terminal-boot {

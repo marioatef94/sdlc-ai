@@ -87,6 +87,8 @@ describe("generated documentation", () => {
     expect(html).toContain('class="docs-icon"');
     expect(html).toContain('data-theme-icon="light"');
     expect(html).toContain('aria-label="Poimen repository on GitHub"');
+    expect(html).toMatch(/class="search-box"><svg class="docs-icon"/);
+    expect(html).toMatch(/data-search-close[^>]*aria-label="Close search">\s*<svg class="docs-icon"/);
     expect(html).toContain("data-copy-icon");
     expect(section(html, "security")).toContain("shieldCheck".replace("shieldCheck", "docs-icon"));
     const iconOnly = [...html.matchAll(/<(?:button|a)[^>]*class="[^"]*icon-only[^"]*"[^>]*>/g)];
@@ -96,6 +98,8 @@ describe("generated documentation", () => {
     expect(css).toContain("--bg: #071018");
     expect(css).toContain("--bg: #f5f7f8");
     expect(css).toContain(".docs-icon");
+    expect(css).toContain(".search-box > .docs-icon");
+    expect(css).toContain("padding: 0.7rem 2.75rem 0.7rem 3rem");
     for (const asset of [
       "assets/brand/poimen-favicon.png",
       "assets/brand/poimen-wordmark-on-dark.png",
