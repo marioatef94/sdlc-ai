@@ -109,7 +109,9 @@ describe("poimen setup", () => {
     const project = parseYaml(fs.readFileSync(path.join(root, ".poimen-project/project.yaml"), "utf8"));
     expect(project.namespace.id).toBe("poimen"); expect(project.mode).toBe("standalone");
     expect(project.ai_agents["claude-code"].enabled).toBe(true);
-    expect(t.output.join("\n")).toContain("POIMEN"); expect(t.output.join("\n")).toContain("Poimen setup completed");
+    expect(t.output.join("\n")).not.toContain("Poimen CLI v0.1.0");
+    expect(t.output.join("\n")).not.toContain("████");
+    expect(t.output.join("\n")).toContain("Poimen setup completed");
   });
 
   it("supports workspace-root setup, a valid custom namespace, and multiple agents", async () => {

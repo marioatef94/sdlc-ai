@@ -261,6 +261,7 @@ describe("workspace-aware setup registration", () => {
       repoType: "library",
       knowledgePlacementPolicy: "control-repo-routing-only",
       enabled: false,
+      base_branch: "master",
     };
     expect(await runConfigCommand(
       root,
@@ -276,6 +277,7 @@ describe("workspace-aware setup registration", () => {
       id: "later-source",
       display_name: "Later Source",
       enabled: false,
+      base_branch: "master",
       classification: { repo_type: "library", source: "human", status: "confirmed" },
       knowledge: {
         initialization_status: "registered",
@@ -317,6 +319,7 @@ describe("workspace-aware setup registration", () => {
       repoType: "service",
       knowledgePlacementPolicy: "target-repo",
       enabled: true,
+      base_branch: "master",
     };
 
     expect(await runConfigCommand(
@@ -389,6 +392,7 @@ describe("workspace-aware setup registration", () => {
       id: "external-api",
       display_name: "External API",
       enabled: true,
+      base_branch: "master",
       classification: { repo_type: "service", source: "human", status: "confirmed" },
       knowledge: {
         initialization_status: "registered",

@@ -11,6 +11,11 @@ import { withProjectIntegrationCatalog } from "../integrations/project-catalog.j
 import { emitDataTable } from "../ui/data-table.js";
 import { repoTypeLabel } from "../ui/views/repos.js";
 import { nativeConfigCommand } from "../ui/native-handoff.js";
+import { isPlausibleBranchName } from "../workspace/repo-registration.js";
+import { serializeProjectConfig } from "../config/project-config.js";
+import { SchemaValidator } from "../validation/schema-validator.js";
+import { validateProjectMembership } from "../validation/semantic-validator.js";
+import { applyPlan } from "../materialization/executor.js";
 
 function readState(cwd: string): { ctx: FrameworkContext; project: any; local: any; ns: any } {
   const root = path.resolve(cwd);
@@ -45,6 +50,7 @@ export function runRepoListCommand(cwd: string, deps: Pick<Deps, "out">): number
       type: repoTypeLabel(repo.classification?.repo_type),
       enabled: repo.enabled === false ? "Disabled" : "Enabled",
       placement: repo.knowledge?.placement_policy ?? "target-repo",
+      base: repo.base_branch ?? project.source_control?.default_base_branch ?? "master",
       initialized: repo.knowledge?.initialization_status ?? "registered",
       binding: binding ? "Available" : "Missing",
       path: binding ?? "—",
@@ -53,11 +59,56 @@ export function runRepoListCommand(cwd: string, deps: Pick<Deps, "out">): number
     { header: "REPO ID", value: (row) => row.id },
     { header: "NAME", value: (row) => row.name },
     { header: "TYPE", value: (row) => row.type },
+    { header: "BASE", value: (row) => row.base },
     { header: "PLACEMENT", value: (row) => row.placement },
     { header: "BINDING", value: (row) => row.binding === "Available" ? `Available: ${row.path}` : "Missing" },
     { header: "STATUS", value: (row) => `${row.enabled}; ${row.initialized}` },
   ], deps.out);
   deps.out(`${repos.length} registered repo${repos.length === 1 ? "" : "s"}.`);
+  return 0;
+}
+
+export async function runRepoUpdateCommand(
+  cwd: string,
+  repoId: string,
+  baseBranch: string,
+  opts: { dryRun: boolean; yes: boolean },
+  deps: Pick<Deps, "out" | "confirm">,
+): Promise<number> {
+  const root = path.resolve(cwd);
+  const { ctx, project, ns } = readState(root);
+  const identity = readNormalizedOperatingIdentity(project);
+  if (identity?.mode !== "workspace" || identity.workspaceRole !== "root") {
+    throw new CliError("poimen repo update requires a workspace control repo.");
+  }
+  const normalizedBase = baseBranch.trim();
+  if (!isPlausibleBranchName(normalizedBase)) throw new CliError(`Invalid base branch "${baseBranch}".`);
+  const candidate = structuredClone(project);
+  const repo = candidate.workspace?.repos?.find((entry: any) => entry.id === repoId);
+  if (!repo) throw new CliError(`Repo "${repoId}" is not registered.`);
+  repo.base_branch = normalizedBase;
+  new SchemaValidator(ctx).assertValid("project.schema.json", candidate, projectPath(ns, "project.yaml"));
+  validateProjectMembership(ctx, candidate);
+  const rel = projectPath(ns, "project.yaml");
+  const current = fs.readFileSync(path.join(root, rel), "utf8");
+  const desiredContent = serializeProjectConfig(candidate);
+  if (current === desiredContent) {
+    deps.out(`Repo "${repoId}" already uses base branch "${normalizedBase}".`);
+    return 0;
+  }
+  deps.out(`Repo base branch: ${repoId} -> ${normalizedBase}`);
+  if (opts.dryRun) {
+    deps.out("Dry run: no files were changed.");
+    return 0;
+  }
+  if (!opts.yes && !await deps.confirm("Save this repo base-branch change? [y/N]")) {
+    deps.out("Configuration cancelled. No files were changed.");
+    return 1;
+  }
+  applyPlan({ root }, { entries: [{
+    path: rel, action: "UPDATE", owner: "core", reason: `repo ${repoId} base branch`, desiredContent,
+  }] });
+  deps.out(`Updated ${repoId}. Branch creation remains local and occurs only during Requirements.`);
   return 0;
 }
 

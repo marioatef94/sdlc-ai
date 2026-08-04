@@ -64,6 +64,7 @@ describe("shared workspace repo registration", () => {
       id: "source-service",
       displayName: "Source Service",
       repoType: "service",
+      baseBranch: "release",
     }]);
 
     expect(prepared.registrations[0]?.canonicalPath).toBe(fs.realpathSync.native(source));
@@ -71,6 +72,7 @@ describe("shared workspace repo registration", () => {
       id: "source-service",
       display_name: "Source Service",
       enabled: true,
+      base_branch: "release",
       classification: {
         repo_type: "service",
         source: "human",

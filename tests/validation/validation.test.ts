@@ -258,6 +258,29 @@ describe("task lifecycle execution state", () => {
     expect(schemas.isValid("task-manifest.schema.json", legacy)).toBe(true);
   });
 
+  it("accepts recorded task branches while keeping legacy manifests compatible", () => {
+    const schemas = new SchemaValidator(loadFramework());
+    const current = manifest();
+    current.source_control = {
+      branch: "IGNITE-739",
+      repositories: [{
+        repo_id: "api-service",
+        branch: "IGNITE-739",
+        base_branch: "master",
+        base_revision: "a".repeat(40),
+        outcome: "created",
+      }],
+    };
+    expect(schemas.isValid("task-manifest.schema.json", current)).toBe(true);
+
+    const legacy = manifest();
+    delete legacy.source_control;
+    expect(schemas.isValid("task-manifest.schema.json", legacy)).toBe(true);
+
+    current.source_control.repositories[0].outcome = "switched";
+    expect(schemas.isValid("task-manifest.schema.json", current)).toBe(false);
+  });
+
   it("never permits final human review to become not-required automatically", () => {
     const schemas = new SchemaValidator(loadFramework());
     const value = validAuto();

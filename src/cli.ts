@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 import { Command } from "commander";
-import { createRequire } from "node:module";
 import { runConfigCommand } from "./commands/config-command.js";
 import { runSetupCommand } from "./commands/setup-command.js";
 import { CliError, type Deps } from "./types/index.js";
 import { discoverNamespace } from "./framework/namespace-discovery.js";
 import { interactiveConfirm, stdinIsInteractive } from "./ui/confirmation.js";
 import { renderError } from "./ui/presenters/error.js";
-import { createTerminalPresentation } from "./ui/terminal.js";
+import { renderWordmark } from "./ui/brand.js";
+import { POIMEN_VERSION } from "./version.js";
 import { probeVersion } from "./utils/process-detection.js";
 import { isoNow } from "./utils/timestamps.js";
 import { interactiveIntegrationPrompts } from "./ui/integration-prompts.js";
@@ -15,11 +15,9 @@ import {
   runIntegrationListCommand,
   runIntegrationStatusCommand,
   runRepoListCommand,
+  runRepoUpdateCommand,
 } from "./commands/resource-commands.js";
 import { runKnowledgeValidateCommand } from "./commands/knowledge-command.js";
-
-const require = createRequire(import.meta.url);
-const pkg = require("../package.json") as { version: string };
 
 // A closed pipe (e.g. `poimen config --dry-run | head`) is a normal way to
 // consume long output, not a CLI failure.
@@ -55,7 +53,7 @@ const program = new Command();
 program
   .name("poimen")
   .description("Configure Poimen workspaces, AI coding agents, and repos.")
-  .version(pkg.version)
+  .version(POIMEN_VERSION)
   .showHelpAfterError();
 
 program.addHelpText("after", `
@@ -87,6 +85,15 @@ repo.command("add")
       agent: [], manageRepos: true, integration: false, manageModels: false,
       dryRun: opts.dryRun, yes: opts.yes,
     }, deps);
+  });
+repo.command("update")
+  .description("Update tracked policy for one registered repo")
+  .argument("<repo-id>")
+  .requiredOption("--base-branch <branch>", "base branch for local task branches")
+  .option("--dry-run", "preview changes without writing", false)
+  .option("--yes", "approve the reviewed configuration change", false)
+  .action(async (repoId: string, opts: { baseBranch: string; dryRun: boolean; yes: boolean }) => {
+    process.exitCode = await runRepoUpdateCommand(process.cwd(), repoId, opts.baseBranch, opts, deps);
   });
 
 const integration = program.command("integration").description("Manage project integration intent");
@@ -150,6 +157,7 @@ program
   .option("--workspace-role <role>", "workspace role: root or member")
   .option("--repo-id <id>", "stable repo identity")
   .option("--workspace-id <id>", "stable workspace identity")
+  .option("--base-branch <branch>", "default local base branch for task branches")
   .option("--manage-repos", "interactively register workspace repos", false)
   .option("--integration", "open interactive integration management", false)
   .option("--manage-models", "interactively configure machine-local model mappings", false)
@@ -162,6 +170,7 @@ program
     workspaceRole?: "root" | "member";
     repoId?: string;
     workspaceId?: string;
+    baseBranch?: string;
     manageRepos: boolean;
     integration: boolean;
     manageModels: boolean;
@@ -181,10 +190,11 @@ knowledge.command("validate")
   });
 
 function renderFirstRun(): void {
-  const terminal = createTerminalPresentation();
-  deps.out(terminal.wordmark());
-  deps.out(terminal.line("muted", "AI-assisted engineering delivery"));
-  deps.out("");
+  const wordmark = renderWordmark();
+  if (wordmark) {
+    deps.out(wordmark);
+    deps.out("");
+  }
   let configured = false;
   try {
     configured = discoverNamespace(process.cwd()).status === "configured";

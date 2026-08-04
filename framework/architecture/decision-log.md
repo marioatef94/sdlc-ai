@@ -687,6 +687,12 @@ authorizes deployment, merge, destructive actions, production mutation, or final
 approval. Native phase entry points remain explicit-only. Manual behavior remains
 backward-compatible.
 
+One Auto Mode requirements invocation owns the eligible chain. Neutral orchestration
+loads each next phase contract in the same active task without requiring another native
+command. Requirements and Analysis carry routine questions forward; Clarification asks at
+most one consolidated blocking set and otherwise continues. Routine phase boundaries are
+never pause conditions.
+
 **Consequences and trade-offs:** Eligible low-risk work has less routine friction and
 less intermediate human inspection. More responsibility therefore rests on honest risk
 classification, pause logic, independent readiness/review, persisted state, and evidence
@@ -742,3 +748,57 @@ Escalation may create a draft requirements seed but cannot invoke requirements.
 
 This design accepts additional artifact and review overhead in exchange for auditability
 and a hard boundary against using a convenience workflow to bypass lifecycle authority.
+
+## D-037 — Adaptive terminal-native Poimen wordmark
+
+```yaml
+id: D-037
+category: cli-presentation
+type: presentation
+status: approved
+date: 2026-08-03
+architecture_ref: design/CLI_DESIGN_SYSTEM.md
+implementation_status: implemented
+```
+
+Poimen uses a manually designed terminal-native product wordmark with full, compact,
+plain, and hidden variants selected from output interactivity, terminal width, Unicode
+safety, and explicit plain-output controls.
+
+The lowercase Poimen product identity remains independent of the adopter's configured
+namespace. The package version is loaded dynamically from package metadata.
+
+Poimen does not render raster/vector images in the terminal, use terminal image
+protocols, depend on FIGlet, or convert the graphical logo into dense Unicode pixels.
+
+The banner appears only for bare interactive `poimen` and interactive `poimen setup`.
+Help, version, errors, CI, redirected output, configuration operations, and
+machine-readable surfaces remain banner-free.
+
+**Trade-off:** The terminal mark is an intentional simplified interpretation of the
+graphical identity, not a pixel-perfect reproduction. This improves portability,
+readability, deterministic testing, and cross-platform behavior.
+
+## D-038 — Requirements-owned local task branches
+
+```yaml
+id: D-038
+category: lifecycle
+type: behavioral
+status: approved
+date: 2026-08-04
+implementation_status: implemented
+```
+
+Requirements resolves the complete changing-repository set and provisions one identical
+local task branch in every independent Git worktree before task artifacts or source
+changes. Jira-style IDs remain exact; other sources use a short namespace-prefixed title
+slug. Project policy defaults bases to `master`, with per-repo overrides.
+
+Provisioning is an all-target preflight and best-effort rollback transaction. Dirty
+worktrees, unavailable local/origin bases, ambiguous repo scope, invalid names, and
+unrelated collisions block without partial switches. An existing branch is reusable only
+for the matching persisted task.
+
+This decision authorizes no network or remote mutation: Requirements never fetches,
+pushes, configures tracking, publishes, creates a PR, or merges.

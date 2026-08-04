@@ -38,9 +38,11 @@ import {
 } from "../ui/repo-prompts.js";
 import {
   composeRepoRegistrations,
+  isPlausibleBranchName,
   validateWorkspaceRegistrationDocuments,
   type RepoRegistrationInput,
 } from "../workspace/repo-registration.js";
+import { serializeProjectConfig } from "../config/project-config.js";
 import {
   interactiveIntegrationPrompts,
   type IntegrationPrompts,
@@ -77,6 +79,7 @@ export interface ConfigOptions {
   workspaceRole?: "root" | "member";
   repoId?: string;
   workspaceId?: string;
+  baseBranch?: string;
   /** Open the interactive workspace repo-registration journey. */
   manageRepos?: boolean;
   /** Open the interactive integration configuration journey. */
@@ -122,7 +125,7 @@ export async function runConfigCommand(
       (promptSet, journeyDeps) => runModelManagement(cwd, opts, journeyDeps, ctxOverride, promptSet));
   }
   const mutating = opts.agent.length > 0 || opts.namespace !== undefined || opts.mode !== undefined ||
-    opts.workspaceRole !== undefined || opts.repoId !== undefined || opts.workspaceId !== undefined ||
+    opts.workspaceRole !== undefined || opts.repoId !== undefined || opts.workspaceId !== undefined || opts.baseBranch !== undefined ||
     opts.dryRun || opts.yes;
   if (!mutating) return showConfiguration(cwd, deps, ctxOverride);
   let agents = opts.agent;
@@ -430,6 +433,7 @@ async function runRepoManagement(
     deps.out(`  Local path            ${registration.canonicalPath}`);
     deps.out(`  Repo type             ${registration.input.repoType}`);
     deps.out(`  Knowledge placement   ${registration.input.knowledgePlacementPolicy}`);
+    deps.out(`  Base branch           ${registration.input.baseBranch ?? composition.project.source_control?.default_base_branch ?? "master"}`);
     deps.out(`  Enabled               ${registration.input.enabled ? "Yes" : "No"}`);
   }
   deps.out("");
@@ -648,10 +652,28 @@ export function prepareConfigurationCommand(
   ]));
   const now = deps.now();
   const plan = buildConfigPlan(ctx, target, ns, descriptors, agents, detections, now, scope);
+  if (opts.baseBranch !== undefined) applyBaseBranchOption(target, ns, plan, opts.baseBranch);
   plan.entries.push(...buildRuntimeSnapshotEntries(ctx, target, ns, scope));
   const prepared = { ctx, target, ns, scope, descriptors, detections, plan };
   validatePreparedConfiguration(prepared);
   return prepared;
+}
+
+function applyBaseBranchOption(target: TargetRepoContext, ns: NamespaceContext, plan: Plan, value: string): void {
+  const baseBranch = value.trim();
+  if (!isPlausibleBranchName(baseBranch)) throw new CliError(`Invalid base branch "${value}".`);
+  const rel = projectPath(ns, "project.yaml");
+  const entry = plan.entries.find((candidate) => candidate.path === rel);
+  if (!entry || entry.action === "CONFLICT") throw new CliError(`Configuration plan cannot update ${rel}.`);
+  const current = entry.desiredContent ?? readTextIfExists(path.join(target.root, rel));
+  if (!current) throw new CliError(`Configuration plan did not produce ${rel}.`);
+  const project = parseYaml(current) as any;
+  project.source_control = { ...(project.source_control ?? {}), default_base_branch: baseBranch };
+  const desiredContent = serializeProjectConfig(project);
+  const onDisk = readTextIfExists(path.join(target.root, rel));
+  entry.action = onDisk === desiredContent ? "NO_CHANGE" : onDisk === undefined ? "CREATE" : "UPDATE";
+  entry.reason = `source-control default base branch: ${baseBranch}`;
+  entry.desiredContent = entry.action === "NO_CHANGE" ? undefined : desiredContent;
 }
 
 export function validatePreparedConfiguration(prepared: PreparedConfiguration): void {

@@ -4,7 +4,6 @@ export type HeadingSurface = "workspace" | "agents" | "repos" | "integrations" |
 
 export interface TerminalPresentation {
   line(tone: TerminalTone, text: string): string;
-  wordmark(): string;
   symbol(kind: "success" | "warning" | "error" | "pending" | "active" | "selected"): string;
   heading(surface: HeadingSurface): string;
 }
@@ -35,17 +34,6 @@ export function createTerminalPresentation(enabled = colorsEnabled()): TerminalP
     : { success: "OK", warning: "WARN", error: "ERROR", pending: "PENDING", active: "...", selected: ">" };
   return {
     line: style,
-    wordmark: () => {
-      const art = [
-        " █╗ ██████╗  ██████╗ ██╗███╗   ███╗███████╗███╗   ██╗",
-        " ╚█╗██╔══██╗██╔═══██╗██║████╗ ████║██╔════╝████╗  ██║",
-        "  █║██████╔╝██║   ██║██║██╔████╔██║█████╗  ██╔██╗ ██║",
-        " █╔╝██╔═══╝ ██║   ██║██║██║╚██╔╝██║██╔══╝  ██║╚██╗██║",
-        " █║ ██║     ╚██████╔╝██║██║ ╚═╝ ██║███████╗██║ ╚████║",
-        " ╚╝ ╚═╝      ╚═════╝ ╚═╝╚═╝     ╚═╝╚══════╝╚═╝  ╚═══╝"
-      ].join("\n");
-      return `\n${style("brand", art)}\n\n${style("muted", "Poimen CLI v0.1.0")}\n`;
-    },
     symbol: (kind) => symbols[kind],
     heading: (surface) => {
       const text = unicode ? HEADINGS[surface].unicode : HEADINGS[surface].plain;
@@ -60,5 +48,5 @@ export function unicodeSymbolsEnabled(
   platform = process.platform,
 ): boolean {
   if (!isTty || env.POIMEN_PLAIN === "1" || env.TERM === "dumb" || env.CI) return false;
-  return platform !== "win32" || Boolean(env.WT_SESSION || env.TERM_PROGRAM);
+  return platform !== "win32" || Boolean(env.WT_SESSION || env.TERM_PROGRAM || env.MSYSTEM);
 }

@@ -29,7 +29,8 @@ recommended Tasks phase, and final human review.
 Execution mode is selected only by an explicit human requirements invocation. `manual`
 is the default: every phase is separately human-invoked and stops after its own work.
 `auto` is task-local authorization for conditional continuation through the same phase
-contracts, stopping at mandatory human review or any pause condition. The authoritative
+contracts in one active task, stopping at mandatory human review or any pause condition.
+Routine phase boundaries never require another human command. The authoritative
 argument, eligibility, pause, resume, cancel, and safety contract is
 `{{paths.runtime}}/governance/automatic-execution.md`. `config` and `init` are adoption
 workflows and never enter auto mode.
@@ -73,7 +74,7 @@ Escalation guidance per phase: see `{{paths.runtime}}/governance/model-routing.m
 
 | Phase | Exit criteria (all required) | Approval to proceed |
 |---|---|---|
-| Requirements | Testable acceptance criteria; no-regression list; requirements separated from implementation ideas; traceability recorded (warning raised if missing) | Manual: human confirms. Eligible auto: auditable `not-required` |
+| Requirements | Testable acceptance criteria; no-regression list; requirements separated from implementation ideas; traceability recorded (warning raised if missing); every changing repo on the recorded local task branch | Manual: human confirms. Eligible auto: auditable `not-required` |
 | Analysis | Affected surface documented with evidence; knowledge validated, staleness reported; unresolved questions listed | None (feeds clarification) |
 | Clarification | All BLOCKING questions answered; assumptions explicitly approved; scope locked with in/out lists | Manual: **human confirms scope**. Eligible auto: auditable `not-required`; blocking/approval questions pause |
 | Plan | Every requirement covered by stable workstreams; technical approach, architecture/contracts, affected components, risk/recovery, knowledge impact, sequence, and validation strategy recorded; sufficient for direct implementation; **independent readiness validation passed** (never by the plan author) | Manual: **human approves plan**. Eligible auto: auditable `not-required` |
@@ -86,7 +87,8 @@ Escalation guidance per phase: see `{{paths.runtime}}/governance/model-routing.m
 
 - Allowed forward: each phase → next only after exit criteria, applicable approval, and
   the automatic-execution pause policy. Manual transitions require a new human invocation;
-  eligible auto transitions require persisted task-local authorization.
+  eligible auto transitions require persisted task-local authorization and immediately
+  load the next phase contract without asking the human to invoke its native command.
 - Tasks is optional but recommended. Manual execution may invoke Tasks after Plan or
   proceed directly to Implementation. Auto runs Tasks by default and may skip it only for
   a small, sufficiently explicit plan, recording `phases.tasks: skipped` and the
@@ -101,6 +103,10 @@ Escalation guidance per phase: see `{{paths.runtime}}/governance/model-routing.m
 - A missing external work item warns and records missing traceability; it never blocks.
   Never fabricate an external work-item identifier. When no external work item exists,
   use `local-<short-slug>` as the task id.
+- Requirements provisions the same local task branch across the complete changing-repo
+  set before artifacts or source writes. This narrowly authorizes local branch refs and
+  worktree switches, not fetch, push, tracking, publication, PR creation, merge, or remote
+  mutation. Any dirty target or incomplete repo resolution blocks the whole transaction.
 
 ## Interactive question & approval resolution
 
@@ -130,6 +136,9 @@ review) follows this loop:
 Recording an answer in the conversation **is** how a required human gate is satisfied.
 Auto mode may mark routine requirements, scope, and plan gates `not-required` only under
 `automatic-execution.md`; it never removes a pause-required decision or final review.
+In Auto Mode, Requirements and Analysis carry questions to Clarification instead of
+running routine interviews. Clarification prompts only for the consolidated blocking
+set; safely carryable non-blocking items do not stop the chain.
 
 ## Human approval records (structured, auditable)
 
@@ -210,6 +219,10 @@ Manual phases always emit `transition: stop`. Auto phases may emit `continue` on
 the manifest is atomically updated, exit criteria pass, and no pause condition applies.
 `pause` names the exact blocker and human action. Final human review and cancellation
 always emit `stop`.
+
+Auto phases precede this YAML block with the complete agent-facing progress checklist
+defined in `automatic-execution.md`. The checklist is a derived presentation of the
+persisted manifest, never a substitute for it and never a second source of phase state.
 
 The agent adapter maps `recommended_capability` to a concrete provider/model
 (mapping: `{{paths.local}}/config.yaml`). The concrete provider/model actually used per

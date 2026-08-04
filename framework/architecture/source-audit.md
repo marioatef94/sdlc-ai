@@ -643,3 +643,79 @@ transition through catalog inclusion.
 | `npm run docs:build` | EXECUTED-PASS | Generated and validated 13 commands, 14 workflows, 5 adapters, and 8 providers. |
 | `git diff --check` | EXECUTED-PASS | No whitespace errors; Git emitted line-ending conversion notices only. |
 | lint | UNAVAILABLE | `package.json` defines no lint script. |
+
+---
+
+## Audit 2026-08-03 — adaptive terminal-native Poimen wordmark
+
+The CLI product banner now uses a manually designed lowercase Poimen lockup selected
+from output interactivity, detected width, Unicode safety, and explicit plain-output
+controls. Package identity is loaded once through `src/version.ts`; CLI version output,
+the wordmark, and configuration provenance reuse that metadata. The banner call sites
+remain limited to bare interactive `poimen` and interactive setup.
+
+### Executed validation
+
+| Check | Result | Evidence |
+|---|---|---|
+| Platform | EXECUTED | Microsoft Windows NT 10.0.26100.0 through PowerShell 5.1.26100.8875; Node v22.16.0. |
+| `npm run build` | EXECUTED-PASS | TypeScript compiled without diagnostics after package-metadata consolidation. |
+| Focused wordmark/setup/CLI tests | EXECUTED-PASS | 4 files and 72 tests passed: `brand.test.ts`, `progress.test.ts`, `setup.test.ts`, and `cli.test.ts`. |
+| `npm test` | EXECUTED-PARTIAL | 35 of 36 files and 375 of 376 tests passed. The unrelated existing `tests/ui/prompt-theme.test.ts` assertion still expects an empty prompt prefix but receives the existing styled sparkle. Wordmark, CLI, setup, config, namespace, documentation, lifecycle, and materialization suites passed. |
+| `npm run test:package` | EXECUTED-PASS | Offline packed install passed; isolated dry-run made zero writes. |
+| `git diff --check` | EXECUTED-PASS | No whitespace errors; Git emitted line-ending conversion notices only. |
+| Regression search | EXECUTED-PASS | No old block artwork or `Poimen CLI v0.1.0` remains in production source/design. The only FIGlet match is the design-system prohibition; old-brand literals remain only in negative tests. |
+| Package metadata search | EXECUTED-PASS | `src/version.ts` is the only `createRequire` use under `src/`; CLI version, wordmark, and CLI package info reuse its exports. |
+
+### Manual renderer inspection and unavailable environments
+
+- Direct renderer output was inspected on the Windows host for Full at 100 and 52
+  columns, Compact at 51 and 32 columns, narrow Plain, `NO_COLOR` Plain,
+  `POIMEN_PLAIN=1` Plain, non-TTY Hidden, and CI Hidden. Full output was inspected with
+  color disabled and with ANSI sequences enabled; the latter was inspected as escaped
+  output, not through a live color-capable interactive terminal.
+- Windows Terminal (`WT_SESSION`), Git Bash/MSYS (`MSYSTEM`), legacy Windows, and Linux
+  capability paths were exercised through injected deterministic renderer/unit-test
+  inputs only. Windows Terminal and Git Bash were not launched as real interactive hosts.
+- Real macOS and Linux terminals were unavailable. No real interactive-terminal or
+  cross-operating-system runtime coverage is claimed.
+
+### Boundaries
+
+- No CLI command, option, exit code, setup stage, prompt, configuration, namespace,
+  lifecycle, Goal, adapter, integration, materialization, or web-documentation branding
+  behavior was changed.
+- No raster brand asset, generated documentation artifact, deployment, commit, push,
+  merge, publication, or package release was performed by this implementation.
+
+---
+
+## Audit 2026-08-04 — automatic local task branch provisioning
+
+Requirements now resolves a task identity, branch name, changing-repository set, and
+local base refs before writing task artifacts. The implementation preflights every target
+before switching any target, creates the same non-tracking local branch independently in
+each repository, and rolls back earlier switches if a later operation fails. Project and
+per-repository base-branch configuration, repeatable Requirements repository arguments,
+task-manifest evidence, generated adapter guidance, schemas, lifecycle contracts, and
+public documentation were updated together.
+
+### Executed validation
+
+| Check | Result | Evidence |
+|---|---|---|
+| `npm run build` | EXECUTED-PASS | TypeScript compiled without diagnostics. |
+| Focused branch/config/lifecycle/schema/docs/CLI/workspace suites | EXECUTED-PASS | 9 files and 135 tests passed across the feature runs, including multi-repo preflight, origin-base resolution, collision reuse, rollback, compatibility, and generated documentation. |
+| `npm run docs:build` | EXECUTED-PASS | Deterministic documentation generated and validated with 14 commands, 14 workflows, 5 adapters, and 8 providers. |
+| `npm run test:package` | EXECUTED-PASS | Offline packed install passed; isolated dry-run made zero writes. |
+| `npm test -- --maxWorkers=2` | EXECUTED-PARTIAL | 36 of 38 files and 398 of 403 tests passed. The branch feature suites passed. One existing prompt-theme assertion and four pre-existing maintenance-authoring assertions failed outside this feature. |
+| `git diff --check` | EXECUTED-PASS | No whitespace errors; Git emitted line-ending conversion notices only. |
+
+### Boundaries
+
+- Disposable local Git repositories were used for branch mutation tests. No branch was
+  created in the active dirty worktree or in an external registered source repository.
+- No fetch, push, upstream tracking, PR creation, merge, deployment, publication, secret
+  write, or remote mutation was performed or added to this workflow.
+- Reuse authorization is derived from a matching persisted task/source/repository mapping;
+  unrelated existing local or remote branch names remain blocking collisions.

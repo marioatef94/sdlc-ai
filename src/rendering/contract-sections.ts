@@ -108,6 +108,10 @@ export function renderThinWorkflowSkillBody(
     options.automaticEligible
       ? "5. Follow the loaded contract through its artifact and exit criteria, then apply the authoritative execution-mode transition policy."
       : "5. Follow the loaded contract through its artifact and exit criteria, then stop and recommend—never start—another workflow.",
+    ...(options.automaticEligible ? [
+      "6. In Auto Mode, render the complete agent-facing progress checklist from persisted manifest phase statuses at phase start and after every transition, pause, resume, cancellation, or completion.",
+      "7. When the transition is `continue`, immediately load and execute the next phase contract in this same active task. Do not stop, ask the human to invoke the next command, or treat a native phase command as the hand-off.",
+    ] : []),
     "",
     "## Critical precondition summary",
     "",
@@ -122,7 +126,7 @@ export function renderThinWorkflowSkillBody(
     getSection(contract, "Stop condition"),
     "",
     options.automaticEligible
-      ? "In manual mode stop here. In auto mode continue only through neutral orchestration after persisted authorization and pause-policy evaluation."
+      ? "In manual mode stop here. In Auto Mode, after persisted authorization and pause-policy evaluation, a `continue` transition starts the next phase in the same active task; only a persisted pause, cancellation, or final human review returns control to the human."
       : "Stop here. Do not begin another workflow.",
     "",
     "## Failure behavior",

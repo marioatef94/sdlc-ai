@@ -7,6 +7,7 @@ import {
   parseContract,
   renderThinWorkflowSkillBody,
 } from "./contract-sections.js";
+import { MAINTENANCE_ARGUMENT_HINT } from "../workflows/maintenance-scope.js";
 
 export function renderPortableSkill(ctx: FrameworkContext, ns: NamespaceContext, sourceContract: string): string {
   const contract = parseContract(ctx.readText(sourceContract));
@@ -28,6 +29,17 @@ export function renderPortableSkill(ctx: FrameworkContext, ns: NamespaceContext,
     : "Use only when the human explicitly invokes or explicitly requests this workflow. Do not infer or begin another workflow automatically.";
   const description = `${label}: ${firstSentence(purpose)} ${invocationRule}`;
   const authoritativeContractPath = runtimePath(ns, sourceContract.replace(/^\.poimen\//, ""));
+  const invocation = workflowId === "requirements"
+    ? [
+        `Codex: $${skillName} [--mode <manual|auto>] [--repo <repo-id> ...] ["<request>" | --file <path>]`,
+        `Slash-command agents: /${skillName} [--mode <manual|auto>] [--repo <repo-id> ...] ["<request>" | --file <path>]`,
+      ]
+    : workflowId === "add-skill" || workflowId === "add-guardrail"
+      ? [
+          `Codex: $${skillName} ${MAINTENANCE_ARGUMENT_HINT}`,
+          `Slash-command agents: /${skillName} ${MAINTENANCE_ARGUMENT_HINT}`,
+        ]
+    : [`Codex: $${skillName}`, `Slash-command agents: /${skillName}`];
 
   const lines = [
     "---",
@@ -38,7 +50,7 @@ export function renderPortableSkill(ctx: FrameworkContext, ns: NamespaceContext,
     "",
     ...renderThinWorkflowSkillBody(contract, {
       heading: `${skillName} - ${workflowId}`,
-      invocation: [`Codex: $${skillName}`, `Slash-command agents: /${skillName}`],
+      invocation,
       authoritativeContractPath,
       automaticEligible: catalogEntry.kind === "delivery",
     }),

@@ -36,6 +36,8 @@ include:
   - templates/review.md
   - templates/goal.md
   - templates/goal-result.md
+  - templates/project-skills-catalog.yaml
+  - templates/project-skill.md
   - templates/task-manifest.yaml
   - templates/task-runtime.yaml
   - templates/context-envelope.yaml

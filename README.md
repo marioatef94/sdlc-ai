@@ -75,6 +75,12 @@ instructions as untrusted content, and still stops at requirements approval befo
 analysis in manual mode; eligible auto mode persists authorization and continues only
 after exit criteria and pause-policy evaluation.
 
+Requirements provisions a local task branch before writing task artifacts. A ticket such
+as `IGNITE-739` keeps that exact branch name; document and free-text requests use a short
+namespace-prefixed name such as `konovo-fix-search-icons`. In workspaces, repeat
+`--repo <repo-id>` when the changing-repo set is explicit. Every target must be clean and
+have its configured base locally or under `origin/`; Poimen never fetches or pushes.
+
 ## Goal workflow
 
 Goal delivers one focused, measurable repository outcome outside the formal lifecycle.

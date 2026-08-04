@@ -22,6 +22,17 @@ source:
   traceability_status: ""           # complete | partial | missing
   traceability_warning_raised: false
 
+# Required for newly created tasks; optional only for manifests created before automatic
+# task-branch provisioning. Branches are local and never imply push or publication.
+source_control:
+  branch: ""
+  repositories: []
+  # - repo_id: ""
+  #   branch: ""
+  #   base_branch: master
+  #   base_revision: ""              # full commit SHA
+  #   outcome: created                # created | reused
+
 repos:
   primary: ""                       # stable repo ID; explicit in workspace mode
   affected: []

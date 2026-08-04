@@ -7,6 +7,7 @@ import {
 } from "./contract-sections.js";
 import { NamespaceContext } from "../framework/namespace.js";
 import { renderTokens, runtimePath } from "../framework/paths.js";
+import { MAINTENANCE_ARGUMENT_HINT } from "../workflows/maintenance-scope.js";
 
 /**
  * Deterministic neutral-workflow → Claude skill rendering.
@@ -40,9 +41,11 @@ export function renderClaudeSkill(ctx: FrameworkContext, ns: NamespaceContext, s
     ...(workflowId === "init"
       ? ['argument-hint: "[repo --id <repo-id> | --here] --scan <mode> [mode options]"']
       : workflowId === "requirements"
-        ? ['argument-hint: "[[--mode manual|auto] [request | --file <path>] | --resume | --cancel]"']
+        ? ['argument-hint: \'[--mode <manual|auto>] [--repo <repo-id> ...] ["<request>" | --file <path>]\'']
       : workflowId === "goal"
         ? ['argument-hint: "[<request> | --from-file <path> | --resume <goal-id>] [--dry-run] [--risk low|medium|high|critical]"']
+      : workflowId === "add-skill" || workflowId === "add-guardrail"
+        ? [`argument-hint: "${MAINTENANCE_ARGUMENT_HINT}"`]
       : catalogEntry.kind === "delivery"
         ? ['argument-hint: "[--resume | --cancel]"']
       : workflowId === "knowledge-approve"

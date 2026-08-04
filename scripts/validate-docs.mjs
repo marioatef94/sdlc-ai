@@ -24,7 +24,7 @@ if (html !== expectedHtml) throw new Error("docs/index.html is stale or was edit
 
 const sectionOrder = [
   "overview", "installation", "setup-journey", "initialize-repo-knowledge", "init-outputs", "goal",
-  "lifecycle", "cli-reference", "workspaces", "knowledge-placement", "profiles-roles", "guardrails",
+  "lifecycle", "branch-provisioning", "cli-reference", "workspaces", "knowledge-placement", "profiles-roles", "skills-guardrails",
   "workers", "integrations", "state-boundaries", "security", "configuration-files", "vocabulary",
   "troubleshooting", "supported-agents",
 ];
@@ -50,6 +50,9 @@ if (/<details class="setup-step"[^>]*open/i.test(html)) throw new Error("Setup s
 if (/<script(?![^>]+src=|[^>]+type="application\/json")/i.test(html) || /<style\b/i.test(html)) throw new Error("Unexpected inline executable asset.");
 if (/<(?:script|link)[^>]+(?:src|href)="https?:/i.test(html)) throw new Error("Remote documentation asset detected.");
 if (/<native-poimen-|\{\{[^}]+\}\}|With namespace acme/i.test(html)) throw new Error("Unresolved or hardcoded namespace placeholder detected.");
+if ((html.match(/id="skills-guardrails"/g) ?? []).length !== 1 || /id="guardrails"|href="#guardrails"/.test(html)) throw new Error("Skills and Guardrails must replace the standalone Guardrails destination exactly once.");
+if (!html.includes('class="feature-cta" href="#skills-guardrails"') || !html.includes("Global is the default.")) throw new Error("Scope-aware authoring highlight or default-scope documentation is missing.");
+if (current.searchIndex.some((entry) => (entry.type === "Guardrail" || ["add-skill", "add-guardrail"].includes(entry.title?.replace(/^Workflow contract:\s*/i, ""))) && entry.location !== "#skills-guardrails")) throw new Error("Skill/guardrail search destinations are stale.");
 if (/\$ poimen repo list|id="knowledge-review"|id="adapters"|id="status-vocabulary"|id="glossary"/i.test(html)) throw new Error("Removed documentation UI remains rendered.");
 if (current.searchIndex.some((entry) => entry.type === "Provider")) throw new Error("Provider cards remain in the search index.");
 if ([...html.matchAll(/<(?:button|a)[^>]*class="[^"]*icon-only[^"]*"[^>]*>/gi)].some((match) => !/aria-label="[^"]+"/i.test(match[0]))) {

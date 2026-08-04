@@ -13,6 +13,33 @@ describe("automatic lifecycle contract", () => {
     expect(lifecycle).toContain("Manual phases always emit `transition: stop`");
   });
 
+  it("keeps Auto Mode continuous without per-phase human commands", () => {
+    expect(policy).toContain("The requirements invocation owns the complete authorized Auto Mode run");
+    expect(policy).toContain("starts that phase in the same active task");
+    expect(policy).toMatch(/it never means stop and ask the\s+human to run the next command/);
+    expect(lifecycle).toContain("Routine phase boundaries never require another human command");
+  });
+
+  it("defers routine questions and consolidates real clarification blockers", () => {
+    const requirements = ctx.readText("workflows/requirements.md");
+    const analysis = ctx.readText("workflows/analysis.md");
+    const clarification = ctx.readText("workflows/clarification.md");
+    expect(policy).toMatch(/smallest consolidated set of blocking\s+questions/);
+    expect(policy).toMatch(/Do not drip questions across\s+multiple turns/);
+    expect(requirements).toContain("do not ask routine discovery or approval questions");
+    expect(analysis).toContain("do not interview the human during routine analysis");
+    expect(clarification).toMatch(/Never drip routine questions one\s+at a time/);
+  });
+
+  it("provisions local task branches during Requirements without remote Git actions", () => {
+    const requirements = ctx.readText("workflows/requirements.md");
+    expect(requirements).toContain("## Local task branch provisioning");
+    expect(requirements).toContain("`IGNITE-739` is the exact branch name");
+    expect(requirements).toContain("Preflight every target before switching");
+    expect(requirements).toContain("Never fetch, push, publish, create a PR");
+    expect(lifecycle).toContain("same local task branch across the complete changing-repo");
+  });
+
   it("keeps blocking clarification, assumptions, risk, readiness, and deviations pausing", () => {
     for (const expected of [
       "`BLOCKING` clarification", "`ASSUMPTION_REQUIRING_APPROVAL`", "Risk is high or critical",

@@ -9,6 +9,7 @@ import { runConfigCommand } from "../src/commands/config-command.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.resolve(HERE, "..", "dist", "cli.js");
+const PACKAGE_VERSION = JSON.parse(fs.readFileSync(path.resolve(HERE, "..", "package.json"), "utf8")).version as string;
 
 function runCli(args: string[], cwd: string) {
   return spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: "utf8", timeout: 30_000 });
@@ -43,7 +44,15 @@ describe("cli surface", () => {
     expect(c.stdout).toContain("--dry-run");
     expect(c.stdout).toContain("--yes");
     expect(c.stdout).toContain("--repo-id");
+    expect(c.stdout).toContain("--base-branch");
     expect(c.stdout.toLowerCase()).not.toContain("precedence");
+
+    const repo = runCli(["repo", "--help"], os.tmpdir());
+    expect(repo.status).toBe(0);
+    expect(repo.stdout).toMatch(/^\s+update\b/m);
+    const update = runCli(["repo", "update", "--help"], os.tmpdir());
+    expect(update.status).toBe(0);
+    expect(update.stdout).toContain("--base-branch");
   });
 
   it("rejects the removed integration option", () => {
@@ -77,7 +86,19 @@ describe("cli surface", () => {
   it("poimen --version prints the documented package version", () => {
     const res = runCli(["--version"], os.tmpdir());
     expect(res.status).toBe(0);
-    expect(res.stdout.trim()).toBe("0.1.0");
+    expect(res.stdout.trim()).toBe(PACKAGE_VERSION);
+  });
+
+  it("keeps help, version, and non-TTY bare output wordmark-free", () => {
+    for (const args of [["--help"], ["--version"], []] as const) {
+      const res = runCli([...args], os.tmpdir());
+      const output = res.stdout + res.stderr;
+      expect(output).not.toContain("AI-assisted engineering delivery");
+      expect(output).not.toContain("\u001b[38;5;214m");
+      expect(output).not.toContain("╷╭───╮");
+      expect(output).not.toContain("████");
+      expect(output).not.toContain("Poimen CLI v0.1.0");
+    }
   });
 
   it("first config runs in a bare application repo containing no .poimen/** (or any Poimen path)", () => {

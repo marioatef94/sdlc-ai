@@ -24,6 +24,7 @@ import {
 import { CliError, type Deps, type FrameworkContext, type Plan } from "../types/index.js";
 import { interactiveSetupPrompts, type SetupPrompts } from "../ui/setup-prompts.js";
 import { createTerminalPresentation } from "../ui/terminal.js";
+import { renderWordmark } from "../ui/brand.js";
 import { presentAgentStatus } from "../ui/agent-status.js";
 import { createProgressPresenter } from "../ui/progress.js";
 import {
@@ -145,8 +146,11 @@ async function runSetupWizard(
   const root = path.resolve(cwd);
   const terminal = createTerminalPresentation();
   const progress = createProgressPresenter(deps);
-  deps.out(terminal.wordmark());
-  deps.out(terminal.line("muted", "AI-assisted engineering delivery"));
+  const wordmark = renderWordmark();
+  if (wordmark) {
+    deps.out(wordmark);
+    deps.out("");
+  }
   deps.out("Configure namespace, workspace, agents, repos, and optional integrations.");
   deps.out("No source code will be analyzed during setup.");
   deps.out("Nothing is written until you approve the reviewed plan.");

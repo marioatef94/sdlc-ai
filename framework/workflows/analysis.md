@@ -67,6 +67,11 @@ Answer business questions · lock scope · design solutions · modify code · mo
 permanent knowledge (staleness is *reported*, PG-010) · update the tracker · start
 clarification · deploy · merge.
 
+In Auto Mode, do not interview the human during routine analysis. Classify unresolved
+items and carry them to Clarification. Pause here only when an answer is required to
+complete Analysis safely and honestly or another mandatory pause condition already
+applies.
+
 ## Required role
 
 `repo-analyst` (`{{paths.runtime}}/roles/repo-analyst.md`).
@@ -98,6 +103,8 @@ unresolved questions listed for clarification.
 
 Structured `phase_result` block recommending `clarification` with a capability profile.
 Manual: recommendation and `stop`. Eligible auto: persist the transition and `continue`.
+Auto then loads and executes Clarification in the same active task without asking the
+human to invoke its native command.
 
 ## Stop condition
 

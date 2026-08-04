@@ -39,6 +39,11 @@ mode: standalone
 repo:
   id: poimen-project
 
+# Local task branches are created from this base unless a registered workspace repo
+# declares its own base_branch. Missing in legacy projects means master.
+source_control:
+  default_base_branch: master
+
 onboarding:
   # not-configured  → no agent selected yet (fresh clone)
   # configured      → poimen config selected at least one agent

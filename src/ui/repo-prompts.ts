@@ -26,6 +26,7 @@ export interface RepoRegistrationPrompts {
   knowledgePlacementPolicy?(initial: KnowledgePlacementPolicy): Promise<KnowledgePlacementPolicy>;
   confirmRoutingOnly?(): Promise<boolean>;
   repoEnabled?(initial: boolean): Promise<boolean>;
+  baseBranch?(initial: string): Promise<string>;
   addAnotherRepo(initial: boolean): Promise<boolean>;
 }
 
@@ -78,6 +79,12 @@ export const interactiveRepoRegistrationPrompts: RepoRegistrationPrompts = {
   repoEnabled: (initial) => confirm({
     message: question("Enable this repo"),
     default: initial,
+    theme: poimenPromptTheme,
+  }),
+  baseBranch: (initial) => input({
+    message: question("Base branch"),
+    default: initial,
+    required: true,
     theme: poimenPromptTheme,
   }),
   addAnotherRepo: (initial) => confirm({
@@ -161,5 +168,7 @@ export async function collectRepoRegistration(
     deps.out("Routing-only was not confirmed. Select the knowledge placement again.");
   }
   const enabled = await prompts.repoEnabled?.(true) ?? true;
-  return { path: configuredPath, id, displayName, repoType, knowledgePlacementPolicy, enabled };
+  const inheritedBase = project.source_control?.default_base_branch ?? "master";
+  const baseBranch = (await prompts.baseBranch?.(inheritedBase) ?? inheritedBase).trim();
+  return { path: configuredPath, id, displayName, repoType, knowledgePlacementPolicy, enabled, baseBranch };
 }

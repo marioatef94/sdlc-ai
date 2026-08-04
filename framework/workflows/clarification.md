@@ -17,8 +17,9 @@ Neutral source contract for the future clarification skill (Claude Code
 
 ## Purpose
 
-Resolve every open question, contradiction, edge case, and assumption in the phase
-conversation with the human; lock scope with explicit in/out lists.
+Classify and resolve open questions, contradictions, edge cases, and assumptions; lock
+scope with explicit in/out lists while involving the human only when mode policy requires
+a decision.
 
 ## Invocation ownership
 
@@ -34,6 +35,12 @@ task. Works only on the current task.
 
 Open questions from requirements/analysis · human answers captured in the conversation
 (authoritative for business/scope questions).
+
+In Auto Mode, evaluate the complete question set before prompting. Carry safely
+non-blocking items under the automatic-execution policy. If input is required, persist one
+pause containing the smallest consolidated set of blocking questions, their impact, and
+evidence-based recommended answers or bounded options. Never drip routine questions one
+at a time.
 
 ## Required context
 
@@ -99,6 +106,8 @@ or eligible auto `not-required` decision recorded.
 
 Structured result plus execution block. Manual recommends plan and stops; eligible auto
 persists the transition and continues.
+Auto then loads and executes Plan in the same active task without asking the human to
+invoke its native command.
 
 ## Stop condition
 

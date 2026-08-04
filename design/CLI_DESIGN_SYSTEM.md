@@ -113,26 +113,47 @@ Never depend on emoji. Detect encoding capability and fall back without failing.
 
 ## 5. Banner
 
-Show the banner only when:
+The banner is a manually designed, terminal-native interpretation of the lowercase
+Poimen product identity. It is independent of the configured framework namespace and
+loads its version dynamically from package metadata. Never use FIGlet, terminal image
+protocols, raster/vector conversion, dense Unicode pixels, or large ASCII/block-letter
+art for the product wordmark.
 
-- `poimen` is invoked without a subcommand in an interactive terminal; or
-- the user begins interactive `poimen setup`.
+Select one variant from actual output capabilities:
 
-Do not show it for:
+| Variant | Selection | Lockup |
+|---|---|---|
+| Full | Interactive Unicode-safe TTY, at least 52 columns, and every line fits | Four-line mark, lowercase `poimen`, version, and tagline |
+| Compact | Interactive Unicode-safe TTY below 52 columns when the lockup fits | `●  poimen v<version>` |
+| Plain | Unsafe Unicode, `NO_COLOR`, `POIMEN_PLAIN=1`, `TERM=dumb`, or insufficient width | ASCII-only product/version; tagline omitted before wrapping |
+| Hidden | Non-TTY, redirected output, CI, or a code path that does not own the banner | No output |
 
-- `--help`, `--version`, structured output, pipes, CI, or errors;
-- repeated `poimen config` operations.
-
-Example:
+Full form:
 
 ```text
-POIMEN
-AI-assisted engineering delivery
-
-Set up a workspace and its repos.
+╷╭───╮
+├╯   ●  poimen
+●        v<version>
+         AI-assisted engineering delivery
 ```
 
-Keep the rendered banner at most 72 columns wide. Do not use large ASCII art.
+Plain form:
+
+```text
+poimen v<version>
+AI-assisted engineering delivery
+```
+
+The main mark and product name use the terminal default foreground. Color-capable
+variants use one restrained amber accent dot and muted version/tagline text; color is
+never required for meaning. Windows Terminal (`WT_SESSION`), known terminals
+(`TERM_PROGRAM`), and Git Bash/MSYS (`MSYSTEM`) are Unicode-safe. Legacy Windows falls
+back to Plain. Every visible line must fit the detected width; never crop, wrap, or emit
+leading/trailing blank lines.
+
+Show the banner only for bare interactive `poimen` and at the beginning of interactive
+`poimen setup`. Keep `--help`, `--version`, errors, configuration/resource commands,
+structured output, pipes, redirected output, and CI banner-free.
 
 ## 6. Setup journey
 

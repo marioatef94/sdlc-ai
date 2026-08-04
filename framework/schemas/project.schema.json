@@ -20,6 +20,14 @@
   "properties": {
     "mode": { "enum": ["standalone", "workspace"] },
     "repo": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" } } },
+    "source_control": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["default_base_branch"],
+      "properties": {
+        "default_base_branch": { "type": "string", "minLength": 1, "maxLength": 255 }
+      }
+    },
     "workspace": { "type": "object", "additionalProperties": false, "required": ["id", "role"], "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" }, "role": { "enum": ["root", "member"] }, "repos": { "type": "array", "items": { "$ref": "#/$defs/workspaceRepo" } } } },
     "schema_version": {
       "type": "integer",
@@ -276,7 +284,7 @@
     "workspaceRepo": {
       "type": "object", "additionalProperties": false, "required": ["id"],
       "properties": {
-        "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" }, "display_name": { "type": "string" }, "role": { "type": "string" }, "enabled": { "type": "boolean" },
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" }, "display_name": { "type": "string" }, "role": { "type": "string" }, "enabled": { "type": "boolean" }, "base_branch": { "type": "string", "minLength": 1, "maxLength": 255 },
         "classification": { "oneOf": [{ "type": "string", "minLength": 1 }, { "type": "object", "additionalProperties": false, "required": ["source", "status"], "properties": { "repo_type": { "type": "string" }, "architecture_type": { "type": "string" }, "business_role": { "type": "string" }, "deployment_model": { "type": "string" }, "source": { "const": "human" }, "status": { "const": "confirmed" } } }] },
         "ownership": { "type": "object", "additionalProperties": false, "required": ["owner", "source", "status"], "properties": { "owner": { "type": "string", "minLength": 1 }, "source": { "const": "human" }, "status": { "const": "confirmed" } } },
         "agents": { "type": "object", "additionalProperties": false, "required": ["allowed"], "properties": { "allowed": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" } } } },

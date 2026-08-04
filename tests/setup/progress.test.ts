@@ -43,6 +43,8 @@ describe("terminal progress presentation", () => {
   it("uses a Windows-safe symbol fallback unless a UTF-8 terminal is known", () => {
     expect(unicodeSymbolsEnabled({}, true, "win32")).toBe(false);
     expect(unicodeSymbolsEnabled({ WT_SESSION: "1" }, true, "win32")).toBe(true);
+    expect(unicodeSymbolsEnabled({ MSYSTEM: "MINGW64" }, true, "win32")).toBe(true);
+    expect(unicodeSymbolsEnabled({ MSYSTEM: "MSYS" }, true, "win32")).toBe(true);
     expect(unicodeSymbolsEnabled({}, false, "linux")).toBe(false);
   });
 });

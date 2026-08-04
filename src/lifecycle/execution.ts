@@ -6,6 +6,7 @@ export type AutoRunStatus = "not-requested" | "running" | "paused" | "completed"
 export interface RequirementsInvocation {
   mode: LifecycleExecutionMode;
   source: { kind: "request"; value: string } | { kind: "file"; value: string };
+  repos: string[];
 }
 
 /** Provider-neutral argument validation used by native requirements renderers/contracts. */
@@ -13,6 +14,7 @@ export function parseRequirementsInvocation(args: readonly string[]): Requiremen
   let mode: LifecycleExecutionMode = "manual";
   let sawMode = false;
   let file: string | undefined;
+  const repos: string[] = [];
   const request: string[] = [];
 
   for (let index = 0; index < args.length; index += 1) {
@@ -29,6 +31,11 @@ export function parseRequirementsInvocation(args: readonly string[]): Requiremen
       const selected = args[++index];
       if (selected === undefined || selected.startsWith("--")) throw new CliError("--file requires a path.");
       file = selected;
+    } else if (value === "--repo") {
+      const selected = args[++index];
+      if (selected === undefined || selected.startsWith("--")) throw new CliError("--repo requires a repo ID.");
+      if (repos.includes(selected)) throw new CliError(`--repo may name "${selected}" only once.`);
+      repos.push(selected);
     } else if (value.startsWith("--")) {
       throw new CliError(`Unknown requirements option: ${value}.`);
     } else {
@@ -37,11 +44,13 @@ export function parseRequirementsInvocation(args: readonly string[]): Requiremen
   }
 
   if ((file === undefined) === (request.length === 0)) {
-    throw new CliError("Provide exactly one requirements source: a request or --file <path>.");
+    throw new CliError(
+      "Provide exactly one requirements source. Usage: <native-requirements> [--mode <manual|auto>] (\"<request>\" | --file <path>). Mode: manual (default) | auto (explicit opt-in).",
+    );
   }
   return file === undefined
-    ? { mode, source: { kind: "request", value: request.join(" ") } }
-    : { mode, source: { kind: "file", value: file } };
+    ? { mode, source: { kind: "request", value: request.join(" ") }, repos }
+    : { mode, source: { kind: "file", value: file }, repos };
 }
 
 export interface LifecycleState {
@@ -57,6 +66,63 @@ export interface LifecycleState {
     resumed_by: string | null;
     resumed_at: string | null;
   };
+}
+
+export type LifecyclePhaseStatus =
+  | "pending"
+  | "passed"
+  | "failed"
+  | "conditionally-passed"
+  | "waived-by-human"
+  | "skipped";
+
+const AUTO_PROGRESS_PHASES = [
+  ["requirements", "Requirements"],
+  ["analysis", "Analysis"],
+  ["clarification", "Clarification"],
+  ["plan", "Plan"],
+  ["readiness_validation", "Readiness validation"],
+  ["tasks", "Tasks"],
+  ["implementation", "Implementation"],
+  ["testing", "Testing"],
+  ["ai_review", "Independent AI review"],
+  ["human_review", "Human review"],
+] as const;
+
+const CURRENT_PHASE_KEY: Record<string, string> = {
+  review: "ai_review",
+  "human-review": "human_review",
+};
+
+/** Render agent-facing Auto Mode progress from persisted manifest state only. */
+export function renderAutoModeChecklist(
+  lifecycle: LifecycleState,
+  phases: Readonly<Record<string, LifecyclePhaseStatus>>,
+): string[] {
+  if (lifecycle.execution_mode !== "auto") return [];
+  const current = CURRENT_PHASE_KEY[lifecycle.current_phase] ?? lifecycle.current_phase;
+  const lines = [`Auto Mode progress — ${lifecycle.auto_run.status}`];
+
+  for (const [key, label] of AUTO_PROGRESS_PHASES) {
+    const status = phases[key] ?? "pending";
+    if (["passed", "conditionally-passed", "waived-by-human"].includes(status)) {
+      lines.push(`- [x] ${label}`);
+    } else if (status === "skipped") {
+      lines.push(`- [ ] ${label} — skipped`);
+    } else if (status === "failed") {
+      lines.push(`- [ ] ${label} — failed`);
+    } else if (key === current && lifecycle.auto_run.status === "paused") {
+      const reason = lifecycle.auto_run.pause_reason ? `: ${lifecycle.auto_run.pause_reason}` : "";
+      lines.push(`- [ ] ${label} — paused${reason}`);
+    } else if (key === current && lifecycle.auto_run.status === "running") {
+      lines.push(`- [ ] ${label} — in progress`);
+    } else if (key === "human_review" && lifecycle.auto_run.status === "completed") {
+      lines.push(`- [ ] ${label} — awaiting human review`);
+    } else {
+      lines.push(`- [ ] ${label}`);
+    }
+  }
+  return lines;
 }
 
 /** Deterministic compatibility normalization for manifests created before execution modes. */

@@ -44,6 +44,20 @@ scope, plan, and final-review gates, and stop-after-phase behavior.
 for a small, sufficiently explicit plan) -> implementation -> testing -> independent AI
 review -> stop for human review`.
 
+### Continuous orchestration contract
+
+The requirements invocation owns the complete authorized Auto Mode run. After each
+eligible phase, the agent persists the result, re-renders progress, loads the next
+authoritative workflow contract, and starts that phase in the same active task. It must
+not yield merely because a phase ended, ask the human to invoke the next command, or
+present the next native command as an action required to continue.
+
+Native phase commands are manual entry points and paused-run resume/cancel surfaces;
+they are not Auto Mode hand-offs. A fresh context or independent worker required by
+policy may be created by orchestration without returning control to the human. Pause
+only when the environment cannot satisfy that requirement safely or another mandatory
+pause condition applies. The first routine human hand-off is final human review.
+
 Auto runs Tasks by default. A skip must be persisted before Implementation with the
 reason and `phases.tasks: skipped`; it is not an approval and does not waive plan
 readiness or the plan gate. Manual mode offers Tasks as the recommended next phase while
@@ -55,6 +69,58 @@ context, guardrails, integrations, workers, preflight, exit criteria, artifact o
 and context strategy. `continue` is valid only after exit criteria pass and no pause
 condition applies. Context policy may require a fresh session or independent worker; it
 is never weakened to keep the chain moving.
+
+## Agent-facing progress checklist
+
+While Auto Mode is active, the AI coding agent displays a concise Markdown checklist in
+its CLI output. Render it when Auto Mode starts, at the beginning of each continued or
+resumed phase, and immediately after every persisted phase transition, pause,
+cancellation, or completion. The committed manifest remains the sole status authority;
+conversation memory and the displayed checklist are never independent state.
+
+Use this order and derive every item from `manifest.yaml -> phases`:
+
+1. Requirements
+2. Analysis
+3. Clarification
+4. Plan
+5. Readiness validation
+6. Tasks
+7. Implementation
+8. Testing
+9. Independent AI review
+10. Human review
+
+Rendering rules:
+
+- `passed`, `conditionally-passed`, or `waived-by-human` -> `- [x] <Phase>`.
+- `pending` -> `- [ ] <Phase>`; append `— in progress` only for the persisted
+  `current_phase` while `auto_run.status: running`.
+- `skipped` -> `- [ ] <Phase> — skipped`; a skip is never shown as completed.
+- `failed` -> `- [ ] <Phase> — failed` and Auto Mode cannot continue.
+- A persisted pause appends `— paused: <pause_reason>` to the current item.
+- After independent AI review completes, Human review remains unchecked and reads
+  `— awaiting human review`; Auto Mode never marks it complete.
+
+Example after Analysis is atomically persisted and Clarification becomes current:
+
+```text
+Auto Mode progress — running
+- [x] Requirements
+- [x] Analysis
+- [ ] Clarification — in progress
+- [ ] Plan
+- [ ] Readiness validation
+- [ ] Tasks
+- [ ] Implementation
+- [ ] Testing
+- [ ] Independent AI review
+- [ ] Human review
+```
+
+Never mark a phase `[x]` before its exit criteria pass and its manifest status is
+persisted. Re-render the complete list rather than emitting only the changed item, so a
+human can understand progress from the latest CLI output alone.
 
 ## Eligibility and risk
 
@@ -98,6 +164,28 @@ decision, do not affect acceptance criteria or scope, and do not make implementa
 speculative. Never invent an answer to avoid a pause. A routine phase boundary alone is
 not a pause condition.
 
+## Auto Mode question policy
+
+Auto Mode minimizes interruption without guessing. Requirements and Analysis collect,
+classify, and carry unresolved items into Clarification; they do not conduct a routine
+human interview or ask for confirmation of an eligible `not-required` gate. They may
+pause early only when a missing answer prevents the current phase from producing a safe,
+honest artifact or another mandatory pause condition already applies.
+
+At Clarification, evaluate all open items before prompting:
+
+- If no `BLOCKING` item or `ASSUMPTION_REQUIRING_APPROVAL` remains, record safely
+  carryable `IMPORTANT` and `OPTIONAL` items and continue without asking the human.
+- If human input is required, pause once with the smallest consolidated set of blocking
+  questions. Group related questions, explain why each blocks, and provide a recommended
+  answer or bounded options when evidence supports them. Do not drip questions across
+  multiple turns when they can be asked together.
+- Do not ask preference, confirmation, or approval questions whose answer cannot change
+  acceptance criteria, authorized scope, safety, or implementation correctness.
+
+After the human resolves a persisted blocker, resume the same authorized chain. Do not
+make the human invoke each later phase.
+
 ## Safety exclusions
 
 Auto mode never authorizes deployment, production mutation, merge, destructive action,
@@ -136,4 +224,7 @@ execution:
 
 `transition: pause` names the exact blocker and required human action. `transition: stop`
 is mandatory for cancellation and at final human review. An eligible completed auto
-phase uses `continue` after its state is persisted.
+phase uses `continue` after its state is persisted. `continue` means immediately load and
+execute the next phase contract in the same active task; it never means stop and ask the
+human to run the next command. In Auto Mode, render the progress checklist immediately
+before this transition block using the newly persisted state.

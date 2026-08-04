@@ -1,0 +1,71 @@
+---
+scope: project
+skill: <skill-id>
+status: draft
+owner_role: <owner-role>
+version: 0.1.0
+---
+
+# Project skill contract: <skill-id>
+
+## Purpose
+
+<Why this tracked repository-owned skill exists.>
+
+## Invocation ownership
+
+Explicitly human-invoked through the namespace-prefixed native surface. Never inferred
+or started by another workflow.
+
+## Inputs
+
+<Human request and bounded input artifacts.>
+
+## Required context
+
+<Minimum project context loaded through the configured repository indexes.>
+
+## Allowed reads
+
+<Exact repository-owned paths and any read-only registered references.>
+
+## Allowed writes
+
+<Exact paths inside the active configured repository.>
+
+## Prohibited actions
+
+Write outside the active repository; modify framework catalogs; write local or
+user-home state; write credentials; modify registered external repositories; deploy;
+merge; start another workflow.
+
+## Required role
+
+<Role responsible for execution and review.>
+
+## Validation
+
+<Focused checks and honest evidence statuses required for completion.>
+
+## Artifact ownership
+
+This contract is authoritative. Generated native wrappers remain thin launchers and do
+not duplicate project policy.
+
+## Approval gate
+
+Explicit human approval of the exact mutation plan is required and defaults to No.
+
+## Exit criteria
+
+<Conditions that demonstrate the bounded project behavior is complete.>
+
+## Stop condition
+
+Stop after this project skill reports its work. Never start a lifecycle phase or another
+workflow.
+
+## Failure behavior
+
+Stop without unapproved writes when scope, ownership, inputs, paths, adapter support, or
+validation are unclear or invalid.

@@ -30,6 +30,7 @@ export function buildProjectConfig(ctx: FrameworkContext, ns: NamespaceContext, 
     },
     ai_agents: Object.fromEntries(agentIds.map((agentId) => [agentId, { enabled: true, selected_at: now }])),
     integrations: { connections: {} },
+    source_control: { default_base_branch: "master" },
     capabilities: {}, // no integration enabled by default
     profiles: { enabled: [] }, // no profile enabled by default
     context: { mode: "knowledge-aware" }, // default context mode; human-owned once set

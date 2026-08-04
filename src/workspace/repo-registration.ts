@@ -47,6 +47,7 @@ export interface RepoRegistrationInput {
   repoType: RepoType;
   knowledgePlacementPolicy?: KnowledgePlacementPolicy;
   enabled?: boolean;
+  baseBranch?: string;
 }
 
 export interface PreparedRepoRegistration {
@@ -119,6 +120,7 @@ export function prepareRepoRegistrations(
       repoType: raw.repoType,
       knowledgePlacementPolicy: raw.knowledgePlacementPolicy ?? "target-repo",
       enabled: raw.enabled ?? true,
+      baseBranch: raw.baseBranch?.trim() || undefined,
     };
     assertRepoId(input.id);
     if (knownIds.has(input.id)) {
@@ -136,6 +138,9 @@ export function prepareRepoRegistrations(
     if (typeof input.enabled !== "boolean") {
       throw new CliError("Repo enabled state must be true or false.");
     }
+    if (input.baseBranch && !isPlausibleBranchName(input.baseBranch)) {
+      throw new CliError(`Invalid base branch "${input.baseBranch}".`);
+    }
 
     const probe = assertBindableRepo(controlRoot, input.path, canonicalPaths);
     canonicalPaths.push(probe.canonicalPath);
@@ -144,6 +149,7 @@ export function prepareRepoRegistrations(
       id: input.id,
       display_name: input.displayName,
       enabled: input.enabled,
+      ...(input.baseBranch ? { base_branch: input.baseBranch } : {}),
       classification: {
         repo_type: input.repoType,
         source: "human",
@@ -163,6 +169,12 @@ export function prepareRepoRegistrations(
 
   candidateProject.workspace.repos = repos;
   return { project: candidateProject, local: candidateLocal, registrations: prepared };
+}
+
+export function isPlausibleBranchName(value: string): boolean {
+  return Boolean(value) && value.length <= 255 && !value.startsWith("-") &&
+    !value.endsWith("/") && !value.includes("..") && !/[\s~^:?*\[\\]/.test(value) &&
+    !value.split("/").some((segment) => !segment || segment.startsWith(".") || segment.endsWith(".lock"));
 }
 
 export function canonicalRepoPaths(controlRoot: string, local: any): string[] {

@@ -118,7 +118,12 @@ describe("poimen config", () => {
     expect(initSkill).toContain("begin requirements");
     expect(initSkill).not.toContain("## MCP readiness");
     const requirementsSkill = fs.readFileSync(path.join(r, ".claude/skills/poimen-requirements/SKILL.md"), "utf8");
-    expect(requirementsSkill).toContain('argument-hint: "[[--mode manual|auto] [request | --file <path>] | --resume | --cancel]"');
+    expect(requirementsSkill).toContain('argument-hint: \'[--mode <manual|auto>] [--repo <repo-id> ...] ["<request>" | --file <path>]\'');
+    expect(requirementsSkill).toContain("manual` — default when `--mode` is omitted");
+    expect(requirementsSkill).toContain("auto` — explicit task-local opt-in");
+    expect(requirementsSkill).toContain("render the complete agent-facing progress checklist");
+    expect(requirementsSkill).toContain("immediately load and execute the next phase contract");
+    expect(requirementsSkill).toContain("Do not stop, ask the human to invoke the next command");
     expect(requirementsSkill).toContain("disable-model-invocation: true");
     const tasksSkill = fs.readFileSync(path.join(r, ".claude/skills/poimen-tasks/SKILL.md"), "utf8");
     expect(tasksSkill).toContain("Load `.poimen/workflows/tasks.md` at startup");
@@ -216,6 +221,7 @@ describe("poimen config", () => {
     expect(skill).toContain("Codex: $poimen-plan");
     expect(skill).toContain("Slash-command agents: /poimen-plan");
     expect(skill).toContain("Confirm this entry point was human-invoked, or load persisted task-local auto authorization");
+    expect(skill).toContain("only a persisted pause, cancellation, or final human review returns control to the human");
     expect(skill).not.toContain("## MCP readiness");
     const tasksSkill = fs.readFileSync(path.join(r, ".agents/skills/poimen-tasks/SKILL.md"), "utf8");
     expect(tasksSkill).toContain("Codex: $poimen-tasks");
@@ -534,6 +540,19 @@ describe("poimen config", () => {
     expect(again).toBe(0);
     expect(t3.output.join("\n")).toContain("No changes required.");
     expect(snapshotsEqual(after, snapshot(r))).toBe(true);
+  });
+
+  it("stores master as the compatible task base and supports an explicit configured base", async () => {
+    const r = repo();
+    expect((await applyConfig(r)).code).toBe(0);
+    let project = parseYaml(fs.readFileSync(path.join(r, ".poimen-project/project.yaml"), "utf8"));
+    expect(project.source_control).toEqual({ default_base_branch: "master" });
+    const t = makeDeps();
+    expect(await runConfigCommand(r, {
+      agent: ["claude-code"], baseBranch: "develop", dryRun: false, yes: false,
+    }, t.deps)).toBe(0);
+    project = parseYaml(fs.readFileSync(path.join(r, ".poimen-project/project.yaml"), "utf8"));
+    expect(project.source_control).toEqual({ default_base_branch: "develop" });
   });
 
   it("reconciliation adds a missing Tasks workflow while preserving valid user content", async () => {

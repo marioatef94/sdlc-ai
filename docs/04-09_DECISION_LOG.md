@@ -1,5 +1,13 @@
 # Decision Log
 
+## D-038 — Requirements-owned local task branches
+
+Requirements creates the same local task branch in every repository expected to change.
+Ticket IDs remain exact; document and free-text work use a short namespace-prefixed
+summary. Bases default to `master` with per-repo overrides. A complete clean-worktree
+preflight happens before any switch, and Requirements never fetches, pushes, publishes,
+creates a PR, or merges.
+
 ## D-035 — Optional Tasks phase
 
 Poimen adds an optional, recommended Tasks phase between Plan and Implementation. It has
@@ -14,6 +22,9 @@ Poimen chooses task-local `--mode auto` at human requirements invocation; manual
 the default. This supersedes only the unconditional-transition portion of the earlier
 lifecycle decision. Auto authorization is auditable and pause-constrained and never
 authorizes deployment, merge, destructive action, production mutation, or final approval.
+One Auto Mode requirements invocation continues the eligible phase chain in the same
+agent task without asking for each next command. Routine questions are carried to
+Clarification, which pauses once only for a consolidated set of genuine blockers.
 
 Use this file as the canonical cross-conversation decision ledger.
 
@@ -321,3 +332,26 @@ owns separate Goal/result artifacts and never advances task lifecycle state. Sui
 risk, budgets, validation grades, worktree protection, resumability, and genuinely
 independent review are explicit. Broad/high-risk work is recommended for requirements;
 prohibited external actions remain prohibited. Escalation never starts requirements.
+
+## D-037 — Adaptive terminal-native Poimen wordmark
+
+**Date:** 2026-08-03
+**Status:** Accepted
+
+Poimen uses a manually designed terminal-native product wordmark with full, compact,
+plain, and hidden variants selected from output interactivity, terminal width, Unicode
+safety, and explicit plain-output controls.
+
+The lowercase Poimen product identity remains independent of the adopter's configured
+namespace. The package version is loaded dynamically from package metadata.
+
+Poimen does not render raster/vector images in the terminal, use terminal image
+protocols, depend on FIGlet, or convert the graphical logo into dense Unicode pixels.
+
+The banner appears only for bare interactive `poimen` and interactive `poimen setup`.
+Help, version, errors, CI, redirected output, configuration operations, and
+machine-readable surfaces remain banner-free.
+
+**Trade-off:** The terminal mark is an intentional simplified interpretation of the
+graphical identity, not a pixel-perfect reproduction. This improves portability,
+readability, deterministic testing, and cross-platform behavior.

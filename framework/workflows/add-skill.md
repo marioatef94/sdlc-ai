@@ -4,112 +4,193 @@ workflow: add-skill
 kind: maintenance
 status: draft
 owner_role: engineering-governance-owner
-version: 0.1.0
+version: 0.2.0
 load: skill
 ---
 
 # Workflow contract: add-skill
 
-Neutral source contract for the project-maintenance skill that adds or revises a
-{{namespace.display_name}} workflow/skill. The generated skill is project-related but
-general: it guides framework contributors through safe skill evolution without starting
-delivery lifecycle work.
+Neutral source contract for human-reviewed, scope-aware skill authoring. It adds or
+revises a reusable framework workflow or a tracked skill owned by the active configured
+repository without starting delivery lifecycle work.
+
+## Usage
+
+`/<namespace>-add-skill [--scope global|project] <request>`
+
+- Accepted scope values are exactly `global` and `project`.
+- Omitted `--scope` resolves to `global`; explicit `--scope global` is equivalent.
+- `--scope project` selects only the active configured repository.
+- Reject an unknown value, a missing value, or multiple conflicting scope values before
+  any write. Show this usage and the two valid values.
+- Never infer project scope from request wording and never fall back between scopes.
+- Global means reusable Poimen framework source (`scope: framework`); it never means a
+  machine-wide or user-home installation.
+
+Examples:
+
+`/poimen-add-skill "create a dependency-audit skill"`
+
+`/poimen-add-skill --scope project "create a release-readiness skill"`
 
 ## Purpose
 
-Add or revise a {{namespace.display_name}} workflow skill while keeping agent adapter
-outputs, documentation, validation, and durable project context synchronized.
+Create or revise a provider-neutral skill contract while keeping its owner, generated
+adapter surfaces, documentation, validation, and durable context synchronized.
 
 ## Invocation ownership
 
-Human-invoked only; one workflow per human invocation. Never started by another
-workflow; never starts one.
+Explicitly human-invoked only; one maintenance workflow per invocation. It is not
+eligible for implicit invocation, cannot be started by another workflow, and never
+starts another workflow.
 
 ## Preconditions
 
-The human explicitly requested a new or changed skill and identified its intended
-purpose. The work is framework/project-maintenance work, not a delivery lifecycle
-phase for an application change.
+Resolve the active namespace and repository identity after parsing scope. Global scope
+is available only in a real Poimen framework source checkout verified by authoritative
+source files: `framework/poimen.yaml`, `framework/workflows/catalog.yaml`,
+`framework/guardrails/catalog.yaml`, and `package.json`. A generated runtime snapshot,
+installed package, dependency cache, local directory, or user-home configuration is not
+a source checkout. When unavailable, stop without writes, explain global's meaning, and
+offer `--scope project` without selecting it automatically.
+
+Project scope requires a configured active repository with a locked namespace and
+tracked `.<namespace>-project/` ownership. In workspace mode it applies only where the
+workflow was explicitly invoked; registered source repositories remain read-only.
+Missing or ambiguous project identity stops without writes.
 
 ## Inputs
 
-Human request; existing workflow catalog; relevant adapter descriptors; existing
-workflow contracts; guardrail catalog; tests that cover generated skills.
+Human request and arguments; active namespace and repository identity; global workflow
+catalog and contracts; project skill catalog when present; adapter descriptors;
+guardrail catalog; focused tests and public documentation.
 
 ## Required context
 
-`workflows/catalog.yaml` · relevant files under `workflows/` ·
-`adapters/adapter-contract.md` · selected adapter descriptors ·
-`guardrails/catalog.yaml` (index) and relevant category files · `guardrails/core.md` · project knowledge via index
-triggers when the request depends on project facts.
+For global scope load `workflows/catalog.yaml`, matching `workflows/*.md`, adapter
+descriptors/rendering contracts, `guardrails/catalog.yaml`, and `guardrails/core.md`.
+For project scope load `templates/project-skills-catalog.yaml`,
+`templates/project-skill.md`, the active project's `skills/catalog.yaml` when present,
+enabled-adapter declarations, and built-in workflow IDs. Load project knowledge only
+through matching index triggers.
 
 ## Guardrail selection
 
-None — maintenance workflows operate on no delivery task, so no task guardrail
-selection is produced. The Core Guardrail Kernel (`guardrails/core.yaml`) still binds
-every agent action.
+No delivery-task guardrail selection is produced. The Core Guardrail Kernel
+(`guardrails/core.yaml`) still binds every action.
 
 ## Allowed reads
 
-Framework workflow contracts · adapter descriptors and rendering contracts · tests ·
-project documentation and knowledge required to understand the requested skill.
+Global: authoritative framework identity files, workflow and guardrail catalogs,
+neutral contracts, adapter descriptors/renderers, focused tests, public docs, and
+append-only decision/audit records.
+
+Project: the active configured repository's project manifest, project skill catalog and
+contracts, built-in workflow IDs, enabled-adapter descriptors and planned native files,
+plus the runtime templates. Registered external repositories are read-only references.
 
 ## Allowed writes
 
-Workflow catalog entries · workflow contract files · adapter descriptor generated-file
-declarations needed for native skill/command metadata · focused tests · durable
-project documentation or knowledge needed to keep approved context synchronized.
+Global may update `framework/workflows/catalog.yaml`,
+`framework/workflows/<skill-id>.md`, relevant adapter declarations, focused
+renderer/materialization tests, public documentation, and required decision/audit
+records. Use the neutral contract as authority and the active namespace only for
+adopter-facing names.
+
+Project may update only `.<namespace>-project/skills/catalog.yaml`,
+`.<namespace>-project/skills/<skill-id>.md`, and supported native thin launchers for
+currently enabled adapters, such as `.claude/skills/<namespace>-<skill-id>/SKILL.md`,
+`.agents/skills/<namespace>-<skill-id>/SKILL.md`, its optional
+`agents/openai.yaml`, or `.gemini/commands/<namespace>-<skill-id>.toml` when that
+adapter contract supports the surface. Contract paths in the project catalog are
+relative to the project skills directory.
+
+## Collision and routing rules
+
+The project catalog records at least `catalog_version`, skill ID, title,
+`scope: project`, relative contract path, namespace-prefixed native invocation, status,
+and owner role. Reject duplicate global workflow IDs, duplicate project skill IDs,
+collisions with built-in workflow IDs or native invocations, mixed namespaces, and path
+conflicts. Existing native files that differ from a fresh render are drift conflicts;
+never overwrite them silently. Unsupported surfaces are reported as unavailable, not
+simulated.
+
+Project scope never edits `framework/workflows/**`, writes to
+`.<namespace>/workflows/`, `.<namespace>-local/`, a registered external repository,
+an installed package, dependency cache, or user home. Global scope never writes local,
+project-owned, generated-runtime, or user-home state.
+
+## Required execution sequence
+
+1. Parse the human request.
+2. Parse and validate `--scope`.
+3. Resolve an omitted scope to `global`.
+4. Resolve the active namespace and repository identity.
+5. Validate that the requested scope is available in the current repository.
+6. Inspect existing assets, IDs, invocations, and enabled adapters.
+7. Detect naming, ID, invocation, drift, and path conflicts.
+8. Build an exact bounded mutation plan.
+9. Show the resolved Scope, Files to create, Files to update, Files preserved, Native
+   generated surfaces, and Validation that will run.
+10. Ask for explicit human approval, defaulting to **No**.
+11. Apply only the approved mutation plan.
+12. Run focused validation.
+13. Report EXECUTED, INSPECTED, PROPOSED, and UNAVAILABLE evidence separately.
+14. Stop without starting another workflow.
 
 ## Prohibited actions
 
-Start a delivery lifecycle phase · implement unrelated product changes · create
-agent-specific behavior that is not grounded in the neutral workflow contract · weaken
-manual invocation controls · write secrets · deploy · merge · leave generated skill
-surfaces undocumented.
+Start a delivery lifecycle phase; modify lifecycle order or behavior; silently broaden
+scope; create agent-specific policy without a neutral contract; weaken explicit-only
+invocation; overwrite drift; write credentials or secrets; write local/user-home state;
+modify registered external repositories; deploy; merge.
 
 ## Required role
 
 `senior-engineer` with engineering-governance-owner review.
 
-## Required workers
+## Validation
 
-Optional `context-validator` for path and reference checks. Optional
-`independent-reviewer` when the skill changes lifecycle gates, permissions, or
-guardrails.
-
-## Required integrations
-
-None by default.
+Validate catalog and contract syntax, unique IDs and invocations, namespace rendering,
+exact adapter paths, explicit-only invocation policy, drift behavior, runtime inventory,
+focused tests, deterministic generated documentation when changed, and absence of
+out-of-scope writes. Distinguish mocked adapter scenarios from real native runtimes.
 
 ## Artifact ownership
 
-Owns the changed workflow contract, workflow catalog entry, adapter descriptor
-declarations, focused tests, and any durable documentation updates needed by PG-018.
+Global owns the approved neutral workflow/catalog change and synchronized generated
+tests/docs required by PG-018. Project owns the tracked project catalog/contract and its thin generated
+launchers; policy remains only in the tracked project contract.
 
 ## Approval gate
 
-Human approval of the skill purpose and generated surfaces is required before treating
-the skill as part of the project framework. Evidence must distinguish executed,
-inspected, proposed, and unavailable checks.
+Show the exact mutation plan and require explicit human approval before every write.
+The approval prompt defaults to No. Approval for one scope does not authorize another.
 
 ## Exit criteria
 
-The skill has a neutral workflow contract · catalog entries point to existing files ·
-selected adapters can materialize the skill or intentionally document no native wrapper ·
-manual-only/no-auto-start semantics are preserved · focused tests pass · durable docs or
-knowledge are updated when the approved change affects future context.
+The resolved scope is reported; ownership is deterministic and non-overlapping; the
+neutral contract and catalog agree; supported enabled adapters materialize only their
+native surfaces; manual-only semantics remain; conflicts are unresolved rather than
+overwritten; focused validation is honestly reported.
+
+## Completion output
+
+Report resolved scope, repository identity, files created/updated/preserved, generated
+and unavailable adapter surfaces, validation evidence by status, remaining limitations,
+and confirmation that no lifecycle phase began.
 
 ## Phase-transition output
 
-Structured `phase_result` block recommending no automatic next workflow.
+Structured `phase_result` recommending no automatic next workflow.
 
 ## Stop condition
 
-Stops after reporting changed files, validation evidence, remaining gaps, and any
-recommended follow-up. Never starts another workflow.
+Stop after the maintenance completion report. Never begin or recommend an automatic
+workflow transition.
 
 ## Failure behavior
 
-If the skill purpose is unclear, stop and ask for clarification. If adapter support is
-not known, mark it unavailable or proposed rather than inventing behavior. If validation
-fails, report the failed command and leave the skill unapproved.
+Invalid or conflicting scope, unavailable repository ownership, unclear purpose,
+collision, drift, unsupported adapter behavior, rejected approval, or failed validation
+stops the workflow without unapproved writes. Never silently fall back to another scope.
