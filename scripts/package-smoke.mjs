@@ -85,6 +85,10 @@ try {
   for (const removed of ["\n  init ", "\n  workspace "]) {
     if (help.includes(removed)) throw new Error(`Installed poimen --help exposes removed route: ${removed.trim()}`);
   }
+  const knowledgeHelp = runInstalledBinary(binary, ["knowledge", "validate", "--help"], { cwd: installRoot });
+  if (!knowledgeHelp.includes("--repository-id <registered-repository-id>")) {
+    throw new Error("Installed knowledge validate help is missing --repository-id");
+  }
 
   const before = snapshot(targetRoot);
   const dryRun = run(process.execPath, [binaryEntrypoint, "config", "--agent", "claude-code", "--dry-run"], { cwd: targetRoot });
@@ -92,8 +96,65 @@ try {
   if (JSON.stringify(after) !== JSON.stringify(before)) throw new Error("config --dry-run modified the target repo");
   const installedFramework = path.join(installRoot, "node_modules", "poimen-cli-local", "framework");
   if (!fs.existsSync(installedFramework)) throw new Error("Installed package has no framework directory");
+  const installedInit = fs.readFileSync(path.join(installedFramework, "workflows", "init.md"), "utf8");
+  if (!installedInit.includes("knowledge validate --repository-id <target-repository-id> --json")) {
+    throw new Error("Installed package contains stale workspace-member init instructions");
+  }
 
-  process.stdout.write(`Package smoke passed: ${path.basename(tarballPath)} installed offline; isolated dry-run made zero writes.\n`);
+  const workspaceRoot = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-package-workspace-"));
+  temporaryRoots.push(workspaceRoot);
+  const controlRoot = path.join(workspaceRoot, "Konovo-SDLC");
+  const memberRoot = path.join(workspaceRoot, "survey-satisfaction-cdk");
+  fs.mkdirSync(controlRoot, { recursive: true });
+  fs.mkdirSync(memberRoot, { recursive: true });
+  run("git", ["init", "--quiet"], { cwd: controlRoot });
+  run("git", ["init", "--quiet"], { cwd: memberRoot });
+  fs.mkdirSync(path.join(controlRoot, ".konovo"), { recursive: true });
+  fs.mkdirSync(path.join(controlRoot, ".konovo-project"), { recursive: true });
+  fs.mkdirSync(path.join(controlRoot, ".konovo-local"), { recursive: true });
+  fs.mkdirSync(path.join(memberRoot, "knowledge"), { recursive: true });
+  fs.writeFileSync(path.join(controlRoot, ".konovo", "manifest.yaml"), `schema_version: 1
+engine: { id: poimen, cli_package: poimen-cli-local, cli_version: 0.1.0, framework_version: 0.1.0 }
+namespace: { id: konovo, display_name: Konovo, locked: true }
+paths: { runtime: .konovo, project: .konovo-project, local: .konovo-local, tasks: .konovo-local/tasks }
+commands: { skill_prefix: konovo }
+identity: { mode: workspace, repo: { id: konovo-sdlc }, workspace: { id: iris, role: root } }
+`);
+  fs.writeFileSync(path.join(controlRoot, ".konovo-project", "project.yaml"), `mode: workspace
+repo: { id: konovo-sdlc }
+workspace:
+  id: iris
+  role: root
+  repos:
+    - id: survey-satisfaction-cdk
+      enabled: true
+      knowledge: { initialization_status: knowledge-drafted, placement_policy: target-repo }
+`);
+  fs.writeFileSync(path.join(controlRoot, ".konovo-local", "config.yaml"), `repo_connections:
+  survey-satisfaction-cdk: { path: ${JSON.stringify(memberRoot)} }
+`);
+  fs.writeFileSync(path.join(memberRoot, "knowledge", "index.md"), "# Survey satisfaction knowledge\n");
+  if (fs.existsSync(path.join(memberRoot, ".konovo-project"))) throw new Error("Package fixture incorrectly configured the member repository");
+
+  const installedValidation = JSON.parse(runInstalledBinary(binary, [
+    "knowledge", "validate", "--repository-id", "survey-satisfaction-cdk", "--json",
+  ], { cwd: controlRoot }));
+  const sourceValidation = JSON.parse(run(process.execPath, [
+    path.join(repoRoot, "dist", "cli.js"), "knowledge", "validate", "--repository-id", "survey-satisfaction-cdk", "--json",
+  ], { cwd: controlRoot }));
+  for (const result of [installedValidation, sourceValidation]) {
+    if (result.status !== "valid" || result.target_repository_id !== "survey-satisfaction-cdk" || result.validation_ran !== true) {
+      throw new Error(`Workspace-member package validation returned an unexpected result: ${JSON.stringify(result)}`);
+    }
+    if (!result.target_knowledge_root.replaceAll("\\", "/").endsWith("survey-satisfaction-cdk/knowledge")) {
+      throw new Error(`Workspace-member package validation targeted the wrong knowledge root: ${result.target_knowledge_root}`);
+    }
+  }
+  if (JSON.stringify(installedValidation) !== JSON.stringify(sourceValidation)) {
+    throw new Error("Installed and source CLI workspace-member validation results differ");
+  }
+
+  process.stdout.write(`Package smoke passed: ${path.basename(tarballPath)} installed offline; workspace-member validation and isolated dry-run succeeded.\n`);
 } finally {
   for (const root of temporaryRoots) fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   if (tarballPath) fs.rmSync(tarballPath, { force: true, maxRetries: 5, retryDelay: 50 });

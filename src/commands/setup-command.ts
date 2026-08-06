@@ -101,7 +101,7 @@ export async function runSetupCommand(
   repoPrompts: RepoRegistrationPrompts = interactiveRepoRegistrationPrompts,
   integrationPrompts: IntegrationPrompts = skipIntegrationPrompts,
 ): Promise<number> {
-  const journey = new NavigationJourney(() => deps.confirm("Cancel the entire setup journey? [y/N]"));
+  const journey = new NavigationJourney(() => deps.confirm("Cancel the entire setup journey? [Y/n]"));
   while (true) {
     journey.beginPass();
     const promptSet = navigablePrompts(prompts, "setup", journey);
@@ -395,7 +395,7 @@ async function runSetupWizard(
     renderCompletion(mode, workspaceRole, composition.project, composition.local, 0, deps, prepared);
     return 0;
   }
-  if (!await deps.confirm("Apply this setup? [y/N]")) {
+  if (!await deps.confirm("Apply this setup? [Y/n]")) {
     renderCancelled(deps, "Setup");
     return 1;
   }

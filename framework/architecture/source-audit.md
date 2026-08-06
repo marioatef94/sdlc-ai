@@ -883,3 +883,64 @@ through that mapping.
   mutation was performed by the implementation flow.
 - Public examples are generic. No private incident names, repository names, filesystem
   paths, or ticket identifiers were added.
+
+---
+
+## Audit 2026-08-06 — workspace-member knowledge validation
+
+The validator previously coupled namespace discovery, repository identity, and knowledge
+placement to the current working directory. That model could validate only a repository
+whose runtime/project configuration sat beside its knowledge tree. It could neither route
+a stable registered member ID through the control registry and local binding nor address
+the policy-defined member `knowledge/` root.
+
+### Preliminary coverage audit
+
+| Question | Finding |
+|---|---|
+| Existing knowledge-validation coverage | `tests/knowledge/validator.test.ts` covered the deterministic layout, metadata, reference, conflict, revision, human output, JSON output, and unconfigured-repository rules. |
+| Target-resolution coverage | The knowledge tests exercised current-directory discovery only. `tests/context/resolver.test.ts` covered shared workspace routing, but not the knowledge CLI target-selection path. |
+| Fixture topology | Knowledge CLI fixtures colocated `.konovo/manifest.yaml`, `.konovo-project/`, and knowledge in one repository. The context fixture used sibling Git repositories but incorrectly put member knowledge under `.atlas-project/knowledge/`. |
+| Registry and binding lookup | The knowledge CLI tests bypassed registry/binding lookup entirely. Context tests exercised it only through the context resolver. |
+| End-to-end sibling workspace | No real CLI fixture had a configured control repository beside a member containing only `knowledge/`. |
+| Packaged CLI | Package smoke checked version, help, framework presence, and config dry-run, but never ran `knowledge validate`. |
+| Installed `v0.1.0` versus source | Package and source used the same `0.1.0` version and the same standalone-only command design; no newer source selector existed. The gap was an incomplete implementation, not evidence of a stale installed version. |
+| Why the suite passed | Every knowledge command success fixture placed configuration beside the knowledge being validated, while the one shared-router fixture encoded the same incorrect member knowledge location. No test crossed the actual control-to-sibling-member boundary through the installed command. |
+
+### Implemented contract
+
+- `poimen knowledge validate --repository-id <registered-repository-id> --json`
+  resolves the stable ID from a configured workspace control repository through the
+  shared repository router and machine-local binding.
+- Selected members validate their canonical `knowledge/` root without acquiring a
+  duplicate `.<namespace>-project/`; the selected control validates its configured project
+  knowledge root. Omitting the selector preserves current-repository behavior.
+- JSON identifies workspace, control, target, target path, knowledge root, and whether the
+  validator ran. Resolution errors are structured invalid results with nonzero status and
+  `validation_ran: false`; control substitution is prohibited.
+- Init and knowledge-approval contracts carry the existing target identity into the
+  command. Environmental unavailability remains `not run`/`degraded`, with manual review
+  separate and the standard Approve, Review later, and Request revisions choices intact.
+
+### Executed validation
+
+| Check | Result | Evidence |
+|---|---|---|
+| `npm run build` | EXECUTED-PASS | TypeScript compiled without diagnostics. |
+| Focused resolver/validator/context suite | EXECUTED-PASS | 3 files and 32 tests passed, including sibling Git repositories, member-only knowledge, stable-ID routing, selected control, spaces, normalized Windows paths, all material resolution failures, invalid knowledge, and no control substitution. |
+| Focused workflow/product suite | EXECUTED-PASS | Agent contracts require control-context selection, honest degraded evidence, separate manual verification, the unchanged three-choice decision menu, and no automated-pass rewrite. |
+| `npm test -- --maxWorkers=2` | EXECUTED-PASS | The complete Vitest suite exited successfully, including unit, integration, real-CLI E2E, generated-doc, and existing regression coverage. |
+| `npm run docs:build` | EXECUTED-PASS | Deterministic docs generated and validated with 16 commands, 14 workflows, 5 adapters, and 8 providers. |
+| `npm run test:package` | EXECUTED-PASS | Packed `0.1.0` installed offline; installed help exposed the selector, updated templates were present, and installed/source binaries returned identical successful member-target JSON against the sibling workspace fixture. |
+| `git diff --check` | EXECUTED-PASS | No whitespace errors; Git reported line-ending conversion notices only. |
+| `npm run lint` / `npm run format` | UNAVAILABLE | `package.json` defines neither script. |
+
+### Boundaries and remaining limitations
+
+- No repository was cloned and no branch, commit, push, PR, publication, deployment, or
+  remote mutation was performed. All Git topology tests used disposable local fixtures.
+- The selector intentionally requires execution from a configured control repository; an
+  unconfigured member receives actionable control-plus-selector guidance.
+- A local binding is authenticated as the registered target by the control-owned ID-to-path
+  mapping and verified as a real Git worktree. Members intentionally have no duplicate
+  project identity file to compare.

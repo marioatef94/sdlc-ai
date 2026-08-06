@@ -1108,7 +1108,8 @@ activation conditions.
 Global authoring is available only from a verified Poimen framework source checkout.
 Project authoring writes only tracked project-owned contracts.
 
-Every mutation requires an exact preview and explicit default-No human confirmation.
+Every mutation requires an exact preview and explicit human confirmation through selectable
+Yes/No options, with Yes selected by default.
 
 This introduces no lifecycle phase, does not permit automatic phase transitions, and does
 not change final human authority.
@@ -1185,3 +1186,45 @@ local-only authority, transaction, and rollback guarantees remain in force.
 `framework/templates/task-manifest.yaml`, `framework/templates/task-runtime.yaml`,
 `framework/schemas/task-manifest.schema.json`, `framework/schemas/task-runtime.schema.json`,
 `scripts/docs-lib.mjs`.
+
+## D-049 — Workspace knowledge validation targets stable repository IDs
+
+```yaml
+id: D-049
+category: knowledge
+type: behavioral
+status: accepted
+date: 2026-08-06
+implementation_status: implemented
+```
+
+**Context:** `poimen knowledge validate` previously discovered only the namespace rooted
+at the current working directory. A workspace member intentionally owns `knowledge/`
+without a duplicate `.<namespace>-project/` configuration, so running validation from
+the member failed and running it from the control repository validated the control
+repository instead.
+
+**Decision:** Workspace validation may select an enabled registered repository by its
+stable ID with `--repository-id`. Selection is resolved from the configured control
+repository through the shared repository router and machine-local binding; folder names
+are never treated as repository identity. A selected member validates its canonical
+`knowledge/` root, while selecting the control repository validates its configured
+`.<namespace>-project/knowledge/` root. The command's existing no-selector behavior is
+unchanged.
+
+Resolution and identity failures are reported as structured invalid results with
+`validation_ran: false` and a nonzero exit code. The validator must never substitute the
+control repository or report a passing automated result when target resolution failed.
+Workspace members do not receive duplicate project configuration.
+
+**Consequences:** Init and knowledge-approval workflows invoke the selector from the
+control repository for workspace members. If the CLI is environmentally unavailable,
+they record automated validation as not run with a reason and degraded status, keep
+manual structural review separate, and retain the standard approval menu. Human content
+approval cannot rewrite an unexecuted automated check as passed.
+
+**Affected sources:** `src/context/repository-router.ts`,
+`src/knowledge/target-resolver.ts`, `src/knowledge/validator.ts`,
+`src/commands/knowledge-command.ts`, `src/cli.ts`, `framework/workflows/init.md`,
+`framework/workflows/knowledge-approve.md`, `framework/onboarding/init-command.md`,
+`framework/conformance/init.md`, `scripts/package-smoke.mjs`.

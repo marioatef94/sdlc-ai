@@ -50,17 +50,19 @@ describe("scope-aware maintenance authoring", () => {
     ]) expect(() => parseMaintenanceArguments(args)).toThrow(/Usage: \[--scope global\|project\] <request>/);
   });
 
-  it("defines exact mutation-plan ordering, default-No approval, and honest evidence", () => {
+  it("defines exact mutation-plan ordering, selectable default-Yes approval, and honest evidence", () => {
     for (const id of ["add-skill", "add-guardrail"] as const) {
       const text = contract(id);
       const ordered = [
         "Parse the human request", "Parse and validate `--scope`", "Resolve an omitted scope to `global`",
         "Resolve the active namespace and repository identity", "Build an exact bounded mutation plan",
-        "Show the resolved Scope", "defaulting to **No**", "Apply only the approved mutation plan",
+        "Show the resolved Scope", "defaulting to **Yes**", "Apply only the approved mutation plan",
         "Run focused validation", "Report EXECUTED, INSPECTED, PROPOSED, and UNAVAILABLE evidence separately",
         "Stop without starting another workflow",
       ];
       for (let i = 1; i < ordered.length; i += 1) expect(text.indexOf(ordered[i - 1]!)).toBeLessThan(text.indexOf(ordered[i]!));
+      expect(text).toContain("native structured choice UI");
+      expect(text).toContain("never require a free-text yes/no response");
       expect(text).toContain("Never silently fall back");
     }
   });
@@ -75,6 +77,7 @@ describe("scope-aware maintenance authoring", () => {
     expect(text).toContain("Global scope never writes local");
     expect(ctx.readText("templates/project-skills-catalog.yaml")).toContain("scope: project");
     expect(ctx.readText("templates/project-skill.md")).toContain("Generated native wrappers remain thin launchers");
+    expect(ctx.readText("templates/project-skill.md")).toContain("selected by default");
     const inventory = ctx.readText("materialization/runtime-inventory.yaml");
     expect(inventory).toContain("templates/project-skills-catalog.yaml");
     expect(inventory).toContain("templates/project-skill.md");

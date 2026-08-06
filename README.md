@@ -164,7 +164,7 @@ scoping blocks instead of inheriting broad parent MCP access.
 ## Repo knowledge
 
 `poimen setup` installs/materializes the enabled agents' native Poimen workflows. It does
-**not** create `.poimen-project/knowledge/` or generate project knowledge. Invoke init
+**not** create `.poimen-project/knowledge/`, member `knowledge/`, or generate project knowledge. Invoke init
 explicitly from an enabled agent with a scan mode, for example:
 
 ```text
@@ -177,23 +177,36 @@ Initialization requires an explicit scan mode: `full`, `business`, `technical`, 
 analysis.
 
 Each adapter renders its own syntax; not every agent uses slash commands. Init requires
-separate default-No confirmations before semantic analysis and before writes, validates
+separate selectable default-Yes confirmations before semantic analysis and before writes, validates
 the approved evidence-driven artifact plan against actual output, and stops for human
 review. It never starts requirements automatically.
+
+Workspace-member validation runs from the configured control repository and selects the
+member by its stable registered ID and machine-local binding:
+
+```text
+cd D:/InCrowd/Panelist/Konovo-SDLC
+poimen knowledge validate --repository-id survey-satisfaction-cdk --json
+```
+
+Detailed member knowledge remains in `survey-satisfaction-cdk/knowledge/`; control
+configuration remains in `Konovo-SDLC/.konovo-project/`. The member does not need its own
+`.konovo-project`. Without `--repository-id`, validation retains the current configured
+repository behavior.
 
 The configured repository is already the service/project knowledge boundary. Init creates
 only evidence-supported documents; missing categories are reported as `No evidence found`
 instead of receiving empty placeholders.
 
-| Knowledge type | Generated location |
-|---|---|
-| System purpose and shared conventions | `.poimen-project/knowledge/system/overview.md` |
-| System topology and shared constraints | `.poimen-project/knowledge/system/architecture.md` |
-| Business rules and invariants | `.poimen-project/knowledge/business/<feature-id>.md` |
-| APIs, events, payloads, and external schemas | `.poimen-project/knowledge/contracts/<feature-id>.md` |
-| Internal components, data models, and relationships | `.poimen-project/knowledge/architecture/<feature-id>.md` |
-| Other supported data-oriented knowledge | `.poimen-project/knowledge/data/<feature-id>.md` |
-| Tests, fixtures, commands, and coverage focus | `.poimen-project/knowledge/testing/<feature-id>.md` |
+| Knowledge type | Current standalone/control repo | Registered member repo |
+|---|---|---|
+| System purpose and shared conventions | `.poimen-project/knowledge/system/overview.md` | `knowledge/system/overview.md` |
+| System topology and shared constraints | `.poimen-project/knowledge/system/architecture.md` | `knowledge/system/architecture.md` |
+| Business rules and invariants | `.poimen-project/knowledge/business/<feature-id>.md` | `knowledge/business/<feature-id>.md` |
+| APIs, events, payloads, and external schemas | `.poimen-project/knowledge/contracts/<feature-id>.md` | `knowledge/contracts/<feature-id>.md` |
+| Internal components, data models, and relationships | `.poimen-project/knowledge/architecture/<feature-id>.md` | `knowledge/architecture/<feature-id>.md` |
+| Other supported data-oriented knowledge | `.poimen-project/knowledge/data/<feature-id>.md` | `knowledge/data/<feature-id>.md` |
+| Tests, fixtures, commands, and coverage focus | `.poimen-project/knowledge/testing/<feature-id>.md` | `knowledge/testing/<feature-id>.md` |
 | Runtime configuration, deployment, and runbooks | `.poimen-project/knowledge/operations/<feature-id>.md` |
 
 Existing flat and service-oriented layouts remain readable and are never silently

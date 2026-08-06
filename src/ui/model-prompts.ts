@@ -1,6 +1,7 @@
-import { confirm, input, select } from "@inquirer/prompts";
+import { input, select } from "@inquirer/prompts";
 import { capabilityProfiles, type CapabilityProfile, type ModelMappingInput } from "../models/configuration.js";
 import { poimenPromptTheme, question, selection } from "./prompt-theme.js";
+import { yesNoPrompt } from "./confirmation.js";
 
 export interface ModelMappingPrompts {
   readonly navigation?: boolean;
@@ -16,8 +17,8 @@ export const interactiveModelMappingPrompts: ModelMappingPrompts = {
   agent: (agents, initial) => select({ message: selection("Select the AI coding agent"), choices: agents.map((value) => ({ value, name: value })), default: initial, theme: poimenPromptTheme }),
   capability: (profiles, initial) => select({ message: selection("Select the capability profile"), choices: profiles.map((value) => ({ value, name: value })), default: initial, theme: poimenPromptTheme }),
   model: (initial) => input({ message: question("Locally available model ID"), default: initial, required: true, theme: poimenPromptTheme }),
-  verified: (initial) => confirm({ message: question("Has this exact model mapping been verified locally"), default: initial, theme: poimenPromptTheme }),
-  addAnother: (initial) => confirm({ message: question("Configure another model mapping"), default: initial, theme: poimenPromptTheme }),
+  verified: (_initial) => yesNoPrompt("Has this exact model mapping been verified locally"),
+  addAnother: (_initial) => yesNoPrompt("Configure another model mapping"),
 };
 
 export async function collectModelMapping(agents: string[], prompts: ModelMappingPrompts): Promise<ModelMappingInput> {

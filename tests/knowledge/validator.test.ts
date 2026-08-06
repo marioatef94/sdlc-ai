@@ -203,7 +203,13 @@ describe("knowledge validator", () => {
     const before = snapshot(root);
     const json: string[] = [];
     expect(runKnowledgeValidateCommand(root, { approvalReady: false, json: true }, { out: (line) => json.push(line) })).toBe(0);
-    expect(JSON.parse(json.join("\n"))).toMatchObject({ status: "valid", repo_id: "api", layout: "repo-feature-oriented" });
+    expect(JSON.parse(json.join("\n"))).toMatchObject({
+      status: "valid",
+      repo_id: "api",
+      target_repository_id: "api",
+      validation_ran: true,
+      layout: "repo-feature-oriented",
+    });
     const human: string[] = [];
     expect(runKnowledgeValidateCommand(root, { approvalReady: true, json: false }, { out: (line) => human.push(line) })).toBe(0);
     expect(human.join("\n")).toContain("Knowledge validation: VALID (approval-ready)");
@@ -216,10 +222,18 @@ describe("knowledge validator", () => {
     const help = spawnSync(process.execPath, [cli, "knowledge", "validate", "--help"], { cwd: root, encoding: "utf8" });
     expect(help.status).toBe(0);
     expect(help.stdout).toContain("--approval-ready");
+    expect(help.stdout).toContain("--repository-id");
     expect(help.stdout).toContain("--json");
+    expect(help.stdout).toContain("validates the current configured repository");
+    expect(help.stdout).toContain("run from the configured control repository");
+    expect(help.stdout).toContain("does not require its own project configuration");
     const invalid = spawnSync(process.execPath, [cli, "knowledge", "validate", "--json"], { cwd: root, encoding: "utf8" });
     expect(invalid.status).toBe(1);
-    expect(JSON.parse(invalid.stdout)).toMatchObject({ status: "invalid", repo_id: "unknown" });
+    expect(JSON.parse(invalid.stdout)).toMatchObject({
+      status: "invalid",
+      repo_id: "unknown",
+      validation_ran: false,
+    });
   });
 });
 

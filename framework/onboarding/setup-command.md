@@ -49,7 +49,8 @@ Setup never asks for capability, provider, transport, URL, local path, authentic
 method, or connection reference. If an MCP is missing, setup offers an adapter-native
 configuration handoff, refresh, continue, or back; Poimen never configures it itself.
 
-No file is written before the default-No apply confirmation. Cancellation writes nothing.
+No file is written before the apply confirmation, which displays `(Y/n)` and defaults to
+Yes when the user presses Enter. Cancellation writes nothing.
 The review separates tracked changes from machine-local bindings and states explicitly that
 setup will not analyze source, generate business or technical knowledge, start a lifecycle
 phase, store credentials, install integrations, authenticate, or mutate native MCP/agent

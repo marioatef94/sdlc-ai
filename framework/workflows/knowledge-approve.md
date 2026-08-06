@@ -55,8 +55,12 @@ Load only the selected repository registration and binding, placement policy, on
 state, root knowledge index, referenced knowledge metadata, validation contracts, current
 content revision/hashes, source commit when available, and this workflow. Do not bulk-load
 knowledge or source content unless a validation failure requires a narrowly confirmed read.
-Run `poimen knowledge validate --approval-ready --json` before displaying an approval
-summary. The command is read-only and must not be replaced by agent-authored analysis.
+For a workspace member, run
+`poimen knowledge validate --repository-id <target-repository-id> --approval-ready --json`
+from the configured control repository before displaying an approval summary. For the
+current standalone or control repository, use
+`poimen knowledge validate --approval-ready --json`. The command is read-only and must not
+be replaced by agent-authored analysis or member-directory inference.
 
 ## Guardrail selection
 
@@ -99,15 +103,25 @@ missing required artifacts, block approval and report the exact condition.
 
 ## Approval gate
 
-Approval is default-No and human-only. Immediately before mutation, recompute the
-deterministic revision and confirm it exactly matches the validated revision shown in the
-review summary. Any change, validation failure, missing artifact, broken reference, or
+Approval is human-only and defaults to Yes. Present `Yes` first (recommended and selected
+by default) and `No` second through the active agent's native structured choice UI; never
+require a free-text yes/no response. If no structured choice UI exists, show a numbered
+two-option menu and treat an empty response as Yes. Immediately before mutation, recompute
+the deterministic revision and confirm it exactly matches the validated revision shown in
+the review summary. Any change, validation failure, missing artifact, broken reference, or
 unresolved conflict invalidates the approval request.
 
-After persistence, run `poimen knowledge validate --approval-ready --json` again. The
-semantic content revision must equal the reviewed draft revision; a status-only promotion
-must not change it. A nonzero result means approval persistence is not validated and must
-be reported as failed.
+After persistence, run the same target-specific approval-ready command again. The semantic
+content revision must equal the reviewed draft revision; a status-only promotion must not
+change it. A nonzero result means approval persistence is not validated and must be
+reported as failed.
+
+If automated validation cannot execute because of an environmental or tooling failure,
+report `Automated validation: not run`, the exact reason, and an overall `degraded` state.
+Manual structural verification is separate and is never equivalent to, or recorded as, an
+automated pass. Do not add a validation-gap decision menu; retain the standard Approve,
+Review later, and Request revisions choices. Human content approval never changes the automated validation result
+from `not run` to `passed`.
 
 ## Artifact ownership
 

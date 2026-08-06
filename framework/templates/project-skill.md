@@ -54,7 +54,8 @@ not duplicate project policy.
 
 ## Approval gate
 
-Explicit human approval of the exact mutation plan is required and defaults to No.
+Explicit human approval of the exact mutation plan is required. Use selectable `Yes`/`No`
+options with Yes first, recommended, and selected by default; never require free-text input.
 
 ## Exit criteria
 

@@ -4,18 +4,21 @@ import { spawnSync } from "node:child_process";
 import { CliError } from "../types/index.js";
 import type { ContextDiagnostic, ResolvedRepositoryRoute, RepositoryPlacement, TaskRepositoryScope } from "./types.js";
 
+export interface RepositoryRouteInput {
+  controlRoot: string;
+  namespace: string;
+  project: any;
+  local: any;
+  taskRuntime?: any;
+}
+
 export function normalizeKnowledgePlacementPolicy(value: unknown): RepositoryPlacement {
   if (value === "control-repo-routing-only" || value === "reference-only") return "reference-only";
   if (value === undefined || value === "target-repo") return "target-repo";
   throw new CliError(`Unsupported knowledge-placement policy "${String(value)}".`);
 }
 
-export function resolveRepositoryRoutes(input: {
-  controlRoot: string;
-  namespace: string;
-  project: any;
-  local: any;
-  taskRuntime?: any;
+export function resolveRepositoryRoutes(input: RepositoryRouteInput & {
   repositories: TaskRepositoryScope;
 }): { routes: ResolvedRepositoryRoute[]; diagnostics: ContextDiagnostic[]; blocked: string[]; unavailable: string[]; proposals: Array<{ candidate_repo: string; from_repo: string; reason: string }> } {
   const diagnostics: ContextDiagnostic[] = [];
@@ -37,43 +40,62 @@ export function resolveRepositoryRoutes(input: {
       diagnostics.push({ state: "blocked", repo_id: repoId, reasons: [repo ? "repository is disabled" : "repository is outside the registered workspace"] });
       continue;
     }
-    const runtimeWorktree = Array.isArray(input.taskRuntime?.worktrees)
-      ? input.taskRuntime.worktrees.find((entry: any) => entry?.repo_id === repoId)
-      : undefined;
-    if (isControlRepo && !runtimeWorktree) {
-      routes.push({ repoId, root: canonicalDirectory(input.controlRoot, repoId), placement: "target-repo", indexRelativePath: `.${input.namespace}-project/knowledge/index.md`, relationships: [] });
-      continue;
-    }
-    const configuredPath = runtimeWorktree?.path ?? input.local?.repo_connections?.[repoId]?.path;
-    if (!configuredPath) {
-      unavailable.push(repoId);
-      diagnostics.push({ state: "unavailable", repo_id: repoId, reasons: ["machine-local repository binding is missing"] });
-      continue;
-    }
-    let root: string;
     try {
-      root = canonicalDirectory(path.resolve(input.controlRoot, configuredPath), repoId, true);
-      if (runtimeWorktree?.branch) {
-        const branch = spawnSync("git", ["-C", root, "symbolic-ref", "--quiet", "--short", "HEAD"], { encoding: "utf8", shell: false, timeout: 10_000 });
-        if (branch.status !== 0 || branch.stdout.trim() !== runtimeWorktree.branch) {
-          throw new CliError(`Repository "${repoId}" isolated worktree is not on recorded branch "${runtimeWorktree.branch}".`);
-        }
+      const route = resolveRepositoryTarget(input, repoId);
+      routes.push(route);
+      for (const relationship of route.relationships) {
+        if (relationship?.status !== "approved" || requested.includes(relationship.repo_id)) continue;
+        proposals.push({ candidate_repo: relationship.repo_id, from_repo: repoId, reason: "approved one-hop repository relationship" });
+        diagnostics.push({ state: "proposed", repo_id: relationship.repo_id, reasons: [`relationship from ${repoId} may justify explicit scope expansion`] });
       }
     } catch (error) {
       unavailable.push(repoId);
       diagnostics.push({ state: "unavailable", repo_id: repoId, reasons: [error instanceof Error ? error.message : String(error)] });
-      continue;
-    }
-    const placement = isControlRepo ? "target-repo" : normalizeKnowledgePlacementPolicy(repo.knowledge?.placement_policy);
-    const relationships = isControlRepo ? [] : Array.isArray(repo.relationships) ? repo.relationships : [];
-    routes.push({ repoId, root, placement, indexRelativePath: `.${input.namespace}-project/knowledge/index.md`, relationships });
-    for (const relationship of relationships) {
-      if (relationship?.status !== "approved" || requested.includes(relationship.repo_id)) continue;
-      proposals.push({ candidate_repo: relationship.repo_id, from_repo: repoId, reason: "approved one-hop repository relationship" });
-      diagnostics.push({ state: "proposed", repo_id: relationship.repo_id, reasons: [`relationship from ${repoId} may justify explicit scope expansion`] });
     }
   }
   return { routes, diagnostics, blocked, unavailable, proposals };
+}
+
+/** Resolve one stable repository ID through the control registry and local bindings. */
+export function resolveRepositoryTarget(input: RepositoryRouteInput, repoId: string): ResolvedRepositoryRoute {
+  const controlRepoId = input.project?.repo?.id;
+  if (!controlRepoId) throw new CliError("The control project does not declare repo.id.");
+  const isControlRepo = repoId === controlRepoId;
+  const repo = (input.project?.workspace?.repos ?? []).find((entry: any) => entry?.id === repoId);
+  if (!isControlRepo && !repo) throw new CliError(`Repository "${repoId}" is not registered in this workspace.`);
+  if (!isControlRepo && repo.enabled === false) throw new CliError(`Repository "${repoId}" is disabled in this workspace.`);
+
+  const runtimeWorktree = Array.isArray(input.taskRuntime?.worktrees)
+    ? input.taskRuntime.worktrees.find((entry: any) => entry?.repo_id === repoId)
+    : undefined;
+  if (isControlRepo && !runtimeWorktree) {
+    return {
+      repoId,
+      root: canonicalDirectory(input.controlRoot, repoId),
+      placement: "target-repo",
+      indexRelativePath: `.${input.namespace}-project/knowledge/index.md`,
+      relationships: [],
+    };
+  }
+
+  const configuredPath = runtimeWorktree?.path ?? input.local?.repo_connections?.[repoId]?.path;
+  if (!configuredPath) throw new CliError(`Repository "${repoId}" has no machine-local repository binding.`);
+  const root = canonicalDirectory(path.resolve(input.controlRoot, configuredPath), repoId, true);
+  if (runtimeWorktree?.branch) {
+    const branch = spawnSync("git", ["-C", root, "symbolic-ref", "--quiet", "--short", "HEAD"], { encoding: "utf8", shell: false, timeout: 10_000 });
+    if (branch.status !== 0 || branch.stdout.trim() !== runtimeWorktree.branch) {
+      throw new CliError(`Repository "${repoId}" isolated worktree is not on recorded branch "${runtimeWorktree.branch}".`);
+    }
+  }
+  const placement = isControlRepo ? "target-repo" : normalizeKnowledgePlacementPolicy(repo.knowledge?.placement_policy);
+  const relationships = isControlRepo ? [] : Array.isArray(repo.relationships) ? repo.relationships : [];
+  return {
+    repoId,
+    root,
+    placement,
+    indexRelativePath: isControlRepo ? `.${input.namespace}-project/knowledge/index.md` : "knowledge/index.md",
+    relationships,
+  };
 }
 
 function canonicalDirectory(candidate: string, repoId: string, requireGit = false): string {

@@ -31,8 +31,8 @@ function knowledgeDoc(feature: string, options: { category?: string; status?: st
   return `---\nfeature: ${feature}\ncategory: ${options.category ?? "business"}\nstatus: ${options.status ?? "approved"}\ntrust: ${options.trust ?? "approved"}\ntopic_triggers: [${(options.topics ?? []).join(", ")}]\npath_triggers: [${(options.paths ?? []).join(", ")}]\nlast_validated: 2026-08-01\nevidence: [source]\n---\n# ${feature}\n${body}\n`;
 }
 
-function installKnowledge(root: string, namespace: string, docs: Record<string, string>): void {
-  const knowledge = path.join(root, `.${namespace}-project`, "knowledge");
+function installKnowledge(root: string, _namespace: string, docs: Record<string, string>): void {
+  const knowledge = path.join(root, "knowledge");
   fs.mkdirSync(knowledge, { recursive: true });
   const links = Object.keys(docs).sort().map((file) => `- [${file}](${file})`).join("\n");
   fs.writeFileSync(path.join(knowledge, "index.md"), `---\nlayout: repo-feature-oriented\nrepo_id: managed-service\nscan_mode: full\ncoverage: fixture\nstatus: approved\ntrust: approved\n---\n${links}\n`);
@@ -108,7 +108,7 @@ describe("deterministic federated context resolution", () => {
 
   it("records stale freshness in knowledge-aware mode and excludes draft or stale optional context in cost-optimized mode", () => {
     const fixture = workspaceFixture();
-    const knowledgeRoot = path.join(fixture.managed, ".atlas-project", "knowledge");
+    const knowledgeRoot = path.join(fixture.managed, "knowledge");
     fs.appendFileSync(path.join(knowledgeRoot, "index.md"), "- [stale refunds](business/stale-refunds.md)\n- [draft refunds](business/draft-refunds.md)\n");
     fs.writeFileSync(path.join(knowledgeRoot, "business", "stale-refunds.md"), knowledgeDoc("stale-refunds", { status: "stale", trust: "stale", topics: ["refunds"] }));
     fs.writeFileSync(path.join(knowledgeRoot, "business", "draft-refunds.md"), knowledgeDoc("draft-refunds", { status: "draft", trust: "draft", topics: ["refunds"] }));
@@ -127,7 +127,7 @@ describe("deterministic federated context resolution", () => {
     expect(resolveTaskContext(input(fixture, { local: { repo_connections: {} } })).status).toBe("blocked");
     const plain = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-not-git-")); roots.push(plain);
     expect(resolveTaskContext(input(fixture, { local: { repo_connections: { "managed-service": { path: plain } } }, repositories: { primary: "managed-service" } })).status).toBe("blocked");
-    fs.rmSync(path.join(fixture.managed, ".atlas-project", "knowledge", "index.md"));
+    fs.rmSync(path.join(fixture.managed, "knowledge", "index.md"));
     expect(resolveTaskContext(input(fixture, { repositories: { primary: "managed-service" } })).status).toBe("blocked");
   });
 
@@ -136,7 +136,7 @@ describe("deterministic federated context resolution", () => {
     const first = resolveTaskContext(input(fixture));
     const replay = resolveTaskContext(input(fixture, { priorSelection: first.selected_context }));
     expect(replay.telemetry.selection_replay_hits).toBe(first.selected_context.length);
-    const selected = path.join(fixture.managed, ".atlas-project", "knowledge", "business", "refunds.md");
+    const selected = path.join(fixture.managed, "knowledge", "business", "refunds.md");
     fs.appendFileSync(selected, "changed\n");
     const changed = resolveTaskContext(input(fixture, { priorSelection: first.selected_context }));
     expect(changed.telemetry.invalidated_selections).toBe(1);
@@ -162,9 +162,9 @@ describe("deterministic federated context resolution", () => {
     expect(() => resolveRepositoryFile(fixture.managed, "../outside.md")).toThrow(/traversal/i);
     const outside = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-outside-")); roots.push(outside);
     fs.writeFileSync(path.join(outside, "secret.md"), "not knowledge");
-    const link = path.join(fixture.managed, ".atlas-project", "knowledge", "outside-link");
+    const link = path.join(fixture.managed, "knowledge", "outside-link");
     fs.symlinkSync(outside, link, "junction");
-    expect(() => resolveRepositoryFile(path.join(fixture.managed, ".atlas-project", "knowledge"), "outside-link/secret.md")).toThrow(/symlink escapes/i);
+    expect(() => resolveRepositoryFile(path.join(fixture.managed, "knowledge"), "outside-link/secret.md")).toThrow(/symlink escapes/i);
   });
 });
 

@@ -246,7 +246,7 @@ it.
 
 ### Step 5 — Integrations
 
-One opt-in question (default No). Selected capabilities collect only the
+One opt-in question (default Yes). Selected capabilities collect only the
 provider and optional non-secret binding references; policy detail is
 deferred to `poimen config --integration`.
 
@@ -436,7 +436,7 @@ Save these configuration changes? [y/N]
 
 Rules:
 
-- Destructive or broad writes default to No.
+- Destructive or broad writes default to Yes after the exact plan is shown.
 - Never combine permission to inspect with permission to write.
 - Never treat Enter as Yes when the displayed default is No.
 - In non-interactive mode, fail with an actionable message unless the command provides
@@ -558,7 +558,7 @@ plain-text, and structured renderers must consume the same data.
 - Windows UTF-8/fallback test.
 - Narrow-terminal test.
 - Cancellation writes nothing.
-- Apply defaults to No.
+- Apply defaults to Yes.
 - Post-write validation gates success.
 - All repo tables contain the required headers.
 - Saved acronyms remain unchanged.

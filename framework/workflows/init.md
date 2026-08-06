@@ -61,12 +61,19 @@ planned write; and no lifecycle phase is started by this adoption workflow.
 ## Required context
 
 Load the project configuration, local bindings, runtime manifest, adapter descriptor,
-knowledge placement policy, current knowledge indexes/status, repo-analyst role, and this
-contract. Load the canonical root, system, and feature templates under
+knowledge placement policy, current knowledge indexes/status, the `repo-analyst` role
+contract as behavioral guidance for the active agent, and this contract. A role contract
+is not an executable worker or subagent definition. Load the canonical root, system, and
+feature templates under
 `templates/knowledge/**`; load legacy flat/service templates only when reading or planning
 an explicit migration. Do not invent an alternate layout. Load `governance/mcp-readiness.md`, configured integrations for the active agent,
 and verified machine-local model mappings. Load source content only after the first
 confirmation.
+
+For a workspace member target, retain the already resolved control repository path,
+workspace ID, stable target repository ID, machine-local member binding, and target
+knowledge root throughout the workflow. Never rediscover identity from directory names
+after writing knowledge.
 
 Load `governance/visual-documentation.md` only when generating or refreshing knowledge
 whose evidence may contain topology, service relationships, component dependencies,
@@ -120,8 +127,14 @@ deploy, commit, push, merge, or self-approve generated knowledge.
 
 ## Required role
 
-Use the repo-analyst role to identify entry points, business rules, technical components,
-flows, tests, configuration, dependencies, and evidence. Classify findings as CONFIRMED,
+`repo-analyst` is a role, not an executable worker or subagent type. The active agent must
+load `{{paths.runtime}}/roles/repo-analyst.md`, apply that guidance directly, and perform
+the repository analysis itself. Never pass `repo-analyst` as an agent type to a Task,
+subagent, delegation, or worker invocation. Only worker IDs declared in the worker catalog
+may be invoked as workers.
+
+Using that role, identify entry points, business rules, technical components, flows,
+tests, configuration, dependencies, and evidence. Classify findings as CONFIRMED,
 INFERRED, or UNKNOWN.
 
 When evidence establishes system topology, service relationships, component dependencies,
@@ -132,7 +145,9 @@ outside diagrams.
 
 ## Required workers
 
-No worker may widen the displayed repo, scan, evidence, exclusion, or write boundary.
+The init analysis has no mandatory worker. Do not substitute a worker for the active
+agent's `repo-analyst` role. No conditional worker may widen the displayed repo, scan,
+evidence, exclusion, or write boundary.
 
 ## Required integrations
 
@@ -153,7 +168,7 @@ every artifact, show its exact destination, knowledge category, supporting evide
 `create`/`update`/`unchanged` disposition, and coverage boundary. List every omitted or
 unknown supported category; when inspection found nothing, say `No evidence found` and do
 not claim that category was generated. The artifact plan is the exact mutation plan used
-by the existing default-No write gate.
+by the write gate, whose default selection is Yes.
 
 After writing, compare actual output with the approved plan. A missing planned artifact,
 undisclosed omission, unindexed or multiply indexed feature, broken reference,
@@ -180,22 +195,39 @@ migration is a distinct, human-approved artifact plan.
 
 ## Approval gate
 
-Two independent human confirmations are mandatory and default to No:
+Two independent human confirmations are mandatory. Present each through the active
+agent's native structured choice UI, never as a free-text question. The choices are
+`Yes` first (recommended and selected by default) and `No` second. If the environment has
+no structured choice UI, show a numbered two-option menu and treat an empty response as
+Yes.
 
 1. Before analysis, show target, scan mode, exact scope, boundaries, exclusions, current
    agent, verified model mapping (or the unavailable message), MCP readiness, coverage
-   implications, and possible write locations. Cancel writes nothing and performs no
-   semantic analysis.
+   implications, and possible write locations. Ask whether to proceed with source-content
+   analysis using the selectable Yes/No control. No writes nothing and performs no semantic
+   analysis.
 2. After analysis, show the exact evidence-driven artifact plan described above. Cancel
-   writes nothing.
+   writes nothing. Ask whether to apply it using the same selectable Yes/No control.
 
-After the second confirmation is accepted, apply the artifact plan, compare actual output
-to every planned disposition and omission, and complete post-write
-validation before showing any decision menu by running
-`poimen knowledge validate --json`. Validation is deterministic,
-read-only, performs no semantic analysis, and writes no knowledge. A nonzero result blocks
-the decision menu. Show a concise review summary containing real
-available data only: target repo ID, scan mode, coverage, created/updated artifacts,
+After the second confirmation is accepted, apply the artifact plan and compare actual
+output to every planned disposition and omission. For a workspace member, run the
+deterministic validator from the configured control repository using the stable ID:
+
+```text
+poimen knowledge validate --repository-id <target-repository-id> --json
+```
+
+For the current standalone or control repository, retain
+`poimen knowledge validate --json`. Validation is read-only, performs no semantic
+analysis, and writes no knowledge. An executed invalid result blocks approval and requires
+revision; never substitute the control repository or a manual check. If the validator
+cannot execute because of an environmental or tooling failure, report
+`Automated validation: not run`, state the exact reason, record the overall validation state as `degraded`,
+and report any manual structural verification separately. Manual
+verification is not equivalent to the validator and never changes automated validation to
+passed. Do not add a validation-gap menu; continue to the standard knowledge decision
+menu. Show a concise review summary containing real available data only: target repo ID,
+scan mode, coverage, created/updated artifacts,
 classification counts when available, validation result, unresolved conflicts/unknowns,
 the resulting draft status, and a deterministic content revision/hashes (plus source
 commit when available). Then ask:
@@ -208,17 +240,20 @@ commit when available). Then ask:
 
 ### Approve knowledge
 
-Approval is human-only and covers the exact validated revision in the summary. Recompute
-the revision immediately before approval by running
-`poimen knowledge validate --approval-ready --json`; block if it changed, validation failed,
-required artifacts are missing, references are broken, or unresolved conflicts exist.
+Approval is human-only and covers the exact knowledge content shown in the summary. For a
+workspace member, recompute immediately before approval from the control repository with
+`poimen knowledge validate --repository-id <target-repository-id> --approval-ready --json`;
+otherwise use `poimen knowledge validate --approval-ready --json`. An executed invalid
+result blocks approval. If automated validation cannot run, preserve `not run`/`degraded`
+and the exact reason even if the human approves the content; approval must never rewrite
+the automated result to passed.
 Transition only the selected repo's reviewed `draft` items to `approved`; update that
 repo's initialization status; reconcile aggregate onboarding without approving siblings;
 record non-secret approval metadata (`repo_id`, timestamp, `actor_type: human`,
 deterministic revision/artifact hashes, coverage, and source commit when available);
-run `poimen knowledge validate --approval-ready --json` again after persistence; revalidate
-persisted schemas, references, statuses, and postconditions; report; and stop. The semantic
-content revision must remain stable across draft-to-approved promotion.
+run the same target-specific approval-ready command again after persistence when available;
+revalidate persisted schemas, references, statuses, and postconditions; report; and stop.
+The semantic content revision must remain stable across draft-to-approved promotion.
 
 ### Review later
 

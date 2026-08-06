@@ -1,4 +1,4 @@
-import { confirm, input, select } from "@inquirer/prompts";
+import { input, select } from "@inquirer/prompts";
 import type { Deps } from "../types/index.js";
 import { CliError } from "../types/index.js";
 import { assertRepoId } from "../config/scope.js";
@@ -15,6 +15,7 @@ import {
 } from "../workspace/repo-registration.js";
 import { createProgressPresenter } from "./progress.js";
 import { poimenPromptTheme, question, selection } from "./prompt-theme.js";
+import { yesNoPrompt } from "./confirmation.js";
 
 export interface RepoRegistrationPrompts {
   readonly navigation?: boolean;
@@ -32,11 +33,7 @@ export interface RepoRegistrationPrompts {
 
 export const interactiveRepoRegistrationPrompts: RepoRegistrationPrompts = {
   navigation: true,
-  addReposNow: (initial) => confirm({
-    message: question("Add source repos to this workspace now"),
-    default: initial,
-    theme: poimenPromptTheme,
-  }),
+  addReposNow: (_initial) => yesNoPrompt("Add source repos to this workspace now"),
   repoPath: (initial) => input({
     message: question("Repo path"),
     default: initial,
@@ -71,27 +68,15 @@ export const interactiveRepoRegistrationPrompts: RepoRegistrationPrompts = {
       name: choice.label,
     })), theme: poimenPromptTheme,
   }),
-  confirmRoutingOnly: () => confirm({
-    message: question("Continue with reference-only registration"),
-    default: false,
-    theme: poimenPromptTheme,
-  }),
-  repoEnabled: (initial) => confirm({
-    message: question("Enable this repo"),
-    default: initial,
-    theme: poimenPromptTheme,
-  }),
+  confirmRoutingOnly: () => yesNoPrompt("Continue with reference-only registration"),
+  repoEnabled: (_initial) => yesNoPrompt("Enable this repo"),
   baseBranch: (initial) => input({
     message: question("Base branch"),
     default: initial,
     required: true,
     theme: poimenPromptTheme,
   }),
-  addAnotherRepo: (initial) => confirm({
-    message: question("Register another repo"),
-    default: initial,
-    theme: poimenPromptTheme,
-  }),
+  addAnotherRepo: (_initial) => yesNoPrompt("Register another repo"),
 };
 
 export async function collectRepoRegistration(

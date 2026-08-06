@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import * as path from "node:path";
 import * as fs from "node:fs";
+import { fileURLToPath } from "node:url";
 import { assessMcpReadiness } from "../src/recommendations/mcp-readiness.js";
 import { validateScanRequest } from "../src/knowledge/scan-modes.js";
 import { recommendInitialization } from "../src/recommendations/next-step.js";
@@ -19,6 +20,35 @@ afterEach(() => {
 });
 
 describe("approved product-contract enhancements", () => {
+  it("keeps binary human questions selectable and default-Yes across product contracts", () => {
+    const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+    const sources = [
+      path.join(repositoryRoot, "framework"),
+      path.join(repositoryRoot, "design"),
+      path.join(repositoryRoot, "docs"),
+      path.join(repositoryRoot, "README.md"),
+      path.join(repositoryRoot, "scripts", "docs-lib.mjs"),
+    ];
+    const offenders: string[] = [];
+    const staleDefault = /default[- ]?no|defaults? to no|defaulting to \*\*no\*\*|approval defaults to no/i;
+    const inspect = (entryPath: string): void => {
+      const stat = fs.statSync(entryPath);
+      if (stat.isDirectory()) {
+        for (const entry of fs.readdirSync(entryPath)) inspect(path.join(entryPath, entry));
+        return;
+      }
+      if (!new Set([".md", ".mjs", ".js", ".json", ".html", ".css"]).has(path.extname(entryPath))) return;
+      if (staleDefault.test(fs.readFileSync(entryPath, "utf8"))) offenders.push(path.relative(repositoryRoot, entryPath));
+    };
+    for (const source of sources) inspect(source);
+
+    expect(offenders).toEqual([]);
+    const rootInstructions = loadFramework().readText("templates/agents-root.md");
+    expect(rootInstructions).toContain("native structured choice UI");
+    expect(rootInstructions).toContain("`Yes` first and selected by default");
+    expect(rootInstructions).toContain("Never require the human to type a");
+  });
+
   it("recommends only task-relevant active-agent MCPs and never disables one", () => {
     const result = assessMcpReadiness("Review the remote PR and branch", "codex", [
       { capability: "source-control", provider: "github", agents: ["codex"], enabled: true, available: true, required: false },
@@ -108,7 +138,19 @@ describe("approved product-contract enhancements", () => {
     expect(contract).toContain("1. Approve knowledge");
     expect(contract).toContain("2. Review later");
     expect(contract).toContain("3. Request revisions");
-    expect(contract).toMatch(/complete post-write\s+validation before showing any decision menu/);
+    expect(contract).toContain("`repo-analyst` is a role, not an executable worker or subagent type");
+    expect(contract).toContain("Never pass `repo-analyst` as an agent type");
+    expect(contract).toContain("The init analysis has no mandatory worker");
+    expect(contract).toContain("native structured choice UI, never as a free-text question");
+    expect(contract).toContain("`Yes` first (recommended and selected by default)");
+    expect(contract).toContain("Ask whether to proceed with source-content");
+    expect(contract).toContain("poimen knowledge validate --repository-id <target-repository-id> --json");
+    expect(contract).toContain("from the configured control repository");
+    expect(contract).toContain("Automated validation: not run");
+    expect(contract).toContain("overall validation state as `degraded`");
+    expect(contract).toContain("manual structural verification separately");
+    expect(contract).toContain("Do not add a validation-gap menu");
+    expect(contract).toContain("approval must never rewrite");
     expect(contract).toContain("meaningful non-empty free-text feedback");
     expect(contract).toContain("preserve the previous valid draft");
     expect(contract).toContain("$poimen-knowledge-approve");
@@ -138,6 +180,10 @@ describe("approved product-contract enhancements", () => {
     expect(contract).toMatch(/exact validated knowledge\s+revision|exact reviewed revision/);
     expect(contract).toMatch(/sibling/i);
     expect(contract).toMatch(/stale, conflicted, changed|stale, or conflicted/);
+    expect(contract).toContain("--repository-id <target-repository-id>");
+    expect(contract).toContain("Automated validation: not run");
+    expect(contract).toContain("Do not add a validation-gap decision menu");
+    expect(contract).toContain("never changes the automated validation result");
     expect(gemini).toContain("Treat {{args}} as the human-supplied arguments");
     expect(gemini).toContain(".agents/skills/konovo-knowledge-approve/SKILL.md");
   });

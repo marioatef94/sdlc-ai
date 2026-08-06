@@ -57,7 +57,7 @@ New initialization uses `layout: repo-feature-oriented` and places detailed feat
 knowledge directly at `knowledge/<category>/<feature-id>.md`; the configured repository is
 already the service/project boundary. Existing flat and service-oriented layouts remain
 readable and are never migrated implicitly. Any migration requires its own evidence-driven
-artifact plan, default-No write confirmation, deterministic validation, and human approval.
+artifact plan, selectable default-Yes write confirmation, deterministic validation, and human approval.
 
 ### Legacy flat-to-service migration history
 

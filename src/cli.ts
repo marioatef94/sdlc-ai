@@ -189,9 +189,15 @@ program
 const knowledge = program.command("knowledge").description("Inspect and validate project knowledge");
 knowledge.command("validate")
   .description("Validate the configured repository knowledge tree without writing")
+  .option("--repository-id <registered-repository-id>", "select a registered repository by stable ID from a workspace control repository")
   .option("--approval-ready", "enforce the approval gate, including unresolved-conflict checks", false)
   .option("--json", "emit a stable machine-readable validation result", false)
-  .action((opts: { approvalReady: boolean; json: boolean }) => {
+  .addHelpText("after", `
+Without --repository-id, validates the current configured repository.
+In workspace mode, run from the configured control repository and use --repository-id
+to resolve a registered member through its stable ID and machine-local binding.
+The member keeps its knowledge/ directory and does not require its own project configuration.`)
+  .action((opts: { repositoryId?: string; approvalReady: boolean; json: boolean }) => {
     process.exitCode = runKnowledgeValidateCommand(process.cwd(), opts, deps);
   });
 

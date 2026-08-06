@@ -128,7 +128,7 @@ runtime, dependency-cache, or user-home state.
 8. Build an exact bounded mutation plan.
 9. Show the resolved Scope, Files to create, Files to update, Files preserved, Native
    generated surfaces (normally none), and Validation that will run.
-10. Ask for explicit human approval, defaulting to **No**.
+10. Ask for explicit human approval through selectable `Yes`/`No` options, defaulting to **Yes**.
 11. Apply only the approved mutation plan.
 12. Run focused validation.
 13. Report EXECUTED, INSPECTED, PROPOSED, and UNAVAILABLE evidence separately.
@@ -161,7 +161,8 @@ and evidence entries.
 ## Approval gate
 
 Show the exact mutation plan and require explicit human approval before every write.
-The approval prompt defaults to No. Approval for one scope does not authorize another.
+Use the native structured choice UI with Yes first, recommended, and selected by default;
+never require a free-text yes/no response. Approval for one scope does not authorize another.
 
 ## Exit criteria
 

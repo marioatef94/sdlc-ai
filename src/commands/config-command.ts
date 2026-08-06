@@ -152,7 +152,7 @@ async function runNavigableConfig<T extends object>(
   prompts: T,
   run: (prompts: T, deps: Deps) => Promise<number>,
 ): Promise<number> {
-  const journey = new NavigationJourney(() => deps.confirm("Cancel the entire configuration journey? [y/N]"));
+  const journey = new NavigationJourney(() => deps.confirm("Cancel the entire configuration journey? [Y/n]"));
   while (true) {
     journey.beginPass();
     try {
@@ -219,7 +219,7 @@ async function runModelManagement(
   if (opts.dryRun) return (deps.out("Dry run: no files were changed."), 0);
   const approved = opts.yes
     ? (deps.out("Confirmation skipped via --yes; no model availability is inferred."), true)
-    : await deps.confirm("Save these configuration changes? [y/N]");
+    : await deps.confirm("Save these configuration changes? [Y/n]");
   if (!approved) return (renderCancelled(deps, "Configuration"), 1);
   const written = applyPlan(target, composition.plan);
   deps.out(`Applied ${count(written, "machine-local file change")}.`);
@@ -282,7 +282,7 @@ async function runIntegrationManagement(
     if (opts.dryRun) return (deps.out("Dry run: no files were changed."), 0);
     const approved = opts.yes
       ? (deps.out("Confirmation skipped via --yes; no executable verifier is permitted."), true)
-      : await deps.confirm("Save these declarative custom integration files? [y/N]");
+      : await deps.confirm("Save these declarative custom integration files? [Y/n]");
     if (!approved) return (renderCancelled(deps, "Configuration"), 1);
     const written = applyPlanWithValidation(target, customPlan, () => {
       const persistedCtx = withProjectIntegrationCatalog(ctxOverride ?? loadFramework(), target.root, ns);
@@ -352,7 +352,7 @@ async function runIntegrationManagement(
   }
   const approved = opts.yes
     ? (deps.out("Confirmation skipped via --yes; integration scope and native permissions are unchanged."), true)
-    : await deps.confirm("Save these configuration changes? [y/N]");
+    : await deps.confirm("Save these configuration changes? [Y/n]");
   if (!approved) {
     renderCancelled(deps, "Configuration");
     return 1;
@@ -464,7 +464,7 @@ async function runRepoManagement(
   }
   const approved = opts.yes
     ? (deps.out("Confirmation skipped via --yes; repo scope and filesystem permissions are unchanged."), true)
-    : await deps.confirm("Save these configuration changes? [y/N]");
+    : await deps.confirm("Save these configuration changes? [Y/n]");
   if (!approved) {
     renderCancelled(deps, "Configuration");
     return 1;
@@ -544,7 +544,7 @@ export async function runConfigurationCommand(
     });
     return 1;
   } else {
-    approved = await deps.confirm("Apply these Poimen configuration changes? [y/N]");
+    approved = await deps.confirm("Apply these Poimen configuration changes? [Y/n]");
   }
   if (!approved) {
     renderCancelled(deps, opts.presentation === "setup" ? "Setup" : "Configuration");

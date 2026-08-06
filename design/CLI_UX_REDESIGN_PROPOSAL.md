@@ -28,7 +28,7 @@ returns to the last configurable step and performs no writes.
 ## 1. Executive summary
 
 Poimen's CLI is deliberately small — `poimen setup` and `poimen config` — and its bones
-are good: collect → validate → preview → confirm → apply → post-validate, default-No
+are good: collect → validate → preview → confirm → apply → post-validate, default-Yes
 confirmations, zero writes on cancel, honest "Setup will not:" disclosures, and an
 agent-native handoff instead of a fake lifecycle runner. Those semantics must not change.
 
@@ -176,7 +176,7 @@ evidence; native agents own installation/authentication/credentials (D-012).
 - Exit codes: `0` success and no-op; `1` everything else (error, blocked, cancelled).
   `CliError.exitCode` exists but is always 1 in practice.
 - No `--json`, `--quiet`, `--verbose`, or `--no-color` flags. Dry-run on all mutating flows.
-- Confirmations always default No; `--yes` is the documented automation approval;
+- Confirmations always default Yes; `--yes` is the documented automation approval;
   non-interactive `--yes` refuses medium-confidence inferred identity (executed FACT).
 
 ### Current dependencies
@@ -207,8 +207,8 @@ FACT (source-traced), condensed:
 2. **Setup:** `[1/6] Namespace` → `[2/6] Workspace` (mode, repo ID, optional workspace
    role/ID with inference) → `[3/6] AI coding agents` (probe, list detected only, count
    undetected, checkbox) → `[4/6] Repos` (workspace-root only, add loop) → `[5/6]
-   Integrations` (opt-in, default No) → `[6/6] Review and apply` (review sections +
-   132-row file table → default-No confirm → staged apply lines → completion + handoff
+   Integrations` (opt-in, default Yes) → `[6/6] Review and apply` (review sections +
+   132-row file table → default-Yes confirm → staged apply lines → completion + handoff
    tables).
 3. **Deterministic config:** `config --agent … [--yes]` → identity-evidence preview →
    full plan table → confirm/`--yes` → apply → completion handoff. This is also the CI path.
@@ -362,7 +362,7 @@ when validating transports. **L5** Integration action labels mix verb styles
 
 ### Things that are right and must be preserved
 
-Default-No confirms; zero-write cancellation; dry-run everywhere; the medium-confidence
+Default-Yes confirms; zero-write cancellation; dry-run everywhere; the medium-confidence
 identity refusal under non-interactive `--yes` (executed FACT — excellent safety
 behavior); the "Setup will not:" disclosure; detected-agents-only selection with the
 undetected count (already matches the brief's requirement); namespace immutability with
@@ -551,23 +551,23 @@ flowchart TD
     S1 --> S2[2/6 Workspace identity<br/>inference shown with evidence]
     S2 --> S3[3/6 AI coding agents<br/>detect -> select detected only<br/>undetected count + view-diagnostics hint]
     S3 --> S4[4/6 Repos - workspace root only]
-    S4 --> S5[5/6 Integrations - opt-in, default No]
+    S4 --> S5[5/6 Integrations - opt-in, default Yes]
     S5 --> S6[6/6 Review and apply]
     S6 --> P{Grouped preview<br/>file detail on request}
-    P -->|Apply? default No| W[Staged apply - truthful lines]
+    P -->|Apply? default Yes| W[Staged apply - truthful lines]
     P -->|No / Ctrl+C| X[Setup cancelled. No files were changed.]
     W --> Z[Completion + real model recommendation + native handoff commands + explicit stop]
 ```
 
 ### Integration configuration (progressive disclosure)
 
-Setup asks exactly one question (`Configure optional integrations now?` default No —
+Setup asks exactly one question (`Configure optional integrations now?` default Yes —
 already true; kept). The full flow moves order from provider-first to capability-first
 and defers policy detail:
 
 1. Select capabilities (multi-select of the five + custom).
 2. Per selected capability: select provider (only compatible providers listed).
-3. `Map an existing native connection now?` default No → per-agent non-secret reference
+3. `Map an existing native connection now?` default Yes → per-agent non-secret reference
    only if yes.
 4. Permissions/activation/classification: defaults applied silently; edited later via
    `--integration → Edit policy` (unchanged mechanism, better labels).
@@ -609,7 +609,7 @@ Component inventory (purpose · use/not · symbol · ASCII fallback):
 | **Prompt (input)** | `<Noun phrase>?` ≤ 5 words; context lives on preceding muted line(s). | `Repo ID?` | same |
 | **Single-select** | Imperative sentence, period, no colon: `Select the repo mode.` Pointer via theme. | `❯` | `>` |
 | **Multi-select** | Same grammar + instruction line from symbol layer. | `Space select · Enter continue` | `Space select - Enter continue` |
-| **Confirmation** | Full question naming the consequence; default No always; suffix rendered by prompt only (kills `[y/N]` literals). | `Apply this setup?` | same |
+| **Confirmation** | Full question naming the consequence; default Yes always; suffix rendered by the prompt as `(Y/n)`. | `Apply this setup?` | same |
 | **Info notice** | Plain line, no symbol. Not for risks. | — | — |
 | **Warning** | `! <fact>` + optional next line. Non-blocking only. | `! 2 supported agents were not detected.` | `WARN …` |
 | **Blocking error** | Presenter: `ERROR  <what>` / blank / `<why>` / `State:` files-changed fact / `Next:` exact command. Stack traces only in debug. | §17.8 | same |
@@ -618,7 +618,7 @@ Component inventory (purpose · use/not · symbol · ASCII fallback):
 | **Key-value summary** | Two-space-gap aligned pairs for ≤ 7 facts; tables for collections. | `Namespace   poimen` | same |
 | **Data table** | Existing `renderDataTable`; UPPERCASE headers; `—` for empty (ASCII `-`); count line after collections; vertical below 64 cols. | — | — |
 | **File-change preview** | Grouped by boundary (Tracked framework / Tracked project / Local / Agent materializations / Managed sections), per-group action counts; per-file rows on demand ("Review the full file list?"), always in dry-run + non-interactive. Actions: `CREATE UPDATE REMOVE UNCHANGED SKIPPED BLOCKED` (BLOCKED replaces raw `CONFLICT`/`NOT_IMPLEMENTED` labels at the human layer, detail in reason). | §17.2 | same |
-| **Collapsible detail** | Interactive: default-No confirm to expand. Non-interactive: expanded. Never hides *counts*. | — | — |
+| **Collapsible detail** | Interactive: default-Yes confirm to expand. Non-interactive: expanded. Never hides *counts*. | — | — |
 | **Empty state** | What's empty + the command that fills it. Replaces bare headers. | `No repos registered. Add repos: poimen config --manage-repos` | same |
 | **No-op state** | One sentence + count; no ledger dump. | `All 132 managed files already match. No changes required.` | same |
 | **Recovery instructions** | The `Next:` block of the error presenter; also used after warnings. | — | — |
@@ -1149,7 +1149,7 @@ in), `README.md` (transcript examples), `docs/04-09_DECISION_LOG.md` (D-018, §2
 3. **Vocabulary test:** status badge values restricted to the §15 set.
 4. **Grammar test:** every registered prompt message passes shape rules (ends `?`/`.`,
    ≤ 5 words before `?` for inputs, no embedded `[y/N]`).
-5. **Existing behavior tests** (cancellation writes nothing, default No, idempotency,
+5. **Existing behavior tests** (cancellation writes nothing, default Yes, idempotency,
    non-interactive refusal, ANSI absence in pipes) — kept, expectations re-pointed.
 6. **Cross-platform:** existing ubuntu+windows CI matrix runs the full snapshot suite;
    **RECOMMENDATION:** add `macos-latest` leg (cheap; removes the standing UNKNOWN).
@@ -1193,7 +1193,7 @@ grammar with an explicit files-changed state line; evidence-honest labels
 (attested vs verified, truthful apply stages, real model recommendations);
 dashboard empty states and command footer; starter-file authoring for custom
 integrations; prompt grammar (inputs "<Noun>?", selects imperative + ".",
-confirms consequence-naming, default No). Command surface, flags, exit codes,
+confirms consequence-naming, default Yes). Command surface, flags, exit codes,
 prompt order, file outputs, and lifecycle gates are explicitly unchanged.
 CLI_DESIGN_SYSTEM.md is reconciled (step model, table schemas, repo types,
 progress mode, grouped preview) rather than left contradicting tests.

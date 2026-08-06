@@ -1,4 +1,4 @@
-import { checkbox, confirm, input, select } from "@inquirer/prompts";
+import { checkbox, input, select } from "@inquirer/prompts";
 import { CliError, type FrameworkContext } from "../types/index.js";
 import type {
   ActivationPolicy,
@@ -16,6 +16,7 @@ import {
   requireSelectionOf,
   selection,
 } from "./prompt-theme.js";
+import { yesNoPrompt } from "./confirmation.js";
 
 export type IntegrationAction =
   | "list"
@@ -74,11 +75,7 @@ export interface IntegrationPrompts {
 
 export const interactiveIntegrationPrompts: IntegrationPrompts = {
   navigation: true,
-  configureNow: (initial) => confirm({
-    message: question("Prepare integrations for this workspace"),
-    default: initial,
-    theme: poimenPromptTheme,
-  }),
+  configureNow: (_initial) => yesNoPrompt("Prepare integrations for this workspace"),
   action: (initial) => select({
     message: selection("Select an action"),
     default: initial,
@@ -171,7 +168,7 @@ export const interactiveIntegrationPrompts: IntegrationPrompts = {
     instructions: checkboxInstructions(),
     theme: poimenPromptTheme,
   }),
-  enabled: (initial) => confirm({ message: question("Enable this integration"), default: initial, theme: poimenPromptTheme }),
+  enabled: (_initial) => yesNoPrompt("Enable this integration"),
   activation: (initial) => select({ message: selection("Select the activation policy"), default: initial, choices: [
     { value: "on-demand", name: "On demand" },
     { value: "manual-only", name: "Manual only" },
@@ -181,11 +178,7 @@ export const interactiveIntegrationPrompts: IntegrationPrompts = {
     { value: "optional", name: "Optional" },
     { value: "required", name: "Required" },
   ], theme: poimenPromptTheme }),
-  customizePolicy: (initial) => confirm({
-    message: question("Customize advanced permissions and fallback policy"),
-    default: initial,
-    theme: poimenPromptTheme,
-  }),
+  customizePolicy: (_initial) => yesNoPrompt("Customize advanced permissions and fallback policy"),
   permission: (operation, initial, minimum = "allowed") => {
     const rank = { allowed: 0, "approval-required": 1, prohibited: 2 };
     return select<"allowed" | "approval-required" | "prohibited">({
@@ -211,11 +204,7 @@ export const interactiveIntegrationPrompts: IntegrationPrompts = {
     required: true,
     theme: poimenPromptTheme,
   }),
-  mapExisting: (initial) => confirm({
-    message: question("Map an existing native connection now"),
-    default: initial,
-    theme: poimenPromptTheme,
-  }),
+  mapExisting: (_initial) => yesNoPrompt("Map an existing native connection now"),
   transport: (choices) => select({ message: selection("Select the transport"), choices, theme: poimenPromptTheme }),
   bindingAction: (hasBinding) => select({
     message: selection("Select the binding action"),
@@ -246,11 +235,7 @@ export const interactiveIntegrationPrompts: IntegrationPrompts = {
     const id = await input({ message: question("Custom provider ID"), required: true, theme: poimenPromptTheme });
     const displayName = await input({ message: question("Display name (optional)"), theme: poimenPromptTheme });
     const supportedTransports = await transportsCheckbox("Select the supported transports");
-    const confirmed = await confirm({
-      message: question("Confirm that no executable verifier is being supplied"),
-      default: false,
-      theme: poimenPromptTheme,
-    });
+    const confirmed = await yesNoPrompt("Confirm that no executable verifier is being supplied");
     if (!confirmed) throw new CliError("Custom provider authoring cancelled.");
     // contractMarkdown is intentionally omitted: a safe starter contract is
     // generated for manual editing and review.
@@ -265,12 +250,8 @@ export const interactiveIntegrationPrompts: IntegrationPrompts = {
       const providerDisplayName = await input({ message: question("Provider display name (optional)"), theme: poimenPromptTheme });
       const supportedTransports = await transportsCheckbox("Select the provider's supported transports");
       providers.push({ id: providerId, displayName: providerDisplayName, supportedTransports });
-    } while (await confirm({ message: question("Add another provider"), default: false, theme: poimenPromptTheme }));
-    const confirmed = await confirm({
-      message: question("Confirm that no executable verifier is being supplied"),
-      default: false,
-      theme: poimenPromptTheme,
-    });
+    } while (await yesNoPrompt("Add another provider"));
+    const confirmed = await yesNoPrompt("Confirm that no executable verifier is being supplied");
     if (!confirmed) throw new CliError("Custom capability authoring cancelled.");
     // Conservative starter defaults; the generated catalog and contracts are
     // meant to be edited and manually reviewed before use.
@@ -294,7 +275,7 @@ export const interactiveIntegrationPrompts: IntegrationPrompts = {
     default: initial,
     theme: poimenPromptTheme,
   }),
-  addAnother: (initial) => confirm({ message: question("Configure another integration"), default: initial, theme: poimenPromptTheme }),
+  addAnother: (_initial) => yesNoPrompt("Configure another integration"),
 };
 
 export async function collectIntegrationConfiguration(

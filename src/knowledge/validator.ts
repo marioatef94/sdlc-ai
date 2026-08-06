@@ -59,15 +59,26 @@ export function validateKnowledgeTree(
 ): KnowledgeValidationResult {
   const root = path.resolve(repoRoot);
   const knowledgeRoot = path.join(root, projectDir, "knowledge");
+  return validateKnowledgeRoot(knowledgeRoot, repoId, approvalReady, `${projectDir}/knowledge`);
+}
+
+/** Run the same deterministic rules against an already resolved knowledge root. */
+export function validateKnowledgeRoot(
+  resolvedKnowledgeRoot: string,
+  repoId: string,
+  approvalReady = false,
+  rootLabel = "knowledge",
+): KnowledgeValidationResult {
+  const knowledgeRoot = path.resolve(resolvedKnowledgeRoot);
   const errors: string[] = [];
   const warnings: string[] = [];
 
   if (!fs.existsSync(knowledgeRoot)) {
-    errors.push(`${projectDir}/knowledge: knowledge directory missing`);
+    errors.push(`${rootLabel}: knowledge directory missing`);
     return finish(repoId, null, null, null, [], errors, warnings);
   }
   if (!fs.statSync(knowledgeRoot).isDirectory()) {
-    errors.push(`${projectDir}/knowledge: expected a directory`);
+    errors.push(`${rootLabel}: expected a directory`);
     return finish(repoId, null, null, null, [], errors, warnings);
   }
 
@@ -75,7 +86,7 @@ export function validateKnowledgeTree(
     parseKnowledgeFile(knowledgeRoot, absolutePath, errors));
   const rootIndex = files.find((file) => file.relativePath === "index.md");
   if (!rootIndex) {
-    errors.push(`${projectDir}/knowledge/index.md: root knowledge index missing`);
+    errors.push(`${rootLabel}/index.md: root knowledge index missing`);
     return finish(repoId, null, null, null, files, errors, warnings);
   }
 

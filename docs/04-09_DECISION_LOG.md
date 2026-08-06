@@ -309,7 +309,7 @@ with an explicit files-changed State line; evidence-honest labels
 recommendations read from actual local state); dashboard empty states and a
 command-list footer; a starter-file flow for custom integration authoring;
 and one prompt grammar (inputs `<Noun>?`, selects imperative + `.`, confirms
-consequence-naming, default No). Command surface, flags, prompt order, exit
+consequence-naming, default Yes). Command surface, flags, prompt order, exit
 codes, file outputs, and lifecycle gates are explicitly unchanged.
 `design/CLI_DESIGN_SYSTEM.md` was reconciled (step model, table schemas,
 repo types, apply reporting, grouped preview) rather than left contradicting

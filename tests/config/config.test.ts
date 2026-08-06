@@ -144,6 +144,9 @@ describe("poimen config", () => {
     expect(initContract).toContain("Approve knowledge");
     expect(initContract).toContain("Review later");
     expect(initContract).toContain("Request revisions");
+    expect(initContract).toContain("--repository-id <target-repository-id>");
+    expect(initContract).toContain("Automated validation: not run");
+    expect(initContract).toContain("Do not add a validation-gap menu");
     // Workers carry the three-field return contract and untrusted-input handling.
     const worker = fs.readFileSync(path.join(r, ".claude/agents/integrations/integration-agent.md"), "utf8");
     expect(worker).toContain("STATUS:");
@@ -497,6 +500,9 @@ describe("poimen config", () => {
     const agents = fs.readFileSync(path.join(r, "AGENTS.md"), "utf8");
     expect(agents.startsWith("# My rules\n\nDo not touch this line.\n")).toBe(true);
     expect(agents).toContain("<!-- poimen:managed:start -->");
+    expect(agents).toContain("native structured choice UI");
+    expect(agents).toContain("Yes` first and selected by default");
+    expect(agents).toContain("Never require the human to type a");
     const settings = JSON.parse(fs.readFileSync(path.join(r, ".claude", "settings.json"), "utf8"));
     expect(settings.permissions.allow).toEqual(["Bash(ls:*)"]); // user keys preserved
     expect(settings.hooks).toEqual({ PreToolUse: [] });

@@ -295,7 +295,7 @@ describe("workspace-aware setup registration", () => {
     expect(config.output.join("\n")).toContain("ACTION");
     expect(config.output.join("\n")).toContain("source repo registered");
     expect(confirm).toHaveBeenCalledOnce();
-    expect(confirm).toHaveBeenCalledWith("Save these configuration changes? [y/N]");
+    expect(confirm).toHaveBeenCalledWith("Save these configuration changes? [Y/n]");
   });
 
   it("config repo management writes nothing when its preview is rejected", async () => {

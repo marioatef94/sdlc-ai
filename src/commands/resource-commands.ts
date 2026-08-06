@@ -101,7 +101,7 @@ export async function runRepoUpdateCommand(
     deps.out("Dry run: no files were changed.");
     return 0;
   }
-  if (!opts.yes && !await deps.confirm("Save this repo base-branch change? [y/N]")) {
+  if (!opts.yes && !await deps.confirm("Save this repo base-branch change? [Y/n]")) {
     deps.out("Configuration cancelled. No files were changed.");
     return 1;
   }
