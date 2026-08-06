@@ -39,7 +39,7 @@ beginning analysis; guessing unsupported content.
 ## Write boundary
 
 Only the designated source section of
-`{{paths.project}}/tasks/<task-id>/requirements.md`. No other artifact or file.
+`{{paths.tasks}}/<task-id>/requirements.md`. No other artifact or file.
 
 ## Context boundary
 

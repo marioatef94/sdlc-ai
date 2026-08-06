@@ -47,7 +47,7 @@ at a time.
 Role `requirements-analyst` · `lifecycle.md` (interactive question & approval
 resolution) · `templates/clarification.md` · the task's requirements and analysis
 artifacts · context discovery per `governance/context-discovery.md` under the active
-context mode (`project.yaml → context.mode`): mandatory set always; further knowledge
+context strategy (`project.yaml → context.mode`): mandatory set always; further knowledge
 as selected candidates only.
 
 ## Guardrail selection
@@ -64,7 +64,7 @@ demand for open-question context.
 
 ## Allowed writes
 
-`{{paths.project}}/tasks/<task-id>/clarification.md`; manifest scope-approval record and
+`{{paths.tasks}}/<task-id>/clarification.md`; manifest scope-approval record and
 question-resolution updates only.
 
 ## Prohibited actions
@@ -79,7 +79,9 @@ planning · deploy · merge.
 
 ## Required workers
 
-None mandatory. Optional: `atlassian-context-agent` to re-check a changed source item.
+Conditional: `integration-agent` to re-check a changed external source item. Its fresh
+envelope specifies one integration ID, capability, bounded purpose, allowed neutral
+operations, designated output artifact, and required wait behavior.
 
 ## Required integrations
 

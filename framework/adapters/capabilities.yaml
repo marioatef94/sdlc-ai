@@ -11,6 +11,10 @@ adapters:
     workers:
       native_custom_agents: true
       isolation: native
+      declared: true
+      materialized: true
+      runtime_verified: false
+      scoped_integration_binding: generated-profile-required
     instructions:
       root_files: ["CLAUDE.md", "AGENTS.md"]
     settings:
@@ -43,6 +47,10 @@ adapters:
     workers:
       native_custom_agents: true
       isolation: native
+      declared: true
+      materialized: true
+      runtime_verified: false
+      scoped_integration_binding: generated-profile-required
     instructions:
       root_files: ["AGENTS.md"]
     settings:
@@ -75,6 +83,10 @@ adapters:
     workers:
       native_custom_agents: true
       isolation: native
+      declared: true
+      materialized: true
+      runtime_verified: false
+      scoped_integration_binding: inline-profile-declared-not-runtime-verified
     instructions:
       root_files: ["GEMINI.md", "AGENTS.md"]
     settings:
@@ -107,6 +119,10 @@ adapters:
     workers:
       native_custom_agents: false
       isolation: fallback
+      declared: true
+      materialized: false
+      runtime_verified: false
+      scoped_integration_binding: unsupported
     instructions:
       root_files: ["AGENTS.md"]
     settings:
@@ -139,6 +155,10 @@ adapters:
     workers:
       native_custom_agents: true
       isolation: native
+      declared: true
+      materialized: true
+      runtime_verified: false
+      scoped_integration_binding: environment-dependent-not-runtime-verified
     instructions:
       root_files: ["AGENTS.md", ".github/copilot-instructions.md"]
     settings:

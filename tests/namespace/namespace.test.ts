@@ -4,7 +4,8 @@ import * as path from "node:path";
 import { parse as parseYaml } from "yaml";
 import { cleanup, makeDeps, makeRepo, snapshot, snapshotsEqual } from "../helpers.js";
 import { runConfigCommand } from "../../src/commands/config-command.js";
-import { validateNamespaceId, RESERVED_NAMESPACES, deriveDisplayName } from "../../src/framework/namespace.js";
+import { buildNamespaceContext, validateNamespaceId, RESERVED_NAMESPACES, deriveDisplayName, withTaskStorage } from "../../src/framework/namespace.js";
+import { taskPath } from "../../src/framework/paths.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -24,6 +25,14 @@ async function applyConfig(r: string, overrides: Record<string, unknown> = {}, n
 }
 
 describe("namespace validation", () => {
+  it("resolves one canonical task root from namespace and operating identity", () => {
+    const standalone = buildNamespaceContext("poimen");
+    expect(taskPath(standalone)).toBe(".poimen-project/tasks");
+    expect(taskPath(standalone, "IGNITE-739/manifest.yaml")).toBe(".poimen-project/tasks/IGNITE-739/manifest.yaml");
+    expect(withTaskStorage(standalone, { mode: "workspace", workspaceRole: "root" }).tasksDir).toBe(".poimen-local/tasks");
+    expect(withTaskStorage(buildNamespaceContext("konovo"), { mode: "workspace", workspaceRole: "root" }).tasksDir).toBe(".konovo-local/tasks");
+  });
+
   it("accepts lower-case kebab-case", () => {
     expect(() => validateNamespaceId("konovo")).not.toThrow();
     expect(() => validateNamespaceId("acme-corp")).not.toThrow();
@@ -79,7 +88,7 @@ describe("default namespace", () => {
     expect(manifest.namespace.id).toBe("poimen");
     expect(manifest.namespace.display_name).toBe("Poimen");
     expect(manifest.namespace.locked).toBe(true);
-    expect(manifest.paths).toEqual({ runtime: ".poimen", project: ".poimen-project", local: ".poimen-local" });
+    expect(manifest.paths).toEqual({ runtime: ".poimen", project: ".poimen-project", local: ".poimen-local", tasks: ".poimen-project/tasks" });
     expect(manifest.commands.skill_prefix).toBe("poimen");
 
     const proj = parseYaml(fs.readFileSync(path.join(r, ".poimen-project", "project.yaml"), "utf8"));
@@ -108,7 +117,7 @@ describe("custom namespace", () => {
     const manifest = parseYaml(fs.readFileSync(path.join(r, ".konovo", "manifest.yaml"), "utf8"));
     expect(manifest.engine.id).toBe("poimen"); // engine identity stays machine-readable regardless of namespace
     expect(manifest.namespace).toEqual({ id: "konovo", display_name: "Konovo", locked: true });
-    expect(manifest.paths).toEqual({ runtime: ".konovo", project: ".konovo-project", local: ".konovo-local" });
+    expect(manifest.paths).toEqual({ runtime: ".konovo", project: ".konovo-project", local: ".konovo-local", tasks: ".konovo-project/tasks" });
     expect(manifest.commands.skill_prefix).toBe("konovo");
   });
 });
@@ -146,6 +155,19 @@ describe("namespace locking", () => {
     expect(code).toBe(0);
     expect(output.join("\n")).toContain('namespace "konovo"');
     expect(snapshotsEqual(after, snapshot(r))).toBe(true);
+  });
+
+  it("reads a legacy manifest without paths.tasks and reconciles the canonical task root", async () => {
+    const r = repo();
+    await applyConfig(r, {}, "konovo");
+    const manifestPath = path.join(r, ".konovo/manifest.yaml");
+    const legacy = fs.readFileSync(manifestPath, "utf8").replace(/^\s+tasks: .*\r?\n/m, "");
+    fs.writeFileSync(manifestPath, legacy);
+
+    const { code } = await applyConfig(r);
+    expect(code).toBe(0);
+    const reconciled = parseYaml(fs.readFileSync(manifestPath, "utf8"));
+    expect(reconciled.paths.tasks).toBe(".konovo-project/tasks");
   });
 
   it("a manifest/path mismatch is treated as a conflict", async () => {
@@ -200,7 +222,7 @@ describe("namespace rendering", () => {
       ".konovo-local/config.yaml",
       ".konovo/manifest.yaml",
       ".claude/skills/konovo-plan/SKILL.md",
-      ".claude/agents/integrations/atlassian-context-agent.md",
+      ".claude/agents/integrations/integration-agent.md",
     ];
     for (const f of files) {
       const content = fs.readFileSync(path.join(r, f), "utf8");

@@ -37,7 +37,7 @@ tools: []                        # allowlist — derivation below
 | Contract says | Allowlist |
 |---|---|
 | Read-only repo/artifact inspection | native read/search tools only (file read, glob, grep-class) |
-| Executes provided non-destructive commands (evidence-runner, playwright-test-agent) | read/search tools + command execution; no file-editing tools |
+| Executes provided non-destructive commands (`evidence-runner`) | read/search tools + command execution; no file-editing tools |
 | Writes only into a designated artifact section | add file-edit tools scoped by the write boundary stated in the body |
 | Integration operations | the named MCP server's tools only (no wildcard across servers) |
 

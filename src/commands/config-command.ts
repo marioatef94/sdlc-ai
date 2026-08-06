@@ -6,6 +6,7 @@ import { loadAdapterDescriptor, loadFramework } from "../config/framework-loader
 import { SchemaValidator } from "../validation/schema-validator.js";
 import {
   validateAdapterReferences,
+  validateRoleReferences,
   validateLocalMembership,
   validateProjectMembership,
 } from "../validation/semantic-validator.js";
@@ -24,7 +25,7 @@ import { renderModelsTable } from "../ui/views/models.js";
 import { renderNextStep } from "../ui/views/next-step.js";
 import { renderRepoTable } from "../ui/views/repos.js";
 import { AgentDetection } from "../config/local-config.js";
-import { DEFAULT_NAMESPACE_ID, NamespaceContext, buildNamespaceContext, validateNamespaceId } from "../framework/namespace.js";
+import { DEFAULT_NAMESPACE_ID, NamespaceContext, buildNamespaceContext, validateNamespaceId, withTaskStorage } from "../framework/namespace.js";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
 import { localPath, projectPath, runtimePath } from "../framework/paths.js";
 import { buildRuntimeManifest, serializeRuntimeManifest } from "../config/manifest.js";
@@ -80,6 +81,12 @@ export interface ConfigOptions {
   repoId?: string;
   workspaceId?: string;
   baseBranch?: string;
+  /**
+   * How lifecycle phases load existing project knowledge: "knowledge-aware"
+   * (default) or "cost-optimized". This is a context-loading strategy, not
+   * the Init knowledge-scan scope and not the manual/auto execution mode.
+   */
+  contextStrategy?: string;
   /** Open the interactive workspace repo-registration journey. */
   manageRepos?: boolean;
   /** Open the interactive integration configuration journey. */
@@ -126,6 +133,7 @@ export async function runConfigCommand(
   }
   const mutating = opts.agent.length > 0 || opts.namespace !== undefined || opts.mode !== undefined ||
     opts.workspaceRole !== undefined || opts.repoId !== undefined || opts.workspaceId !== undefined || opts.baseBranch !== undefined ||
+    opts.contextStrategy !== undefined ||
     opts.dryRun || opts.yes;
   if (!mutating) return showConfiguration(cwd, deps, ctxOverride);
   let agents = opts.agent;
@@ -636,15 +644,17 @@ export function prepareConfigurationCommand(
 
   const nsResult = resolveNamespace(target, opts, deps);
   if (nsResult === undefined) return undefined; // resolveNamespace already reported the error
-  const ns = nsResult;
-  ctx = withProjectIntegrationCatalog(ctx, target.root, ns);
-  if (blockLegacyConfiguration(target, ns, deps)) return undefined;
-  const scope = resolveIdentity(target, ns, opts, deps);
+  const baseNs = nsResult;
+  ctx = withProjectIntegrationCatalog(ctx, target.root, baseNs);
+  if (blockLegacyConfiguration(target, baseNs, deps)) return undefined;
+  const scope = resolveIdentity(target, baseNs, opts, deps);
+  const ns = scope ? withTaskStorage(baseNs, scope) : baseNs;
 
   const descriptors = agents.map((agent) => loadAdapterDescriptor(ctx, agent));
   const descriptor = descriptors[0]!;
   for (const current of descriptors) validateAdapterReferences(ctx, current);
   validateAdapterReferences(ctx, descriptor); // semantic layer — fails before any write
+  validateRoleReferences(ctx); // role catalog semantic layer — fails before any write
 
   const detections = Object.fromEntries(descriptors.map((descriptor) => [
     descriptor.adapter.id,
@@ -653,6 +663,7 @@ export function prepareConfigurationCommand(
   const now = deps.now();
   const plan = buildConfigPlan(ctx, target, ns, descriptors, agents, detections, now, scope);
   if (opts.baseBranch !== undefined) applyBaseBranchOption(target, ns, plan, opts.baseBranch);
+  if (opts.contextStrategy !== undefined) applyContextStrategyOption(target, ns, plan, opts.contextStrategy);
   plan.entries.push(...buildRuntimeSnapshotEntries(ctx, target, ns, scope));
   const prepared = { ctx, target, ns, scope, descriptors, detections, plan };
   validatePreparedConfiguration(prepared);
@@ -673,6 +684,33 @@ function applyBaseBranchOption(target: TargetRepoContext, ns: NamespaceContext, 
   const onDisk = readTextIfExists(path.join(target.root, rel));
   entry.action = onDisk === desiredContent ? "NO_CHANGE" : onDisk === undefined ? "CREATE" : "UPDATE";
   entry.reason = `source-control default base branch: ${baseBranch}`;
+  entry.desiredContent = entry.action === "NO_CHANGE" ? undefined : desiredContent;
+}
+
+const CONTEXT_STRATEGIES = ["knowledge-aware", "cost-optimized"] as const;
+
+/**
+ * Persist the context strategy (how lifecycle phases load existing project
+ * knowledge) into the tracked project.yaml `context.mode` field. This is
+ * distinct from the Init knowledge-scan scope (`--scan`) and the manual/auto
+ * execution mode; see governance/context-policy.md.
+ */
+function applyContextStrategyOption(target: TargetRepoContext, ns: NamespaceContext, plan: Plan, value: string): void {
+  const strategy = value.trim();
+  if (!(CONTEXT_STRATEGIES as readonly string[]).includes(strategy)) {
+    throw new CliError(`Invalid context strategy "${value}". Use knowledge-aware or cost-optimized.`);
+  }
+  const rel = projectPath(ns, "project.yaml");
+  const entry = plan.entries.find((candidate) => candidate.path === rel);
+  if (!entry || entry.action === "CONFLICT") throw new CliError(`Configuration plan cannot update ${rel}.`);
+  const current = entry.desiredContent ?? readTextIfExists(path.join(target.root, rel));
+  if (!current) throw new CliError(`Configuration plan did not produce ${rel}.`);
+  const project = parseYaml(current) as any;
+  project.context = { ...(project.context ?? {}), mode: strategy };
+  const desiredContent = serializeProjectConfig(project);
+  const onDisk = readTextIfExists(path.join(target.root, rel));
+  entry.action = onDisk === desiredContent ? "NO_CHANGE" : onDisk === undefined ? "CREATE" : "UPDATE";
+  entry.reason = `context strategy: ${strategy}`;
   entry.desiredContent = entry.action === "NO_CHANGE" ? undefined : desiredContent;
 }
 

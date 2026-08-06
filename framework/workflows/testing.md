@@ -40,9 +40,9 @@ QA-provided cases when present.
 
 Role `test-engineer` · `evidence-policy.md` · `templates/testing.md` · applicable
 profile testing standards · context discovery per `governance/context-discovery.md`
-under the active context mode (`project.yaml → context.mode`): mandatory set always;
+under the active context strategy (`project.yaml → context.mode`): mandatory set always;
 testing knowledge candidates via the index chain, loaded only after selection.
-Evidence the phase requires is never reduced by cost-optimized mode.
+Evidence the phase requires is never reduced by the cost-optimized strategy.
 
 ## Guardrail selection
 
@@ -59,7 +59,7 @@ integration evidence sources.
 
 ## Allowed writes
 
-`{{paths.project}}/tasks/<task-id>/testing.md` (curated evidence) ·
+`{{paths.tasks}}/<task-id>/testing.md` (curated evidence) ·
 `{{paths.local}}/tasks/<task-id>/raw/**` (raw output, never committed) · test code within
 scope · manifest phase status.
 
@@ -77,9 +77,14 @@ deploy · merge.
 
 ## Required workers
 
-`evidence-runner` for bounded executable checks. Optional, approval-gated per
-capability policy: `aws-evidence-agent` (cloud reads), `playwright-test-agent`
-(browser evidence).
+Mandatory: `evidence-runner` for bounded executable checks; await and validate its
+result before consuming evidence. Conditional: `integration-agent` for one configured
+cloud or browser integration per invocation, with integration ID, capability, purpose,
+neutral operations, output artifact, and required wait behavior in each fresh envelope.
+Conditional after an executed failure requiring diagnosis: `test-failure-triager`;
+await it and keep diagnosis separate from remediation. Conditional for security-sensitive
+guardrails or surfaces: `security-reviewer`; await it and never substitute parent
+self-review for an unavailable isolated review.
 
 ## Required integrations
 
@@ -99,7 +104,11 @@ explicit checklist, not approvals.
 
 Complete matrix with one classification and one status per scenario · every acceptance
 criterion evidenced or an honest gap · executed commands recorded with curated output ·
-limitations stated.
+limitations stated · if `repository_knowledge_impact.required`, verify
+`knowledge_reconciliation.updated_documents` matches the implemented behavior and that
+`required`/`planned_documents` agree between the Plan decision and the Implementation
+record — a missing required update or a mismatch is a gap, recorded honestly, not
+silently passed.
 
 ## Phase-transition output
 

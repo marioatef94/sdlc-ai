@@ -719,3 +719,133 @@ public documentation were updated together.
   write, or remote mutation was performed or added to this workflow.
 - Reuse authorization is derived from a matching persisted task/source/repository mapping;
   unrelated existing local or remote branch names remain blocking collisions.
+
+---
+
+## Audit 2026-08-04 — workspace lifecycle task state becomes machine-local
+
+The generated runtime manifest now records one canonical, identity-aware `paths.tasks`
+root. Standalone repositories resolve it to the tracked project tier; workspace roots and
+members resolve it to the Git-ignored local tier, while the Requirements contract blocks
+lifecycle creation from members. Every lifecycle contract, template, schema, worker,
+validation membership rule, and generated adapter consumes the shared token. Workspace
+resume and branch-reuse guidance explicitly rejects tracked legacy task files as fallback
+state.
+
+### Executed validation
+
+| Check | Result | Evidence |
+|---|---|---|
+| `npm run build` | EXECUTED-PASS | TypeScript compiled without diagnostics. |
+| Focused config/namespace/docs/schema suites | EXECUTED-PASS | 5 files and 86 tests passed, covering default/custom namespaces, legacy runtime reconciliation, every adapter, workspace placement, Git-ignore behavior, deterministic docs, and schema/static validation. |
+| Focused setup/workspace/scope suites | EXECUTED-PASS | 3 files and 59 tests passed after adding `paths.tasks` to the runtime-manifest schema. |
+| `npm run docs:build` | EXECUTED-PASS | Deterministic documentation generated and validated with 14 commands, 14 workflows, 5 adapters, and 8 providers. |
+| `npm run test:package` | EXECUTED-PASS | Offline packed install passed; isolated dry-run made zero writes. |
+| `npm test -- --maxWorkers=2` | EXECUTED-PARTIAL | 36 of 38 files and 402 of 407 tests passed. All task-storage, setup, config, namespace, lifecycle, schema, docs, and package coverage passed. One existing prompt-theme assertion and four pre-existing maintenance-authoring assertions remain unrelated failures. |
+
+### Boundaries and trade-off
+
+- Tests simulated a complete workspace task under the local tier and verified Git ignores
+  its manifest, phase artifacts, runtime record, and raw evidence. No tracked workspace
+  task directory, index, or completion summary was created.
+- Existing tracked workspace task files are neither discovered nor migrated or deleted.
+- Workspace task history is intentionally same-machine state and does not travel through
+  Git. External work items and task branches remain durable shared references.
+- No task branch, fetch, push, PR, merge, deployment, publication, secret write, or remote
+  mutation was performed by this change.
+## 2026-08-04 — Neutral integration worker and deterministic sub-agent contracts
+
+| Surface | Status | Evidence |
+|---|---|---|
+| Active logical worker catalog | IMPLEMENTED | Catalog v2 contains exactly 11 active workers, phase-aware activation, await/parallel/write/fallback policy, adapter support truth, and five deprecated aliases. |
+| Integration resolution | IMPLEMENTED-CONTRACT | `src/integrations/binding-resolver.ts` resolves one non-secret integration binding, permissioned neutral operations, verified native tools, and stale-detecting SHA-256 fingerprint. Native authentication remains outside Poimen. |
+| Envelope and result validation | IMPLEMENTED-CONTRACT | v2 envelope generation/semantic validation and machine-local result identity/artifact/hash/tool checks are implemented; v1 remains readable. These checks do not prove native host isolation. |
+| Adapter materialization | IMPLEMENTED-NOT-RUNTIME-VERIFIED | Claude Code, Codex, Gemini CLI, and GitHub Copilot materialize 11 active definitions; Antigravity declares fallback only. Deprecated managed files are previewed for deletion; modified/unmanaged files are preserved. No adapter has native runtime evidence for this change. |
+| Workflow and public documentation | IMPLEMENTED | Tasks validation is mandatory; triage/security are conditional and awaited; provider routing uses `integration-agent`. Catalog-generated Sub-agents documentation follows Lifecycle and distinguishes declared, materialized, and runtime-verified support. |
+| Focused tests | EXECUTED-PASS | 57/57 passed across worker runtime contracts, materialization, docs, context engineering, and validation. |
+| Build, docs, package | EXECUTED-PASS | `npm run build`, `npm run docs:build`, and `npm run test:package` passed. |
+| Full suite | EXECUTED-PARTIAL | Feature regressions are green. The pre-recorded prompt-theme failure and four maintenance-authoring failures remain. A Windows temp-directory EBUSY occurred once under concurrent full-suite cleanup and passed in isolated rerun. |
+
+---
+
+## Audit 2026-08-04 - deterministic federated context runtime
+
+Poimen now has an executable, index-first task-context preflight. It routes only through
+explicit task repository IDs, the workspace registry, and machine-local bindings; reads
+managed indexes and candidate frontmatter before selected bodies; persists explainable
+selection records; invalidates changed revisions; records private telemetry; and can
+generate schema-validated worker envelopes without advancing a lifecycle phase.
+
+### Implementation boundary
+
+| Dimension | Status | Evidence and limit |
+|---|---|---|
+| Runtime enforcement | IMPLEMENTED-LOCAL | Repository routing, safe-path checks, deterministic selection, persistence, replay/invalidation, and blocked-state handling execute in TypeScript. Native host sandbox isolation remains adapter-dependent. |
+| Configuration model | IMPLEMENTED | Managed `target-repo` and canonical `reference-only` placement, local bindings, context modes, schemas, and legacy placement/manifest reconciliation are deterministic. |
+| Documentation architecture | IMPLEMENTED | Governance, knowledge architecture, worker contracts, launchers, decision log, CLI reference, and generated public maturity labels describe the same runtime boundary. |
+| Production readiness | PILOT-NOT-PROVEN | Controlled local fixtures and package smoke pass. No native-agent fleet, production workspace, external integration, or real-world token/performance study was executed. |
+
+### Executed validation
+
+| Check | Result | Evidence |
+|---|---|---|
+| `npm run build` | EXECUTED-PASS | TypeScript compiled without diagnostics. |
+| Resolver/context/docs focused suites | EXECUTED-PASS | Resolver coverage includes routing, modes, stale/draft/conflicted handling, stable ordering, replay, invalidation, telemetry privacy, traversal/symlink rejection, compatibility, schemas, envelopes, and workspace preflight. |
+| `npm run docs:build` | EXECUTED-PASS | Deterministic documentation generated and validated with 16 commands, 14 workflows, 5 adapters, and 8 providers. |
+| Controlled benchmark | EXECUTED-PASS | Measured byte reduction was 71.06% for one repo, 89.08% for five repos in both modes, and 93.83% for twenty repos. One selected body was loaded per fixture. Token figures are UTF-8-bytes/4 estimates, not provider measurements. |
+| `npm run test:package` | EXECUTED-PASS | Offline packed install passed; isolated dry-run made zero writes. |
+| Full suite | EXECUTED-PARTIAL | Build and all context feature regressions passed. The same unrelated existing prompt-theme assertion and four maintenance-authoring assertions failed. |
+
+### Boundaries
+
+- No sibling-repository scan, fetch, push, branch change, PR, merge, deployment,
+  publication, credential write, native integration call, or remote mutation was performed.
+- `poimen context resolve` records context only. Existing manual/auto lifecycle chaining
+  behavior is unchanged.
+- Reference-only repositories do not acquire permanent Poimen knowledge. Explicit
+  task-scoped inspection remains an agent/adapter operation and cannot silently become
+  approved managed knowledge.
+- Benchmark bytes are fixture measurements; token counts and universal savings claims
+  remain unproven estimates.
+
+---
+
+## Audit 2026-08-04 - lifecycle knowledge reconciliation and context strategy exposure
+
+This change completes three focused lifecycle contracts without adding a refresh workflow:
+incremental post-Implementation knowledge reconciliation, non-gating lifecycle document
+maturity, and explicit context-strategy configuration/runtime verification.
+
+### Current implementation
+
+| Surface | Status | Evidence and boundary |
+|---|---|---|
+| Knowledge-impact planning | IMPLEMENTED | Plan and the task manifest require structured `repository_knowledge_impact`; readiness validation checks the decision before Implementation. |
+| Incremental reconciliation | IMPLEMENTED | Implementation compares the actual diff with the Plan decision, updates only affected stable knowledge, and records `knowledge_reconciliation`; no repository-wide scan or refresh command exists. |
+| Runtime semantic check | IMPLEMENTED | `src/lifecycle/knowledge-reconciliation.ts` verifies cross-field agreement, missing planned updates, unplanned deviations, unsafe paths, and failed validation. `poimen context resolve` exposes the result to lifecycle launchers and blocks Implementation for an invalid Plan decision. |
+| Testing and Review behavior | IMPLEMENTED-CONTRACT | Testing records invalid reconciliation as an honest gap; independent Review treats it as BLOCKED and cannot return PASS. Semantic accuracy still requires diff/document inspection by the active native agent. |
+| Lifecycle document maturity | IMPLEMENTED | Generated requirements-through-review templates contain no user-facing Draft/Pending maturity banner. Manifest phase and approval statuses remain intact and enforce genuine gates. |
+| Context strategy configuration | IMPLEMENTED | `poimen config --context-strategy knowledge-aware|cost-optimized` validates and persists tracked `project.yaml -> context.mode`; absence defaults to `knowledge-aware`, reruns preserve it, and the dashboard displays it. |
+| Claude/Codex prompt | IMPLEMENTED-MATERIALIZED | The shared config contract's prompt and current-value behavior are included in generated Claude Code and Codex config skills. Native prompt rendering remains agent-specific. |
+| Context loading | IMPLEMENTED | The deterministic resolver applies both strategies to optional knowledge while retaining mandatory lifecycle and guardrail references; scan scope and execution mode remain independent. |
+
+### Executed validation
+
+| Check | Result | Evidence |
+|---|---|---|
+| Focused baseline | EXECUTED-PASS | 110/110 tests passed across config, lifecycle, schema, resolver, context engineering, and docs before the final runtime semantic additions. |
+| Focused implementation suites | EXECUTED-PASS | 77/77 tests passed across config materialization, lifecycle contracts, reconciliation runtime validation, resolver integration, and context engineering. |
+| Focused docs/schema/runtime suites | EXECUTED-PASS | 71/71 tests passed across resolver, reconciliation, schema, generated docs, and product contracts. |
+| Full suite | EXECUTED-PASS | 41/41 test files and 457/457 tests passed. |
+| `npm run docs:build` | EXECUTED-PASS | Deterministic docs generated and validated: 16 commands, 14 workflows, 5 adapters, 8 providers. |
+| `npm run test:package` | EXECUTED-PASS | Offline packed install passed; isolated dry-run made zero writes. |
+| `git diff --check` | EXECUTED-PASS | No whitespace errors; Git reported line-ending conversion warnings only. |
+
+### Explicit exclusions
+
+- No knowledge-refresh command, scheduled refresh, workspace-wide refresh, repository-specific
+  refresh, or automatic full scan was added.
+- No cross-platform or operating-system support change was made.
+- Manual/Auto continuation behavior, clarification gates, plan approval, independent AI
+  Review, final Human Review, evidence statuses, conflicted knowledge handling, deployment,
+  and merge authority were not weakened or redesigned.

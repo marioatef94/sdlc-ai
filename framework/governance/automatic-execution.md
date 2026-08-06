@@ -75,7 +75,7 @@ is never weakened to keep the chain moving.
 While Auto Mode is active, the AI coding agent displays a concise Markdown checklist in
 its CLI output. Render it when Auto Mode starts, at the beginning of each continued or
 resumed phase, and immediately after every persisted phase transition, pause,
-cancellation, or completion. The committed manifest remains the sole status authority;
+cancellation, or completion. The resolved task manifest remains the sole status authority;
 conversation memory and the displayed checklist are never independent state.
 
 Use this order and derive every item from `manifest.yaml -> phases`:

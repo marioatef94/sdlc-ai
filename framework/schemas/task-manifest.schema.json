@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://poimen.dev/schemas/task-manifest.schema.json",
-  "title": "Poimen task manifest ({{paths.project}}/tasks/<task-id>/manifest.yaml)",
-  "description": "Schema for the committed task manifest. Template: {{paths.runtime}}/templates/task-manifest.yaml. Committed and provider-neutral: the model block carries capability profiles only; concrete provider/model executions live in the machine-local runtime record ({{paths.local}}/tasks/<task-id>/runtime.yaml). Approvals are structured human decision records with conditional auditability rules: a decided record (approved/rejected/superseded) requires a non-null approver, ISO 8601 timestamp, and source reference; superseded additionally requires superseded_by; not-required requires a reason or documented conditions. Independent AI review is a phase result, never a human approval. Empty strings are permitted only for the not-yet-filled template state. Unknown fields are rejected at every level this schema defines. This schema validates shape and conditional structure (layer 2 of {{paths.runtime}}/validation/README.md); JSON Schema validity alone does not prove Poimen conformance. The framework source ships this schema as a validation contract; the Poimen CLI validates instances (syntax, JSON Schema, and semantic/reference) during config/init. The generated project runtime ships no validator.",
+  "title": "Poimen task manifest ({{paths.tasks}}/<task-id>/manifest.yaml)",
+  "description": "Schema for the provider-neutral task manifest at {{paths.tasks}}/<task-id>/manifest.yaml. Standalone manifests are tracked; workspace-control manifests are machine-local and gitignored. The model block carries capability profiles only; concrete provider/model executions live in the machine-local runtime record ({{paths.local}}/tasks/<task-id>/runtime.yaml). Approvals are structured human decision records with conditional auditability rules: a decided record (approved/rejected/superseded) requires a non-null approver, ISO 8601 timestamp, and source reference; superseded additionally requires superseded_by; not-required requires a reason or documented conditions. Independent AI review is a phase result, never a human approval. Empty strings are permitted only for the not-yet-filled template state. Unknown fields are rejected at every level this schema defines. This schema validates shape and conditional structure (layer 2 of {{paths.runtime}}/validation/README.md); JSON Schema validity alone does not prove Poimen conformance. The framework source ships this schema as a validation contract; the Poimen CLI validates instances (syntax, JSON Schema, and semantic/reference) during config/init. The generated project runtime ships no validator.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -16,7 +16,8 @@
     "model",
     "context",
     "capabilities",
-    "repo_knowledge_impact",
+    "repository_knowledge_impact",
+    "knowledge_reconciliation",
     "approvals"
   ],
   "properties": {
@@ -233,14 +234,20 @@
     "context": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["strategy", "loaded_documents"],
+      "required": ["strategy"],
+      "anyOf": [{ "required": ["selected_context"] }, { "required": ["loaded_documents"] }],
       "properties": {
         "strategy": { "enum": ["", "continue", "compact", "fresh-session"] },
-        "loaded_documents": { "type": "array", "items": { "type": "string" } },
+        "loaded_documents": { "type": "array", "items": { "type": "string" }, "deprecated": true, "description": "Read-only compatibility input. Runtime reconciliation migrates these paths and newly written manifests omit this field." },
+        "legacy_loaded_documents": { "type": "array", "items": { "type": "string" } },
+        "selected_context": { "type": "array", "items": { "$ref": "#/$defs/selectedContextEntry" } },
         "mode_at_phase_start": {
           "enum": ["", "knowledge-aware", "cost-optimized"],
-          "description": "Optional audit snapshot: the context mode (project.yaml context.mode) in force when the current phase was explicitly invoked. A mode switch never mutates a running phase — it applies at the next explicit lifecycle execution, and this field records which mode actually governed."
-        }
+          "description": "Optional audit snapshot: the context strategy (project.yaml context.mode) in force when the current phase was explicitly invoked. A strategy switch never mutates a running phase — it applies at the next explicit lifecycle execution, and this field records which strategy actually governed."
+        },
+        "resolved_at": { "anyOf": [{ "const": "" }, { "$ref": "#/$defs/iso8601Timestamp" }] },
+        "resolver_status": { "enum": ["resolved", "blocked"] },
+        "diagnostics": { "type": "array", "items": { "$ref": "#/$defs/contextDiagnostic" } }
       }
     },
     "capabilities": {
@@ -252,15 +259,56 @@
         "used": { "type": "array", "items": { "type": "string" } }
       }
     },
-    "repo_knowledge_impact": {
+    "repository_knowledge_impact": {
       "type": "object",
+      "description": "Plan's structured decision on whether this task changes a stable project fact (architecture/component responsibilities, contracts, data models, integration behavior, business rules, operational behavior, or repo structure/ownership future tasks depend on). Never omitted.",
       "additionalProperties": false,
       "required": ["required", "affected_documents", "reason"],
       "properties": {
         "required": { "type": "boolean" },
         "affected_documents": { "type": "array", "items": { "type": "string" } },
         "reason": { "type": "string" }
-      }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "required": { "const": true } } },
+          "then": { "properties": { "affected_documents": { "minItems": 1 } } }
+        },
+        {
+          "if": { "properties": { "required": { "const": false } } },
+          "then": { "properties": { "affected_documents": { "maxItems": 0 } } }
+        }
+      ]
+    },
+    "knowledge_reconciliation": {
+      "type": "object",
+      "description": "Implementation's structured record of incremental project-knowledge reconciliation against the Plan's repository_knowledge_impact decision. Scoped to the current change; never a full repository scan.",
+      "additionalProperties": false,
+      "required": ["required", "planned_documents", "updated_documents", "unchanged_documents", "deviations", "validation"],
+      "properties": {
+        "required": { "type": "boolean" },
+        "planned_documents": { "type": "array", "items": { "type": "string" } },
+        "updated_documents": { "type": "array", "items": { "type": "string" } },
+        "unchanged_documents": { "type": "array", "items": { "type": "string" } },
+        "deviations": { "type": "array", "items": { "type": "string" } },
+        "validation": { "enum": ["passed", "failed", "not-required"] }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "required": { "const": true } } },
+          "then": { "properties": { "validation": { "enum": ["passed", "failed"] } } }
+        },
+        {
+          "if": { "properties": { "required": { "const": false } } },
+          "then": {
+            "properties": {
+              "planned_documents": { "maxItems": 0 },
+              "updated_documents": { "maxItems": 0 },
+              "validation": { "const": "not-required" }
+            }
+          }
+        }
+      ]
     },
     "implementation_selection": {
       "type": "object",
@@ -371,6 +419,29 @@
           }
         }
       }
+    },
+    "roles": {
+      "type": "object",
+      "description": "Recorded role selection (optional block; see framework/roles/catalog.yaml, framework/context/trigger-matcher.js). Core roles are always selected for their bound phase; specialist roles are recorded only when an activation condition matched or the human explicitly selected them — never every role for every phase.",
+      "additionalProperties": false,
+      "required": ["selected"],
+      "properties": {
+        "selected": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["role_id", "binding", "phase", "selection_reasons", "resolved_at"],
+            "properties": {
+              "role_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+              "binding": { "enum": ["required", "additive"] },
+              "phase": { "type": "string", "minLength": 1 },
+              "selection_reasons": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+              "resolved_at": { "$ref": "#/$defs/iso8601Timestamp" }
+            }
+          }
+        }
+      }
     }
   },
   "allOf": [
@@ -397,6 +468,35 @@
     }
   ],
   "$defs": {
+    "selectedContextEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repo_id", "knowledge_id", "relative_path", "content_revision", "index_revision", "status", "trust", "phase", "context_mode", "selection_reasons", "freshness", "resolved_at"],
+      "properties": {
+        "repo_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
+        "knowledge_id": { "type": "string", "minLength": 1 },
+        "relative_path": { "type": "string", "minLength": 1 },
+        "content_revision": { "type": "string", "minLength": 1 },
+        "index_revision": { "type": "string", "minLength": 1 },
+        "status": { "enum": ["draft", "approved", "stale", "conflicted"] },
+        "trust": { "enum": ["verified", "approved", "draft", "stale", "conflicted", "external-untrusted"] },
+        "phase": { "type": "string", "minLength": 1 },
+        "context_mode": { "enum": ["knowledge-aware", "cost-optimized"] },
+        "selection_reasons": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "freshness": { "type": "object", "additionalProperties": false, "required": ["state", "checked_at"], "properties": { "state": { "enum": ["current", "stale", "conflicted", "unavailable"] }, "checked_at": { "$ref": "#/$defs/iso8601Timestamp" } } },
+        "resolved_at": { "$ref": "#/$defs/iso8601Timestamp" }
+      }
+    },
+    "contextDiagnostic": {
+      "type": "object", "additionalProperties": false, "required": ["state", "repo_id", "reasons"],
+      "properties": {
+        "state": { "enum": ["selected", "rejected", "blocked", "stale", "conflicted", "unavailable", "proposed"] },
+        "repo_id": { "type": "string", "minLength": 1 },
+        "knowledge_id": { "type": "string" },
+        "relative_path": { "type": "string" },
+        "reasons": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+      }
+    },
     "phaseStatus": {
       "enum": ["pending", "passed", "failed", "conditionally-passed", "waived-by-human"]
     },

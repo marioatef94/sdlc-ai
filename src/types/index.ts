@@ -3,6 +3,7 @@
 export type PlannedAction =
   | "CREATE"
   | "UPDATE"
+  | "DELETE"
   | "PRESERVE"
   | "NO_CHANGE"
   | "CONFLICT"
@@ -137,9 +138,24 @@ export interface WorkerCatalogEntry {
   group: string;
   contract: string;
   default_capability: string;
-  integration_capability?: string;
-  provider?: string;
+  allowed_phases: string[];
+  activation: Record<string, { mode: "mandatory" | "conditional" | "optional" | "not-permitted"; when: string }>;
+  await_policy: "required" | "not-required";
+  parallelism: "independent-read" | "serialized-write" | "not-parallel";
+  write_mode: string;
+  fallback: "parent-execution" | "blocked" | "human-required";
+  adapter_support: Record<string, {
+    declared: boolean;
+    materialized: boolean;
+    runtime_verified: boolean;
+    scoped_binding?: string;
+  }>;
   role?: string;
+}
+
+export interface WorkerLegacyAlias {
+  target: string;
+  status: "deprecated";
 }
 
 export interface FrameworkContext {
@@ -169,8 +185,19 @@ export interface FrameworkContext {
     [k: string]: any;
   }>;
   profileCatalog: Record<string, { detection_hints?: string[]; [k: string]: unknown }>;
+  roleCatalog: Record<string, {
+    id: string;
+    type: "core" | "specialist" | "governance-owner";
+    contract_path: string;
+    applicable_workflows: string[];
+    binding: "required" | "additive";
+    activation_conditions: Array<{ kind: "topic-trigger" | "path-trigger" | "explicit-selection"; value: string }>;
+    incompatibilities: string[];
+    maintainer: string;
+  }>;
   workflowCatalog: Record<string, WorkflowCatalogEntry>;
   workerCatalog: Record<string, WorkerCatalogEntry>;
+  workerLegacyAliases: Record<string, WorkerLegacyAlias>;
   coreOutputs: CoreOutputDecl[];
   /** Categorized guardrail catalog (kernel + category files) with computed hash. */
   guardrailCatalog: import("../guardrails/catalog.js").GuardrailCatalog;

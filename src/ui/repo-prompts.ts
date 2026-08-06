@@ -72,7 +72,7 @@ export const interactiveRepoRegistrationPrompts: RepoRegistrationPrompts = {
     })), theme: poimenPromptTheme,
   }),
   confirmRoutingOnly: () => confirm({
-    message: question("Continue with routing-only registration"),
+    message: question("Continue with reference-only registration"),
     default: false,
     theme: poimenPromptTheme,
   }),
@@ -156,16 +156,16 @@ export async function collectRepoRegistration(
     deps.out("knowledge may be stored for this repo.");
     deps.out("");
     deps.out("Target repo stores detailed knowledge with the repo.");
-    deps.out("Routing-only keeps only workspace routing metadata in the control repo.");
+    deps.out("Reference-only creates no permanent Poimen files in the referenced repo.");
     deps.out("");
     deps.out("PLACEMENT       STORAGE");
     knowledgePlacementPolicy = await prompts.knowledgePlacementPolicy?.("target-repo") ?? "target-repo";
-    if (knowledgePlacementPolicy !== "control-repo-routing-only") break;
+    if (knowledgePlacementPolicy !== "reference-only") break;
     deps.out("");
-    deps.out("Routing-only registration will not store detailed business or technical knowledge");
-    deps.out("for this repo in the control repo.");
+    deps.out("Reference-only registration permits only explicit task-scoped read-only inspection");
+    deps.out("and never promotes findings to approved persistent knowledge automatically.");
     if (await prompts.confirmRoutingOnly?.()) break;
-    deps.out("Routing-only was not confirmed. Select the knowledge placement again.");
+    deps.out("Reference-only was not confirmed. Select the knowledge placement again.");
   }
   const enabled = await prompts.repoEnabled?.(true) ?? true;
   const inheritedBase = project.source_control?.default_base_branch ?? "master";

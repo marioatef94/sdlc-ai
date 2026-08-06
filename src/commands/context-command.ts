@@ -1,0 +1,115 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { loadFramework } from "../config/framework-loader.js";
+import { resolveTaskContext } from "../context/resolver.js";
+import { selectRoles, recordRoleSelection } from "../context/role-selector.js";
+import { recordContextSelection } from "../context/selection-recorder.js";
+import { serializeContextTelemetry } from "../context/telemetry.js";
+import type { SelectedContextEntry } from "../context/types.js";
+import { discoverNamespace } from "../framework/namespace-discovery.js";
+import { localPath, projectPath } from "../framework/paths.js";
+import { validateKnowledgeReconciliation, type KnowledgeReconciliationCheck } from "../lifecycle/knowledge-reconciliation.js";
+import type { Deps } from "../types/index.js";
+import { CliError } from "../types/index.js";
+import { applyStaged } from "../utils/filesystem.js";
+import { SchemaValidator } from "../validation/schema-validator.js";
+import { generateWorkerEnvelope } from "../workers/envelope-generator.js";
+
+export interface ContextResolveOptions {
+  task: string;
+  phase?: string;
+  topic: string[];
+  changedPath: string[];
+  worker?: string;
+  objective?: string;
+  artifact?: string;
+  read: string[];
+  write: string[];
+  role?: string[];
+  json: boolean;
+}
+
+/** Runtime preflight only: resolve/persist context; never executes or chains a lifecycle phase. */
+export function runContextResolveCommand(cwd: string, opts: ContextResolveOptions, deps: Pick<Deps, "out" | "now">): number {
+  const root = path.resolve(cwd);
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(opts.task)) throw new CliError("Invalid task ID for context resolution.");
+  const discovery = discoverNamespace(root);
+  if (discovery.status !== "configured") throw new CliError("Poimen context resolution requires a configured repository.");
+  const { ns } = discovery;
+  if (discovery.manifest.identity?.mode === "workspace" && discovery.manifest.identity.workspace?.role === "member") {
+    throw new CliError("Workspace members cannot own lifecycle task context. Run this command from the workspace control repo.");
+  }
+  const taskManifestRel = `${ns.tasksDir}/${opts.task}/manifest.yaml`;
+  const taskManifestFile = path.join(root, taskManifestRel);
+  if (!fs.existsSync(taskManifestFile)) throw new CliError(`Task manifest not found: ${taskManifestRel}`);
+  const project = parseYaml(fs.readFileSync(path.join(root, projectPath(ns, "project.yaml")), "utf8")) as any;
+  const localFile = path.join(root, localPath(ns, "config.yaml"));
+  const local = fs.existsSync(localFile) ? parseYaml(fs.readFileSync(localFile, "utf8")) as any : {};
+  const manifest = parseYaml(fs.readFileSync(taskManifestFile, "utf8")) as any;
+  const phase = opts.phase ?? manifest.lifecycle?.current_phase;
+  if (!phase || phase === "done" || phase === "human-review") throw new CliError("Context resolution requires an active semantic lifecycle phase.");
+  const supporting = manifest.repos?.supporting ?? (manifest.repos?.affected ?? []).map((repo: any) => repo.name).filter((id: string) => id !== manifest.repos?.primary);
+  const now = deps.now();
+  const mandatoryContext = [
+    { kind: "lifecycle" as const, id: "lifecycle", relative_path: `${ns.runtimeDir}/governance/lifecycle.md` },
+    { kind: "lifecycle" as const, id: phase, relative_path: `${ns.runtimeDir}/workflows/${phase}.md` },
+    { kind: "guardrail" as const, id: "core", relative_path: `${ns.runtimeDir}/guardrails/core.yaml` },
+  ];
+  const result = resolveTaskContext({
+    controlRoot: root, namespace: ns.id, project, local, taskId: opts.task, phase,
+    repositories: { primary: manifest.repos?.primary, supporting }, contextMode: project.context?.mode ?? "knowledge-aware",
+    changedPaths: opts.changedPath, topics: opts.topic, mandatoryContext,
+    priorSelection: manifest.context?.selected_context as SelectedContextEntry[] | undefined, now,
+  });
+  const knowledgeCheck = lifecycleKnowledgeCheck(manifest, phase);
+  const lifecycleBlocked = phase === "implementation" && knowledgeCheck?.status === "invalid";
+  const ctx = loadFramework();
+  const roleSelection = selectRoles(ctx, phase, opts.topic, opts.changedPath, opts.role ?? [], now);
+  const persisted = recordRoleSelection(recordContextSelection(manifest, result), roleSelection);
+  new SchemaValidator(ctx).assertValid("task-manifest.schema.json", persisted, taskManifestRel);
+  const telemetryRel = `${ns.localDir}/tasks/${opts.task}/context-telemetry.jsonl`;
+  const telemetryFile = path.join(root, telemetryRel);
+  const writes = [
+    { relPath: taskManifestRel, content: stringifyYaml(persisted, { lineWidth: 120 }) },
+    { relPath: telemetryRel, content: (fs.existsSync(telemetryFile) ? fs.readFileSync(telemetryFile, "utf8") : "") + serializeContextTelemetry(result.telemetry) },
+  ];
+  let envelopePath: string | undefined;
+  if (opts.worker && result.status === "resolved" && !lifecycleBlocked) {
+    if (!opts.objective?.trim() || !opts.artifact?.trim()) throw new CliError("--worker requires --objective and --artifact.");
+    const envelopeDir = path.join(root, ns.localDir, "tasks", opts.task, "envelopes");
+    const sequence = fs.existsSync(envelopeDir) ? fs.readdirSync(envelopeDir).filter((entry) => entry.endsWith(".yaml")).length + 1 : 1;
+    const envelope = generateWorkerEnvelope(ctx, {
+      worker: opts.worker, taskId: opts.task, phase, objective: opts.objective,
+      approvedRepositoryIds: [manifest.repos.primary, ...supporting], selectedContext: result.selected_context,
+      allowedReadPaths: opts.read, allowedWritePaths: [...new Set([...opts.write, opts.artifact])], requiredOutputArtifact: opts.artifact,
+      guardrailRuleIds: manifest.guardrails?.selected_rules ?? [], contextMode: result.telemetry.context_mode,
+      generatedAt: now, sequence,
+    });
+    envelopePath = `${ns.localDir}/tasks/${opts.task}/envelopes/${opts.worker}-${sequence}.yaml`;
+    writes.push({ relPath: envelopePath, content: stringifyYaml(envelope, { lineWidth: 120 }) });
+  }
+  applyStaged(root, writes);
+  const output = {
+    status: lifecycleBlocked ? "blocked" : result.status, task_id: opts.task, phase, context_strategy: result.telemetry.context_mode,
+    selected_context: result.selected_context.map((entry) => ({ repo_id: entry.repo_id, path: entry.relative_path, reasons: entry.selection_reasons })),
+    mandatory_context: result.mandatory_context, diagnostics: result.diagnostics,
+    knowledge_reconciliation_check: knowledgeCheck ?? null, envelope: envelopePath ?? null,
+    selected_roles: roleSelection,
+  };
+  if (opts.json) deps.out(JSON.stringify(output, null, 2));
+  else {
+    deps.out(`Context resolution: ${result.status}`);
+    for (const entry of output.selected_context) deps.out(`  ${entry.repo_id}:${entry.path} <- ${entry.reasons.join(", ")}`);
+    for (const role of roleSelection) deps.out(`  role ${role.role_id} (${role.binding}) <- ${role.selection_reasons.join(", ")}`);
+    if (envelopePath) deps.out(`Worker envelope: ${envelopePath}`);
+  }
+  return result.status === "resolved" && !lifecycleBlocked ? 0 : 1;
+}
+
+function lifecycleKnowledgeCheck(manifest: any, phase: string): KnowledgeReconciliationCheck | undefined {
+  if (phase === "implementation") return validateKnowledgeReconciliation(manifest, "plan");
+  if (phase === "testing") return validateKnowledgeReconciliation(manifest, "testing");
+  if (phase === "review") return validateKnowledgeReconciliation(manifest, "review");
+  return undefined;
+}

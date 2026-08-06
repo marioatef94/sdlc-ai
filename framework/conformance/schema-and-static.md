@@ -337,9 +337,9 @@ authoring.
 
 ## State locality
 
-### CONF-SS-026 — No concrete provider/model details in committed task templates
+### CONF-SS-026 — No concrete provider/model details in task templates
 
-- Purpose: prove committed task artifacts stay provider-neutral.
+- Purpose: prove task artifacts stay provider-neutral in either storage tier.
 - Preconditions: common.
 - Input: `.poimen/templates/task-manifest.yaml` and the artifact templates.
 - Expected result: no concrete provider or model fields; the manifest model block

@@ -63,6 +63,8 @@ mcp_discovery:
 #         verified_at: null
 #         verification_source: none
 #         verification_evidence: null
+#         tool_mapping: {}          # neutral operation -> verified native tools
+#         binding_fingerprint: ""   # sha256 over non-secret binding metadata
 integrations: {}
 
 # Agent-written readiness keyed by stable provider identity. Evidence is concise and

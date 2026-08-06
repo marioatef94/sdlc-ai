@@ -18,7 +18,7 @@ Legacy manifests normalize deterministically to manual/not-requested before vali
 ## Knowledge loaded (M)
 
 <!-- Docs loaded from .konovo-project/knowledge/index.md + why.
-     Also record in manifest context.loaded_documents. -->
+     Also record structured identity and revisions in manifest context.selected_context. -->
 
 ## Knowledge validation result (M)
 
@@ -153,9 +153,21 @@ Legacy manifests normalize deterministically to manual/not-requested before vali
 <!-- Any difference between plan and implementation, however small, with reason.
      MATERIAL deviation: STOP implementation, record here, return to planning (KG-016). -->
 
-## Knowledge reconciliation (M when repo_knowledge_impact.required)
+## Knowledge reconciliation (M)
 
-<!-- Which .konovo-project/knowledge docs were updated in this branch, and what changed. -->
+<!-- Review the actual implementation diff against the Plan's repository_knowledge_impact
+     decision; update only affected project-knowledge documents for a stable project fact
+     change. Incremental and scoped to this change — never a full repository scan. -->
+
+```yaml
+knowledge_reconciliation:
+  required: true | false
+  planned_documents: []
+  updated_documents: []
+  unchanged_documents: []
+  deviations: []
+  validation: passed | failed | not-required
+```
 
 ## Out-of-scope observations (M — may be "none"; NOT fixed)
 
@@ -223,7 +235,7 @@ definitions live here only; decomposition adds no approval gate and cannot expan
 ## Repo knowledge impact (M)
 
 ```yaml
-repo_knowledge_impact:
+repository_knowledge_impact:
   required: true | false
   affected_documents: []
   reason: ""
@@ -466,13 +478,13 @@ recommended_model: ""
 
 context:
 strategy: continue | compact | fresh-session
-loaded_documents: []
+selected_context: []
 
 capabilities:
 required: []
 used: []
 
-repo_knowledge_impact:
+repository_knowledge_impact:
 required: false
 affected_documents: []
 reason: ""

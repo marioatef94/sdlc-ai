@@ -5,8 +5,8 @@
 
 ## Knowledge loaded (M)
 
-<!-- Docs loaded from {{paths.project}}/knowledge/index.md + why.
-     Also record in manifest context.loaded_documents. -->
+<!-- Exact repo-scoped documents selected by `poimen context resolve`, with reasons.
+     Structured identity/revisions are recorded in manifest context.selected_context. -->
 
 ## Knowledge validation result (M)
 

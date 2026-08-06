@@ -33,13 +33,13 @@ function workspaceDocuments() {
 }
 
 describe("shared workspace repo registration", () => {
-  it("keeps target-repo as the recommended first choice without changing enum values", () => {
+  it("keeps target-repo recommended and exposes canonical reference-only placement", () => {
     expect(knowledgePlacementChoices.map((choice) => choice.value)).toEqual([
-      "target-repo", "control-repo-routing-only",
+      "target-repo", "reference-only",
     ]);
     expect(knowledgePlacementChoices[0].label).toContain("Recommended");
     expect(knowledgePlacementChoices[0].label).toContain("Detailed knowledge");
-    expect(knowledgePlacementChoices[1].label).toContain("Routing metadata only");
+    expect(knowledgePlacementChoices[1].label).toContain("Task-scoped read-only");
   });
   it("infers editable ID and display-name defaults from path-first input", () => {
     const control = makeRepo(); dirs.push(control);

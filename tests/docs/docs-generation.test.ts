@@ -15,9 +15,9 @@ import {
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const expectedSections = [
   "overview", "installation", "setup-journey", "initialize-repo-knowledge", "init-outputs", "goal",
-  "lifecycle", "branch-provisioning", "cli-reference", "workspaces", "knowledge-placement", "profiles-roles", "skills-guardrails",
+  "lifecycle", "branch-provisioning", "why-poimen", "cli-reference", "context-strategy", "workspaces", "knowledge-placement", "profiles-roles", "skills-guardrails",
   "workers", "integrations", "state-boundaries", "security", "configuration-files", "vocabulary",
-  "troubleshooting", "supported-agents",
+  "supported-agents", "troubleshooting",
 ];
 
 function section(html: string, id: string): string {
@@ -45,6 +45,7 @@ describe("generated documentation", () => {
     expect(validateDocsData(root, first)).toBe(true);
     expect(first.commands.map((entry: any) => entry.id)).toEqual([
       "poimen", "poimen setup", "poimen config", "poimen knowledge", "poimen knowledge validate",
+      "poimen context", "poimen context resolve",
       "poimen repo", "poimen repo list", "poimen repo add", "poimen repo update", "poimen integration",
       "poimen integration list", "poimen integration add", "poimen integration remove", "poimen integration status",
     ]);
@@ -98,8 +99,17 @@ describe("generated documentation", () => {
     expect(css).toContain("--bg: #071018");
     expect(css).toContain("--bg: #f5f7f8");
     expect(css).toContain(".docs-icon");
+    expect(css).toMatch(/\.check-list li\s*\{[^}]*grid-template-columns: 1\.15rem minmax\(0, 1fr\);[^}]*gap: 0\.7rem;/s);
     expect(css).toContain(".search-box > .docs-icon");
+    expect(css).toMatch(/\.search-box\s*\{[^}]*display: grid;[^}]*align-items: center;/s);
+    expect(css).toMatch(/\.search-box > \.docs-icon\s*\{[^}]*grid-area: 1 \/ 1;[^}]*align-self: center;[^}]*margin-inline-start: 1rem;/s);
+    expect(css).toMatch(/@media \(max-width: 640px\)[\s\S]*?\.search-box > \.docs-icon\s*\{[^}]*margin-inline-start: 0\.875rem;/);
     expect(css).toContain("padding: 0.7rem 2.75rem 0.7rem 3rem");
+    expect(css).toContain("--cursor-tech: url(\"data:image/svg+xml");
+    expect(css).toContain("cursor: var(--cursor-tech)");
+    expect(css).toContain('[role="button"]:not([aria-disabled="true"])');
+    expect(css).toContain("cursor: not-allowed");
+    expect(css).not.toContain("cursor: pointer");
     for (const asset of [
       "assets/brand/poimen-favicon.png",
       "assets/brand/poimen-wordmark-on-dark.png",
@@ -145,9 +155,9 @@ describe("generated documentation", () => {
     expect(initialization).toContain("The ID must match a repository registered in the workspace");
     expect(initialization).toContain('aria-label="Initialize repository target forms"');
     const css = fs.readFileSync(path.join(root, "docs/assets/docs.css"), "utf8");
-    expect(css).toContain("#initialize-repo-knowledge");
     expect(css).toContain(".knowledge-target-grid");
     expect(css).toContain("grid-template-columns: repeat(2, minmax(0, 1fr))");
+    expect(css).toContain("grid-template-columns: 1rem minmax(0, 1fr) 40px");
     expect(css).toContain("@media (max-width: 1500px)");
     expect(initialization).toContain("Scan modes and options");
     expect(initialization).toContain("Required · no default");
@@ -165,6 +175,89 @@ describe("generated documentation", () => {
     expect(html).not.toContain('id="knowledge-review"');
     expect(goal).toContain('/poimen-goal &quot;fix the parser regression&quot;');
     for (const adapter of buildDocsData(root).adapters) expect(goal).not.toContain(adapter.product);
+  });
+
+  it("states the deterministic federated context runtime and its honest enforcement boundary", () => {
+    const html = renderDocsHtml(buildDocsData(root));
+    const placement = section(html, "knowledge-placement");
+    expect(html).toContain("Poimen uses deterministic index-first context selection and records task-scoped context decisions.");
+    expect(placement).toContain("reference-only");
+    expect(placement).toContain("Implemented");
+    expect(placement).toContain("Agent-guided");
+    expect(placement).toContain("Adapter-dependent");
+    expect(placement).toContain("Not yet proven");
+  });
+
+  it("documents scan scope, context strategy, and execution mode as three independent controls", () => {
+    const strategy = section(renderDocsHtml(buildDocsData(root)), "context-strategy");
+    expect(strategy).toContain("Knowledge Scan Scope vs Context Strategy vs Execution Mode");
+    for (const label of ["Knowledge scan scope", "Context strategy", "Execution mode"]) expect(strategy).toContain(label);
+    expect(strategy).toContain("--scan full</code> is not a context strategy");
+    expect(strategy).toContain("/poimen-init --here --scan full");
+    expect(strategy).toContain("$poimen-init --here --scan full");
+    expect(strategy).not.toContain("<code>poimen init --here");
+    expect(strategy).toContain("poimen config --context-strategy knowledge-aware");
+    expect(strategy).toContain("poimen config --context-strategy cost-optimized");
+    expect(strategy).toContain("Controls how much optional project knowledge Poimen loads during lifecycle work.");
+    expect(strategy).toContain("project.yaml</code> → <code>context.mode");
+    expect(strategy).toContain("Neither strategy weakens mandatory guardrails");
+  });
+
+  it("generates an accessible browser-only setup simulator from canonical setup sources", () => {
+    const data = buildDocsData(root);
+    const html = renderDocsHtml(data);
+    const setup = section(html, "setup-journey");
+    const js = fs.readFileSync(path.join(root, "docs/assets/docs.js"), "utf8");
+    const css = fs.readFileSync(path.join(root, "docs/assets/docs.css"), "utf8");
+    expect(setup).toContain("data-setup-simulator-open>Try interactive setup</button>");
+    expect(setup).toContain("Browser-only simulation · No files are written");
+    expect(setup.match(/<details class="setup-step">/g)).toHaveLength(6);
+    expect(html).toContain('class="setup-simulator" data-setup-simulator aria-labelledby="setup-simulator-title" aria-describedby="setup-simulator-description"');
+    expect(html).toContain('class="simulation-badge">SIMULATION</span>');
+    expect(html).toContain("No files are written");
+    expect(html).toContain('aria-label="Close setup simulation"');
+    expect(html).toContain("DEMO ENVIRONMENT");
+    expect(data.setupSimulator.stages.map((item: any) => item.title)).toEqual([
+      "Namespace", "Workspace", "AI coding agents", "Repos", "Integrations", "Review and apply",
+    ]);
+    expect(data.setupSimulator.validators.namespacePattern).toBe("^[a-z][a-z0-9-]{1,31}$");
+    expect(data.setupSimulator.validators.identifierPattern).toBe("^[a-z][a-z0-9-]{1,31}$");
+    expect(data.setupSimulator.validators.reservedNamespaces).toContain("codex");
+    expect(data.setupSimulator.agents.map((item: any) => item.id)).toEqual(data.adapters.map((item: any) => item.id));
+    expect(data.setupSimulator.integrations.map((item: any) => item.id)).toEqual(data.integrations.providers.map((item: any) => item.id));
+    expect(data.setupSimulator.repoTypes.map((item: any) => item.value)).toEqual([
+      "service", "api-gateway", "web-application", "mobile-application", "desktop-application", "cli-tooling",
+      "library", "infrastructure", "design-system", "documentation", "monolith", "unspecified",
+    ]);
+    for (const source of ["src/commands/setup-command.ts", "src/framework/namespace.ts", "src/config/scope.ts", "framework/adapters/catalog.yaml"]) {
+      expect(data.setupSimulator.sources).toContain(source);
+    }
+    expect(js).toContain('setupDialog.showModal()');
+    expect(js).toContain('setupLauncher?.focus()');
+    expect(js).toContain('document.body.classList.add("has-modal-open")');
+    expect(js).toContain('document.body.classList.remove("has-modal-open")');
+    expect(js).toContain('event.ctrlKey && event.key.toLocaleLowerCase("en-US") === "c"');
+    expect(js).toContain('event.key === "Escape"');
+    expect(js).toContain('["ArrowDown", "ArrowUp", " ", "Enter"]');
+    expect(js).toContain('aria-multiselectable');
+    expect(js).toContain('value !== answers.mode');
+    expect(js).toContain('answers.addRepo = false');
+    expect(js).toContain('label: "Repo path (demo value; not inspected)"');
+    expect(js).toContain('label: "Display name"');
+    expect(js).toContain('label: "Select the knowledge placement"');
+    expect(js).toContain('label: "Enable this repo"');
+    expect(js).toContain('label: "Base branch"');
+    expect(js).toContain('SIMULATED MUTATION PREVIEW');
+    expect(js).toContain('✓ Setup simulation completed');
+    expect(js).toContain('No project files were written. Run the following inside your repository:');
+    expect(js).toContain('copy.dataset.copy = "poimen setup"');
+    expect(js).toContain('Restart simulation');
+    expect(js).not.toMatch(/fetch\(|XMLHttpRequest|WebSocket|sendBeacon|analytics/i);
+    expect(css).toContain(".setup-simulator::backdrop");
+    expect(css).toContain("body.has-modal-open");
+    expect(css).toContain("@media (max-width: 860px)");
+    expect(css).toContain("@media (max-width: 640px)");
+    expect(css).toContain("prefers-reduced-motion: reduce");
   });
 
   it("renders the lifecycle introduction before modes and a vertical keyboard explorer", () => {
@@ -190,10 +283,39 @@ describe("generated documentation", () => {
     const html = renderDocsHtml(buildDocsData(root));
     const content = section(html, "branch-provisioning");
     expect(content).toContain("IGNITE-739");
-    expect(content).toContain("konovo-fix-search-icons");
+    expect(content).toContain('data-namespace-branch="fix-search-icons"');
+    expect(content).toContain("poimen-fix-search-icons");
+    expect(content).not.toContain("konovo-fix-search-icons");
+    expect(fs.readFileSync(path.join(root, "docs/assets/docs.js"), "utf8")).toContain("data-namespace-branch");
     expect(content).toContain("never fetches, pushes");
     expect(html).toContain("poimen repo update");
     expect(html).toContain("--base-branch");
+  });
+
+  it("documents every worker in one approachable two-column Sub-agents table", () => {
+    const data = buildDocsData(root);
+    const html = renderDocsHtml(data);
+    const workers = section(html, "workers");
+    expect(html.indexOf('id="workers"')).toBeGreaterThan(html.indexOf('id="skills-guardrails"'));
+    expect(workers).toContain("Sub-agents (workers)");
+    expect(workers).toContain("Each worker handles one clear responsibility");
+    expect(workers.match(/<table>/g)).toHaveLength(1);
+    expect(workers).toContain("<th>Worker</th><th>Details</th>");
+    for (const worker of data.workers) expect(workers.match(new RegExp(`<tr><td><code>${worker.id}</code>`, "g"))).toHaveLength(1);
+    for (const legacy of ["atlassian-context-agent", "github-repo-agent", "aws-evidence-agent", "figma-design-agent", "playwright-test-agent"]) expect(workers).not.toContain(legacy);
+    for (const technicalContent of ["Phase activation", "Await", "Write mode", "Parallelism", "Adapter compatibility", "Runtime-verified", "Native discovery", "Materialization"]) expect(workers).not.toContain(technicalContent);
+  });
+
+  it("documents identity-aware task storage and the workspace portability trade-off", () => {
+    const html = renderDocsHtml(buildDocsData(root));
+    const workspaces = section(html, "workspaces");
+    expect(workspaces).toContain('data-namespace-path="-project/tasks"');
+    expect(workspaces).toContain('data-namespace-path="-local/tasks"');
+    expect(workspaces).toContain("complete task directory");
+    expect(workspaces).toContain("No tracked task index or completion summary");
+    expect(workspaces).toContain("Workspace task history is machine-local");
+    expect(workspaces).toContain("Run Requirements from the workspace control repo");
+    expect(workspaces).toContain("ignored without migration or deletion");
   });
 
   it("keeps sidebar and section order identical and removes presentation duplicates", () => {
@@ -203,10 +325,18 @@ describe("generated documentation", () => {
     const sectionIds = [...main.matchAll(/<section class="[^"]*doc-section[^"]*" id="([^"]+)"/g)].map((match) => match[1]);
     const nav = html.slice(html.indexOf('<nav class="left-nav"'), html.indexOf("</nav>"));
     const navIds = [...nav.matchAll(/href="#([^"]+)"/g)].map((match) => match[1]);
+    const navGroups = [...nav.matchAll(/<section class="nav-group" data-nav-group="([^"]+)"/g)].map((match) => match[1]);
     expect(sectionIds).toEqual(expectedSections);
     expect(navIds).toEqual(expectedSections);
+    expect(navGroups).toEqual(["welcome", "get-started", "delivery-lifecycle", "framework", "governance", "reference"]);
+    const getStartedStart = nav.indexOf('data-nav-group="get-started"');
+    const getStarted = nav.slice(getStartedStart, nav.indexOf("</section>", getStartedStart));
+    expect([...getStarted.matchAll(/href="#([^"]+)"/g)].map((match) => match[1])).toEqual(["installation", "setup-journey"]);
+    expect(getStarted).toContain(">Get Started</h3>");
     expect(sectionIds.indexOf("init-outputs")).toBeLessThan(sectionIds.indexOf("cli-reference"));
-    expect(sectionIds.at(-1)).toBe("supported-agents");
+    expect(sectionIds.indexOf("supported-agents")).toBe(sectionIds.length - 2);
+    expect(sectionIds.at(-1)).toBe("troubleshooting");
+    expect(navIds.at(-1)).toBe("troubleshooting");
     expect(html).not.toContain('id="adapters"');
     expect(section(html, "integrations")).not.toContain("provider-");
     expect(data.searchIndex.some((entry: any) => entry.type === "Provider")).toBe(false);
@@ -215,14 +345,31 @@ describe("generated documentation", () => {
     expect(html).toContain('id="vocabulary"');
   });
 
+  it("keeps the overview technical and explains the integrated design after task branches", () => {
+    const html = renderDocsHtml(buildDocsData(root));
+    const overview = section(html, "overview");
+    const why = section(html, "why-poimen");
+    expect(overview.match(/class="button(?: [^"]*)?"/g)).toHaveLength(2);
+    expect(overview).toContain('class="button primary" href="#installation">Get started</a>');
+    expect(overview).toContain('class="button" href="#lifecycle">See how Poimen works</a>');
+    expect(overview).toContain('class="supported-agents-link" href="#supported-agents">View supported AI agents →</a>');
+    expect(overview).not.toMatch(/supported-agents-link[^>]*button|button[^>]*supported-agents-link/);
+    expect(overview).not.toContain("Explore commands");
+    expect(overview).not.toContain("Create skills and guardrails");
+    expect(overview).not.toContain("Generated directories");
+    expect(why.match(/class="why-poimen-card"/g)).toHaveLength(6);
+    expect(why).toContain("always-loaded context small");
+    expect(why).toContain("loads phase, path, topic, task, integration, or worker context only when required");
+    expect(why).not.toMatch(/native (?:model|provider) feature|guaranteed? (?:token|cost) (?:saving|reduction)/i);
+    expect(why).toContain('href="#skills-guardrails">Explore skills and guardrails →</a>');
+  });
+
   it("highlights scope-aware skill and guardrail authoring in one namespace-aware section", () => {
     const data = buildDocsData(root);
     const html = renderDocsHtml(data);
     const content = section(html, "skills-guardrails");
     expect(html.match(/id="skills-guardrails"/g)).toHaveLength(1);
     expect(html).not.toMatch(/id="guardrails"|href="#guardrails"/);
-    expect(section(html, "overview")).toContain('class="feature-cta" href="#skills-guardrails"');
-    expect(section(html, "overview")).toContain("Create skills and guardrails");
     expect(content).toContain("Framework extension");
     expect(content).toContain("<h2>Skills and guardrails</h2>");
     expect(content).toContain("Global is the default.");

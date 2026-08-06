@@ -96,4 +96,74 @@ describe("automatic lifecycle contract", () => {
     expect(implementation).toContain("Effective task selection");
     expect(implementation).toContain("complete plan | partial plan");
   });
+
+  it("keeps generated lifecycle artifacts free of user-facing draft/pending maturity banners", () => {
+    const bannedPatterns = [/^\s*Draft\s*$/im, /Pending approval/i, /Pending review/i, /Document status:\s*draft/i];
+    for (const id of ["requirements", "analysis", "clarification", "plan", "implementation", "testing", "review"]) {
+      const template = ctx.readText(`templates/${id}.md`);
+      for (const pattern of bannedPatterns) expect(template, `${id}.md matches ${pattern}`).not.toMatch(pattern);
+    }
+  });
+
+  it("separates document maturity from manifest orchestration state and approval decisions", () => {
+    expect(lifecycle).toContain("## Document maturity is not a phase gate");
+    expect(lifecycle).toContain("no document-status field blocks phase progression");
+    expect(lifecycle).toContain("acknowledgment that the previous phase's generated artifact was reviewed");
+    const manifestTemplate = ctx.readText("templates/task-manifest.yaml");
+    expect(manifestTemplate).toContain("requirements: pending");
+    // Genuine gates remain: blocking clarification, plan approval, independent review, and human review authority.
+    const clarification = ctx.readText("workflows/clarification.md");
+    const plan = ctx.readText("workflows/plan.md");
+    const review = ctx.readText("workflows/review.md");
+    expect(clarification.toLowerCase()).toContain("blocking");
+    expect(plan).toContain("human plan approval");
+    expect(review).toContain("Human review");
+  });
+
+  it("records repository_knowledge_impact in Plan and knowledge_reconciliation in Implementation", () => {
+    const plan = ctx.readText("templates/plan.md");
+    const implementation = ctx.readText("templates/implementation.md");
+    expect(plan).toContain("repository_knowledge_impact:");
+    expect(plan).toMatch(/required:\s*true \| false/);
+    expect(implementation).toContain("knowledge_reconciliation:");
+    expect(implementation).toContain("validation: passed | failed | not-required");
+    const readiness = ctx.readText("workers/readiness-validator.md");
+    expect(readiness).toContain("repository_knowledge_impact");
+    expect(readiness).toContain("BLOCKED finding");
+    const testing = ctx.readText("workflows/testing.md");
+    const reviewWorkflow = ctx.readText("workflows/review.md");
+    expect(testing).toContain("knowledge_reconciliation");
+    expect(reviewWorkflow).toContain("knowledge_reconciliation");
+    expect(reviewWorkflow).toMatch(/missing required update.*BLOCKED/i);
+  });
+});
+
+describe("context strategy terminology and independence", () => {
+  const ctx = loadFramework();
+
+  it("documents scan scope, context strategy, and execution mode as independent controls", () => {
+    const policy = ctx.readText("governance/context-policy.md");
+    expect(policy).toContain("## Context strategy");
+    expect(policy).toContain("Knowledge scan scope");
+    expect(policy).toContain("Execution mode");
+    expect(policy).toMatch(/`--scan full`.*is not a\s*\n?context strategy/i);
+    expect(policy).not.toMatch(/##\s*Context modes/);
+  });
+
+  it("uses context strategy terminology in the terminology glossary and root navigation", () => {
+    const terminology = ctx.readText("onboarding/terminology.md");
+    expect(terminology).toContain("**Context strategy**");
+    const agentsRoot = ctx.readText("templates/agents-root.md");
+    expect(agentsRoot).toContain("Context strategy:");
+    expect(agentsRoot).toContain("poimen config --context-strategy");
+  });
+
+  it("exposes the interactive prompt through the shared config workflow for Claude Code and Codex", () => {
+    const config = ctx.readText("workflows/config.md");
+    expect(config).toContain("Context strategy");
+    expect(config).toContain("Knowledge-aware");
+    expect(config).toContain("Cost-optimized");
+    expect(config).toContain("poimen config --context-strategy");
+    expect(config).toContain("never a mandatory first-time setup question");
+  });
 });

@@ -37,9 +37,27 @@
 <!-- Any difference between plan and implementation, however small, with reason.
      MATERIAL deviation: STOP implementation, record here, return to planning (PG-016). -->
 
-## Knowledge reconciliation (M when repo_knowledge_impact.required)
+## Knowledge reconciliation (M)
 
-<!-- Which {{paths.project}}/knowledge docs were updated in this branch, and what changed. -->
+<!-- Review the actual implementation diff against the Plan's repository_knowledge_impact
+     decision. Update only affected project-knowledge documents for a stable project fact
+     change (architecture/responsibilities, contracts, data models, integration behavior,
+     business rules, operational behavior, repo structure/ownership future tasks depend
+     on). Never promote temporary implementation notes, task-specific detail, raw
+     evidence, or speculative conclusions. Incremental and scoped to this change — never
+     a full repository scan. If the diff changes a stable fact the Plan did not identify,
+     record it under deviations, apply the smallest safe correction, and follow the
+     existing return-to-Plan rule (PG-016) if it is a material plan deviation. -->
+
+```yaml
+knowledge_reconciliation:
+  required: true | false
+  planned_documents: []
+  updated_documents: []
+  unchanged_documents: []
+  deviations: []
+  validation: passed | failed | not-required
+```
 
 ## Out-of-scope observations (M — may be "none"; NOT fixed)
 

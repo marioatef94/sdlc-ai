@@ -31,7 +31,7 @@ outputs in each `.poimen/adapters/<agent-id>/adapter.yaml`.
    auto-resolved in either direction.
 5. **Removal removes only Poimen-owned content.** Disabling an adapter or removing
    Poimen never deletes unrelated user configuration, and never deletes committed
-   project history (`.poimen-project/tasks/**`, approved knowledge) without an explicit
+   project history (standalone tracked tasks, approved knowledge) without an explicit
    human decision.
 6. **No secrets.** Generated files never contain credentials, tokens, private keys, or
    secret values (PG-007); a merge that would import a secret-looking value into a

@@ -7,7 +7,7 @@
      Defines the future generated file
      {{paths.project}}/knowledge/testing.md. Generated (draft) by init; approved
      by a human. Stable testing facts only — per-task test results live in
-     {{paths.project}}/tasks/<task-id>/testing.md, never here (PG-010). -->
+     {{paths.tasks}}/<task-id>/testing.md, never here (PG-010). -->
 
 Status: draft <!-- draft | approved | stale | contradicted — mirror in index.md -->
 

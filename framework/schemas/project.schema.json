@@ -234,13 +234,13 @@
     },
     "context": {
       "type": "object",
-      "description": "Context-optimization policy (optional block; see governance/context-policy.md \"Context modes\"). Absent means knowledge-aware — the default. Mode changes affect the NEXT explicit lifecycle execution; a running phase is never mutated.",
+      "description": "Context strategy — how lifecycle phases load existing project knowledge (optional block; see governance/context-policy.md \"Context strategy\"). Distinct from Init's knowledge scan scope (--scan) and the manual/auto execution mode. Absent means knowledge-aware — the default. Set with `poimen config --context-strategy <value>`. Strategy changes affect the NEXT explicit lifecycle execution; a running phase is never mutated.",
       "additionalProperties": false,
       "required": ["mode"],
       "properties": {
         "mode": {
           "enum": ["knowledge-aware", "cost-optimized"],
-          "description": "knowledge-aware (default): prioritize completeness > relevance > trustworthiness > freshness > context cost. cost-optimized: optional context may be reduced; human authority, safety, scope, evidence, and mandatory governance (the Core Guardrail Kernel) are never reduced."
+          "description": "The selected context strategy. knowledge-aware (default): prioritize completeness > relevance > trustworthiness > freshness > context cost. cost-optimized: optional context may be reduced; human authority, safety, scope, evidence, and mandatory governance (the Core Guardrail Kernel) are never reduced."
         }
       }
     },
@@ -288,7 +288,7 @@
         "classification": { "oneOf": [{ "type": "string", "minLength": 1 }, { "type": "object", "additionalProperties": false, "required": ["source", "status"], "properties": { "repo_type": { "type": "string" }, "architecture_type": { "type": "string" }, "business_role": { "type": "string" }, "deployment_model": { "type": "string" }, "source": { "const": "human" }, "status": { "const": "confirmed" } } }] },
         "ownership": { "type": "object", "additionalProperties": false, "required": ["owner", "source", "status"], "properties": { "owner": { "type": "string", "minLength": 1 }, "source": { "const": "human" }, "status": { "const": "confirmed" } } },
         "agents": { "type": "object", "additionalProperties": false, "required": ["allowed"], "properties": { "allowed": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" } } } },
-        "knowledge": { "type": "object", "additionalProperties": false, "required": ["initialization_status"], "properties": { "initialization_status": { "enum": ["registered", "evidence-prepared", "taxonomy-proposed", "taxonomy-approved", "knowledge-drafted", "knowledge-reviewed", "initialized", "incomplete", "blocked", "stale", "conflicted"] }, "placement_policy": { "enum": ["target-repo", "control-repo-routing-only"] }, "approval": { "$ref": "#/$defs/approvalMetadata" } } },
+        "knowledge": { "type": "object", "additionalProperties": false, "required": ["initialization_status"], "properties": { "initialization_status": { "enum": ["registered", "evidence-prepared", "taxonomy-proposed", "taxonomy-approved", "knowledge-drafted", "knowledge-reviewed", "initialized", "incomplete", "blocked", "stale", "conflicted"] }, "placement_policy": { "enum": ["target-repo", "reference-only", "control-repo-routing-only"], "description": "reference-only is canonical. control-repo-routing-only remains read-compatible and is rewritten canonically." }, "approval": { "$ref": "#/$defs/approvalMetadata" } } },
         "relationships": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["repo_id", "status"], "properties": { "repo_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" }, "status": { "enum": ["proposed", "approved", "rejected"] } } } },
         "verified_commands": { "type": "object", "additionalProperties": false, "properties": { "build": { "type": "string" }, "test": { "type": "string" } } }
       }

@@ -9,6 +9,10 @@ const READ_ONLY_WORKERS = new Set([
   "independent-reviewer",
   "external-repo-explorer",
   "cross-repo-impact-analyst",
+  "task-structure-validator",
+  "test-failure-triager",
+  "security-reviewer",
+  "integration-agent",
 ]);
 
 const GEMINI_TOOLS: Record<string, string[]> = {
@@ -17,13 +21,12 @@ const GEMINI_TOOLS: Record<string, string[]> = {
   "independent-reviewer": ["read_file", "search"],
   "external-repo-explorer": ["read_file", "search"],
   "cross-repo-impact-analyst": ["read_file", "search"],
+  "task-structure-validator": ["read_file", "search"],
+  "test-failure-triager": ["read_file", "search"],
+  "security-reviewer": ["read_file", "search"],
+  "integration-agent": ["read_file", "search"],
   "requirements-source-reader": ["read_file", "write_file"],
   "evidence-runner": ["read_file", "search", "run_shell_command"],
-  "playwright-test-agent": ["read_file", "search", "run_shell_command"],
-  "atlassian-context-agent": ["read_file", "search"],
-  "github-repo-agent": ["read_file", "search"],
-  "aws-evidence-agent": ["read_file", "search", "run_shell_command"],
-  "figma-design-agent": ["read_file", "search"],
 };
 
 const COPILOT_TOOLS: Record<string, string[]> = {
@@ -32,13 +35,12 @@ const COPILOT_TOOLS: Record<string, string[]> = {
   "independent-reviewer": ["read"],
   "external-repo-explorer": ["read"],
   "cross-repo-impact-analyst": ["read"],
+  "task-structure-validator": ["read"],
+  "test-failure-triager": ["read"],
+  "security-reviewer": ["read"],
+  "integration-agent": ["read"],
   "requirements-source-reader": ["read", "edit"],
   "evidence-runner": ["read", "terminal"],
-  "playwright-test-agent": ["read", "terminal"],
-  "atlassian-context-agent": ["read"],
-  "github-repo-agent": ["read"],
-  "aws-evidence-agent": ["read", "terminal"],
-  "figma-design-agent": ["read"],
 };
 
 export function renderGeminiWorker(ctx: FrameworkContext, ns: NamespaceContext, sourceContract: string): string {
@@ -51,7 +53,7 @@ export function renderGeminiWorker(ctx: FrameworkContext, ns: NamespaceContext, 
       `description: ${JSON.stringify(description)}`,
       "kind: subagent",
       `tools: [${(GEMINI_TOOLS[workerId] ?? ["read_file", "search"]).map((t) => JSON.stringify(t)).join(", ")}]`,
-      "turn_limit: 8",
+      "max_turns: 8",
       "---",
     ],
   });

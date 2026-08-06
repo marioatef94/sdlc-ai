@@ -288,6 +288,72 @@ describe("task lifecycle execution state", () => {
     value.approvals.human_review.reason = "automatic";
     expect(schemas.isValid("task-manifest.schema.json", value)).toBe(false);
   });
+
+  describe("repository_knowledge_impact and knowledge_reconciliation", () => {
+    const schemas = new SchemaValidator(loadFramework());
+
+    it("defaults to not-required and is internally consistent when required is false", () => {
+      const value = manifest();
+      expect(value.repository_knowledge_impact).toEqual({ required: false, affected_documents: [], reason: "" });
+      expect(value.knowledge_reconciliation).toEqual({
+        required: false, planned_documents: [], updated_documents: [], unchanged_documents: [], deviations: [], validation: "not-required",
+      });
+      expect(schemas.isValid("task-manifest.schema.json", value)).toBe(true);
+    });
+
+    it("a stable-fact change requires at least one affected/planned document", () => {
+      const requiredNoDocs = manifest();
+      requiredNoDocs.repository_knowledge_impact = { required: true, affected_documents: [], reason: "architecture change" };
+      expect(schemas.isValid("task-manifest.schema.json", requiredNoDocs)).toBe(false);
+
+      const requiredWithDocs = manifest();
+      requiredWithDocs.repository_knowledge_impact = {
+        required: true, affected_documents: ["knowledge/architecture/refunds.md"], reason: "refund service ownership changed",
+      };
+      requiredWithDocs.knowledge_reconciliation = {
+        required: true, planned_documents: ["knowledge/architecture/refunds.md"],
+        updated_documents: ["knowledge/architecture/refunds.md"], unchanged_documents: [], deviations: [], validation: "passed",
+      };
+      expect(schemas.isValid("task-manifest.schema.json", requiredWithDocs)).toBe(true);
+    });
+
+    it("a code-only task records required false with no documents on either side", () => {
+      const value = manifest();
+      value.repository_knowledge_impact = { required: false, affected_documents: [], reason: "no stable project fact changed" };
+      value.knowledge_reconciliation = {
+        required: false, planned_documents: [], updated_documents: [], unchanged_documents: [], deviations: [], validation: "not-required",
+      };
+      expect(schemas.isValid("task-manifest.schema.json", value)).toBe(true);
+
+      const inconsistent = manifest();
+      inconsistent.repository_knowledge_impact = { required: false, affected_documents: ["knowledge/architecture/refunds.md"], reason: "n/a" };
+      expect(schemas.isValid("task-manifest.schema.json", inconsistent)).toBe(false);
+    });
+
+    it("required reconciliation must record a passed or failed validation, never not-required", () => {
+      const value = manifest();
+      value.repository_knowledge_impact = { required: true, affected_documents: ["knowledge/data/refunds.md"], reason: "data model changed" };
+      value.knowledge_reconciliation = {
+        required: true, planned_documents: ["knowledge/data/refunds.md"], updated_documents: [],
+        unchanged_documents: [], deviations: ["planned update not yet applied"], validation: "not-required",
+      };
+      expect(schemas.isValid("task-manifest.schema.json", value)).toBe(false);
+      value.knowledge_reconciliation.validation = "failed";
+      expect(schemas.isValid("task-manifest.schema.json", value)).toBe(true);
+    });
+
+    it("records an unplanned stable-fact deviation without silently dropping it", () => {
+      const value = manifest();
+      value.repository_knowledge_impact = { required: false, affected_documents: [], reason: "expected code-only change" };
+      value.knowledge_reconciliation = {
+        required: true, planned_documents: [], updated_documents: ["knowledge/architecture/refunds.md"],
+        unchanged_documents: [], deviations: ["implementation changed refund ownership; Plan did not identify this stable fact"],
+        validation: "passed",
+      };
+      expect(schemas.isValid("task-manifest.schema.json", value)).toBe(true);
+      expect(value.knowledge_reconciliation.deviations).toHaveLength(1);
+    });
+  });
 });
 
 describe("worker context envelope", () => {

@@ -1,98 +1,105 @@
 ---
 scope: framework
-status: draft
+status: approved
 owner_role: engineering-governance-owner
-version: 0.1.0
+version: 0.2.0
 load: skill
 ---
 
 # {{namespace.display_name}} Context Discovery
 
-Context discovery is **hybrid**: a small mandatory set is always loaded, and everything
-else is discovered dynamically as candidates first, loaded only after selection.
-Discovery identifies candidate sources; it never loads full documents.
-
-## Mandatory Discovery (always loaded, every mode)
-
-The mandatory set is identical in every context mode — cost-optimized never reduces it:
-
-1. The agent entry files (`AGENTS.md`, adapter root file) — always-loaded category.
-2. The **Root Knowledge Index** (`{{paths.project}}/knowledge/index.md`).
-3. The current task manifest (`{{paths.project}}/tasks/<id>/manifest.yaml`), when a
-   task is active.
-4. The invoked phase's workflow contract (via the phase skill).
-5. The Core Guardrail Kernel — via the Effective Guardrail Set
-   (`{{paths.runtime}}/guardrails/selection.md`).
-
-## Dynamic Discovery (candidates, not content)
-
-Dynamic discovery inspects **lightweight sources only** to build a candidate list:
-
-- indexes (root knowledge index; legacy service indexes only when that layout exists)
-- manifests (task manifest, project configuration)
-- metadata (feature-document frontmatter: status, trust, triggers, owner, freshness)
-- headings (document section structure, when a candidate needs disambiguation)
-- changed paths mapped against path triggers
-- lightweight repo information (directory names, config file names — never bulk
-  file contents)
-
-Heavy loading happens later, only for selected candidates. Discovery itself must never
-read full knowledge bodies, bulk-load `knowledge/**`, or fetch external content
-(external content is fetched once by an integration worker and distilled — see
-context-policy.md loading categories).
-
-## Hierarchical knowledge discovery
-
-For a repo-scoped workspace task, resolve `repos.primary` and explicit
-`repos.supporting` first. Read only that repo's YAML index under
-`{{paths.project}}/knowledge/repos/<id>/index.yaml`; match stable IDs, summaries,
-triggers, relationships, and changed paths, then load selected bodies. A registered
-relationship is not task scope. Another repo may be proposed through a scope-expansion
-record, but is not loaded until a human approves it. This repo-index route coexists
-with the standalone route below.
-
-Knowledge candidates are discovered through the hierarchy — never by scanning the
-knowledge directory:
+Poimen resolves project knowledge through a deterministic runtime preflight before a
+delivery phase performs semantic work:
 
 ```text
-Root Knowledge Index          knowledge/index.md — concise system and feature references
-        ↓
-Feature Metadata              frontmatter of each feature document (status, trust,
-        ↓                     category, topic/path triggers, freshness, evidence)
-Candidate List                candidates whose triggers match the current topic or
-        ↓                     touched paths, each carried WITH its metadata
-Selection                     mode- and priority-driven choice of what actually loads
+Task repository scope
+â†’ workspace registry
+â†’ machine-local repository binding
+â†’ repository placement and relationship metadata
+â†’ selected repository knowledge/index.md
+â†’ referenced document frontmatter
+â†’ deterministic trigger matching and ranking
+â†’ selected document bodies
+â†’ structured task-manifest context record
+â†’ bounded worker envelope, when a worker is invoked
 ```
 
-Rules:
+The preflight is `poimen context resolve --task <task-id> --phase <phase> --json`.
+It resolves and persists context only; it never executes, advances, or chains a phase.
 
-- Each hop reads only the index/metadata layer it needs. The root index stays small
-  (always-loaded budget: ≤ ~150 lines — see context-policy.md); breadth and depth live in
-  feature metadata and selected bodies.
-- The configured repository is already the service/project knowledge boundary. Canonical
-  feature documents live at `knowledge/<category>/<feature-id>.md`.
-- A legacy service-oriented repository may still use
-  `knowledge/services/<service>/index.md` as an additional compatibility hop. The flat
-  legacy layout uses the root index directly. Existing layouts are never migrated implicitly.
+## Mandatory context
 
-## Selection
+Lifecycle and safety context is independent from optional project knowledge and is never
+reduced by context strategy: the current task manifest, invoked workflow, lifecycle
+contract, Core Guardrail Kernel, and adapter/repository entry instructions remain
+mandatory.
 
-Selection turns the candidate list into loaded context, governed by the active context
-mode (context-policy.md "Context modes"):
+## Federated repository routing
 
-- **knowledge-aware** — order candidates by completeness, relevance, trustworthiness,
-  freshness, then context cost; load what the phase needs to be complete and correct.
-- **cost-optimized** — prefer distillation and metadata over full bodies; skip
-  lower-trust candidates when higher-trust coverage exists; never skip the mandatory
-  set, kernel guardrails, or evidence the phase requires.
+- A standalone repo resolves its own `{{paths.project}}/knowledge/index.md`.
+- A workspace control repo resolves only the task's explicit primary/supporting repo IDs.
+- A managed member requires an explicit machine-local binding and owns its detailed
+  `.<namespace>-project/knowledge/**` tree.
+- A `reference-only` repo receives no permanent Poimen files. It may be inspected only
+  when explicitly scoped, and task-scoped findings never become approved knowledge
+  automatically.
+- `control-repo-routing-only` is accepted only as a legacy input alias for
+  `reference-only`; rewritten configuration uses the canonical value.
+- Approved relationships are traversed one hop only to propose scope expansion. A
+  relationship never authorizes loading or access.
 
-Every selected candidate is recorded (task manifest `context.loaded_documents`) with
-enough identity to re-load it in a fresh session. Trust travels with the selection
-(context-policy.md "Trust").
+Missing/invalid bindings, disabled/unregistered repos, missing managed indexes, traversal,
+and out-of-root symlinks produce explicit blocked or unavailable diagnostics. The resolver
+never scans sibling directories or recursively discovers repositories.
+
+## Index-first candidate discovery
+
+For each managed repo in scope, the runtime opens `knowledge/index.md`, extracts its
+explicit references, and reads only each referenced document's YAML frontmatter. It does
+not recursively enumerate `knowledge/**`. Candidate metadata includes stable knowledge
+identity, category, status, trust, topic/path triggers, and freshness evidence. Full bodies
+are read only after deterministic selection.
+
+Topic triggers use normalized text matching. Path triggers use deterministic glob matching.
+Ranking uses trigger specificity, status, trust, and stable repo/path/knowledge-ID
+tie-breakers; it never uses opaque model ranking.
+
+## Context strategy
+
+Distinct from Init's knowledge scan scope and the manual/auto execution mode (see
+`context-policy.md` "Context strategy"):
+
+- `knowledge-aware` selects every relevant non-conflicted candidate in deterministic
+  order, retaining draft/stale labels for honest downstream treatment.
+- `cost-optimized` limits optional knowledge to approved/verified, highest-ranked
+  repository/category coverage. It never removes mandatory lifecycle, safety, scope,
+  evidence, or guardrail context.
+
+Conflicted candidates are rejected. Stale selections and all rejected, blocked,
+unavailable, or proposed candidates retain explicit diagnostic reasons.
+
+## Persistence, replay, and telemetry
+
+Selections are persisted as `context.selected_context[]` in the task manifest with repo and
+knowledge IDs, relative path, content/index SHA-256 revisions, status, trust, phase, mode,
+selection reasons, freshness, and resolution timestamp. Legacy string-only
+`loaded_documents` entries are preserved in `legacy_loaded_documents` and migrated to
+structured compatibility records.
+
+A fresh invocation replays a selection only when both its index and content revisions
+match. Changed revisions are invalidated and re-resolved. Non-portable telemetry is appended
+under `{{paths.local}}/tasks/<task-id>/context-telemetry.jsonl`; it contains counts,
+estimated tokens, reasons, replay/invalidation state, and duration, but no source contents,
+credentials, or absolute paths. Token counts are explicitly estimates.
 
 ## Workers
 
-Workers never perform their own discovery over the framework or the knowledge tree.
-The invoking phase selects and places knowledge references into the worker's context
-envelope (`{{paths.runtime}}/governance/worker-envelope.md`); a worker needing more
-context requests it through the escalation protocol — it never self-serves.
+Workers never discover all repositories or knowledge independently. Runtime envelope
+generation consumes the selected structured references, effective guardrail subset, exact
+read/write paths, integration-permission snapshot, objective, artifact, and escalation
+policy. Envelopes are schema- and boundary-validated before use. Missing context is returned
+to the parent as BLOCKED; only the parent may approve expansion and generate a new envelope.
+
+Native filesystem, sandbox, MCP, and worker-access enforcement remains adapter-dependent.
+The persisted selection and envelope validation prove Poimen's runtime decision, not native
+host isolation.

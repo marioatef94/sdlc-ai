@@ -1,0 +1,15 @@
+# Machine-local result: {{paths.local}}/tasks/<task-id>/worker-results/<worker>-<sequence>.yaml
+# Generated for one invocation; validate before consuming STATUS/SUMMARY/DETAILS.
+schema_version: 1
+worker: ""
+invocation_id: ""
+status: UNAVAILABLE             # PASS | WARN | FAIL | BLOCKED | UNAVAILABLE
+summary: ""
+completion_state: unavailable   # complete | incomplete | blocked | unavailable
+artifact: ""
+artifact_sha256: ""
+evidence_status: unavailable    # executed | inspected | proposed | unavailable
+integration_id: null
+tools_invoked: []               # unavailable audit must remain unavailable, never inferred
+started_at: ""
+completed_at: ""

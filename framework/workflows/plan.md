@@ -39,7 +39,7 @@ Locked scope (`clarification.md`) · requirements and analysis artifacts.
 
 Role `solution-architect` · `lifecycle.md` · `templates/plan.md` · applicable
 technology-profile standards (enabled profiles only) · context discovery per
-`governance/context-discovery.md` under the active context mode
+`governance/context-discovery.md` under the active context strategy
 (`project.yaml → context.mode`): mandatory set always; knowledge candidates via the
 hierarchical index chain, loaded only after selection.
 
@@ -57,8 +57,8 @@ triggers · cross-repo findings via workers.
 
 ## Allowed writes
 
-`{{paths.project}}/tasks/<task-id>/plan.md`; manifest updates (risk,
-`repo_knowledge_impact`, plan-approval record) only.
+`{{paths.tasks}}/<task-id>/plan.md`; manifest updates (risk,
+`repository_knowledge_impact`, plan-approval record) only.
 
 ## Prohibited actions
 
@@ -77,7 +77,7 @@ implementation · modify knowledge · deploy · merge.
 `cross-repo-impact-analyst` for multi-repo changes. The readiness validator's
 concrete execution is recorded machine-locally under the runtime phase id
 `readiness-validation` (`{{paths.local}}/tasks/<task-id>/runtime.yaml`); its result is
-committed in `plan.md` and the manifest `phases.readiness_validation` status.
+recorded in `plan.md` and the manifest `phases.readiness_validation` status.
 
 ## Required integrations
 

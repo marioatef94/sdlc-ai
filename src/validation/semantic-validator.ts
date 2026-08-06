@@ -171,6 +171,80 @@ export function validateTaskRepoReferences(project: any, task: any): void {
   if (problems.length) throw new ValidationFailure(problems, "Task repo scope validation failed");
 }
 
+const CORE_ROLE_IDS = new Set(
+  ["requirements-analyst", "repo-analyst", "solution-architect", "senior-engineer", "test-engineer", "independent-reviewer"],
+);
+const ROLE_LEGACY_ALIASES: Record<string, string> = { "repository-analyst": "repo-analyst" };
+
+/**
+ * Framework-source role-catalog reference checks (role-contract-resolution,
+ * role-workflow-membership): every contract file exists and every
+ * applicable_workflows entry resolves in the workflow catalog.
+ */
+export function validateRoleReferences(ctx: FrameworkContext): void {
+  const problems: string[] = [];
+  const contractPaths = new Map<string, string>();
+  for (const [roleId, role] of Object.entries(ctx.roleCatalog)) {
+    if (!ctx.exists(`roles/${role.contract_path}`)) {
+      problems.push(`role-contract-resolution: missing roles/${role.contract_path} (role ${roleId})`);
+    }
+    const existing = contractPaths.get(role.contract_path);
+    if (existing) problems.push(`role-contract-resolution: contract_path "${role.contract_path}" is used by both "${existing}" and "${roleId}"`);
+    else contractPaths.set(role.contract_path, roleId);
+    for (const workflowId of role.applicable_workflows) {
+      if (!ctx.workflowCatalog[workflowId]) {
+        problems.push(`role-workflow-membership: role "${roleId}" references unknown workflow "${workflowId}"`);
+      }
+    }
+    if (role.type === "core" && role.binding !== "required") {
+      problems.push(`role-binding: core role "${roleId}" must be binding: required`);
+    }
+  }
+  if (problems.length) throw new ValidationFailure(problems, "Semantic validation failed for role catalog references");
+}
+
+/**
+ * Cross-catalog validation for an optional project-scoped role catalog
+ * (project-role-membership, role-core-immutability, role-legacy-alias).
+ * A project catalog is additive only: it may never declare a core lifecycle
+ * role id, and it may never mark a non-core role `binding: required`.
+ */
+export function validateProjectRoleCatalog(ctx: FrameworkContext, projectRoleCatalog: any): void {
+  const problems: string[] = [];
+  const roles = projectRoleCatalog?.roles ?? {};
+  const seenIds = new Set<string>();
+  const seenPaths = new Map<string, string>();
+  for (const [key, role] of Object.entries<any>(roles)) {
+    const roleId = role?.id ?? key;
+    const legacyTarget = ROLE_LEGACY_ALIASES[roleId];
+    if (legacyTarget) {
+      problems.push(`role-legacy-alias: "${roleId}" is deprecated — treat as "${legacyTarget}" (migrate this project role catalog entry)`);
+    }
+    if (CORE_ROLE_IDS.has(roleId)) {
+      problems.push(`role-core-immutability: project role catalog cannot replace mandatory core role "${roleId}"`);
+    }
+    if (seenIds.has(roleId)) problems.push(`role-duplicate-id: duplicate project role id "${roleId}"`);
+    seenIds.add(roleId);
+    if (typeof role?.contract_path === "string") {
+      const existingOwner = seenPaths.get(role.contract_path);
+      if (existingOwner) problems.push(`role-duplicate-contract-path: "${role.contract_path}" is used by both "${existingOwner}" and "${roleId}"`);
+      seenPaths.set(role.contract_path, roleId);
+    }
+    if (role?.type && !["core", "specialist", "governance-owner"].includes(role.type)) {
+      problems.push(`role-invalid-type: role "${roleId}" has invalid type "${role.type}"`);
+    }
+    if (role?.type && role.type !== "core" && role?.binding === "required") {
+      problems.push(`role-invalid-binding: non-core role "${roleId}" cannot be binding: required`);
+    }
+    for (const workflowId of role?.applicable_workflows ?? []) {
+      if (!ctx.workflowCatalog[workflowId]) {
+        problems.push(`project-role-membership: role "${roleId}" references unknown workflow "${workflowId}"`);
+      }
+    }
+  }
+  if (problems.length) throw new ValidationFailure(problems, "Semantic validation failed for project role catalog");
+}
+
 /** Framework-source reference checks for one adapter (renderers, source contracts, ownership). */
 export function validateAdapterReferences(ctx: FrameworkContext, descriptor: AdapterDescriptor): void {
   const problems: string[] = [];
@@ -200,6 +274,22 @@ export function validateAdapterReferences(ctx: FrameworkContext, descriptor: Ada
   }
   for (const [kid, k] of Object.entries(ctx.workerCatalog)) {
     if (!ctx.exists(k.contract)) problems.push(`worker-reference: missing contract ${k.contract} (worker ${kid})`);
+    if (!k.group || !k.default_capability || !k.write_mode) problems.push(`worker-routing: ${kid} is missing required routing fields`);
+    if (!k.allowed_phases?.length) problems.push(`worker-routing: ${kid} has no allowed phases`);
+    for (const phase of k.allowed_phases ?? []) {
+      if (!ctx.workflowCatalog[phase]) problems.push(`worker-routing: ${kid} references unknown phase ${phase}`);
+      const policy = k.activation?.[phase];
+      if (!policy || !["mandatory", "conditional", "optional", "not-permitted"].includes(policy.mode)) problems.push(`worker-routing: ${kid} has invalid activation for ${phase}`);
+    }
+    for (const phase of Object.keys(k.activation ?? {})) if (!k.allowed_phases.includes(phase)) problems.push(`worker-routing: ${kid} activation ${phase} is not allowed`);
+    if (!["required", "not-required"].includes(k.await_policy)) problems.push(`worker-routing: ${kid} has invalid await_policy`);
+    if (!["independent-read", "serialized-write", "not-parallel"].includes(k.parallelism)) problems.push(`worker-routing: ${kid} has invalid parallelism`);
+    if (!["parent-execution", "blocked", "human-required"].includes(k.fallback)) problems.push(`worker-routing: ${kid} has invalid fallback`);
+    for (const adapter of Object.keys(k.adapter_support ?? {})) if (!ctx.adapterCatalog[adapter]) problems.push(`worker-routing: ${kid} references unknown adapter ${adapter}`);
+  }
+  for (const [legacyId, alias] of Object.entries(ctx.workerLegacyAliases)) {
+    if (ctx.workerCatalog[legacyId]) problems.push(`worker-alias: deprecated id ${legacyId} is still active`);
+    if (!ctx.workerCatalog[alias.target]) problems.push(`worker-alias: ${legacyId} targets unknown worker ${alias.target}`);
   }
   if (problems.length) throw new ValidationFailure(problems, "Semantic validation failed for framework references");
 }

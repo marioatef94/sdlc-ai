@@ -1,5 +1,6 @@
 # Poimen task manifest
-# Copy to: {{paths.project}}/tasks/<task-id>/manifest.yaml
+# Copy to: {{paths.tasks}}/<task-id>/manifest.yaml
+# Storage: tracked in standalone mode; machine-local and gitignored in workspace-control mode.
 #
 # Task ID rules:
 # - When an external work item exists, use its identifier.
@@ -91,9 +92,12 @@ model:
 
 context:
   strategy: ""                      # continue | compact | fresh-session
-  loaded_documents: []
+  selected_context: []              # deterministic structured entries from `poimen context resolve`
+  # Entries record repository/knowledge IDs, relative path, content/index revisions,
+  # status, trust, phase, mode, selection reasons, freshness, and resolution time.
+  # Legacy loaded_documents lists are read and migrated without discarding history.
   # mode_at_phase_start: ""         # OPTIONAL audit snapshot — knowledge-aware | cost-optimized;
-  #                                 # the context mode in force when the current phase was
+  #                                 # the context strategy in force when the current phase was
   #                                 # explicitly invoked (a mode switch applies at the NEXT
   #                                 # explicit execution, never to a running phase)
 
@@ -101,10 +105,20 @@ capabilities:
   required: []
   used: []
 
-repo_knowledge_impact:
+repository_knowledge_impact:
   required: false
   affected_documents: []
   reason: ""
+
+# Populated by Implementation after source changes, compared against the Plan decision
+# above. Incremental and scoped to the current change — never a full repository scan.
+knowledge_reconciliation:
+  required: false
+  planned_documents: []
+  updated_documents: []
+  unchanged_documents: []
+  deviations: []
+  validation: not-required            # passed | failed | not-required
 
 # Populated by Implementation before code writes. When tasks.md is absent, mode is
 # complete-plan and task IDs remain empty; plan.md remains sufficient for direct execution.

@@ -38,9 +38,11 @@ the per-execution set through `guardrails/selection.md` and `guardrails/injectio
   `context-discovery.md`
 - Project knowledge: `.poimen-project/knowledge/index.md` → matching indexes/metadata
   only; never bulk-load
-- Context mode: `.poimen/governance/context-policy.md`
-  (`project.yaml → context.mode`: knowledge-aware default | cost-optimized)
-- Task artifacts: `.poimen-project/tasks/<task-id>/`
+- Context strategy: `.poimen/governance/context-policy.md`
+  (`project.yaml → context.mode`: knowledge-aware default | cost-optimized;
+  set with `poimen config --context-strategy <value>`. Distinct from Init's
+  knowledge scan scope and the manual/auto execution mode.)
+- Task artifacts: runtime manifest `paths.tasks` (`.poimen-project/tasks/` in standalone mode; `.poimen-local/tasks/` in a workspace control repo)
 - Machine-local state: `.poimen-local/` (gitignored)
 
 ## Lifecycle

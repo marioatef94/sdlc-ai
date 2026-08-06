@@ -9,6 +9,10 @@ const READ_ONLY_WORKERS = new Set([
   "independent-reviewer",
   "external-repo-explorer",
   "cross-repo-impact-analyst",
+  "task-structure-validator",
+  "test-failure-triager",
+  "security-reviewer",
+  "integration-agent",
 ]);
 
 const EFFORT_BY_CAPABILITY: Record<string, string> = {
@@ -60,6 +64,7 @@ export function renderCodexWorker(ctx: FrameworkContext, ns: NamespaceContext, s
     ))}`,
     `sandbox_mode = ${JSON.stringify(sandbox)}`,
     `model_reasoning_effort = ${JSON.stringify(effort)}`,
+    ...(workerId === "integration-agent" ? ["mcp_servers = {}", "# Static parent MCP inheritance is disabled; use only a validated invocation-local scoped profile."] : []),
     `developer_instructions = ${tomlMultiline(renderTokens(instructions, ns, sourceContract))}`,
     "",
   ];

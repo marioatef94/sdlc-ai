@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://poimen.dev/schemas/tasks.schema.json",
   "title": "Poimen executable tasks artifact",
-  "description": "Schema for the YAML document embedded in {{paths.project}}/tasks/<task-id>/tasks.md. Cross-document traceability, unique IDs, dependency membership, and acyclic dependencies require semantic validation in addition to this shape contract.",
+  "description": "Schema for the YAML document embedded in {{paths.tasks}}/<task-id>/tasks.md. Cross-document traceability, unique IDs, dependency membership, and acyclic dependencies require semantic validation in addition to this shape contract.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "tasks"],

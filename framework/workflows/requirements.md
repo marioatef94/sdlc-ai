@@ -58,6 +58,9 @@ are exactly `manual | auto`. Unknown, missing-value, or duplicate mode values ar
 BLOCKED before writes. Preserve exactly one request source; `--file` accepts one path;
 duplicate repo IDs are invalid. Every selected repo must have an enabled registry entry,
 an available local binding, and task-scoped write authorization.
+Requirements invoked from a workspace member is BLOCKED: lifecycle task ownership belongs
+to the workspace control repo. Standalone task artifacts resolve to the tracked project
+tier; workspace-control task artifacts resolve only to the gitignored local tier.
 
 ## Inputs
 
@@ -83,7 +86,7 @@ artifacts. For `--file`, the bounded worker reads only the supplied file and env
 ## Allowed writes
 
 One local task branch in each selected Git worktree, then
-`{{paths.project}}/tasks/<task-id>/requirements.md` and `manifest.yaml` only. The source
+`{{paths.tasks}}/<task-id>/requirements.md` and `manifest.yaml` only. The source
 reader writes only the designated source section of requirements.md.
 
 ## Local task branch provisioning
@@ -104,7 +107,9 @@ authorized repo, and no unrelated exact or case-insensitive branch collision.
 
 After every preflight passes, create the same local branch independently in every repo.
 Use `--no-track` for an origin ref. Reuse an existing local/origin branch only when the
-current task manifest already records the same source, branch, and repo mapping. On any
+current task manifest at `{{paths.tasks}}/<task-id>/manifest.yaml` already records the
+same source, branch, and repo mapping. In workspace mode, never inspect or fall back to
+`{{paths.project}}/tasks`; legacy tracked workspace task files are not task state. On any
 mid-transaction failure, restore original refs and delete only empty local branches made
 by this attempt; an incomplete rollback is CRITICAL and reports exact repo state. Record
 branch, repo ID, base, base revision, and `created | reused` in `manifest.yaml ->

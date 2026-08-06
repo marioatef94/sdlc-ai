@@ -46,7 +46,7 @@ Rules:
 - Escalate rather than retry when a profile repeatedly fails a phase's exit criteria.
 - Record the chosen capability and the recommendation for the next phase in the task
   manifest (`model:` block — neutral fields only: `current_capability` /
-  `recommended_next_capability`). The committed manifest never carries concrete
+  `recommended_next_capability`). The task manifest never carries concrete
   provider or model identifiers.
 - Concrete provider/model executions are machine-local operational history, recorded in
   `{{paths.local}}/tasks/<task-id>/runtime.yaml` (template:
@@ -56,4 +56,4 @@ Rules:
 - Readiness validation records its concrete execution under the canonical runtime phase
   id `readiness-validation` (it runs during the plan stage, independently of the plan
   author; it is neither a human approval nor the independent final review). Its result
-  stays committed in `plan.md` and the manifest `phases.readiness_validation` status.
+  stays recorded in `plan.md` and the manifest `phases.readiness_validation` status.

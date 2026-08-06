@@ -76,6 +76,7 @@ export function renderThinWorkflowSkillBody(
   options: ThinWorkflowSkillOptions,
 ): string[] {
   const contractUsage = getOptionalSection(contract, "Usage");
+  const contextStrategy = getOptionalSection(contract, "Context strategy");
   return [
     `# ${options.heading}`,
     "",
@@ -91,6 +92,7 @@ export function renderThinWorkflowSkillBody(
     "",
     ...options.invocation.map((value) => `- \`${value}\``),
     ...(contractUsage ? ["", contractUsage] : []),
+    ...(contextStrategy ? ["", "## Context strategy", "", contextStrategy] : []),
     "",
     "## Authoritative workflow",
     "",
@@ -103,14 +105,18 @@ export function renderThinWorkflowSkillBody(
       ? "1. Confirm this entry point was human-invoked, or load persisted task-local auto authorization before a continued phase."
       : "1. Confirm this workflow was human-invoked and no other workflow is being started.",
     "2. Load the authoritative workflow contract above.",
-    "3. From that contract, resolve required context and the effective guardrail set; run every mandatory check block at its point of action.",
-    "4. Verify all contract preconditions before acting. If any fails, stop and report the contract-defined failure.",
+    ...(options.automaticEligible ? [
+      "3. Before semantic phase work, run `poimen context resolve --task <active-task-id> --phase <active-phase> --json`. Stop on a blocked result; use only the exact selected paths and reasons it persists.",
+      "4. Consume `knowledge_reconciliation_check` when present: Implementation stops for an invalid Plan decision; Testing records invalid reconciliation as an honest gap; Review treats it as BLOCKED and cannot return PASS.",
+      "5. Load the mandatory lifecycle references, the effective guardrail set, and only the selected project knowledge returned by the resolver; run each mandatory check block and never bulk-load the knowledge tree.",
+    ] : ["3. From that contract, resolve required context and the effective guardrail set; run every mandatory check block at its point of action."]),
+    `${options.automaticEligible ? "6" : "4"}. Verify all contract preconditions before acting. If any fails, stop and report the contract-defined failure.`,
     options.automaticEligible
-      ? "5. Follow the loaded contract through its artifact and exit criteria, then apply the authoritative execution-mode transition policy."
+      ? "7. Follow the loaded contract through its artifact and exit criteria, then apply the authoritative execution-mode transition policy."
       : "5. Follow the loaded contract through its artifact and exit criteria, then stop and recommend—never start—another workflow.",
     ...(options.automaticEligible ? [
-      "6. In Auto Mode, render the complete agent-facing progress checklist from persisted manifest phase statuses at phase start and after every transition, pause, resume, cancellation, or completion.",
-      "7. When the transition is `continue`, immediately load and execute the next phase contract in this same active task. Do not stop, ask the human to invoke the next command, or treat a native phase command as the hand-off.",
+      "8. In Auto Mode, render the complete agent-facing progress checklist from persisted manifest phase statuses at phase start and after every transition, pause, resume, cancellation, or completion.",
+      "9. When the transition is `continue`, immediately load and execute the next phase contract in this same active task. Do not stop, ask the human to invoke the next command, or treat a native phase command as the hand-off.",
     ] : []),
     "",
     "## Critical precondition summary",

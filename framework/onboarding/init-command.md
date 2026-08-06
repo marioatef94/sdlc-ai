@@ -41,7 +41,8 @@ descriptors verify.
 6. After analysis, generate an evidence-driven artifact plan. For every exact destination,
    show category, supporting evidence, create/update/unchanged disposition, coverage
    boundary, and all omitted or unknown categories. Use `No evidence found` honestly.
-7. Keep detailed draft knowledge in the target repo when placement permits. Keep only
+7. Keep detailed draft knowledge in a managed target repo. A reference-only repo receives
+   no permanent Poimen files. Keep only workspace-level knowledge, cross-repo architecture,
    catalog, relationship, routing, status, and authoritative-reference records in the
    control repo.
 8. Require a second default-No confirmation before any write.

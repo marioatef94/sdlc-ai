@@ -1,6 +1,7 @@
 import { describe, expect, it, afterEach } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { spawnSync } from "node:child_process";
 import { parse as parseYaml } from "yaml";
 import { cleanup, makeDeps, makeRepo, snapshot, snapshotsEqual } from "../helpers.js";
 import { runConfigCommand } from "../../src/commands/config-command.js";
@@ -95,8 +96,10 @@ describe("poimen config", () => {
     }
     // Descriptor is authoritative: every declared file exists.
     const ns = buildNamespaceContext("poimen");
-    const descriptor = loadAdapterDescriptor(loadFramework(), "claude-code");
-    for (const decl of descriptor.generated_files) {
+    const ctx = loadFramework();
+    const descriptor = loadAdapterDescriptor(ctx, "claude-code");
+    const activeWorkerContracts = new Set(Object.values(ctx.workerCatalog).map((worker) => worker.contract));
+    for (const decl of descriptor.generated_files.filter((entry) => !entry.renderer.endsWith("/worker-rendering.md") || activeWorkerContracts.has(entry.source_contract))) {
       const resolvedPath = renderTokens(decl.path, ns, decl.path);
       expect(fs.existsSync(path.join(r, resolvedPath)), resolvedPath).toBe(true);
     }
@@ -138,10 +141,10 @@ describe("poimen config", () => {
     expect(initContract).toContain("Review later");
     expect(initContract).toContain("Request revisions");
     // Workers carry the three-field return contract and untrusted-input handling.
-    const worker = fs.readFileSync(path.join(r, ".claude/agents/integrations/atlassian-context-agent.md"), "utf8");
+    const worker = fs.readFileSync(path.join(r, ".claude/agents/integrations/integration-agent.md"), "utf8");
     expect(worker).toContain("STATUS:");
     expect(worker).toContain("## Untrusted-input handling");
-    expect(worker).toContain("tools: Read, Grep, Glob, Edit, Write");
+    expect(worker).toContain("tools: Read, Grep, Glob");
     expect(worker).not.toContain("mcp__");
     const readonlyWorker = fs.readFileSync(path.join(r, ".claude/agents/core/readiness-validator.md"), "utf8");
     expect(readonlyWorker).toContain("tools: Read, Grep, Glob\n");
@@ -154,36 +157,23 @@ describe("poimen config", () => {
     expect(fs.readFileSync(path.join(r, ".poimen/workflows/add-guardrail.md"), "utf8")).toContain("PG-018");
   });
 
-  it("renders a resolved Atlassian MCP server with read-only Jira and Confluence tools", () => {
-    const worker = renderClaudeWorker(loadFramework(), buildNamespaceContext("poimen"), ".poimen/workers/atlassian-context-agent.md", {
-      project: { integrations: { connections: { "atlassian-work": {
-        enabled: true, allowed_agents: ["claude-code"], classification: "issue-tracker",
-      } } } },
-      local: { mcp_discovery: { agents: { "claude-code": { "native-atlassian": {
-        native_id: "corp-atlassian", logical_connection_id: "atlassian-work", status: "available",
-      } } } } },
-    });
-    expect(worker).toContain("mcpServers: [corp-atlassian]");
-    expect(worker).toContain("mcp__corp-atlassian__searchJiraIssuesUsingJql");
-    expect(worker).toContain("mcp__corp-atlassian__getJiraIssue");
-    expect(worker).toContain("mcp__corp-atlassian__searchConfluence");
-    expect(worker).toContain("mcp__corp-atlassian__getConfluenceContent");
-    expect(worker).not.toMatch(/mcp__corp-atlassian__.*(?:create|update|comment|transition|delete)/i);
-    expect(worker).not.toContain("mcp__atlassian__");
+  it("renders one provider-neutral integration worker without static MCP access", () => {
+    const worker = renderClaudeWorker(loadFramework(), buildNamespaceContext("poimen"), ".poimen/workers/integration-agent.md");
+    expect(worker).toContain("tools: Read, Grep, Glob");
+    expect(worker).toContain("fresh, validated invocation-local scoped profile");
+    expect(worker).toContain("Never inherit the parent's broader MCP access");
+    expect(worker).not.toContain("mcpServers:");
+    expect(worker).not.toContain("mcp__");
   });
 
-  it("fails closed when the Atlassian connection is missing or not usable", () => {
-    const worker = renderClaudeWorker(loadFramework(), buildNamespaceContext("poimen"), ".poimen/workers/atlassian-context-agent.md", {
-      project: { integrations: { connections: { "atlassian-work": {
-        enabled: true, allowed_agents: ["claude-code"], classification: "issue-tracker",
-      } } } },
-      local: { mcp_discovery: { agents: { "claude-code": { "native-atlassian": {
-        native_id: "corp-atlassian", logical_connection_id: "atlassian-work", status: "pending-authentication",
-      } } } } },
-    });
-    expect(worker).not.toContain("mcpServers:");
-    expect(worker).toContain("Atlassian MCP capability is unavailable");
-    expect(worker).not.toContain("mcp__corp-atlassian__");
+  it("excludes deprecated provider workers from active Claude materialization", async () => {
+    const r = repo();
+    const { code } = await applyConfig(r, {}, "claude-code");
+    expect(code).toBe(0);
+    for (const legacy of ["atlassian-context-agent", "github-repo-agent", "aws-evidence-agent", "figma-design-agent", "playwright-test-agent"]) {
+      expect(fs.existsSync(path.join(r, `.claude/agents/integrations/${legacy}.md`))).toBe(false);
+    }
+    expect(fs.existsSync(path.join(r, ".claude/agents/integrations/integration-agent.md"))).toBe(true);
   });
 
   it("apply generates OpenAI Codex files under .codex and shared .agents skills", async () => {
@@ -542,6 +532,51 @@ describe("poimen config", () => {
     expect(snapshotsEqual(after, snapshot(r))).toBe(true);
   });
 
+  it("materializes workspace lifecycle state under the machine-local task root for every adapter", async () => {
+    const r = repo();
+    const agents = ["claude-code", "codex", "gemini-cli", "antigravity-cli", "github-copilot"];
+    const t = makeDeps({ probeVersion: () => ({ ok: false, output: "not installed in test" }) });
+    const code = await runConfigCommand(r, {
+      agent: agents,
+      mode: "workspace",
+      workspaceRole: "root",
+      workspaceId: "acme-platform",
+      repoId: "control-repo",
+      dryRun: false,
+      yes: true,
+    }, t.deps);
+    expect(code).toBe(0);
+
+    const manifest = parseYaml(fs.readFileSync(path.join(r, ".poimen/manifest.yaml"), "utf8"));
+    expect(manifest.paths.tasks).toBe(".poimen-local/tasks");
+    expect(fs.existsSync(path.join(r, ".poimen-project/tasks"))).toBe(false);
+
+    const requirementLaunchers = [
+      ".claude/skills/poimen-requirements/SKILL.md",
+      ".agents/skills/poimen-requirements/SKILL.md",
+      ".gemini/commands/poimen-requirements.toml",
+    ];
+    const requirementsContract = fs.readFileSync(path.join(r, ".poimen/workflows/requirements.md"), "utf8");
+    expect(requirementsContract).toContain(".poimen-local/tasks/<task-id>/requirements.md");
+    expect(requirementsContract).toContain(".poimen-project/tasks");
+    expect(requirementsContract).toContain("legacy tracked workspace task files are not task state");
+    for (const launcher of requirementLaunchers) {
+      const rendered = fs.readFileSync(path.join(r, launcher), "utf8");
+      expect(rendered, launcher).toContain("workflows/requirements.md");
+    }
+    expect(fs.readFileSync(path.join(r, ".agents/skills/poimen-requirements/SKILL.md"), "utf8")).toContain("workspace member");
+
+    const taskRoot = path.join(r, ".poimen-local/tasks/IGNITE-739");
+    fs.mkdirSync(path.join(taskRoot, "evidence/raw"), { recursive: true });
+    for (const file of ["manifest.yaml", "requirements.md", "analysis.md", "clarification.md", "plan.md", "tasks.md", "implementation.md", "testing.md", "review.md", "runtime.yaml", "evidence/raw/test.log"]) {
+      fs.writeFileSync(path.join(taskRoot, file), "test evidence\n");
+    }
+    spawnSync("git", ["init", "-q", r], { shell: false });
+    const ignored = spawnSync("git", ["-C", r, "check-ignore", ".poimen-local/tasks/IGNITE-739/manifest.yaml"], { encoding: "utf8", shell: false });
+    expect(ignored.status).toBe(0);
+    expect(fs.existsSync(path.join(r, ".poimen-project/tasks"))).toBe(false);
+  });
+
   it("stores master as the compatible task base and supports an explicit configured base", async () => {
     const r = repo();
     expect((await applyConfig(r)).code).toBe(0);
@@ -553,6 +588,114 @@ describe("poimen config", () => {
     }, t.deps)).toBe(0);
     project = parseYaml(fs.readFileSync(path.join(r, ".poimen-project/project.yaml"), "utf8"));
     expect(project.source_control).toEqual({ default_base_branch: "develop" });
+  });
+
+  describe("--context-strategy", () => {
+    it("defaults to knowledge-aware when no configuration exists", async () => {
+      const r = repo();
+      expect((await applyConfig(r)).code).toBe(0);
+      const project = parseYaml(fs.readFileSync(path.join(r, ".poimen-project/project.yaml"), "utf8"));
+      expect(project.context?.mode).toBe("knowledge-aware");
+    });
+
+    it("accepts knowledge-aware and cost-optimized and persists the selection", async () => {
+      const r = repo();
+      expect((await applyConfig(r)).code).toBe(0);
+      const t = makeDeps();
+      expect(await runConfigCommand(r, {
+        agent: ["claude-code"], contextStrategy: "cost-optimized", dryRun: false, yes: false,
+      }, t.deps)).toBe(0);
+      let project = parseYaml(fs.readFileSync(path.join(r, ".poimen-project/project.yaml"), "utf8"));
+      expect(project.context.mode).toBe("cost-optimized");
+
+      const t2 = makeDeps();
+      expect(await runConfigCommand(r, {
+        agent: ["claude-code"], contextStrategy: "knowledge-aware", dryRun: false, yes: false,
+      }, t2.deps)).toBe(0);
+      project = parseYaml(fs.readFileSync(path.join(r, ".poimen-project/project.yaml"), "utf8"));
+      expect(project.context.mode).toBe("knowledge-aware");
+    });
+
+    it("rejects an invalid context strategy without writing anything", async () => {
+      const r = repo();
+      expect((await applyConfig(r)).code).toBe(0);
+      const before = snapshot(r);
+      const t = makeDeps();
+      await expect(runConfigCommand(r, {
+        agent: ["claude-code"], contextStrategy: "full", dryRun: false, yes: false,
+      }, t.deps)).rejects.toThrow(/Invalid context strategy/);
+      expect(snapshotsEqual(before, snapshot(r))).toBe(true);
+    });
+
+    it("does not change the knowledge scan scope or execution mode when set", async () => {
+      const r = repo();
+      expect((await applyConfig(r)).code).toBe(0);
+      const before = parseYaml(fs.readFileSync(path.join(r, ".poimen-project/project.yaml"), "utf8"));
+      const t = makeDeps();
+      expect(await runConfigCommand(r, {
+        agent: ["claude-code"], contextStrategy: "cost-optimized", dryRun: false, yes: false,
+      }, t.deps)).toBe(0);
+      const after = parseYaml(fs.readFileSync(path.join(r, ".poimen-project/project.yaml"), "utf8"));
+      expect(after.context.mode).toBe("cost-optimized");
+      // Only the context strategy changed; unrelated tracked policy is untouched.
+      expect(after.source_control).toEqual(before.source_control);
+      expect(after.ai_agents).toEqual(before.ai_agents);
+    });
+
+    it("rerunning configuration without --context-strategy preserves the current value", async () => {
+      const r = repo();
+      expect((await applyConfig(r)).code).toBe(0);
+      const t = makeDeps();
+      expect(await runConfigCommand(r, {
+        agent: ["claude-code"], contextStrategy: "cost-optimized", dryRun: false, yes: false,
+      }, t.deps)).toBe(0);
+      const t2 = makeDeps();
+      expect(await runConfigCommand(r, { agent: ["claude-code"], dryRun: false, yes: false }, t2.deps)).toBe(0);
+      const project = parseYaml(fs.readFileSync(path.join(r, ".poimen-project/project.yaml"), "utf8"));
+      expect(project.context.mode).toBe("cost-optimized");
+    });
+
+    it("is backward compatible with a project.yaml written before context.mode existed", async () => {
+      const r = repo();
+      expect((await applyConfig(r)).code).toBe(0);
+      const projectFile = path.join(r, ".poimen-project/project.yaml");
+      const project = parseYaml(fs.readFileSync(projectFile, "utf8"));
+      delete project.context;
+      fs.writeFileSync(projectFile, JSON.stringify(project));
+      const t = makeDeps();
+      const code = await runConfigCommand(r, { agent: ["claude-code"], dryRun: false, yes: false }, t.deps);
+      expect(code).toBe(0);
+      const reconciled = parseYaml(fs.readFileSync(projectFile, "utf8"));
+      expect(reconciled.context?.mode ?? "knowledge-aware").toBe("knowledge-aware");
+    });
+
+    it("shows the current context strategy in the configuration dashboard", async () => {
+      const r = repo();
+      expect((await applyConfig(r)).code).toBe(0);
+      const t = makeDeps();
+      await runConfigCommand(r, {
+        agent: ["claude-code"], contextStrategy: "cost-optimized", dryRun: false, yes: false,
+      }, t.deps);
+      const t2 = makeDeps();
+      const code = await runConfigCommand(r, { agent: [], dryRun: false, yes: false }, t2.deps);
+      expect(code).toBe(0);
+      expect(t2.output.join("\n")).toContain("cost-optimized");
+    });
+
+    it("materializes the equivalent interactive context-strategy prompt for Claude Code and Codex", async () => {
+      const r = repo();
+      const t = makeDeps();
+      expect(await runConfigCommand(r, { agent: ["claude-code", "codex"], dryRun: false, yes: false }, t.deps)).toBe(0);
+      for (const relative of [".claude/skills/poimen-config/SKILL.md", ".agents/skills/poimen-config/SKILL.md"]) {
+        const skill = fs.readFileSync(path.join(r, relative), "utf8");
+        expect(skill).toContain("Context strategy");
+        expect(skill).toContain("Controls how much optional project knowledge Poimen loads during lifecycle work.");
+        expect(skill).toContain("Knowledge-aware");
+        expect(skill).toContain("Cost-optimized");
+        expect(skill).toContain("poimen config --context-strategy");
+        expect(skill).toContain("show it as already selected");
+      }
+    });
   });
 
   it("reconciliation adds a missing Tasks workflow while preserving valid user content", async () => {

@@ -14,8 +14,9 @@
 # never hand-edited, never reused across invocations.
 #
 # Binding rules:
-# - A worker receives ONLY its envelope: never the framework tree, never bulk
-#   knowledge, never the guardrail catalog, never the parent conversation.
+# - The envelope is the only Poimen-selected task context. The native host may
+#   also provide system instructions, repository instructions, environment
+#   metadata, permissions, and other ambient runtime context.
 # - selected_knowledge carries REFERENCES + metadata, never document bodies.
 # - selected_guardrails carries the resolved subset of the Effective Guardrail
 #   Set this worker requires ({{paths.runtime}}/guardrails/injection.md).
@@ -24,7 +25,9 @@
 # - Workers never update permanent project knowledge (PG-010).
 # - No credentials, tokens, or secret values, ever (PG-007).
 
-schema_version: 1
+schema_version: 2
+invocation_id: ""                  # unique; never reuse an earlier envelope
+sequence: 1                        # monotonically allocated for this task
 
 worker: ""                        # worker id from .poimen/workers/catalog.yaml
 
@@ -32,7 +35,7 @@ objective: ""                     # this invocation's single focused objective,
                                   # within the worker contract's Purpose
 
 task:
-  id: ""                          # {{paths.project}}/tasks/<id>/ ("" for init-invoked workers)
+  id: ""                          # {{paths.tasks}}/<id>/ ("" for init-invoked workers)
   phase: ""                       # invoking workflow — must be permitted by the
                                   # worker contract
 
@@ -45,11 +48,19 @@ prohibited_actions: []            # at minimum the worker contract's Prohibited 
 required_artifacts: []            # artifact sections the worker must produce/update
 
 selected_knowledge: []
-# - path: ""                      # knowledge document reference — never the body
-#   status: ""                    # draft | approved | stale | contradicted
+# - repo_id: ""
+#   knowledge_id: ""
+#   relative_path: ""             # reference only — never the body
+#   content_revision: "sha256:"
+#   index_revision: "sha256:"
+#   status: ""                    # draft | approved | stale | conflicted
 #   trust: ""                     # verified | approved | draft | stale |
-#                                 # contradicted | external-untrusted
-#   reason: ""                    # why the invoking phase selected it
+#                                 # conflicted | external-untrusted
+#   phase: ""
+#   context_mode: ""              # knowledge-aware | cost-optimized
+#   selection_reasons: []
+#   freshness: { state: current, checked_at: "" }
+#   resolved_at: ""
 
 selected_guardrails:
   catalog_version: 2
@@ -64,6 +75,23 @@ integration_permissions: {}
 #   reads: ""                     # project.yaml capabilities[<id>].permissions
 #   writes: ""                    # allowed | approval-required | prohibited
 #   transitions: ""
+
+# Required only when worker: integration-agent; forbidden for every other
+# worker. This is one validated, invocation-local binding and contains no auth.
+# integration_binding:
+#   integration_id: ""
+#   capability: ""
+#   provider: ""
+#   transport: ""                 # native-integration | cli | mcp | api
+#   connection_ref: ""            # non-secret native configuration reference
+#   purpose: ""
+#   verification_status: verified
+#   binding_fingerprint: ""       # sha256 of non-secret binding metadata
+#   allowed_operations: []
+#   allowed_tools: []
+#   write_policy: read-only        # read-only | approved-write
+#   output_artifact: ""
+#   resolved_at: ""
 
 write_boundaries: []              # exactly where the worker may write;
                                   # permanent knowledge is never listed (PG-010)

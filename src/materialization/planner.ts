@@ -51,6 +51,10 @@ export function planWrites(plan: Plan): PlanEntry[] {
   return plan.entries.filter((e) => e.action === "CREATE" || e.action === "UPDATE");
 }
 
+export function planDeletes(plan: Plan): PlanEntry[] {
+  return plan.entries.filter((e) => e.action === "DELETE");
+}
+
 /**
  * Validate every staged result BEFORE any write: generated YAML/JSON parses,
  * generated frontmatter parses, and schema-bound documents validate.

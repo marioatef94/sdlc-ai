@@ -38,6 +38,7 @@ export function renderDashboard(model: DashboardModel, out: (line: string) => vo
     pairs.push(["Role", identity.workspaceRole === "root" ? "Control repo" : "Workspace member"]);
   }
   pairs.push(["Namespace", ns.id]);
+  pairs.push(["Context strategy", project.context?.mode ?? "knowledge-aware"]);
   keyValues(pairs, out);
 
   const agentRows: AgentViewRow[] = Object.entries<any>(project.ai_agents ?? {}).map(([id, value]) => {
@@ -84,5 +85,6 @@ export function renderDashboard(model: DashboardModel, out: (line: string) => vo
   }
   commands.push(["poimen config --integration", "Add, edit, or verify integrations"]);
   commands.push(["poimen config --manage-models", "Configure model mappings"]);
+  commands.push(["poimen config --context-strategy <value>", "Set knowledge-aware or cost-optimized"]);
   keyValues(commands, out);
 }

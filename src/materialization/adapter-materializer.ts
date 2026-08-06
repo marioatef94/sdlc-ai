@@ -18,17 +18,37 @@ const PORTABLE_SKILL_ADAPTERS = new Set(["codex", "gemini-cli", "antigravity-cli
 export function planAdapterFiles(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext, descriptor: AdapterDescriptor, documents: WorkerMaterializationDocuments = {}): PlanEntry[] {
   const generatedFiles = withCatalogWorkers(ctx, descriptor.adapter.id, descriptor.generated_files);
   const shared = PORTABLE_SKILL_ADAPTERS.has(descriptor.adapter.id) ? planSharedPortableSkills(ctx, target, ns) : [];
-  if (descriptor.adapter.id === "claude-code") return planClaudeFiles(ctx, target, ns, descriptor, documents);
-  if (descriptor.adapter.id === "codex") return [...shared, ...generatedFiles.map((decl) => planCodexFile(ctx, target, ns, decl))];
-  if (descriptor.adapter.id === "gemini-cli") return [...shared, ...withGeminiCatalogWorkflows(ctx, generatedFiles).map((decl) => planGeminiFile(ctx, target, ns, decl))];
+  const legacy = planLegacyWorkerCleanup(ctx, target, String(descriptor.adapter.id));
+  if (descriptor.adapter.id === "claude-code") return [...planClaudeFiles(ctx, target, ns, descriptor, documents), ...legacy];
+  if (descriptor.adapter.id === "codex") return [...shared, ...generatedFiles.map((decl) => planCodexFile(ctx, target, ns, decl)), ...legacy];
+  if (descriptor.adapter.id === "gemini-cli") return [...shared, ...withGeminiCatalogWorkflows(ctx, generatedFiles).map((decl) => planGeminiFile(ctx, target, ns, decl)), ...legacy];
   if (descriptor.adapter.id === "antigravity-cli") return [...shared, ...generatedFiles.map((decl) => planAntigravityFile(ctx, target, ns, decl))];
-  if (descriptor.adapter.id === "github-copilot") return [...shared, ...generatedFiles.map((decl) => planCopilotFile(ctx, target, ns, decl))];
+  if (descriptor.adapter.id === "github-copilot") return [...shared, ...generatedFiles.map((decl) => planCopilotFile(ctx, target, ns, decl)), ...legacy];
   return [...shared, ...generatedFiles.map((decl) => ({
     path: renderTokens(decl.path, ns, `adapter descriptor entry ${decl.path}`),
     owner: String(descriptor.adapter.id),
     action: "CONFLICT" as const,
     reason: `no implemented materializer for adapter ${descriptor.adapter.id}`,
   }))];
+}
+
+function planLegacyWorkerCleanup(ctx: FrameworkContext, target: TargetRepoContext, adapterId: string): PlanEntry[] {
+  const locations: Record<string, [string, string]> = {
+    "claude-code": [".claude/agents/integrations", ".md"],
+    codex: [".codex/agents", ".toml"],
+    "gemini-cli": [".gemini/agents", ".md"],
+    "github-copilot": [".github/agents", ".agent.md"],
+  };
+  const location = locations[adapterId];
+  if (!location) return [];
+  return Object.keys(ctx.workerLegacyAliases).flatMap((workerId): PlanEntry[] => {
+    const relPath = `${location[0]}/${workerId}${location[1]}`;
+    const existing = readTextIfExists(path.join(target.root, relPath));
+    if (existing === undefined) return [];
+    const marker = `poimen:generated source=.poimen/workers/${workerId}.md`;
+    if (existing.includes(marker)) return [{ path: relPath, owner: adapterId, action: "DELETE", reason: `remove deprecated Poimen-managed worker; alias resolves to integration-agent` }];
+    return [{ path: relPath, owner: adapterId, action: "PRESERVE", reason: "legacy worker file is unmanaged or modified; never delete automatically" }];
+  });
 }
 
 function withCatalogWorkers(
@@ -39,7 +59,9 @@ function withCatalogWorkers(
   if (adapterId === "antigravity-cli") return declared;
   const prototype = declared.find((entry) => entry.renderer.endsWith("/worker-rendering.md"));
   if (!prototype) return declared;
-  const existing = new Set(declared.map((entry) => entry.source_contract));
+  const activeContracts = new Set(Object.values(ctx.workerCatalog).map((worker) => worker.contract));
+  const activeDeclared = declared.filter((entry) => !entry.renderer.endsWith("/worker-rendering.md") || activeContracts.has(entry.source_contract));
+  const existing = new Set(activeDeclared.map((entry) => entry.source_contract));
   const extension = adapterId === "codex" ? ".toml" : adapterId === "github-copilot" ? ".agent.md" : ".md";
   const directory = adapterId === "codex" ? ".codex/agents" :
     adapterId === "github-copilot" ? ".github/agents" : ".gemini/agents";
@@ -51,7 +73,7 @@ function withCatalogWorkers(
       source_contract: worker.contract,
       verification: ["bounded worker mapped", "three-field return contract documented"],
     }));
-  return [...declared, ...generated];
+  return [...activeDeclared, ...generated];
 }
 
 function withGeminiCatalogWorkflows(ctx: FrameworkContext, declared: GeneratedFileDecl[]): GeneratedFileDecl[] {

@@ -18,6 +18,7 @@ import {
   runRepoUpdateCommand,
 } from "./commands/resource-commands.js";
 import { runKnowledgeValidateCommand } from "./commands/knowledge-command.js";
+import { runContextResolveCommand } from "./commands/context-command.js";
 
 // A closed pipe (e.g. `poimen config --dry-run | head`) is a normal way to
 // consume long output, not a CLI failure.
@@ -158,6 +159,10 @@ program
   .option("--repo-id <id>", "stable repo identity")
   .option("--workspace-id <id>", "stable workspace identity")
   .option("--base-branch <branch>", "default local base branch for task branches")
+  .option(
+    "--context-strategy <strategy>",
+    "how lifecycle phases load existing project knowledge: knowledge-aware (default) or cost-optimized",
+  )
   .option("--manage-repos", "interactively register workspace repos", false)
   .option("--integration", "open interactive integration management", false)
   .option("--manage-models", "interactively configure machine-local model mappings", false)
@@ -171,6 +176,7 @@ program
     repoId?: string;
     workspaceId?: string;
     baseBranch?: string;
+    contextStrategy?: string;
     manageRepos: boolean;
     integration: boolean;
     manageModels: boolean;
@@ -188,6 +194,22 @@ knowledge.command("validate")
   .action((opts: { approvalReady: boolean; json: boolean }) => {
     process.exitCode = runKnowledgeValidateCommand(process.cwd(), opts, deps);
   });
+
+const context = program.command("context").description("Resolve deterministic task context without executing a lifecycle phase");
+context.command("resolve")
+  .description("Resolve and persist index-selected context for one active task phase")
+  .requiredOption("--task <task-id>", "active task ID")
+  .option("--phase <phase>", "active phase; defaults to the task manifest")
+  .option("--topic <topic>", "topic trigger; repeatable", (value: string, previous: string[]) => [...previous, value], [])
+  .option("--changed-path <path>", "changed-path trigger; repeatable", (value: string, previous: string[]) => [...previous, value], [])
+  .option("--role <role-id>", "explicit specialist-role selection; repeatable", (value: string, previous: string[]) => [...previous, value], [])
+  .option("--worker <worker-id>", "also generate one bounded worker envelope")
+  .option("--objective <text>", "bounded worker objective")
+  .option("--artifact <path>", "required worker output artifact")
+  .option("--read <path>", "allowed worker read path; repeatable", (value: string, previous: string[]) => [...previous, value], [])
+  .option("--write <path>", "allowed worker write path; repeatable", (value: string, previous: string[]) => [...previous, value], [])
+  .option("--json", "emit stable machine-readable output", false)
+  .action((opts) => { process.exitCode = runContextResolveCommand(process.cwd(), opts, deps); });
 
 function renderFirstRun(): void {
   const wordmark = renderWordmark();

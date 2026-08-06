@@ -51,7 +51,7 @@ a task in or past the testing phase.
 
 - Purpose: prove the committed record is decision-sufficient.
 - Preconditions: completed testing run.
-- Inputs: inspection of `.poimen-project/tasks/<task-id>/testing.md`.
+- Inputs: inspection of the resolved `{{paths.tasks}}/<task-id>/testing.md`.
 - Execution expectation: curated results (scenario outcomes, decisive output lines,
   failure summaries, raw-log references) are present in the committed artifact.
 - Expected result: a reviewer can trace every result to its raw reference without

@@ -94,17 +94,17 @@ describe("context-engineering conformance", () => {
     const policy = ctx.readText("governance/context-policy.md");
     const workers = ctx.readText("governance/worker-envelope.md");
 
-    expect(discovery).toMatch(/Root Knowledge Index[\s\S]*Feature Metadata[\s\S]*Candidate List[\s\S]*Selection/);
-    expect(discovery).toContain("knowledge/<category>/<feature-id>.md");
-    expect(discovery).toContain("legacy service-oriented repository");
-    expect(discovery).toContain("never migrated implicitly");
-    expect(discovery).toMatch(/changed paths.*mapped against path triggers/);
-    expect(discovery).toContain("mandatory set is identical in every context mode");
-    expect(discovery).toMatch(/Trust travels with the selection/);
-    expect(policy).toMatch(/Cost-optimized mode may reduce \*\*optional\*\* context only/);
+    expect(discovery).toMatch(/Task repository scope[\s\S]*workspace registry[\s\S]*machine-local repository binding[\s\S]*document frontmatter[\s\S]*structured task-manifest context record/);
+    expect(discovery).toContain("poimen context resolve");
+    expect(discovery).toContain("reference-only");
+    expect(discovery).toContain("never scans sibling directories");
+    expect(discovery).toContain("stable repo/path/knowledge-ID");
+    expect(discovery).toMatch(/never\s+reduced by context strategy/);
+    expect(discovery).toContain("context.selected_context[]");
+    expect(policy).toMatch(/Cost-optimized strategy may reduce \*\*optional\*\* context only/);
     expect(policy).toMatch(/may NEVER remove human\s+authority, safety, scope, evidence, or mandatory governance/);
     expect(workers).toMatch(/never load `framework\/\*\*`, bulk knowledge, or the guardrail catalog/);
-    expect(workers).toContain("references + metadata (status, trust, reason), never bodies");
+    expect(workers).toContain("repo/knowledge IDs, path, revisions, status, trust, reasons, and freshness; never bodies");
   });
 
   it("labels utilization evidence honestly and treats worker returns as fields, not physical lines", () => {

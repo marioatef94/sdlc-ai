@@ -40,13 +40,12 @@ adapter surfaces, documentation, validation, and durable context synchronized.
 
 ## Invocation ownership
 
-Explicitly human-invoked only; one maintenance workflow per invocation. It is not
-eligible for implicit invocation, cannot be started by another workflow, and never
-starts another workflow.
+Explicitly human-invoked only; one maintenance workflow per invocation. It is not eligible
+for implicit invocation, cannot be started by another workflow, and never starts another workflow.
 
 ## Preconditions
 
-Resolve the active namespace and repository identity after parsing scope. Global scope
+After parsing scope, resolve the active namespace and repository identity. Global scope
 is available only in a real Poimen framework source checkout verified by authoritative
 source files: `framework/poimen.yaml`, `framework/workflows/catalog.yaml`,
 `framework/guardrails/catalog.yaml`, and `package.json`. A generated runtime snapshot,

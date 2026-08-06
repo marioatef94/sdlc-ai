@@ -54,6 +54,7 @@
     nav?.classList.remove("is-open");
     navToggle?.setAttribute("aria-expanded", "false");
     if (navBackdrop) navBackdrop.hidden = true;
+    document.body.classList.remove("has-nav-open");
     if (restoreFocus) navToggle?.focus();
   };
   navToggle?.addEventListener("click", () => {
@@ -61,10 +62,20 @@
     nav?.classList.toggle("is-open", open);
     navToggle.setAttribute("aria-expanded", String(open));
     if (navBackdrop) navBackdrop.hidden = !open;
+    document.body.classList.toggle("has-nav-open", open);
     if (open) nav?.querySelector("a")?.focus();
   });
   navBackdrop?.addEventListener("click", () => closeNav(true));
   nav?.addEventListener("click", (event) => { if (event.target.closest("a")) closeNav(); });
+  nav?.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab" || !nav.classList.contains("is-open")) return;
+    const focusable = [...nav.querySelectorAll('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])')];
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  });
 
   document.querySelectorAll("table").forEach((table) => {
     const headers = [...table.querySelectorAll("th")].map((header) => header.textContent.trim());
@@ -123,6 +134,9 @@
     });
     document.querySelectorAll("[data-namespace-inline]").forEach((node) => {
       node.textContent = `/${namespace}-${node.dataset.namespaceInline}`;
+    });
+    document.querySelectorAll("[data-namespace-branch]").forEach((node) => {
+      node.textContent = `${namespace}-${node.dataset.namespaceBranch}`;
     });
     document.querySelectorAll("[data-namespace-pattern]").forEach((node) => {
       node.textContent = `${node.dataset.agentPrefix || "/"}${namespace}-<workflow>`;
@@ -281,4 +295,379 @@
   };
   window.addEventListener("hashchange", openHashTarget);
   openHashTarget();
+
+  const setupDialog = document.querySelector("[data-setup-simulator]");
+  const setupLauncher = document.querySelector("[data-setup-simulator-open]");
+  const setupPrompt = document.querySelector("[data-setup-prompt]");
+  const setupOutput = document.querySelector("[data-setup-output]");
+  const setupProgress = document.querySelector("[data-setup-progress]");
+  const setupProgressList = document.querySelector("[data-setup-progress-list]");
+  const setupHelp = document.querySelector("[data-setup-help]");
+  const setupStatus = document.querySelector("[data-setup-status]");
+  const setupBack = document.querySelector("[data-setup-back]");
+  const setupContract = data.setupSimulator;
+  const identifierError = "Use lower-case kebab-case (2–32 characters).";
+  let setupState;
+
+  const initialSetupState = () => ({
+    step: "namespace",
+    choiceIndex: 0,
+    completed: false,
+    answers: {
+      namespace: setupContract?.command ? data.product.defaultNamespace : "poimen",
+      mode: "standalone",
+      workspaceRole: "root",
+      repoId: "demo-repo",
+      workspaceId: "demo-workspace",
+      agents: [],
+      addRepo: false,
+      repoPath: "../api-service",
+      registeredRepoId: "api-service",
+      repoDisplayName: "API Service",
+      repoType: "service",
+      knowledgePlacement: "target-repo",
+      repoEnabled: true,
+      baseBranch: "master",
+      integrations: [],
+      prepareIntegrations: false,
+    },
+  });
+
+  const setupStageIndex = (step) => {
+    if (step === "namespace") return 0;
+    if (["mode", "workspace-role", "repo-id", "workspace-id"].includes(step)) return 1;
+    if (step === "agents") return 2;
+    if (["repos", "repo-path", "registered-repo-id", "repo-display-name", "repo-type", "knowledge-placement", "routing-confirm", "repo-enabled", "base-branch"].includes(step)) return 3;
+    if (["integrations", "integration-options"].includes(step)) return 4;
+    return 5;
+  };
+
+  const setupPreviousStage = () => {
+    const stage = setupStageIndex(setupState.step);
+    if (stage === 0) return closeSetup();
+    if (stage === 1) setupState.step = "namespace";
+    if (stage === 2) setupState.step = "mode";
+    if (stage === 3) setupState.step = "agents";
+    if (stage === 4) setupState.step = "repos";
+    if (stage === 5) setupState.step = "integrations";
+    setupState.choiceIndex = 0;
+    renderSetup();
+    if (setupStatus) setupStatus.textContent = `Returned to ${setupContract.stages[setupStageIndex(setupState.step)].title}.`;
+  };
+
+  const setupStep = () => {
+    const answers = setupState.answers;
+    const detectedAgents = setupContract.agents.filter((agent) => agent.demoStatus === "supported-detected");
+    const definitions = {
+      namespace: { kind: "input", label: "Namespace", value: answers.namespace, validate: (value) => {
+        if (!new RegExp(setupContract.validators.namespacePattern).test(value)) return "Use lower-case kebab-case (2–32 characters, starting with a letter).";
+        if (setupContract.validators.reservedNamespaces.includes(value)) return `Namespace “${value}” is reserved.`;
+        return "";
+      }, next: "mode", assign: "namespace" },
+      mode: { kind: "single", label: "Select the repo mode", options: setupContract.modes, value: answers.mode, next: (value) => {
+        if (value !== answers.mode) {
+          answers.workspaceRole = "root";
+          answers.workspaceId = "demo-workspace";
+          answers.addRepo = false;
+          answers.registeredRepoId = "api-service";
+        }
+        answers.mode = value;
+        return value === "workspace" ? "workspace-role" : "repo-id";
+      } },
+      "workspace-role": { kind: "single", label: "Select the workspace role", options: setupContract.workspaceRoles, value: answers.workspaceRole, next: (value) => {
+        answers.workspaceRole = value;
+        if (value !== "root") answers.addRepo = false;
+        return "repo-id";
+      } },
+      "repo-id": { kind: "input", label: "Repo ID", value: answers.repoId, validate: validateIdentifier, next: answers.mode === "workspace" ? "workspace-id" : "agents", assign: "repoId" },
+      "workspace-id": { kind: "input", label: "Workspace ID", value: answers.workspaceId, validate: validateIdentifier, next: "agents", assign: "workspaceId" },
+      agents: { kind: "multi", label: "Select the AI coding agents to configure", options: setupContract.agents.map((agent) => ({ value: agent.id, label: agent.product, disabled: agent.demoStatus !== "supported-detected", status: agent.demoStatus === "supported-detected" ? "Supported · detected in demo" : "Supported · not detected in demo" })), value: answers.agents, requireOne: true, next: "repos", assign: "agents", detectedCount: detectedAgents.length },
+      repos: answers.mode === "workspace" && answers.workspaceRole === "root"
+        ? { kind: "single", label: "Add source repos to this workspace now", options: [{ value: "yes", label: "Yes — prepare one demo registration" }, { value: "no", label: "No — add repos later" }], value: answers.addRepo ? "yes" : "no", next: (value) => { answers.addRepo = value === "yes"; return answers.addRepo ? "repo-path" : "integrations"; } }
+        : { kind: "single", label: "Repository registration", options: [{ value: "continue", label: answers.mode === "workspace" ? "Managed by the workspace control repo — continue" : "Not used for a standalone repo — continue" }], value: "continue", next: "integrations" },
+      "repo-path": { kind: "input", label: "Repo path (demo value; not inspected)", value: answers.repoPath, validate: requireDemoValue, next: "registered-repo-id", assign: "repoPath" },
+      "registered-repo-id": { kind: "input", label: "Repo ID", value: answers.registeredRepoId, validate: validateIdentifier, next: "repo-display-name", assign: "registeredRepoId" },
+      "repo-display-name": { kind: "input", label: "Display name", value: answers.repoDisplayName, validate: requireDemoValue, next: "repo-type", assign: "repoDisplayName" },
+      "repo-type": { kind: "single", label: "Select the repo type", options: setupContract.repoTypes, value: answers.repoType, next: (value) => { answers.repoType = value; return "knowledge-placement"; } },
+      "knowledge-placement": { kind: "single", label: "Select the knowledge placement", options: setupContract.knowledgePlacements, value: answers.knowledgePlacement, next: (value) => { answers.knowledgePlacement = value; return value === "reference-only" ? "routing-confirm" : "repo-enabled"; } },
+      "routing-confirm": { kind: "single", label: "Continue with reference-only registration", options: [{ value: "yes", label: "Yes — task-scoped read-only inspection" }, { value: "no", label: "No — choose placement again" }], value: "no", next: (value) => { if (value === "yes") return "repo-enabled"; answers.knowledgePlacement = "target-repo"; return "knowledge-placement"; } },
+      "repo-enabled": { kind: "single", label: "Enable this repo", options: [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }], value: answers.repoEnabled ? "yes" : "no", next: (value) => { answers.repoEnabled = value === "yes"; return "base-branch"; } },
+      "base-branch": { kind: "input", label: "Base branch", value: answers.baseBranch, validate: requireDemoValue, next: "integrations", assign: "baseBranch" },
+      integrations: { kind: "single", label: "Prepare integrations for this workspace", options: [{ value: "yes", label: "Yes — choose optional integration intent" }, { value: "no", label: "No — configure later" }], value: answers.prepareIntegrations ? "yes" : "no", next: (value) => { answers.prepareIntegrations = value === "yes"; if (!answers.prepareIntegrations) answers.integrations = []; return answers.prepareIntegrations ? "integration-options" : "review"; } },
+      "integration-options": { kind: "multi", label: "Select optional integrations to prepare", options: setupContract.integrations.map((item) => ({ value: item.id, label: `${item.displayName} · ${item.capabilities.join(", ")}` })), value: answers.integrations, next: "review", assign: "integrations" },
+      review: { kind: "review", label: "Review and apply" },
+    };
+    return definitions[setupState.step];
+  };
+
+  function validateIdentifier(value) {
+    return new RegExp(setupContract.validators.identifierPattern).test(value) ? "" : identifierError;
+  }
+
+  function requireDemoValue(value) {
+    return value ? "" : "A value is required for this demo prompt.";
+  }
+
+  const setupBaseOutput = () => {
+    setupOutput.replaceChildren();
+    const command = document.createElement("p");
+    command.textContent = "$ poimen setup";
+    const demo = document.createElement("p");
+    demo.className = "demo-environment";
+    demo.textContent = "DEMO ENVIRONMENT";
+    const boundary = document.createElement("p");
+    boundary.textContent = "Deterministic sample data only. No machine, repository, agent, or integration was detected or verified.";
+    setupOutput.append(command, demo, boundary);
+  };
+
+  const renderSetupProgress = () => {
+    const stage = setupStageIndex(setupState.step);
+    if (setupProgress) setupProgress.textContent = `${stage + 1} of ${setupContract.stages.length}`;
+    setupProgressList.replaceChildren();
+    setupContract.stages.forEach((item, index) => {
+      const li = document.createElement("li");
+      li.textContent = item.title;
+      if (index < stage) li.className = "is-complete";
+      if (index === stage) {
+        li.className = "is-current";
+        li.setAttribute("aria-current", "step");
+      }
+      setupProgressList.append(li);
+    });
+  };
+
+  const appendSetupQuestion = (definition) => {
+    const title = document.createElement("h3");
+    title.id = "setup-question";
+    title.textContent = definition.label;
+    setupPrompt.append(title);
+    if (definition.kind === "input") {
+      const input = document.createElement("input");
+      input.type = "text";
+      input.value = definition.value;
+      input.setAttribute("aria-labelledby", title.id);
+      input.autocomplete = "off";
+      input.spellcheck = false;
+      const error = document.createElement("p");
+      error.className = "setup-validation";
+      error.setAttribute("aria-live", "polite");
+      input.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter") return;
+        event.preventDefault();
+        const value = input.value.trim();
+        const message = definition.validate(value);
+        input.setAttribute("aria-invalid", String(Boolean(message)));
+        error.textContent = message;
+        if (message) return;
+        setupState.answers[definition.assign] = value;
+        advanceSetup(definition.next);
+      });
+      setupPrompt.append(input, error);
+      input.focus();
+      setupHelp.textContent = "Enter to confirm · Esc to return to the previous stage · Ctrl+C to exit";
+      return;
+    }
+    const list = document.createElement("div");
+    list.className = "setup-choice-list";
+    list.setAttribute("role", "listbox");
+    list.setAttribute("aria-labelledby", title.id);
+    if (definition.kind === "multi") list.setAttribute("aria-multiselectable", "true");
+    definition.options.forEach((option, index) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.setupChoice = option.value;
+      button.setAttribute("role", "option");
+      button.disabled = Boolean(option.disabled);
+      const selected = definition.kind === "multi" ? definition.value.includes(option.value) : definition.value === option.value;
+      button.setAttribute("aria-selected", String(selected));
+      button.tabIndex = index === setupState.choiceIndex && !option.disabled ? 0 : -1;
+      const marker = definition.kind === "multi" ? (selected ? "[×]" : "[ ]") : (selected ? "›" : " ");
+      button.textContent = `${marker} ${option.label}${option.status ? ` — ${option.status}` : ""}`;
+      button.addEventListener("click", () => selectSetupChoice(index, definition, option));
+      list.append(button);
+    });
+    list.addEventListener("keydown", (event) => handleSetupChoiceKey(event, definition));
+    setupPrompt.append(list);
+    if (definition.kind === "multi") {
+      const confirm = document.createElement("button");
+      confirm.type = "button";
+      confirm.className = "button setup-confirm-selection";
+      confirm.textContent = "Confirm selection";
+      confirm.addEventListener("click", () => confirmSetupMulti(definition));
+      setupPrompt.append(confirm);
+      setupHelp.textContent = "Arrow keys navigate · Space toggles · Enter confirms · Esc goes back · Ctrl+C exits";
+    } else setupHelp.textContent = "Arrow keys navigate · Enter confirms · Esc goes back · Ctrl+C exits";
+    list.querySelector('[tabindex="0"]')?.focus();
+  };
+
+  const renderSetupReview = () => {
+    const answers = setupState.answers;
+    const summary = document.createElement("div");
+    summary.className = "setup-review";
+    const selectedProducts = setupContract.agents.filter((agent) => answers.agents.includes(agent.id)).map((agent) => agent.product).join(", ");
+    const selectedIntegrations = setupContract.integrations.filter((item) => answers.integrations.includes(item.id)).map((item) => item.displayName).join(", ") || "None";
+    const pairs = [
+      ["Namespace", answers.namespace], ["Mode", answers.mode === "workspace" ? `Workspace · ${answers.workspaceRole}` : "Standalone"],
+      ["Repo ID", answers.repoId], ["AI coding agents", selectedProducts], ["Integrations", selectedIntegrations],
+    ];
+    if (answers.mode === "workspace") pairs.splice(2, 0, ["Workspace ID", answers.workspaceId]);
+    if (answers.addRepo) pairs.push(["Demo registration", `${answers.registeredRepoId} · ${answers.repoType} · ${answers.knowledgePlacement} · base ${answers.baseBranch}`]);
+    const dl = document.createElement("dl");
+    pairs.forEach(([term, value]) => { const dt = document.createElement("dt"); const dd = document.createElement("dd"); dt.textContent = term; dd.textContent = value; dl.append(dt, dd); });
+    const preview = document.createElement("pre");
+    preview.textContent = [
+      "SIMULATED MUTATION PREVIEW",
+      `CREATE .${answers.namespace}/`,
+      `CREATE .${answers.namespace}-project/project.yaml`,
+      `CREATE .${answers.namespace}-local/config.yaml`,
+      ...answers.agents.map((id) => `GENERATE native adapter surfaces for ${id}`),
+      ...(answers.addRepo ? [`RECORD demo workspace repo ${answers.registeredRepoId}`] : []),
+      ...(answers.integrations.length ? [`RECORD integration intent: ${answers.integrations.join(", ")}`] : []),
+      "",
+      "Preview only. No files are written.",
+    ].join("\n");
+    const complete = document.createElement("button");
+    complete.type = "button";
+    complete.className = "button primary";
+    complete.textContent = "Complete simulation";
+    complete.addEventListener("click", completeSetup);
+    summary.append(dl, preview, complete);
+    setupPrompt.append(summary);
+    complete.focus();
+    setupHelp.textContent = "Review the simulated plan · Esc goes back · Ctrl+C exits";
+  };
+
+  const renderSetupCompletion = () => {
+    setupPrompt.replaceChildren();
+    const completion = document.createElement("div");
+    completion.className = "setup-completion";
+    const heading = document.createElement("h3");
+    heading.textContent = "✓ Setup simulation completed";
+    const message = document.createElement("p");
+    message.textContent = "No project files were written. Run the following inside your repository:";
+    const command = document.createElement("code");
+    command.textContent = "poimen setup";
+    const actions = document.createElement("div");
+    actions.className = "setup-completion-actions";
+    const copy = document.createElement("button"); copy.type = "button"; copy.className = "button"; copy.textContent = "Copy command"; copy.dataset.copy = "poimen setup";
+    const restart = document.createElement("button"); restart.type = "button"; restart.className = "button"; restart.textContent = "Restart simulation"; restart.addEventListener("click", restartSetup);
+    const close = document.createElement("button"); close.type = "button"; close.className = "button"; close.textContent = "Close"; close.addEventListener("click", closeSetup);
+    actions.append(copy, restart, close);
+    completion.append(heading, message, command, actions);
+    setupPrompt.append(completion);
+    setupProgress.textContent = "6 of 6 · Complete";
+    setupBack.hidden = true;
+    setupHelp.textContent = "Simulation complete. No files were written.";
+    copy.focus();
+    if (setupStatus) setupStatus.textContent = "Setup simulation completed. No project files were written.";
+  };
+
+  function renderSetup() {
+    if (!setupContract || !setupPrompt || !setupOutput) return;
+    if (setupState.completed) return renderSetupCompletion();
+    setupBack.hidden = false;
+    setupPrompt.replaceChildren();
+    setupBaseOutput();
+    renderSetupProgress();
+    const definition = setupStep();
+    if (definition.kind === "review") renderSetupReview();
+    else appendSetupQuestion(definition);
+  }
+
+  function advanceSetup(next) {
+    setupState.step = typeof next === "function" ? next() : next;
+    setupState.choiceIndex = 0;
+    renderSetup();
+    if (setupStatus) setupStatus.textContent = `${setupContract.stages[setupStageIndex(setupState.step)].title}, stage ${setupStageIndex(setupState.step) + 1} of 6.`;
+  }
+
+  function selectSetupChoice(index, definition, option) {
+    if (option.disabled) return;
+    setupState.choiceIndex = index;
+    if (definition.kind === "multi") {
+      const selected = new Set(definition.value);
+      selected.has(option.value) ? selected.delete(option.value) : selected.add(option.value);
+      setupState.answers[definition.assign] = [...selected];
+      renderSetup();
+      return;
+    }
+    advanceSetup(typeof definition.next === "function" ? definition.next(option.value) : definition.next);
+  }
+
+  function confirmSetupMulti(definition) {
+    if (definition.requireOne && definition.value.length === 0) {
+      if (setupStatus) setupStatus.textContent = "Select at least one detected AI coding agent.";
+      setupPrompt.querySelector(".setup-validation")?.remove();
+      const error = document.createElement("p"); error.className = "setup-validation"; error.textContent = "Select at least one detected AI coding agent."; setupPrompt.append(error);
+      return;
+    }
+    advanceSetup(definition.next);
+  }
+
+  function handleSetupChoiceKey(event, definition) {
+    const options = definition.options;
+    if (!["ArrowDown", "ArrowUp", " ", "Enter"].includes(event.key)) return;
+    event.preventDefault();
+    if (event.key === " " && definition.kind === "multi") {
+      const option = options[setupState.choiceIndex];
+      if (option && !option.disabled) selectSetupChoice(setupState.choiceIndex, definition, option);
+      return;
+    }
+    if (event.key === "Enter") {
+      if (definition.kind === "multi") return confirmSetupMulti(definition);
+      const option = options[setupState.choiceIndex];
+      if (option && !option.disabled) selectSetupChoice(setupState.choiceIndex, definition, option);
+      return;
+    }
+    const direction = event.key === "ArrowDown" ? 1 : -1;
+    let next = setupState.choiceIndex;
+    do { next = (next + direction + options.length) % options.length; } while (options[next]?.disabled && next !== setupState.choiceIndex);
+    setupState.choiceIndex = next;
+    const buttons = setupPrompt.querySelectorAll("[data-setup-choice]");
+    buttons.forEach((button, index) => { button.tabIndex = index === next ? 0 : -1; });
+    buttons[next]?.focus();
+  }
+
+  function completeSetup() {
+    setupState.completed = true;
+    renderSetup();
+  }
+
+  function restartSetup() {
+    setupState = initialSetupState();
+    renderSetup();
+    if (setupStatus) setupStatus.textContent = "Setup simulation restarted.";
+  }
+
+  function openSetup() {
+    if (!setupDialog || !setupContract) return;
+    setupState = initialSetupState();
+    document.body.classList.add("has-modal-open");
+    setupDialog.showModal();
+    renderSetup();
+    if (setupStatus) setupStatus.textContent = "Setup simulation opened. Namespace, stage 1 of 6.";
+  }
+
+  function closeSetup() {
+    if (!setupDialog?.open) return;
+    setupDialog.close();
+    document.body.classList.remove("has-modal-open");
+    setupLauncher?.focus();
+    announce("Setup simulation closed.");
+  }
+
+  setupLauncher?.addEventListener("click", openSetup);
+  document.querySelector("[data-setup-simulator-close]")?.addEventListener("click", closeSetup);
+  setupBack?.addEventListener("click", setupPreviousStage);
+  setupDialog?.addEventListener("cancel", (event) => { event.preventDefault(); setupPreviousStage(); });
+  setupDialog?.addEventListener("keydown", (event) => {
+    if (event.ctrlKey && event.key.toLocaleLowerCase("en-US") === "c") { event.preventDefault(); closeSetup(); return; }
+    if (event.key === "Escape") { event.preventDefault(); setupPreviousStage(); return; }
+    if (event.key !== "Tab") return;
+    const focusable = [...setupDialog.querySelectorAll('button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])')].filter((item) => !item.hidden);
+    if (!focusable.length) return;
+    const first = focusable[0]; const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  });
 })();

@@ -77,7 +77,7 @@ title: ""
 This produces `task: null`, with `id` and `title` as unrelated top-level fields.
 
 The same problem affects `source`, `repos`, `risk`, `lifecycle`, `phases`,
-`model`, `context`, `capabilities`, `repo_knowledge_impact`, and `approvals`.
+`model`, `context`, `capabilities`, `repository_knowledge_impact`, and `approvals`.
 
 This is a blocking functional issue because lifecycle skills may read and update fields
 that do not exist at the expected paths.

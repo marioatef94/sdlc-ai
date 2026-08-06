@@ -1,0 +1,133 @@
+# Poimen role catalog — the canonical registry of responsibility/behavior
+# contracts (roles). A role defines HOW the active agent reasons and behaves;
+# it is distinct from a worker (bounded execution contract, see
+# {{paths.runtime}}/workers/catalog.yaml) and from a skill (workflow
+# coordination contract, see {{paths.runtime}}/workflows/catalog.yaml).
+#
+# `maintainer` names who owns/governs the role's content (a documentation and
+# review responsibility, e.g. "engineering-governance-owner"). It is NEVER an
+# executable lifecycle role and is never selected, bound to a workflow, or
+# activated — only the roles listed under `roles:` below are. Existing
+# `owner_role:` frontmatter in framework/roles/*.md files carries this same
+# maintainer meaning; this catalog is the authoritative, structured source for
+# it going forward.
+#
+# `type: core` roles are `binding: required` and mandatory for their declared
+# workflows — a project role catalog may never redefine one of these ids
+# (enforced by validation/catalog-membership.yaml + semantic-validator.ts).
+# `type: specialist` roles are always `binding: additive`: they never replace
+# a core role, and are selected only when their `activation_conditions` match
+# (see src/context/trigger-matcher.ts — the same deterministic topic/path
+# trigger matching already used for context-document selection).
+#
+# `type: governance-owner` is reserved for a future non-lifecycle maintainer
+# entry; no such entry exists yet — do not confuse it with the `maintainer`
+# field above, which is prose metadata on every role, not a catalog type.
+
+catalog_version: 1
+
+roles:
+  requirements-analyst:
+    id: requirements-analyst
+    type: core
+    contract_path: requirements-analyst.md
+    applicable_workflows: [requirements, clarification]
+    binding: required
+    activation_conditions: []
+    incompatibilities: []
+    maintainer: engineering-governance-owner
+
+  repo-analyst:
+    id: repo-analyst
+    type: core
+    contract_path: repo-analyst.md
+    applicable_workflows: [analysis]
+    binding: required
+    activation_conditions: []
+    incompatibilities: []
+    maintainer: engineering-governance-owner
+
+  solution-architect:
+    id: solution-architect
+    type: core
+    contract_path: solution-architect.md
+    applicable_workflows: [plan]
+    binding: required
+    activation_conditions: []
+    incompatibilities: []
+    maintainer: engineering-governance-owner
+
+  senior-engineer:
+    id: senior-engineer
+    type: core
+    contract_path: senior-engineer.md
+    applicable_workflows: [implementation]
+    binding: required
+    activation_conditions: []
+    incompatibilities: []
+    maintainer: engineering-governance-owner
+
+  test-engineer:
+    id: test-engineer
+    type: core
+    contract_path: test-engineer.md
+    applicable_workflows: [testing]
+    binding: required
+    activation_conditions: []
+    incompatibilities: []
+    maintainer: engineering-governance-owner
+
+  independent-reviewer:
+    id: independent-reviewer
+    type: core
+    contract_path: independent-reviewer.md
+    applicable_workflows: [review]
+    binding: required
+    activation_conditions: []
+    incompatibilities: []
+    maintainer: engineering-governance-owner
+
+  ui-ux-designer:
+    id: ui-ux-designer
+    type: specialist
+    contract_path: ui-ux-designer.md
+    applicable_workflows: [requirements, clarification, plan, review]
+    binding: additive
+    activation_conditions:
+      - { kind: topic-trigger, value: ui }
+      - { kind: topic-trigger, value: ux }
+      - { kind: topic-trigger, value: accessibility }
+      - { kind: topic-trigger, value: design-system }
+      - { kind: topic-trigger, value: figma }
+      - { kind: path-trigger, value: "**/*.figma" }
+      - { kind: path-trigger, value: "**/components/**" }
+      - { kind: path-trigger, value: "**/styles/**" }
+      - { kind: path-trigger, value: "**/*.css" }
+      - { kind: path-trigger, value: "**/*.scss" }
+      - { kind: explicit-selection, value: ui-ux-designer }
+    incompatibilities: []
+    maintainer: engineering-governance-owner
+
+  security-reviewer:
+    id: security-reviewer
+    type: specialist
+    contract_path: security-reviewer.md
+    applicable_workflows: [analysis, plan, testing, review]
+    binding: additive
+    activation_conditions:
+      - { kind: topic-trigger, value: auth }
+      - { kind: topic-trigger, value: authorization }
+      - { kind: topic-trigger, value: authentication }
+      - { kind: topic-trigger, value: secrets }
+      - { kind: topic-trigger, value: credentials }
+      - { kind: topic-trigger, value: pii }
+      - { kind: topic-trigger, value: iam }
+      - { kind: topic-trigger, value: privilege }
+      - { kind: topic-trigger, value: supply-chain }
+      - { kind: path-trigger, value: "**/auth/**" }
+      - { kind: path-trigger, value: "**/iam/**" }
+      - { kind: path-trigger, value: "**/*secret*" }
+      - { kind: path-trigger, value: "**/*credential*" }
+      - { kind: explicit-selection, value: security-reviewer }
+    incompatibilities: []
+    maintainer: engineering-governance-owner

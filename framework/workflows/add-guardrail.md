@@ -40,13 +40,12 @@ durable context.
 
 ## Invocation ownership
 
-Explicitly human-invoked only; one maintenance workflow per invocation. It is not
-eligible for implicit invocation, cannot be started by another workflow, and never
-starts another workflow.
+Explicitly human-invoked only; one maintenance workflow per invocation. It is not eligible
+for implicit invocation, cannot be started by another workflow, and never starts another workflow.
 
 ## Preconditions
 
-Resolve the active namespace and repository identity after parsing scope. Global scope
+After parsing scope, resolve the active namespace and repository identity. Global scope
 is available only in a real Poimen framework source checkout verified by
 `framework/poimen.yaml`, `framework/workflows/catalog.yaml`,
 `framework/guardrails/catalog.yaml`, and `package.json`. Generated runtime snapshots,
@@ -106,11 +105,11 @@ and approved. Kernel placement is allowed only for human authority, safety, scop
 evidence integrity, or mandatory governance. A catalog declaration never proves actual
 enforcement.
 
-Project rules use the next non-colliding `PRJ-###` ID and reference an existing
-canonical category. They may tighten global or profile guardrails but never weaken,
-replace, bypass, or create an exception to a stricter rule. A weakening/bypass request
-stops for explicit human review and is not reframed as a guardrail. Unimplemented
-enforcement is honestly `ADVISORY` or `DEFERRED`.
+Project rules use the next non-colliding `PRJ-###` ID and reference an existing canonical
+category. They may tighten global or profile guardrails but never weaken, replace, bypass,
+or create an exception to a stricter rule. A weakening/bypass request stops for explicit
+human review and is not reframed as a guardrail. Unimplemented enforcement is honestly
+`ADVISORY` or `DEFERRED`.
 
 Project scope never edits `framework/guardrails/**`, adds rules to the universal
 catalog, writes `.<namespace>-local/`, modifies a registered external repository, or

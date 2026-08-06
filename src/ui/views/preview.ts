@@ -10,7 +10,7 @@ import { count } from "../prompt-theme.js";
  * may be hidden behind a prompt.
  */
 
-const ORDER: Record<string, number> = { CONFLICT: 0, NOT_IMPLEMENTED: 1, CREATE: 2, UPDATE: 3, PRESERVE: 4, NO_CHANGE: 5 };
+const ORDER: Record<string, number> = { CONFLICT: 0, NOT_IMPLEMENTED: 1, DELETE: 2, CREATE: 3, UPDATE: 4, PRESERVE: 5, NO_CHANGE: 6 };
 
 /** Below this many pending writes the grouped summary adds nothing; show detail directly. */
 const DETAIL_THRESHOLD = 10;
@@ -39,17 +39,18 @@ function classifyBoundary(entry: PlanEntry, ns: NamespaceContext): BoundaryGroup
 }
 
 function isPendingWrite(entry: PlanEntry): boolean {
-  return entry.action === "CREATE" || entry.action === "UPDATE";
+  return entry.action === "CREATE" || entry.action === "UPDATE" || entry.action === "DELETE";
 }
 
 function isBlocked(entry: PlanEntry): boolean {
   return entry.action === "CONFLICT" || entry.action === "NOT_IMPLEMENTED";
 }
 
-function actionPhrase(creates: number, updates: number, blocked: number): string {
+function actionPhrase(creates: number, updates: number, deletes: number, blocked: number): string {
   const parts: string[] = [];
   if (creates) parts.push(`${creates} to create`);
   if (updates) parts.push(`${updates} to update`);
+  if (deletes) parts.push(`${deletes} to remove`);
   if (blocked) parts.push(`${blocked} blocked`);
   return parts.length ? parts.join(", ") : "unchanged";
 }
@@ -58,31 +59,33 @@ function actionPhrase(creates: number, updates: number, blocked: number): string
 export function previewTotals(plan: Plan): string {
   const creates = plan.entries.filter((entry) => entry.action === "CREATE").length;
   const updates = plan.entries.filter((entry) => entry.action === "UPDATE").length;
+  const deletes = plan.entries.filter((entry) => entry.action === "DELETE").length;
   const blocked = plan.entries.filter(isBlocked).length;
-  const base = `${count(creates, "file")} to create, ${updates} to update.`;
+  const base = `${count(creates, "file")} to create, ${updates} to update.${deletes ? ` ${deletes} to remove.` : ""}`;
   return blocked ? `${base} ${count(blocked, "change is", "changes are")} blocked.` : base;
 }
 
 export function renderGroupedPreview(plan: Plan, ns: NamespaceContext, out: (line: string) => void): void {
-  const groups = new Map<string, BoundaryGroup & { locations: Set<string>; creates: number; updates: number; blocked: number }>();
+  const groups = new Map<string, BoundaryGroup & { locations: Set<string>; creates: number; updates: number; deletes: number; blocked: number }>();
   for (const entry of plan.entries) {
     const boundary = classifyBoundary(entry, ns);
     const group = groups.get(boundary.label) ??
-      { ...boundary, locations: new Set<string>(), creates: 0, updates: 0, blocked: 0 };
+      { ...boundary, locations: new Set<string>(), creates: 0, updates: 0, deletes: 0, blocked: 0 };
     group.locations.add(boundary.location);
     if (entry.action === "CREATE") group.creates += 1;
     if (entry.action === "UPDATE") group.updates += 1;
+    if (entry.action === "DELETE") group.deletes += 1;
     if (isBlocked(entry)) group.blocked += 1;
     groups.set(boundary.label, group);
   }
   const rows = [...groups.values()]
-    .filter((group) => group.creates || group.updates || group.blocked)
+    .filter((group) => group.creates || group.updates || group.deletes || group.blocked)
     .sort((a, b) => a.order - b.order);
   const labelWidth = Math.max(...rows.map((row) => row.label.length), 0);
   const locationWidth = Math.max(...rows.map((row) => [...row.locations].sort().join(" ").length), 0);
   for (const row of rows) {
     const locations = [...row.locations].sort().join(" ");
-    out(`  ${row.label.padEnd(labelWidth)}  ${locations.padEnd(locationWidth)}  ${actionPhrase(row.creates, row.updates, row.blocked)}`);
+    out(`  ${row.label.padEnd(labelWidth)}  ${locations.padEnd(locationWidth)}  ${actionPhrase(row.creates, row.updates, row.deletes, row.blocked)}`);
   }
   out("");
   out(`  ${previewTotals(plan)}`);

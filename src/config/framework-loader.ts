@@ -71,14 +71,16 @@ export function loadFramework(assets: FrameworkAssetContext = loadFrameworkAsset
     "integrations/catalog.yaml",
   ).capabilities;
   const profileCatalog = loadYamlFile<{ profiles: Record<string, any> }>(assets, "profiles/catalog.yaml").profiles;
+  const roleCatalog = loadYamlFile<{ roles: Record<string, any> }>(assets, "roles/catalog.yaml").roles;
   const workflowCatalog = loadYamlFile<{ workflows: Record<string, WorkflowCatalogEntry> }>(
     assets,
     "workflows/catalog.yaml",
   ).workflows;
-  const workerCatalog = loadYamlFile<{ workers: Record<string, WorkerCatalogEntry> }>(
+  const workerDocument = loadYamlFile<{ workers: Record<string, WorkerCatalogEntry>; legacy_aliases?: Record<string, import("../types/index.js").WorkerLegacyAlias> }>(
     assets,
     "workers/catalog.yaml",
-  ).workers;
+  );
+  const workerCatalog = workerDocument.workers;
   const coreOutputs = loadYamlFile<{ outputs: CoreOutputDecl[] }>(assets, "materialization/core.yaml").outputs;
   const guardrailCatalog = loadGuardrailCatalog(assets);
   const membershipRegistry = loadYamlFile<{ checks: Array<Record<string, unknown>> }>(
@@ -103,8 +105,10 @@ export function loadFramework(assets: FrameworkAssetContext = loadFrameworkAsset
     integrationCatalog,
     integrationProviders: providerCatalogFromCapabilities(integrationCatalog),
     profileCatalog,
+    roleCatalog,
     workflowCatalog,
     workerCatalog,
+    workerLegacyAliases: workerDocument.legacy_aliases ?? {},
     coreOutputs,
     guardrailCatalog,
     membershipRegistry,

@@ -39,7 +39,7 @@ task-scoped**:
   artifacts, and never edited by hand — it is regenerated from references at each
   explicit execution.
 - The committed audit trail is the reference block in
-  `{{paths.project}}/tasks/<id>/manifest.yaml` plus
+  `{{paths.tasks}}/<id>/manifest.yaml` plus
   `catalog_hash_at_execution` in the machine-local runtime record
   (`{{paths.local}}/tasks/<id>/runtime.yaml`), which together identify exactly which
   rules were in force without duplicating their bodies.

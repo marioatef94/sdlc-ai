@@ -51,7 +51,7 @@ Current task artifacts and targeted repository paths already identified by the a
 
 ## Allowed writes
 
-`{{paths.project}}/tasks/<task-id>/tasks.md` and manifest phase/transition state only.
+`{{paths.tasks}}/<task-id>/tasks.md` and manifest phase/transition state only.
 
 ## Prohibited actions
 
@@ -65,8 +65,10 @@ deploy; merge; push; perform destructive or external writes.
 
 ## Required workers
 
-None. A bounded validator may check schema, traceability, dependency membership, cycles,
-and acceptance-criterion completeness.
+Mandatory: `task-structure-validator` after generation. Invoke it with a fresh v2
+envelope, await its result, validate the result record and artifact, and block
+implementation readiness on FAIL, BLOCKED, UNAVAILABLE, malformed output, or invalid
+schema/identity/hash evidence. Parent execution is not an allowed substitute.
 
 ## Required integrations
 
@@ -85,7 +87,8 @@ problem returns to Plan or Clarification under the existing gates.
 
 ## Exit criteria
 
-The embedded YAML validates against `tasks.schema.json`; IDs are unique; every dependency
+The embedded YAML validates against `tasks.schema.json`; the awaited
+`task-structure-validator` result is PASS/WARN and complete; IDs are unique; every dependency
 exists and the graph is acyclic; every task traces to known requirement and plan workstream
 IDs; no new scope is introduced; every task is independently executable and verifiable.
 

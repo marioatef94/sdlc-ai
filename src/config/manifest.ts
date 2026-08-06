@@ -26,6 +26,8 @@ export interface RuntimeManifest {
     runtime: string;
     project: string;
     local: string;
+    /** Optional only when reading manifests generated before task-storage resolution. */
+    tasks?: string;
   };
   commands: {
     skill_prefix: string;
@@ -56,6 +58,7 @@ export function buildRuntimeManifest(ns: NamespaceContext, cli: CliPackageInfo, 
       runtime: ns.runtimeDir,
       project: ns.projectDir,
       local: ns.localDir,
+      tasks: ns.tasksDir,
     },
     commands: {
       skill_prefix: ns.skillPrefix,

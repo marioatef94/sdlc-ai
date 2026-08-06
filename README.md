@@ -81,6 +81,18 @@ namespace-prefixed name such as `konovo-fix-search-icons`. In workspaces, repeat
 `--repo <repo-id>` when the changing-repo set is explicit. Every target must be clean and
 have its configured base locally or under `origin/`; Poimen never fetches or pushes.
 
+Task storage follows the configured operating identity. Standalone repositories keep
+curated lifecycle artifacts under `.<namespace>-project/tasks/`. Workspace control repos
+store the complete lifecycle task directory—including requirements, plans, status,
+reviews, runtime state, and evidence—under the Git-ignored
+`.<namespace>-local/tasks/`. Workspace members cannot create lifecycle tasks; run
+Requirements from the control repo. Existing tracked workspace task files are ignored
+without migration or deletion, and no tracked workspace task index is created.
+
+This keeps control repositories free from per-task file churn. The trade-off is that
+workspace task history is machine-local and does not travel through Git; external work
+items and task branches remain the durable shared references.
+
 ## Goal workflow
 
 Goal delivers one focused, measurable repository outcome outside the formal lifecycle.
@@ -134,6 +146,20 @@ These statuses come from the adapter catalog and capability matrix. Poimen prese
 each agent's native instruction, command, skill, worker, and settings conventions; it
 does not translate Claude-only metadata into Codex or other adapters. A customized
 namespace replaces `poimen` consistently, including `/acme-tasks` or `$acme-tasks`.
+
+## Sub-agents (workers)
+
+Poimen defines 11 active logical workers. It declares bounded contracts and routing,
+generates unique machine-local v2 envelopes, validates result evidence, and materializes
+native definitions for supported agents. The selected coding agent—not the Poimen CLI—
+performs actual discovery, spawning, and execution. Declared, materialized, and
+runtime-verified support are separate; no adapter is currently marked runtime-verified.
+
+External systems use one provider-neutral `integration-agent`: one integration, one
+purpose, and one bounded operation set per invocation. Its local binding contains only a
+non-secret connection reference, verified operation-to-tool mapping, fingerprint, and
+allowed tools. Credentials remain in native secure configuration, and missing or stale
+scoping blocks instead of inheriting broad parent MCP access.
 
 ## Repo knowledge
 

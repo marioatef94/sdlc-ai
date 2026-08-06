@@ -4,7 +4,8 @@ worker: playwright-test-agent
 group: integrations
 capability: browser-testing
 provider: playwright
-status: draft
+status: deprecated
+replaced_by: integration-agent
 owner_role: engineering-governance-owner
 version: 0.1.0
 load: skill

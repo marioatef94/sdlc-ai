@@ -128,7 +128,7 @@ describe("scope-aware maintenance authoring", () => {
       expect(text).toContain("registered external");
       expect(text).toContain(".<namespace>-local/");
     }
-    expect(ctx.readText("poimen.yaml")).toContain("engine:");
+    expect(ctx.readText("poimen.yaml")).toContain("poimen:");
     expect(ctx.readText("workflows/catalog.yaml")).toContain("/{{commands.skill_prefix}}-add-guardrail");
   });
 });

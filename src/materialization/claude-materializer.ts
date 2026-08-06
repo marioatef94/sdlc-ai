@@ -24,7 +24,9 @@ export function planClaudeFiles(ctx: FrameworkContext, target: TargetRepoContext
 function withCatalogWorkers(ctx: FrameworkContext, declared: GeneratedFileDecl[]): GeneratedFileDecl[] {
   const prototype = declared.find((entry) => entry.renderer.endsWith("/worker-rendering.md"));
   if (!prototype) return declared;
-  const existing = new Set(declared.map((entry) => entry.source_contract));
+  const activeContracts = new Set(Object.values(ctx.workerCatalog).map((worker) => worker.contract));
+  const activeDeclared = declared.filter((entry) => !entry.renderer.endsWith("/worker-rendering.md") || activeContracts.has(entry.source_contract));
+  const existing = new Set(activeDeclared.map((entry) => entry.source_contract));
   const generated = Object.entries(ctx.workerCatalog)
     .filter(([, worker]) => !existing.has(worker.contract))
     .map(([id, worker]): GeneratedFileDecl => ({
@@ -33,7 +35,7 @@ function withCatalogWorkers(ctx: FrameworkContext, declared: GeneratedFileDecl[]
       source_contract: worker.contract,
       verification: ["bounded worker mapped", "three-field return contract documented"],
     }));
-  return [...declared, ...generated];
+  return [...activeDeclared, ...generated];
 }
 
 function withCatalogWorkflows(ctx: FrameworkContext, declared: GeneratedFileDecl[]): GeneratedFileDecl[] {

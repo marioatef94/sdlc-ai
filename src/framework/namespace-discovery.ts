@@ -1,6 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { buildNamespaceContext, NamespaceContext } from "./namespace.js";
+import { buildNamespaceContext, NamespaceContext, withTaskStorage } from "./namespace.js";
 import { parseRuntimeManifest, RuntimeManifest } from "../config/manifest.js";
 
 export interface NamespaceDiscoveryConfigured {
@@ -73,8 +73,13 @@ function findManifestMismatch(root: string, candidate: ManifestCandidate): strin
   if (candidateDir !== expectedDir) {
     return `Runtime manifest at ${candidateDir}/manifest.yaml declares namespace "${manifest.namespace.id}" but lives in "${candidateDir}" (expected "${expectedDir}").`;
   }
-  const ns = buildNamespaceContext(manifest.namespace.id);
-  if (manifest.paths.runtime !== ns.runtimeDir || manifest.paths.project !== ns.projectDir || manifest.paths.local !== ns.localDir) {
+  const baseNs = buildNamespaceContext(manifest.namespace.id);
+  const ns = manifest.identity ? withTaskStorage(baseNs, {
+    mode: manifest.identity.mode,
+    workspaceRole: manifest.identity.workspace?.role,
+  }) : baseNs;
+  if (manifest.paths.runtime !== ns.runtimeDir || manifest.paths.project !== ns.projectDir || manifest.paths.local !== ns.localDir ||
+    (manifest.paths.tasks !== undefined && manifest.paths.tasks !== ns.tasksDir)) {
     return `Runtime manifest paths do not match the declared namespace "${manifest.namespace.id}".`;
   }
   if (!fs.existsSync(path.join(root, ns.projectDir))) {
@@ -108,7 +113,10 @@ export function discoverNamespace(targetRoot: string): NamespaceDiscoveryResult 
 
   return {
     status: "configured",
-    ns: buildNamespaceContext(candidate.manifest.namespace.id),
+    ns: candidate.manifest.identity ? withTaskStorage(buildNamespaceContext(candidate.manifest.namespace.id), {
+      mode: candidate.manifest.identity.mode,
+      workspaceRole: candidate.manifest.identity.workspace?.role,
+    }) : buildNamespaceContext(candidate.manifest.namespace.id),
     manifest: candidate.manifest,
     manifestPath: candidate.manifestPath,
   };

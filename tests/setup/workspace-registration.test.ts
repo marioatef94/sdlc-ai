@@ -259,7 +259,7 @@ describe("workspace-aware setup registration", () => {
       id: "later-source",
       displayName: "Later Source",
       repoType: "library",
-      knowledgePlacementPolicy: "control-repo-routing-only",
+      knowledgePlacementPolicy: "reference-only",
       enabled: false,
       base_branch: "master",
     };
@@ -281,7 +281,7 @@ describe("workspace-aware setup registration", () => {
       classification: { repo_type: "library", source: "human", status: "confirmed" },
       knowledge: {
         initialization_status: "registered",
-        placement_policy: "control-repo-routing-only",
+        placement_policy: "reference-only",
       },
     });
     expect(afterLocal.repo_connections["later-source"].path).toBe(fs.realpathSync.native(source));
@@ -290,7 +290,7 @@ describe("workspace-aware setup registration", () => {
     expect(afterLocal.agents).toEqual(beforeLocal.agents);
     expect(config.output.join("\n")).toContain("REPO ID");
     expect(config.output.join("\n")).toContain("Knowledge placement");
-    expect(config.output.join("\n")).toContain("control-repo-routing-only");
+    expect(config.output.join("\n")).toContain("reference-only");
     expect(config.output.join("\n")).toMatch(/Enabled\s+No/);
     expect(config.output.join("\n")).toContain("ACTION");
     expect(config.output.join("\n")).toContain("source repo registered");
@@ -333,14 +333,14 @@ describe("workspace-aware setup registration", () => {
     expect(config.output).toContain("Configuration cancelled. No files were changed.");
   });
 
-  it("explains placement and returns safely when routing-only confirmation is rejected", async () => {
+  it("explains placement and returns safely when reference-only confirmation is rejected", async () => {
     const root = controlRepo();
     const source = sourceRepo("Placement Source");
     await runSetupCommand(
       root, { dryRun: false }, makeDeps().deps, setupPrompts("workspace"),
       undefined, setupServices(), registrationPrompts([]),
     );
-    const selections = ["control-repo-routing-only", "target-repo"] as const;
+    const selections = ["reference-only", "target-repo"] as const;
     let selection = 0;
     const confirmRoutingOnly = vi.fn(async () => false);
     const config = makeDeps({ confirm: async () => true });
@@ -361,7 +361,7 @@ describe("workspace-aware setup registration", () => {
     expect(confirmRoutingOnly).toHaveBeenCalledOnce();
     expect(project(root).workspace.repos[0].knowledge.placement_policy).toBe("target-repo");
     expect(config.output.join("\n")).toContain("Knowledge placement determines");
-    expect(config.output.join("\n")).toContain("Routing-only registration will not store detailed");
+    expect(config.output.join("\n")).toContain("Reference-only registration permits only explicit");
     expect(config.output.join("\n")).toContain("Select the knowledge placement again");
   });
 

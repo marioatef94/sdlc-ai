@@ -4,7 +4,8 @@ worker: figma-design-agent
 group: integrations
 capability: design
 provider: figma
-status: draft
+status: deprecated
+replaced_by: integration-agent
 owner_role: engineering-governance-owner
 version: 0.1.0
 load: skill

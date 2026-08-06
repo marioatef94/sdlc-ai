@@ -12,8 +12,14 @@ export interface NamespaceContext {
   runtimeDir: string;
   projectDir: string;
   localDir: string;
+  tasksDir: string;
   skillPrefix: string;
   managedMarkerPrefix: string;
+}
+
+export interface TaskStorageIdentity {
+  mode: "standalone" | "workspace";
+  workspaceRole?: "root" | "member";
 }
 
 export const DEFAULT_NAMESPACE_ID = "poimen";
@@ -106,15 +112,23 @@ export function deriveDisplayName(id: string): string {
 }
 
 /** Build the immutable NamespaceContext for a validated namespace id. */
-export function buildNamespaceContext(id: string): NamespaceContext {
+export function buildNamespaceContext(id: string, taskTier: "project" | "local" = "project"): NamespaceContext {
   validateNamespaceId(id);
+  const projectDir = `.${id}-project`;
+  const localDir = `.${id}-local`;
   return {
     id,
     displayName: deriveDisplayName(id),
     runtimeDir: `.${id}`,
-    projectDir: `.${id}-project`,
-    localDir: `.${id}-local`,
+    projectDir,
+    localDir,
+    tasksDir: `${taskTier === "local" ? localDir : projectDir}/tasks`,
     skillPrefix: id,
     managedMarkerPrefix: id,
   };
+}
+
+/** Workspace task history is machine-local; standalone task artifacts remain tracked. */
+export function withTaskStorage(ns: NamespaceContext, identity: TaskStorageIdentity): NamespaceContext {
+  return { ...ns, tasksDir: `${identity.mode === "workspace" ? ns.localDir : ns.projectDir}/tasks` };
 }

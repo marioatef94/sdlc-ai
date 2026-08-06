@@ -42,7 +42,7 @@ present) · the manifest.
 
 Role `independent-reviewer` · `lifecycle.md` · `evidence-policy.md` ·
 `templates/review.md`. Loaded fresh — never inherited from the implementing session.
-Context discovery per `governance/context-discovery.md` under the active context mode
+Context discovery per `governance/context-discovery.md` under the active context strategy
 (`project.yaml → context.mode`): mandatory set always; knowledge candidates selected
 independently by this fresh session, never inherited.
 
@@ -61,7 +61,7 @@ rerun safe read-only checks to verify evidence claims.
 
 ## Allowed writes
 
-`{{paths.project}}/tasks/<task-id>/review.md`; manifest `phases.ai_review` result only.
+`{{paths.tasks}}/<task-id>/review.md`; manifest `phases.ai_review` result only.
 
 ## Prohibited actions
 
@@ -76,8 +76,12 @@ any phase · deploy · merge.
 
 ## Required workers
 
-Optional: `independent-reviewer` worker as the isolated execution vehicle;
-`evidence-runner` to re-verify safe checks.
+Mandatory: `independent-reviewer` as the isolated execution vehicle; await and validate
+its result. Parent execution cannot satisfy independence. Conditional: `evidence-runner`
+to re-verify safe checks, `test-failure-triager` after an executed failure needs
+diagnosis, and `security-reviewer` for security-sensitive guardrails or changed surfaces.
+Activated triage/security workers must be awaited. Apply catalog fallback explicitly;
+never silently skip an unavailable mandatory worker.
 
 ## Required integrations
 
@@ -98,7 +102,12 @@ AI verdict.
 
 Full review scope covered · findings ranked with resolutions or explicit human
 questions · no unresolved BLOCKED items hidden · verdict recorded
-(STATUS/SUMMARY/DETAILS).
+(STATUS/SUMMARY/DETAILS) · knowledge reconciliation verified: required documents were
+updated, updated knowledge matches the implemented behavior (checked against the diff,
+not taken on faith), the Plan's `repository_knowledge_impact` and the Implementation's
+`knowledge_reconciliation` agree, and no task-specific or speculative content was
+promoted into stable project knowledge — a missing required update is a BLOCKED finding
+and prevents a successful review verdict.
 
 ## Phase-transition output
 

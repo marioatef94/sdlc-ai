@@ -41,5 +41,6 @@ include:
   - templates/task-manifest.yaml
   - templates/task-runtime.yaml
   - templates/context-envelope.yaml
+  - templates/worker-result.yaml
   - templates/knowledge/**
   - profiles/catalog.yaml

@@ -1,5 +1,51 @@
 # Decision Log
 
+## D-046 — Knowledge scan scope, context strategy, and execution mode are independent controls
+
+User-facing content now says **context strategy**, never "context mode," "full mode," or
+"cost mode." Three controls are documented and exposed independently: knowledge scan
+scope (what Init analyzes, e.g. `--scan full`), context strategy (`knowledge-aware` /
+`cost-optimized` — how lifecycle phases load existing knowledge), and execution mode
+(`manual` / `auto`). `poimen config --context-strategy <value>` is the deterministic CLI
+surface; storage (`project.yaml → context.mode`) and the runtime resolver behavior are
+unchanged from D-043 — this decision supersedes only that decision's terminology and
+exposure, not its resolution mechanics.
+
+## D-045 — Lifecycle artifact maturity labels are non-gating; orchestration state stays in the manifest
+
+Generated lifecycle documents (requirements through review) carry no user-facing
+"Draft" or "Pending approval" banner, and no document-status field blocks phase
+progression. Internal orchestration state remains in `manifest.yaml` `phases:` for
+recovery, validation, and observability only. In manual mode, invoking the next phase is
+itself the acknowledgment that the prior artifact was reviewed. Every genuine gate is
+unchanged: blocking clarification questions, scope lock, plan approval, independent AI
+review, final human review, and the evidence-status vocabulary.
+
+## D-044 — Task-coupled incremental project-knowledge reconciliation
+
+Plan records a structured `repository_knowledge_impact` decision; Implementation records
+a structured `knowledge_reconciliation` result scoped to the current change only — never
+a full repository re-scan. Testing and independent AI Review verify that required
+knowledge documents were updated, updated content matches implemented behavior, the
+Plan decision and Implementation record agree, and no task-specific or speculative
+content was promoted into stable project knowledge.
+The lifecycle context preflight also reports a structured reconciliation check: invalid
+Plan decisions block Implementation, while Testing and Review receive exact mismatch
+findings and cannot treat failed reconciliation as successful.
+
+## D-039 — Workspace lifecycle task state is machine-local
+
+Workspace control repositories store the complete lifecycle task directory under the
+configured namespace's Git-ignored local tier. Standalone repositories keep curated task
+artifacts in the tracked project tier. Workspace members cannot create lifecycle tasks.
+
+Workspace resume and branch reuse consult only the resolved local task manifest. Legacy
+tracked workspace task files are ignored without migration or deletion, and Poimen keeps
+no tracked workspace task index or completion summary.
+
+The trade-off is deliberate: workspace task history is machine-local and is not shared
+through Git; external work items and task branches remain the durable shared references.
+
 ## D-038 — Requirements-owned local task branches
 
 Requirements creates the same local task branch in every repository expected to change.
@@ -355,3 +401,34 @@ machine-readable surfaces remain banner-free.
 **Trade-off:** The terminal mark is an intentional simplified interpretation of the
 graphical identity, not a pixel-perfect reproduction. This improves portability,
 readability, deterministic testing, and cross-platform behavior.
+## D-040 — Neutral integration worker and sub-agent runtime truth
+
+```yaml
+id: D-040
+status: approved
+date: 2026-08-04
+implementation_status: contract-and-materialization-implemented-native-runtime-unverified
+```
+
+Poimen exposes one provider-neutral `integration-agent`; each invocation resolves one
+integration, one purpose, and a bounded operation/tool set without storing credentials.
+Worker support distinguishes declared, materialized, and runtime-verified states. Native
+coding agents perform actual spawning, and runtime claims require executed adapter and
+environment evidence. Provider-specific worker IDs remain deprecated compatibility
+aliases and are excluded from active materialization.
+
+## D-043 — Federated knowledge ownership and deterministic context resolution
+
+```yaml
+id: D-043
+status: approved
+date: 2026-08-04
+implementation_status: runtime-core-implemented-native-access-adapter-dependent
+```
+
+Managed members own detailed knowledge; reference-only repos receive no permanent Poimen
+files; control repos own routing and cross-repo metadata without duplicating detailed
+knowledge. The runtime now resolves scoped repo bindings, performs deterministic index-first
+selection, persists revisioned context, records local telemetry, and validates bounded
+worker envelopes. Native filesystem, sandbox, MCP/tool access, spawning, and isolation
+remain adapter-dependent.

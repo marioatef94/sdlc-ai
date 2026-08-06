@@ -104,8 +104,9 @@ dependencies, ignored paths, and any related repo not separately authorized.
 
 After a separate write confirmation:
 
-- Detailed draft business and technical knowledge in the target repo only when its
-  placement policy permits it.
+- Detailed draft business and technical knowledge in a managed target repo
+  (`placement_policy: target-repo`) only. A `reference-only` repo receives no
+  permanent Poimen files.
 - Catalog, relationship, routing, status, and authoritative-reference data in the control
   repo.
 - No duplicated detailed knowledge across the two locations.
@@ -140,8 +141,10 @@ Inspect only MCPs configured for the active AI coding agent. Render
 
 ## Artifact ownership
 
-Detailed knowledge belongs to the target repo when placement permits. The control repo owns
-only catalog, relationship, routing, status, and authoritative-reference records.
+Detailed knowledge belongs to the managed target repo. A reference-only repo supplies only
+explicit task-scoped findings. The control repo owns workspace-level knowledge, cross-repo
+architecture, registry, relationship, routing, status, and authoritative-reference records,
+and never duplicates managed-member detail.
 
 ## Evidence-driven artifact plan
 

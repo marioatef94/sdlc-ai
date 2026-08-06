@@ -18,7 +18,7 @@
 
 schema_version: 1
 
-task_id: ""                     # matches {{paths.project}}/tasks/<task-id>/
+task_id: ""                     # matches {{paths.tasks}}/<task-id>/
 
 # One entry per phase execution on this machine (re-runs append new entries).
 #

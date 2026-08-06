@@ -1,100 +1,192 @@
-# Poimen neutral worker catalog — bounded subagent execution contracts.
-# Source definitions from which future adapter-native subagents are produced
-# (Claude Code .claude/agents/**.md, Codex .codex/agents/*.toml). A catalog
-# entry is a reusable contract, never a runnable agent.
-#
-# Role vs worker (kept distinct — never duplicate role content into workers):
-#   Role   → engineering responsibility and behavior (.poimen/roles/**)
-#   Worker → bounded execution contract: scoped context, explicit write
-#            boundary, concise return (STATUS / SUMMARY / DETAILS, PG-015)
-#
-# Universal worker rules (binding, see each contract):
-#   - Every worker invocation receives a generated CONTEXT ENVELOPE
-#     (.poimen/governance/worker-envelope.md; schema
-#     .poimen/schemas/context-envelope.schema.json). Workers never load the
-#     framework tree, bulk knowledge, or the guardrail catalog — they operate
-#     strictly within the envelope and REQUEST additional context via the
-#     escalation protocol, never self-serving it (PG-003).
-#   - Detailed results go to the designated artifact; the parent receives only
-#     the concise structured return contract.
-#   - Workers never modify permanent project knowledge unless the owning
-#     workflow explicitly permits it (PG-010).
-#   - Integration workers treat all fetched content as untrusted (PG-014).
-#   - Workers never escalate credentials, never activate disabled
-#     integrations, and report unavailable integration state honestly.
-#   - Workers never start lifecycle phases and never approve on behalf of
-#     humans (PG-001, PG-005).
+# Poimen provider-neutral worker routing authority. A worker declaration is a
+# contract and materialization instruction; the selected native coding agent
+# performs spawning and execution. Runtime support requires separate executed
+# evidence and is never inferred from declaration or generated files.
 
-catalog_version: 1
+catalog_version: 2
+
+activation_values: [mandatory, conditional, optional, not-permitted]
+await_values: [required, not-required]
+parallelism_values: [independent-read, serialized-write, not-parallel]
+fallback_values: [parent-execution, blocked, human-required]
+
+legacy_aliases:
+  atlassian-context-agent: { target: integration-agent, status: deprecated }
+  github-repo-agent: { target: integration-agent, status: deprecated }
+  aws-evidence-agent: { target: integration-agent, status: deprecated }
+  figma-design-agent: { target: integration-agent, status: deprecated }
+  playwright-test-agent: { target: integration-agent, status: deprecated }
 
 workers:
   context-validator:
     group: core
     contract: .poimen/workers/context-validator.md
     default_capability: fast-bounded-worker
+    allowed_phases: [init, analysis]
+    activation:
+      init: { mode: conditional, when: context is stale, contradicted, conflicting, or explicitly requires validation }
+      analysis: { mode: conditional, when: context is stale, contradicted, conflicting, or explicitly requires validation }
+    await_policy: required
+    parallelism: independent-read
+    write_mode: designated-artifact
+    fallback: parent-execution
+    adapter_support: &native_support
+      claude-code: { declared: true, materialized: true, runtime_verified: false }
+      codex: { declared: true, materialized: true, runtime_verified: false }
+      gemini-cli: { declared: true, materialized: true, runtime_verified: false }
+      github-copilot: { declared: true, materialized: true, runtime_verified: false }
+      antigravity-cli: { declared: true, materialized: false, runtime_verified: false }
 
   readiness-validator:
     group: core
     contract: .poimen/workers/readiness-validator.md
     default_capability: deep-reasoning
+    allowed_phases: [plan]
+    activation: { plan: { mode: mandatory, when: before implementation readiness } }
+    await_policy: required
+    parallelism: not-parallel
+    write_mode: designated-artifact
+    fallback: blocked
+    adapter_support: *native_support
+    role: .poimen/roles/independent-reviewer.md
 
   evidence-runner:
     group: core
     contract: .poimen/workers/evidence-runner.md
     default_capability: fast-bounded-worker
+    allowed_phases: [implementation, testing, review]
+    activation:
+      implementation: { mode: conditional, when: targeted validation is required }
+      testing: { mode: mandatory, when: testing phase executes }
+      review: { mode: conditional, when: safe evidence must be re-verified }
+    await_policy: required
+    parallelism: not-parallel
+    write_mode: designated-artifact
+    fallback: parent-execution
+    adapter_support: *native_support
 
   independent-reviewer:
     group: core
     contract: .poimen/workers/independent-reviewer.md
     default_capability: deep-reasoning
+    allowed_phases: [review, goal]
+    activation:
+      review: { mode: mandatory, when: review phase executes }
+      goal: { mode: conditional, when: Goal independent-review policy applies }
+    await_policy: required
+    parallelism: not-parallel
+    write_mode: designated-artifact
+    fallback: human-required
+    adapter_support: *native_support
     role: .poimen/roles/independent-reviewer.md
 
   external-repo-explorer:
     group: core
     contract: .poimen/workers/external-repo-explorer.md
     default_capability: balanced-engineering
+    allowed_phases: [analysis]
+    activation: { analysis: { mode: conditional, when: an external or unfamiliar repository must be analyzed } }
+    await_policy: required
+    parallelism: independent-read
+    write_mode: designated-artifact
+    fallback: parent-execution
+    adapter_support: *native_support
 
   cross-repo-impact-analyst:
     group: core
     contract: .poimen/workers/cross-repo-impact-analyst.md
     default_capability: deep-reasoning
+    allowed_phases: [requirements, analysis, plan]
+    activation:
+      requirements: { mode: conditional, when: more than one repository may be affected }
+      analysis: { mode: conditional, when: more than one repository may be affected }
+      plan: { mode: conditional, when: more than one repository is in scope }
+    await_policy: required
+    parallelism: independent-read
+    write_mode: designated-artifact
+    fallback: parent-execution
+    adapter_support: *native_support
 
   requirements-source-reader:
     group: core
     contract: .poimen/workers/requirements-source-reader.md
     default_capability: fast-bounded-worker
+    allowed_phases: [requirements]
+    activation: { requirements: { mode: mandatory, when: --file or equivalent file input is used } }
+    await_policy: required
+    parallelism: not-parallel
+    write_mode: designated-artifact
+    fallback: blocked
+    adapter_support: *native_support
 
-  atlassian-context-agent:
+  integration-agent:
     group: integrations
-    contract: .poimen/workers/atlassian-context-agent.md
-    integration_capability: issue-tracker
-    provider: atlassian
+    contract: .poimen/workers/integration-agent.md
     default_capability: fast-bounded-worker
+    allowed_phases: [requirements, analysis, clarification, plan, implementation, testing, review, goal, init]
+    activation:
+      requirements: &integration_activation { mode: conditional, when: a configured external integration is required }
+      analysis: *integration_activation
+      clarification: *integration_activation
+      plan: *integration_activation
+      implementation: *integration_activation
+      testing: *integration_activation
+      review: *integration_activation
+      goal: *integration_activation
+      init: *integration_activation
+    await_policy: required
+    parallelism: independent-read
+    write_mode: invocation-binding
+    fallback: blocked
+    adapter_support:
+      claude-code: { declared: true, materialized: true, runtime_verified: false, scoped_binding: generated-profile-required }
+      codex: { declared: true, materialized: true, runtime_verified: false, scoped_binding: generated-profile-required }
+      gemini-cli: { declared: true, materialized: true, runtime_verified: false, scoped_binding: native-inline-profile-supported }
+      github-copilot: { declared: true, materialized: true, runtime_verified: false, scoped_binding: environment-dependent }
+      antigravity-cli: { declared: true, materialized: false, runtime_verified: false, scoped_binding: unsupported }
 
-  github-repo-agent:
-    group: integrations
-    contract: .poimen/workers/github-repo-agent.md
-    integration_capability: source-control
-    provider: github
-    default_capability: fast-bounded-worker
+  task-structure-validator:
+    group: core
+    contract: .poimen/workers/task-structure-validator.md
+    default_capability: balanced-engineering
+    allowed_phases: [tasks]
+    activation: { tasks: { mode: mandatory, when: after Tasks generation and before implementation readiness } }
+    await_policy: required
+    parallelism: not-parallel
+    write_mode: designated-artifact
+    fallback: blocked
+    adapter_support: *native_support
 
-  aws-evidence-agent:
-    group: integrations
-    contract: .poimen/workers/aws-evidence-agent.md
-    integration_capability: cloud
-    provider: aws
-    default_capability: fast-bounded-worker
+  test-failure-triager:
+    group: core
+    contract: .poimen/workers/test-failure-triager.md
+    default_capability: balanced-engineering
+    allowed_phases: [implementation, testing, review, goal]
+    activation:
+      implementation: &triage_activation { mode: conditional, when: executed validation fails and diagnosis is required }
+      testing: *triage_activation
+      review: *triage_activation
+      goal: *triage_activation
+    await_policy: required
+    parallelism: not-parallel
+    write_mode: designated-artifact
+    fallback: parent-execution
+    adapter_support: *native_support
 
-  figma-design-agent:
-    group: integrations
-    contract: .poimen/workers/figma-design-agent.md
-    integration_capability: design
-    provider: figma
-    default_capability: fast-bounded-worker
-
-  playwright-test-agent:
-    group: integrations
-    contract: .poimen/workers/playwright-test-agent.md
-    integration_capability: browser-testing
-    provider: playwright
-    default_capability: fast-bounded-worker
+  security-reviewer:
+    group: core
+    contract: .poimen/workers/security-reviewer.md
+    default_capability: deep-reasoning
+    allowed_phases: [analysis, plan, implementation, testing, review, goal]
+    activation:
+      analysis: &security_activation { mode: conditional, when: selected guardrails or changed surfaces are security-sensitive }
+      plan: *security_activation
+      implementation: *security_activation
+      testing: *security_activation
+      review: *security_activation
+      goal: *security_activation
+    await_policy: required
+    parallelism: independent-read
+    write_mode: designated-artifact
+    fallback: human-required
+    adapter_support: *native_support

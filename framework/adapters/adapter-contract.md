@@ -102,7 +102,7 @@ Adapters preserve, but do not redefine, neutral semantics:
   catalog; adapters preserve their native command surface and do not add a Tasks gate
 - safety, authority, scope, evidence, secrets, deploy/merge, and external-input rules:
   `.poimen/guardrails/core.yaml`
-- context modes and progressive loading: `.poimen/governance/context-policy.md` and
+- context strategies and progressive loading: `.poimen/governance/context-policy.md` and
   `.poimen/governance/context-discovery.md`
 - evidence classification: `.poimen/governance/evidence-policy.md`
 - workflow-specific behavior: the invoked `.poimen/workflows/<workflow>.md`
@@ -144,7 +144,7 @@ Ownership boundaries:
 - GitHub Copilot adapter uses canonical ID `github-copilot` and creates
   GitHub-native files: `.github/**`, plus shared skills.
 - Adapters never duplicate project knowledge and never duplicate task artifacts.
-  All agents share `.poimen-project/knowledge/`, `.poimen-project/tasks/`, and
+  All agents share `.poimen-project/knowledge/`, the runtime manifest's resolved `paths.tasks`, and
   `AGENTS.md`.
 
 ## Materialization Rules
@@ -162,7 +162,7 @@ Ownership boundaries:
 - Materialization is idempotent: existing correct files are preserved, drift is
   reported, nothing is silently regenerated.
 - Neutral content is not duplicated per agent: all agents share
-  `.poimen-project/knowledge/`, `.poimen-project/tasks/`, `.poimen/templates/`, and
+  `.poimen-project/knowledge/`, the resolved task root, `.poimen/templates/`, and
   `AGENTS.md`.
 - Never translate native fields blindly between agents. `disable-model-invocation` is
   Claude-only; `agents/openai.yaml` / `allow_implicit_invocation` is Codex-only;

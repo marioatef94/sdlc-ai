@@ -29,6 +29,34 @@ Human-invoked only. The workflow never runs implicitly and never starts another 
 For integration work, Poimen must be configured and the integration must be selected for
 the active enabled agent. An unconfigured repo may only receive setup guidance.
 
+## Context strategy
+
+Context strategy controls how much optional project knowledge Poimen loads during
+lifecycle work. It does not control the Init knowledge-scan scope or lifecycle
+execution mode (manual/auto); see `{{paths.runtime}}/governance/context-policy.md`.
+
+When a human runs this workflow for a configured repo and no `--context-strategy`
+value was given, offer the interactive prompt below (or its native equivalent for the
+active agent's prompt/select mechanism). Read the current value from
+`{{paths.project}}/project.yaml → context.mode` first and show it as already selected;
+absence means `knowledge-aware`.
+
+```text
+Context strategy
+
+Controls how much optional project knowledge Poimen loads during lifecycle work.
+This does not control repository scan scope or lifecycle automation.
+
+❯ Knowledge-aware — Prioritize relevant knowledge completeness and correctness (default)
+  Cost-optimized  — Reduce optional context and prefer indexes and distilled artifacts
+```
+
+Persist the selection deterministically via `poimen config --context-strategy
+knowledge-aware` or `poimen config --context-strategy cost-optimized`; never write
+`project.yaml` directly. Reject any other value with a focused validation error before
+running the command. This question is optional and only offered when the human asks to
+review or change configuration — it is never a mandatory first-time setup question.
+
 ## Integration journey
 
 1. Read selected intent and policy from `{{paths.project}}/project.yaml` and non-secret

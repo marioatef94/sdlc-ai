@@ -11,6 +11,7 @@ adapters:
     specification_status: draft
     materializer_status: partial
     runtime_validation_status: not-applicable-at-framework-source-stage
+    worker_support: { declared: true, materialized: true, runtime_verified: false, scoped_integration_runtime: manual-profile-required }
     descriptor: .poimen/adapters/claude-code/adapter.yaml
     native_invocation_prefix: "/"
     init_handoff_template: "/<skill-name> <target-args>"
@@ -21,6 +22,7 @@ adapters:
     specification_status: draft
     materializer_status: partial
     runtime_validation_status: not-applicable-at-framework-source-stage
+    worker_support: { declared: true, materialized: true, runtime_verified: false, scoped_integration_runtime: manual-profile-required }
     descriptor: .poimen/adapters/codex/adapter.yaml
     native_invocation_prefix: "$"
     init_handoff_template: "$<skill-name> <target-args>"
@@ -31,6 +33,7 @@ adapters:
     specification_status: draft
     materializer_status: partial
     runtime_validation_status: not-applicable-at-framework-source-stage
+    worker_support: { declared: true, materialized: true, runtime_verified: false, scoped_integration_runtime: manual-profile-required }
     descriptor: .poimen/adapters/gemini-cli/adapter.yaml
     native_invocation_prefix: "/"
     init_handoff_template: "/<skill-name> <target-args>"
@@ -41,6 +44,7 @@ adapters:
     specification_status: draft
     materializer_status: partial
     runtime_validation_status: not-applicable-at-framework-source-stage
+    worker_support: { declared: true, materialized: false, runtime_verified: false, scoped_integration_runtime: unsupported }
     descriptor: .poimen/adapters/antigravity-cli/adapter.yaml
     native_invocation_prefix: "/"
     init_handoff_template: "Use the /<skill-name> skill with <target-args>"
@@ -51,6 +55,7 @@ adapters:
     specification_status: draft
     materializer_status: partial
     runtime_validation_status: not-applicable-at-framework-source-stage
+    worker_support: { declared: true, materialized: true, runtime_verified: false, scoped_integration_runtime: manual-profile-required }
     descriptor: .poimen/adapters/github-copilot/adapter.yaml
     native_invocation_prefix: "/"
     init_handoff_template: "/<skill-name> <target-args>"

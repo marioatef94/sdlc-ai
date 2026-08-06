@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import * as path from "node:path";
+import * as fs from "node:fs";
 import { assessMcpReadiness } from "../src/recommendations/mcp-readiness.js";
 import { validateScanRequest } from "../src/knowledge/scan-modes.js";
 import { recommendInitialization } from "../src/recommendations/next-step.js";
@@ -172,5 +173,20 @@ describe("approved product-contract enhancements", () => {
       expect(generated.map((entry) => entry.path).join("\n"), adapter).not.toContain("poimen-goal");
       expect(generated.map((entry) => entry.desiredContent).join("\n"), adapter).toMatch(/outside the lifecycle|outside lifecycle|bounded outcome/i);
     }
+  });
+
+  it("materializes only active workers and safely previews managed legacy removal", () => {
+    const root = makeRepo(); materializationDirs.push(root);
+    const ctx = loadFramework(); const ns = buildNamespaceContext("poimen");
+    const legacyPath = path.join(root, ".codex/agents/atlassian-context-agent.toml");
+    fs.mkdirSync(path.dirname(legacyPath), { recursive: true });
+    fs.writeFileSync(legacyPath, "# poimen:generated source=.poimen/workers/atlassian-context-agent.md renderer=codex/worker-rendering\n");
+    const managed = planAdapterFiles(ctx, { root }, ns, loadAdapterDescriptor(ctx, "codex"));
+    expect(managed.find((entry) => entry.path.endsWith("atlassian-context-agent.toml"))?.action).toBe("DELETE");
+    expect(managed.filter((entry) => /^\.codex\/agents\/[^/]+\.toml$/.test(entry.path) && entry.action === "CREATE")).toHaveLength(11);
+    expect(managed.find((entry) => entry.path.endsWith("integration-agent.toml"))?.desiredContent).toContain("mcp_servers = {}");
+    fs.writeFileSync(legacyPath, "# user-owned custom agent\n");
+    const unmanaged = planAdapterFiles(ctx, { root }, ns, loadAdapterDescriptor(ctx, "codex"));
+    expect(unmanaged.find((entry) => entry.path.endsWith("atlassian-context-agent.toml"))?.action).toBe("PRESERVE");
   });
 });

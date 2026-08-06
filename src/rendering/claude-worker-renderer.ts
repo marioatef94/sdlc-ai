@@ -9,10 +9,10 @@ import { localPath, renderTokens } from "../framework/paths.js";
  *
  * Tool allowlists follow that contract's derivation table:
  *  - read-only workers get read/search tools only;
- *  - evidence-runner and playwright-test-agent add command execution but no
+ *  - evidence-runner adds command execution but no
  *    file-editing tools (evidence goes to raw logs / designated artifact rows);
- *  - integration context/design workers get artifact-edit tools;
- *  - integration workers reference the provider's MCP server BY NAME only.
+ *  - integration-agent receives no static MCP access. A validated invocation-local
+ *    binding must be rendered as an internal scoped execution profile by the host.
  */
 const READ_ONLY = ["Read", "Grep", "Glob"];
 const TOOL_TABLE: Record<string, string[]> = {
@@ -21,26 +21,18 @@ const TOOL_TABLE: Record<string, string[]> = {
   "independent-reviewer": READ_ONLY,
   "external-repo-explorer": READ_ONLY,
   "cross-repo-impact-analyst": READ_ONLY,
+  "task-structure-validator": READ_ONLY,
+  "test-failure-triager": READ_ONLY,
+  "security-reviewer": READ_ONLY,
+  "integration-agent": READ_ONLY,
   "requirements-source-reader": [...READ_ONLY, "Edit", "Write"],
   "evidence-runner": [...READ_ONLY, "Bash"],
-  "playwright-test-agent": [...READ_ONLY, "Bash"],
-  "atlassian-context-agent": [...READ_ONLY, "Edit", "Write"],
-  "github-repo-agent": [...READ_ONLY, "Edit", "Write", "Bash"],
-  "aws-evidence-agent": [...READ_ONLY, "Bash"],
-  "figma-design-agent": [...READ_ONLY, "Edit", "Write"],
 };
 
 export interface WorkerMaterializationDocuments {
   project?: Record<string, any>;
   local?: Record<string, any>;
 }
-
-const ATLASSIAN_READ_TOOLS = [
-  "searchJiraIssuesUsingJql",
-  "getJiraIssue",
-  "searchConfluence",
-  "getConfluenceContent",
-] as const;
 
 export function renderClaudeWorker(
   ctx: FrameworkContext,
@@ -52,20 +44,13 @@ export function renderClaudeWorker(
   const workerId = sourceContract.split("/").pop()!.replace(/\.md$/, "");
   const catalogEntry = ctx.workerCatalog[workerId];
   if (!catalogEntry) throw new Error(`Worker not in catalog: ${workerId}`);
-  const baseTools = TOOL_TABLE[workerId] ?? [];
-  const tools = workerId === "atlassian-context-agent"
-    ? [...baseTools, ...resolveAtlassianTools(documents)]
-    : baseTools;
+  const tools = TOOL_TABLE[workerId] ?? [];
 
   const purpose = getSection(contract, "Purpose");
   const permitted = getSection(contract, "Permitted workflows or phases");
   const description = `${firstSentence(purpose)} Use only in: ${firstSentence(permitted).replace(/\.$/, "")}.`;
 
   const fm: string[] = ["---", `name: ${workerId}`, `description: ${JSON.stringify(description)}`, `tools: ${tools.join(", ")}`];
-  const mcpServer = workerId === "atlassian-context-agent"
-    ? resolveAtlassianServer(documents)
-    : catalogEntry.provider;
-  if (mcpServer) fm.push(`mcpServers: [${mcpServer}]`);
   fm.push("---");
 
   const bodySections: Array<[string, string]> = [
@@ -102,9 +87,9 @@ export function renderClaudeWorker(
     "the escalation protocol instead of self-serving it.",
     "",
   ];
-  if (workerId === "atlassian-context-agent" && !mcpServer) {
+  if (workerId === "integration-agent") {
     lines.push(
-      "Atlassian MCP capability is unavailable in the resolved local connection state. Do not claim external context was retrieved; the parent may retrieve it directly when it has access.",
+      "No MCP server or external tool is granted by this static definition. Run only through a fresh, validated invocation-local scoped profile; otherwise return BLOCKED. Never inherit the parent's broader MCP access.",
       "",
     );
   }
@@ -112,34 +97,4 @@ export function renderClaudeWorker(
     lines.push(`## ${h}`, "", body, "");
   }
   return renderTokens(lines.join("\n"), ns, sourceContract);
-}
-
-function resolveAtlassianServer(documents: WorkerMaterializationDocuments): string | undefined {
-  const projectConnections = documents.project?.integrations?.connections ?? {};
-  const localRecords = documents.local?.mcp_discovery?.agents?.["claude-code"] ?? {};
-  const readiness = documents.local?.integration_readiness ?? {};
-  for (const [connectionId, policy] of Object.entries<any>(projectConnections)) {
-    if (policy?.enabled === false || !(policy?.allowed_agents ?? []).includes("claude-code")) continue;
-    const isAtlassian = connectionId === "atlassian" || policy?.classification === "issue-tracker" || (policy?.capabilities ?? []).includes("issue-tracker");
-    if (!isAtlassian) continue;
-    const record = Object.values<any>(localRecords).find((candidate) =>
-      candidate?.status === "available" &&
-      (!candidate.verification?.result || candidate.verification.result === "available") &&
-      (candidate.logical_connection_id === connectionId || candidate.native_id === connectionId),
-    );
-    const readinessStatus = readiness[connectionId]?.agents?.["claude-code"]?.status;
-    if (readinessStatus && ["pending", "failed", "unavailable", "unsupported", "manual-review-required"].includes(readinessStatus)) continue;
-    if (record?.native_id) return String(record.native_id);
-    const binding = documents.local?.integrations?.["issue-tracker"]?.bindings?.["claude-code"];
-    const bindingStatus = binding?.verification_status;
-    if (binding?.connection_reference && binding.available !== false && binding.authenticated !== false && binding.connected !== false && ["configured", "verified", "passed"].includes(String(bindingStatus))) {
-      return String(binding.connection_reference);
-    }
-  }
-  return undefined;
-}
-
-function resolveAtlassianTools(documents: WorkerMaterializationDocuments): string[] {
-  const server = resolveAtlassianServer(documents);
-  return server ? ATLASSIAN_READ_TOOLS.map((tool) => `mcp__${server}__${tool}`) : [];
 }

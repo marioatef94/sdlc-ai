@@ -35,6 +35,50 @@ argument, eligibility, pause, resume, cancel, and safety contract is
 `{{paths.runtime}}/governance/automatic-execution.md`. `config` and `init` are adoption
 workflows and never enter auto mode.
 
+## Document maturity is not a phase gate
+
+Generated lifecycle artifacts (`requirements.md`, `analysis.md`, `clarification.md`,
+`plan.md`, `implementation.md`, `testing.md`, `review.md`) are plain engineering
+documents. They carry no user-facing maturity banner ("Draft", "Pending approval",
+"Pending review") and no document-status field blocks phase progression. Three separate
+status systems must never be conflated:
+
+| System | Where it lives | What it governs |
+|---|---|---|
+| Manifest phase status | `manifest.yaml` `phases:` (`pending \| passed \| failed \| conditionally-passed \| waived-by-human \| skipped`) | Orchestration, recovery, validation, observability — internal, never rendered as document maturity. |
+| Human approval record | `manifest.yaml` `approvals` block + the artifact's approval section | Genuine governance gates: clarification scope-lock, plan approval, human review. These remain fully in force. |
+| Knowledge metadata status | `knowledge/**` frontmatter (`draft \| approved \| stale \| conflicted`) | Trust/context selection for project knowledge, never a lifecycle blocker by itself; see `context-policy.md` "Trust". |
+
+In manual mode, a human's explicit invocation of the next phase is itself the
+acknowledgment that the previous phase's generated artifact was reviewed. The human is
+never additionally required to edit a document-status field. This does not weaken any
+genuine gate: blocking clarification questions, scope lock, plan approval, independent
+AI review, and final human review authority remain exactly as specified above.
+
+## Task storage and ownership
+
+The generated runtime manifest's `paths.tasks` value is the only authoritative lifecycle
+task root. Workflows and workers must resolve task files through this value and must never
+reconstruct a task path from `paths.project` or `paths.local`.
+
+| Operating identity | `paths.tasks` | Lifecycle ownership |
+|---|---|---|
+| Standalone repo | `{{paths.project}}/tasks` | Curated lifecycle artifacts are tracked; runtime and raw evidence remain local. |
+| Workspace control repo | `{{paths.local}}/tasks` | The complete task directory is machine-local and Git-ignored. |
+| Workspace member | `{{paths.local}}/tasks` (reserved) | Lifecycle task creation is prohibited; run Requirements from the control repo. |
+
+In a workspace control repo, `manifest.yaml`, every phase artifact, approvals and phase
+status, `runtime.yaml`, raw evidence, expanded guardrails, and worker envelopes are
+co-located under `{{paths.tasks}}/<task-id>/`. Requirements creates no
+`{{paths.project}}/tasks/**` content, and Poimen keeps no tracked workspace task index or
+completion summary. Existing tracked workspace task files are ignored completely: they
+are not discovered, migrated, deleted, or used as a compatibility fallback. Task resume
+and branch reuse read only the manifest under the resolved `paths.tasks` root.
+
+This intentionally makes workspace task history machine-local and therefore unavailable
+on another machine through Git. External work items and the task branch remain the
+durable shared references.
+
 ## Selected-repository knowledge preflight
 
 Every requirements or analysis invocation evaluates the selected repository, not only the
@@ -227,4 +271,4 @@ persisted manifest, never a substitute for it and never a second source of phase
 The agent adapter maps `recommended_capability` to a concrete provider/model
 (mapping: `{{paths.local}}/config.yaml`). The concrete provider/model actually used per
 phase execution is recorded machine-locally in
-`{{paths.local}}/tasks/<task-id>/runtime.yaml` — never in committed task artifacts.
+`{{paths.local}}/tasks/<task-id>/runtime.yaml` — never in provider-neutral task artifacts.

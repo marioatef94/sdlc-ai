@@ -31,6 +31,13 @@
 
 <!-- Every requirement: evidenced, or an honest gap with classification. -->
 
+## Knowledge reconciliation check (M when repository_knowledge_impact.required)
+
+<!-- Verify implementation.md's knowledge_reconciliation: required documents updated,
+     updated content matches implemented behavior, planned vs. actual agree, no
+     task-specific or speculative content leaked into stable knowledge. A missing
+     required update is an honest gap here, not a silent pass. -->
+
 ## Human-only validation required (M — may be "none")
 
 <!-- Explicit checklist for the human reviewer, with instructions. -->

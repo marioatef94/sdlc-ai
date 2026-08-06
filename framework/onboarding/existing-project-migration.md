@@ -16,7 +16,7 @@ adopting repo's `{{paths.project}}/migrations/`, never in the reusable framework
 
 - **Project knowledge**: `{{paths.project}}/knowledge/**` (verified or human-reviewed
   content is authoritative; reconcile, never overwrite).
-- **Task history**: `{{paths.project}}/tasks/**` and `{{paths.local}}/tasks/**`.
+- **Task history**: `{{paths.tasks}}/**` plus machine-local runtime/evidence under `{{paths.local}}/tasks/**`.
 - **Existing AI coding agent behavior**: any already-materialized adapter files for
   enabled agents (native skills, subagents, settings).
 - **Guardrails**: `{{paths.runtime}}/guardrails/**`, `{{paths.project}}/guardrails.md`, profile

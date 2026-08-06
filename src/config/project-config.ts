@@ -33,7 +33,7 @@ export function buildProjectConfig(ctx: FrameworkContext, ns: NamespaceContext, 
     source_control: { default_base_branch: "master" },
     capabilities: {}, // no integration enabled by default
     profiles: { enabled: [] }, // no profile enabled by default
-    context: { mode: "knowledge-aware" }, // default context mode; human-owned once set
+    context: { mode: "knowledge-aware" }, // default context strategy; human-owned once set
     goal: {
       enabled: true,
       max_fix_cycles: 3,
@@ -68,7 +68,14 @@ export function reconcileProjectConfig(existing: Record<string, Json>, ctx: Fram
 }
 
 export function serializeProjectConfig(doc: Record<string, Json>): string {
-  return HEADER + stringifyYaml(doc, { lineWidth: 100 });
+  const canonical = structuredClone(doc);
+  const repos = (canonical.workspace as any)?.repos;
+  if (Array.isArray(repos)) {
+    for (const repo of repos) {
+      if (repo?.knowledge?.placement_policy === "control-repo-routing-only") repo.knowledge.placement_policy = "reference-only";
+    }
+  }
+  return HEADER + stringifyYaml(canonical, { lineWidth: 100 });
 }
 
 export function parseProjectConfig(text: string): Record<string, Json> {

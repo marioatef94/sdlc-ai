@@ -6,9 +6,9 @@ version: 0.2.0
 layers:
   - behavioral
   - structural
-implementation_status: structural-foundation-implemented; behavioral-not-implemented
+implementation_status: federated-routing-and-context-runtime-implemented; semantic-refresh-agent-guided
 supersedes: none
-related_decisions: [D-007, D-008, D-009, D-010, D-011, D-012]
+related_decisions: [D-007, D-008, D-009, D-010, D-011, D-012, D-043]
 structural_layer: approved
 ---
 
@@ -16,24 +16,24 @@ structural_layer: approved
 
 ## Structural scope model {#structural-scope-model}
 
-Poimen supports exactly `standalone`, `workspace`, and `repo` scopes. New
+Poimen supports standalone repositories and workspace control/member roles. New
 configuration records this identity in tracked project configuration and the runtime
 manifest; absent legacy scope is interpreted as standalone without implicit rewrite.
-Workspace scopes own cross-repo architecture, shared decisions, product workflows,
-orchestration, and a stable child registry. Repo scopes own implementation knowledge,
-local architecture, guardrails, tests, and evidence. Standalone owns both locally.
+The control repo owns cross-repo architecture, relationships, routing metadata, registry,
+and task state. A managed member owns its detailed business/technical knowledge. A
+`reference-only` repo receives no permanent Poimen files and supplies only explicitly
+scoped task findings. Standalone owns both control and detailed knowledge locally.
 
 Federation is reference-based and index-first. Child and parent paths are machine-local
 connection references only; they never prove availability, authentication, validity, or
 verification. Default discovery is non-recursive. Scope identity is locked after initial
 configuration; structural migration requires an explicit future migration workflow.
 
-**Canonical, approved behavioral target.** This document is the single source of truth for
-the *behavioral* layer of the Poimen Knowledge Engine. It is **approved architecture but
-not implemented** (see the "Current implementation vs. this specification" section). The
-*structural* layer (scopes, components, federation, ownership topology, registry) is a
-separate, **pending** proposal at `architecture/proposals/knowledge-engine.md` and is not
-part of this approved specification.
+**Canonical architecture.** This document is the single source of truth for the Knowledge
+Engine. Federated ownership, repository routing, deterministic context selection,
+structured persistence, replay/invalidation, telemetry, and bounded envelope generation
+are implemented runtime behavior. Semantic knowledge drafting, refresh conclusions, and
+native agent access remain human/agent/adapter-dependent as stated below.
 
 This specification is agent-, model-, provider-, repo-, project-, and
 technology-agnostic. It defines behavior and contracts, not code.
@@ -176,7 +176,7 @@ human approval.**
 
 ---
 
-## 5. Current implementation vs. this specification
+## 5. Implementation boundary
 
 **Facts:**
 
@@ -188,9 +188,12 @@ human approval.**
   `framework/templates/knowledge/**`, `framework/governance/context-policy.md`). The CLI
   validates the agent-generated canonical tree deterministically; there is no CLI
   knowledge renderer.
-- **This behavioral specification is not yet implemented.** No code implements the
-  three-state lifecycle (Raw Evidence / Candidate / Approved), the source-class provenance
-  envelope, trigger-based refresh, or typed relationships.
+- Runtime code implements task-scope routing through registry and local bindings,
+  index/frontmatter-first discovery, explainable topic/path matching, stable ranking,
+  structured revisioned selection, fresh-session replay/invalidation, private telemetry,
+  and schema/boundary-validated worker-envelope generation.
+- Knowledge semantic drafting and trigger-based refresh conclusions remain agent-guided.
+  Human approval remains the only authority for durable approved knowledge.
 
 **Explicitly out of scope for the current work (implementation-design decisions, not
 resolved here):**
@@ -198,26 +201,20 @@ resolved here):**
 - Mapping the existing statuses (`draft`, `approved`, `stale`, `conflicted`) and the
   `trust` vocabulary onto this target lifecycle. This mapping is an implementation-design
   decision and is **not** performed.
-- The **structural** layer (standalone vs. federated scopes, components, features,
-  ownership topology, discovery, registry, context integration) remains **pending human
-  approval** at `architecture/proposals/knowledge-engine.md`. It is not approved and not
-  part of this specification.
+- Native filesystem/sandbox enforcement, worker spawning/isolation, and MCP/tool
+  availability remain adapter-dependent and require native runtime evidence.
 
-Reconciliation of the behavioral and structural layers into a single implemented Knowledge
-Engine is future work, gated on approval of the structural proposal.
-
-The current approval interaction does not claim that reconciliation. It binds human
+The approval interaction binds human
 approval to an exact validated revision in the earlier model. The persisted value
 `conflicted` is retained to match the existing schema and avoid invalidating projects;
 legacy prose value `contradicted` is migrated on the next validated init/approval write.
 # Registered-repo onboarding extension
 
-The implemented workspace control-repo extension stores repo configuration,
-evidence manifests, resumable initialization sessions, taxonomy proposals, modular knowledge
-indexes/items, and handoffs under the control repo's project tier. Stable knowledge IDs
-are independent of paths. Repo/task scope is resolved before index selection; indexes
-are read before bodies. Source repos are evidence sources and receive no Poimen files.
+The control repo stores portable registry/routing/relationship metadata and cross-repo
+architecture. It does not duplicate managed-member detailed knowledge. Managed members
+store detailed knowledge in their own tracked project tier; reference-only repos store
+nothing. Machine-local bindings connect portable IDs to canonical roots.
 
-Initialization preparation is deterministic CLI behavior. Taxonomy proposal and detailed
-knowledge drafting are adapter-native analysis behavior with explicit human gates. This
-contract generates guidance; it is not uniform product-runtime orchestration or enforcement.
+Initialization preparation and context selection are deterministic CLI behavior. Taxonomy
+proposal and detailed knowledge drafting remain adapter-native analysis with explicit human
+gates. Native access enforcement is not uniform across adapters.

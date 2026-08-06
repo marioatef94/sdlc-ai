@@ -28,7 +28,7 @@
 ## Repo knowledge impact (M)
 
 ```yaml
-repo_knowledge_impact:
+repository_knowledge_impact:
   required: true | false
   affected_documents: []
   reason: ""

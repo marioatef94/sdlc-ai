@@ -50,6 +50,10 @@ Use progressive disclosure: read the project knowledge index first, then only ma
 3. Delegate only genuinely independent, non-overlapping work. Never exceed `goal.max_parallel_workers`. Workers receive bounded paths, criteria, knowledge references, guardrails, and an evidence-return contract; the parent remains accountable and re-validates worker claims.
 4. Track elapsed duration, fix cycles, repeated blockers, corrections, and evidence. Stop on the first policy budget: `max_fix_cycles`, `max_duration_minutes`, or the same blocker repeated three times. Do not continue by silently widening scope.
 5. Execute repository-native validation proportionate to risk. Classify each check honestly as passed, failed, or unavailable, and calculate `verified`, `partial`, `unverified`, or `blocked`. Inspection is not execution.
+   After an executed failure requiring diagnosis, conditionally invoke and await
+   `test-failure-triager`. When selected guardrails or the changed surface are
+   security-sensitive, conditionally invoke and await `security-reviewer`; unavailable
+   isolated security review is blocked or human-required, never relabeled parent review.
 6. When `require_independent_review` is true, invoke the cataloged `independent-reviewer` worker in a fresh execution context that did not implement the change. Parent self-review and adapters without a distinct context do not satisfy independence. Record unavailable capability honestly; do not claim verified completion.
 7. Correct review findings only within scope and budget, then revalidate. Deferred or excluded observations go in `result.md` and do not silently expand the Goal.
 
@@ -60,7 +64,7 @@ Goal exclusively owns:
 - `{{paths.project}}/goals/<goal-id>/goal.md`, conforming to `{{paths.runtime}}/schemas/goal.schema.json`.
 - `{{paths.project}}/goals/<goal-id>/result.md`, conforming to `{{paths.runtime}}/schemas/goal-result.schema.json`.
 
-Artifacts are tracked when `goal.committed_artifacts` is true, but Goal never commits, pushes, merges, deploys, or writes secrets. Each Markdown artifact contains exactly one fenced YAML document. Append status history; never erase prior human decisions or evidence. No Goal artifact belongs under `{{paths.project}}/tasks/`.
+Artifacts are tracked when `goal.committed_artifacts` is true, but Goal never commits, pushes, merges, deploys, or writes secrets. Each Markdown artifact contains exactly one fenced YAML document. Append status history; never erase prior human decisions or evidence. No Goal artifact belongs under `{{paths.tasks}}/`.
 
 ## Completion invariant
 

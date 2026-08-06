@@ -4,7 +4,7 @@ import { unicodeSymbolsEnabled } from "./terminal.js";
 
 /** One plain, log-safe presentation contract for every Poimen prompt. */
 export const poimenPromptTheme: Partial<Theme> = {
-  prefix: "\u001b[38;5;135m✨\u001b[0m",
+  prefix: "",
 };
 
 /** Input prompts: short noun-phrase label ending in a question mark. */

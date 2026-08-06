@@ -42,6 +42,48 @@ checks:
     allowed_catalog: "{{paths.runtime}}/profiles/catalog.yaml"
     allowed_path: profiles.<key>.id
 
+  # ---- role catalog (global and project-scoped) --------------------------
+  - id: role-contract-resolution
+    kind: reference-resolution
+    document: "{{paths.runtime}}/roles/catalog.yaml"
+    value_path: roles.<key>.contract_path
+    allowed_path: existing file under {{paths.runtime}}/roles/
+
+  - id: role-workflow-membership
+    kind: membership
+    document: "{{paths.runtime}}/roles/catalog.yaml"
+    value_path: roles.<key>.applicable_workflows[]
+    allowed_catalog: "{{paths.runtime}}/workflows/catalog.yaml"
+    allowed_path: workflows.<key>
+
+  - id: project-role-membership
+    kind: membership
+    document: "{{paths.project}}/roles/catalog.yaml"
+    value_path: roles.<key>.applicable_workflows[]
+    allowed_catalog: "{{paths.runtime}}/workflows/catalog.yaml"
+    allowed_path: workflows.<key>
+    notes: >-
+      a project role catalog is optional; when present every id, contract
+      path, and workflow reference is validated exactly like the global
+      catalog. A project entry whose id equals one of the six core lifecycle
+      role ids (requirements-analyst, repo-analyst, solution-architect,
+      senior-engineer, test-engineer, independent-reviewer) is rejected —
+      core roles cannot be replaced, only extended additively (implemented as
+      role-core-immutability in semantic-validator.ts; no separate catalog
+      entry needed — enumerated candidates come from the global role
+      catalog's own type: core entries, not a fixed list).
+
+  - id: role-legacy-alias
+    kind: reference-resolution
+    document: "{{paths.project}}/roles/catalog.yaml"
+    value_path: roles.<key>.id == "repository-analyst"
+    allowed_path: >-
+      treated as a deprecated alias of "repo-analyst"; accepted with a
+      migration warning, never as a distinct active role. No known
+      generated project currently contains this legacy id (verified by
+      repository-wide search at the time this check was added); the alias
+      exists defensively for older Poimen-generated projects.
+
   # ---- machine-local configuration ---------------------------------------
   - id: local-agent-membership
     kind: membership
@@ -79,10 +121,10 @@ checks:
     notes: mapping VALUES are concrete model ids and stay machine-local;
       membership applies to the capability-profile keys only.
 
-  # ---- committed task manifest --------------------------------------------
+  # ---- resolved task manifest (tracked standalone; local workspace) -------
   - id: task-guardrail-category-membership
     kind: membership
-    document: "{{paths.project}}/tasks/<task-id>/manifest.yaml"
+    document: "{{paths.tasks}}/<task-id>/manifest.yaml"
     value_path: guardrails.selected_categories[]
     allowed_catalog: .poimen/guardrails/catalog.yaml
     allowed_path: categories[].id
@@ -92,7 +134,7 @@ checks:
 
   - id: task-guardrail-rule-membership
     kind: membership
-    document: "{{paths.project}}/tasks/<task-id>/manifest.yaml"
+    document: "{{paths.tasks}}/<task-id>/manifest.yaml"
     value_path: guardrails.selected_rules[]
     allowed_catalog: .poimen/guardrails/catalog.yaml (index) + category files
     allowed_path: categories[].file -> rules[].id
@@ -112,23 +154,23 @@ checks:
   # ---- optional executable tasks artifact --------------------------------
   - id: tasks-requirement-traceability
     kind: membership
-    document: "{{paths.project}}/tasks/<task-id>/tasks.md"
+    document: "{{paths.tasks}}/<task-id>/tasks.md"
     value_path: tasks[].traces_to.requirements[]
-    allowed_catalog: "{{paths.project}}/tasks/<task-id>/requirements.md"
+    allowed_catalog: "{{paths.tasks}}/<task-id>/requirements.md"
     allowed_path: requirement IDs
 
   - id: tasks-plan-traceability
     kind: membership
-    document: "{{paths.project}}/tasks/<task-id>/tasks.md"
+    document: "{{paths.tasks}}/<task-id>/tasks.md"
     value_path: tasks[].traces_to.plan[]
-    allowed_catalog: "{{paths.project}}/tasks/<task-id>/plan.md"
+    allowed_catalog: "{{paths.tasks}}/<task-id>/plan.md"
     allowed_path: PLAN-WORKSTREAM IDs
 
   - id: tasks-dependency-membership
     kind: membership
-    document: "{{paths.project}}/tasks/<task-id>/tasks.md"
+    document: "{{paths.tasks}}/<task-id>/tasks.md"
     value_path: tasks[].dependencies[]
-    allowed_catalog: "{{paths.project}}/tasks/<task-id>/tasks.md"
+    allowed_catalog: "{{paths.tasks}}/<task-id>/tasks.md"
     allowed_path: tasks[].id
     notes: IDs and acceptance-criterion IDs must be unique; dependencies must also be acyclic.
 

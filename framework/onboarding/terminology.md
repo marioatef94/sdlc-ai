@@ -18,14 +18,14 @@ Locked vocabulary for all Poimen documentation and configuration. Do not use the
 | **AI coding agent** | A product that performs engineering work in a repo (user-facing term). |
 | **Agent adapter** | Internal mapping of neutral Poimen behavior onto one AI coding agent's native files, invocation syntax, and capabilities. |
 | **Provider** | Supplies models or model access (Anthropic, OpenAI, Google, GitHub). Never used as a model name. |
-| **Model** | The concrete model ID or alias selected by the AI coding agent. Model names live only in machine-local state: mappings in `{{paths.local}}/config.yaml`, per-task execution history in `{{paths.local}}/tasks/<task-id>/runtime.yaml`; never in neutral governance and never in committed task artifacts. |
+| **Model** | The concrete model ID or alias selected by the AI coding agent. Model names live only in machine-local state: mappings in `{{paths.local}}/config.yaml`, per-task execution history in `{{paths.local}}/tasks/<task-id>/runtime.yaml`; never in neutral governance or provider-neutral task artifacts. |
 | **Capability** | Poimen's provider-neutral model recommendation: `frontier-long-horizon`, `deep-reasoning`, `balanced-engineering`, `fast-bounded-worker`. An adapter maps it to a concrete model. |
 | **Integration capability** | External-system category: `issue-tracker`, `source-control`, `cloud`, `design`, `browser-testing`. Providers implement capabilities (atlassian, github, aws, figma, playwright). |
 | **Discovered MCP** | One non-secret native MCP record reported by an enabled AI coding-agent adapter, keyed by agent ID and native MCP ID. Configuration alone does not prove availability. |
 | **MCP connection ID** | Stable Poimen project-policy key associated with one or more sufficiently identical native MCP records. It is not a credential or native transport identifier. |
 | **Integration classification** | Optional trusted internal category used for policy defaults. The catalog supplies known mappings but is not an allowlist; unknown MCPs use `unclassified`. |
 | **Subagent / worker** | A bounded child agent with scoped context, such as a Claude subagent, Codex custom agent, Gemini CLI subagent, or Copilot custom agent. |
-| **Context mode** | The project's context-optimization policy (`project.yaml → context.mode`): `knowledge-aware` (default; completeness > relevance > trustworthiness > freshness > cost) or `cost-optimized` (optional context reduced; kernel-protected concerns never reduced). Mode changes apply at the next explicit lifecycle execution, never to a running phase. |
+| **Context strategy** | How lifecycle phases load existing project knowledge, stored at `project.yaml → context.mode`: `knowledge-aware` (default; completeness > relevance > trustworthiness > freshness > cost) or `cost-optimized` (optional context reduced; kernel-protected concerns never reduced). Set with `poimen config --context-strategy <value>`. Changes apply at the next explicit lifecycle execution, never to a running phase. Distinct from **knowledge scan scope** (what Init analyzes, e.g. `--scan full`) and **execution mode** (`manual`/`auto`, how phases are invoked). Avoid the ambiguous terms "context mode", "full mode", or "cost mode". |
 | **Mandatory / dynamic discovery** | The hybrid context-discovery split (`governance/context-discovery.md`): a small always-loaded mandatory set, plus dynamic candidate identification over indexes/manifests/metadata/headings/changed paths — never full documents. |
 | **Root knowledge index / feature metadata** | Canonical discovery uses `knowledge/index.md` followed by frontmatter from referenced `knowledge/<category>/<feature-id>.md` documents. A service index is a legacy compatibility hop only. |
 | **Trust** | First-class context attribute on every knowledge reference: `verified · approved · draft · stale · contradicted · external-untrusted` (integration-fetched content is always `external-untrusted`, PG-014). |
@@ -33,9 +33,9 @@ Locked vocabulary for all Poimen documentation and configuration. Do not use the
 | **Integration readiness** | Per-agent, machine-local, non-secret status: pending, configured, verified, unavailable, or unsupported. |
 | **Context envelope** | The generated, per-invocation, machine-local data structure a worker receives instead of the framework (`governance/worker-envelope.md`; `{{paths.local}}/tasks/<task-id>/envelopes/`). Workers request additional context via escalation, never self-serve. |
 | **Guardrail category** | A reusable concern file in the categorized catalog (`guardrails/catalog.yaml` index → `core.yaml` + five category files). Categories are concerns, never lifecycle phases; profiles and projects tag onto the canonical categories, never invent new ones. |
-| **Core Guardrail Kernel** | `guardrails/core.yaml` — the rules protecting human authority, safety, scope, evidence, and mandatory governance. Included in every Effective Guardrail Set unconditionally, in every context mode. |
+| **Core Guardrail Kernel** | `guardrails/core.yaml` — the rules protecting human authority, safety, scope, evidence, and mandatory governance. Included in every Effective Guardrail Set unconditionally, in every context strategy. |
 | **Effective Guardrail Set** | The resolved guardrails in force for one explicit lifecycle execution, selected per `guardrails/selection.md` from phase, task state, risk, operation, profiles, integrations, environment, and project rules — never phase alone. |
-| **Task guardrail references** | The committed selection record in the task manifest (`guardrails` block): categories, rule ids, reasons, conflicts, exceptions, catalog version/hash — references only, never rule bodies. |
+| **Task guardrail references** | The storage-neutral selection record in the task manifest (`guardrails` block): categories, rule ids, reasons, conflicts, exceptions, catalog version/hash — references only, never rule bodies. |
 | **Runtime expanded guardrails** | The machine-local resolved-text expansion of the Effective Guardrail Set (`{{paths.local}}/tasks/<task-id>/effective-guardrails.yaml`, `guardrails/injection.md`) — regenerated per execution, never committed. |
 
 ## Supported AI Coding Agents
@@ -112,8 +112,8 @@ across three top-level directories:
 | Tier | Directory | Git | Contents |
 |---|---|---|---|
 | **Framework** | `.poimen/` | committed | Project-independent reusable framework, with neutral core contracts and optional coding-agent, provider, integration, and technology adapters: governance, guardrails, roles, integrations, adapters, onboarding, templates, profiles, `poimen.yaml`. |
-| **Project** | `{{paths.project}}/` | committed | The adopting repo's content: `project.yaml`, project `guardrails.md`, `knowledge/**`, and task artifacts `tasks/<task-id>/**`. |
-| **Local** | `{{paths.local}}/` | gitignored | Machine-local, never committed: `config.yaml`, per-task runtime records, and raw evidence. No secrets. |
+| **Project** | `{{paths.project}}/` | committed | The adopting repo's content: `project.yaml`, project `guardrails.md`, approved `knowledge/**`, and standalone-mode task artifacts. |
+| **Local** | `{{paths.local}}/` | gitignored | Machine-local, never committed: `config.yaml`, workspace-control task artifacts, per-task runtime records, and raw evidence. No secrets. |
 
 Nothing project-specific lives in `.poimen/`; nothing committed-worthy lives in
 `{{paths.local}}/`.
@@ -150,5 +150,9 @@ Runtime validation is recorded per adopting repo/machine
   role, and deployment model. Workspace topology does not infer architecture.
 - **Initialization session:** a stable persisted record of an initial or refresh onboarding
   attempt, including source snapshot, scan controls, handoff, approvals, and results.
-- **Scan scope / scan depth:** independent controls for subject breadth and inspection detail.
+- **Scan scope / scan depth:** independent controls for subject breadth and inspection
+  detail during Init (`poimen init --scan full|business|technical|feature|changed|paths`).
+  `--scan full` means Init analyzes the complete allowed repository scope; it is not a
+  context strategy, and a repository initialized with any scan scope may later use
+  either context strategy.
 - **Knowledge ID:** stable identity independent of a knowledge item's current file path.

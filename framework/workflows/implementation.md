@@ -41,7 +41,7 @@ on the current task.
 
 Role `senior-engineer` · `lifecycle.md` · `templates/implementation.md` · applicable
 profile standards · context discovery per `governance/context-discovery.md` under the
-active context mode (`project.yaml → context.mode`): mandatory set always; knowledge
+active context strategy (`project.yaml → context.mode`): mandatory set always; knowledge
 candidates matched by the touched paths (path triggers), loaded only after selection.
 
 ## Guardrail selection
@@ -59,16 +59,41 @@ Task artifacts · repo code · test output.
 ## Allowed writes
 
 Repo code and tests **within the approved plan's and task selection's scope** ·
-`{{paths.project}}/tasks/<task-id>/implementation.md` · manifest phase status ·
-`{{paths.project}}/knowledge/**` only when `repo_knowledge_impact.required` and
-only for the listed documents (stable facts, in-branch).
+`{{paths.tasks}}/<task-id>/implementation.md` · manifest phase status ·
+`{{paths.project}}/knowledge/**` only when `repository_knowledge_impact.required` and
+only for the listed documents (stable facts, in-branch) · manifest
+`knowledge_reconciliation`.
+
+## Knowledge reconciliation
+
+After source changes are complete, reconcile project knowledge incrementally — never a
+full repository scan:
+
+1. Review the actual implementation diff (not the plan's prediction).
+2. Compare it against the Plan's `repository_knowledge_impact` decision.
+3. Update only the project-knowledge documents affected by a **stable project fact**
+   the diff actually changed (architecture/component responsibilities, contracts, data
+   models, integration behavior, business rules, operational behavior, or repo
+   structure/ownership future tasks depend on). Never promote temporary implementation
+   notes, task-specific detail, raw evidence, or speculative conclusions.
+4. Update the knowledge index/metadata only when the existing knowledge contract
+   requires it for the updated documents.
+5. Record `knowledge_reconciliation` in `implementation.md` and the manifest: planned
+   vs. updated vs. unchanged documents, deviations, and a `validation` result.
+
+If the diff changes a stable fact the Plan's decision did not identify: do not ignore
+it. Record it under `deviations`, apply the smallest safe correction the lifecycle
+rules allow, and if it is a **material** plan deviation, follow the existing
+return-to-Plan rule (PG-016) rather than silently absorbing it here.
 
 ## Prohibited actions
 
 Implement beyond locked scope (PG-003) · continue past a **material plan deviation**
 (PG-016 — stop, record, return to planning) · weaken/skip/delete tests to pass
 (evidence-policy) · claim untested work as verified (PG-004) · start testing phase ·
-deploy (PG-012) · merge (PG-013) · store secrets (PG-007).
+deploy (PG-012) · merge (PG-013) · store secrets (PG-007) · run a complete repository
+knowledge scan as part of reconciliation · promote task-specific or speculative content
+into stable project knowledge.
 
 ## Required role
 
@@ -76,9 +101,13 @@ deploy (PG-012) · merge (PG-013) · store secrets (PG-007).
 
 ## Required workers
 
-Optional: `evidence-runner` for targeted checks in a bounded context;
-`fast-bounded-worker`-capability children for mechanical subtasks. No worker may write
-outside this workflow's write boundary.
+Conditional: `evidence-runner` for targeted checks; `test-failure-triager` only after
+an executed check fails and diagnosis is required; `security-reviewer` when selected
+guardrails or changed surfaces are security-sensitive; and `integration-agent` when a
+configured external integration is required. Activated triage/security workers are
+awaited and their result records validated. Each integration invocation declares one
+integration ID, capability, bounded purpose, neutral operations, output artifact, and
+wait policy. No worker may write outside this workflow's write boundary.
 
 ## Required integrations
 
@@ -87,8 +116,10 @@ PG-009/PG-013). `design` on demand for implementation reference.
 
 ## Artifact ownership
 
-Owns `implementation.md`, manifest `implementation_selection`, and the in-scope code changes; owns in-branch knowledge
-updates only when the approved plan requires them.
+Owns `implementation.md`, manifest `implementation_selection` and `knowledge_reconciliation`,
+and the in-scope code changes; owns in-branch knowledge updates only when the approved
+plan requires them or an unplanned stable-fact deviation is corrected per the Knowledge
+reconciliation section above.
 
 ## Approval gate
 
@@ -101,7 +132,8 @@ Selection resolved before writes (all pending by default, or explicit IDs plus r
 dependencies) · unknown IDs rejected · completed, deferred, blocked, and pending tasks
 recorded · execution batches and complete-vs-partial plan outcome recorded · targeted
 checks and evidence recorded · deviations recorded (none material unresolved) ·
-out-of-scope observations not fixed · required knowledge updates made in-branch.
+out-of-scope observations not fixed · required knowledge updates made in-branch ·
+`knowledge_reconciliation` recorded and agrees with `repository_knowledge_impact`.
 
 ## Phase-transition output
 

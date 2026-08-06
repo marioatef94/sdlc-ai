@@ -129,10 +129,12 @@ profiles:
   # RECOMMEND a profile; only a human confirmation adds it here.
   enabled: []
 
-# Context-optimization policy (see {{paths.runtime}}/governance/context-policy.md
-# "Context modes"). Tracked repo policy — a human may switch the mode at
-# any time; the change affects the NEXT explicit lifecycle execution and never
-# mutates a running phase.
+# Context strategy — how lifecycle phases load existing project knowledge (see
+# {{paths.runtime}}/governance/context-policy.md "Context strategy"). Distinct
+# from Init's knowledge scan scope (--scan) and the manual/auto execution mode.
+# Tracked repo policy — set with `poimen config --context-strategy <value>`; a
+# human may switch it at any time. The change affects the NEXT explicit
+# lifecycle execution and never mutates a running phase.
 #   knowledge-aware (default) → completeness > relevance > trustworthiness >
 #                               freshness > context cost
 #   cost-optimized            → optional context may be reduced; human

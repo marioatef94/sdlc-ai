@@ -39,7 +39,7 @@ reviewer — they are part of the evidence record, not an omission.
 
 ## Raw vs curated evidence
 
-- **Curated** (committed, in `{{paths.project}}/tasks/<task-id>/testing.md`): scenario results,
+- **Curated** (in the resolved task root at `{{paths.tasks}}/<task-id>/testing.md`): scenario results,
   decisive output lines, failure summaries, raw-log references.
 - **Raw** (never committed, in `{{paths.local}}/tasks/<task-id>/raw/`): full command
   output, logs, reports, screenshots.

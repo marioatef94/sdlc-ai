@@ -802,3 +802,337 @@ for the matching persisted task.
 
 This decision authorizes no network or remote mutation: Requirements never fetches,
 pushes, configures tracking, publishes, creates a PR, or merges.
+
+## D-039 — Workspace lifecycle task state is machine-local
+
+```yaml
+id: D-039
+category: lifecycle
+type: structural
+status: approved
+date: 2026-08-04
+implementation_status: implemented
+```
+
+The runtime manifest records one canonical `paths.tasks` root. Standalone repositories
+keep curated lifecycle artifacts under the tracked project tier. Workspace control
+repositories instead co-locate the complete task directory—including manifests, phase
+artifacts, approvals, status, runtime state, evidence, expanded guardrails, and worker
+envelopes—under the Git-ignored local tier. Workspace members cannot create lifecycle
+tasks and must invoke Requirements from their control repository.
+
+Workspace task discovery, resume, and task-branch reuse consult only that local root.
+Previously tracked workspace task files are not discovered, migrated, deleted, indexed,
+or used as fallback state, and no tracked completion summary is retained.
+
+**Trade-off:** Workspace task history does not travel between machines through Git.
+External work items and task branches remain the durable shared references. This avoids
+unbounded control-repository churn while retaining standalone audit artifacts.
+
+## D-040 — Neutral integration worker and sub-agent runtime truth
+
+```yaml
+id: D-040
+category: worker-runtime
+type: architectural
+status: approved
+date: 2026-08-04
+architecture_ref: framework/architecture/specifications/sub-agent-runtime.md
+implementation_status: contract-and-materialization-implemented-native-runtime-unverified
+```
+
+Poimen exposes one logical `integration-agent`; MCP is a transport, not a worker
+identity. Every integration invocation targets one integration and bounded purpose. The
+provider-neutral resolver supplies a non-secret connection reference, permissions,
+neutral operations, verified scoped native tools, and a binding fingerprint. Credentials
+remain solely in native secure configuration.
+
+Mandatory workers are explicitly invoked and awaited, and their envelopes and result
+evidence are validated before use. Declared, materialized, and runtime-verified support
+remain distinct. Native scoped execution profiles are adapter implementation details,
+never public workers and never reusable without rebinding and revalidation.
+
+The five prior provider-specific workers remain readable only through deprecated aliases
+to `integration-agent`. Runtime claims require adapter-specific executed evidence; the
+current implementation does not claim universal native spawning or isolation.
+
+## D-041 — Technical-first documentation overview and deferred Why Poimen
+
+```yaml
+id: D-041
+category: documentation
+type: presentation
+status: approved
+date: 2026-08-04
+implementation_status: implemented
+```
+
+Poimen documentation remains technical-first. The Overview explains the framework
+concisely and exposes only two primary actions: installation and lifecycle exploration.
+Supported AI coding agents remain visible as contextual navigation rather than a third
+primary action.
+
+Why Poimen is placed after the lifecycle and task-branch documentation, before the CLI
+reference. It explains the integrated technical value of policy-driven lazy context
+loading, reviewable repository knowledge, brownfield impact analysis, explicit workflow
+contracts, evidence integrity, independent review, agent-native adapters, and extensible
+skills and guardrails.
+
+The documentation does not claim that each capability is individually unique, guarantee
+token or cost reductions, or describe governance guidance as native platform enforcement.
+
+## D-042 — Interactive setup simulator in static documentation
+
+```yaml
+id: D-042
+category: documentation
+type: interaction
+status: accepted
+date: 2026-08-04
+implementation_status: implemented
+```
+
+**Context:** Users need to understand the complete setup journey before installing or
+running Poimen. The static documentation must demonstrate conditional setup behavior
+without turning the documentation into an execution environment.
+
+**Options considered:** A recorded animation, a client-side state-machine simulator,
+and real browser-container execution.
+
+**Decision:** The documentation uses a client-side state-machine simulator generated
+from canonical setup stages, validators, adapter metadata, repository choices, and
+integration-provider metadata.
+
+**Reasoning:** A state-machine simulator is realistic and interactive while remaining
+safe, lightweight, deterministic, compatible with static hosting, and accessible to
+keyboard and assistive-technology users. Written setup documentation remains available
+without JavaScript.
+
+**Consequences:** Onboarding improves, but simulator drift remains an ongoing risk.
+Generation and contract validation therefore fail when canonical setup stages or
+important choices can no longer be derived, and tests compare generated agents and
+integrations with their catalogs.
+
+**Boundary:** The simulator never executes Poimen, accesses a repository, detects the
+visitor's tools, makes network calls, writes files, handles credentials, uses analytics,
+or claims installation, availability, authentication, or verification.
+
+**Affected sources:** `scripts/docs-lib.mjs`, `docs/assets/docs.js`,
+`docs/assets/docs.css`, `tests/docs/docs-generation.test.ts`,
+`scripts/validate-docs.mjs`, generated documentation data and HTML, and this decision
+log.
+
+## D-043 — Federated knowledge ownership and deterministic context resolution
+
+```yaml
+id: D-043
+category: knowledge-context
+status: approved
+date: 2026-08-04
+implementation_status: runtime-core-implemented-native-access-adapter-dependent
+```
+
+Managed workspace members own detailed knowledge in their tracked project tier.
+Reference-only repositories receive no permanent Poimen files and contribute only
+task-scoped read-only findings when explicitly scoped. The control repo owns registry,
+routing, cross-repo architecture, and lifecycle state without duplicating member-owned
+knowledge. Local bindings, telemetry, and native permission evidence remain machine-local.
+
+`reference-only` is canonical. Legacy `control-repo-routing-only` remains readable and
+is rewritten canonically on configuration serialization; approved knowledge is never
+implicitly migrated or regenerated.
+
+Delivery launchers run a deterministic context preflight before semantic work. Runtime code
+resolves scoped repo IDs and bindings, reads indexes/frontmatter before selected bodies,
+matches and ranks triggers deterministically, persists revisioned selections, records local
+telemetry, and validates bounded worker envelopes. Relationships only propose one-hop scope
+expansion. The preflight never advances or chains lifecycle phases.
+
+Routing, selection, persistence, replay/invalidation, and envelope validation are runtime
+enforced. Native filesystem, sandbox, MCP/tool access, worker spawning, and isolation remain
+adapter-dependent. Fixture token counts are estimates, not universal product claims.
+
+## D-044 — Task-coupled incremental project-knowledge reconciliation
+
+```yaml
+id: D-044
+category: lifecycle-knowledge
+type: governance
+status: accepted
+date: 2026-08-04
+implementation_status: implemented-with-runtime-semantic-validation
+```
+
+**Context:** Project knowledge must stay aligned with implemented behavior, but a
+full-repository re-scan after every task is neither incremental nor scoped, and
+task-specific or speculative detail must never be promoted into stable knowledge.
+
+**Decision:** Plan records a structured `repository_knowledge_impact` decision
+(`required`, `affected_documents`, `reason`); Implementation records a structured
+`knowledge_reconciliation` result (`required`, `planned_documents`, `updated_documents`,
+`unchanged_documents`, `deviations`, `validation`) scoped to the current change only.
+Testing and independent AI Review verify that required documents were updated, updated
+content matches implemented behavior, the Plan decision and the Implementation record
+agree, and no task-specific or speculative content leaked into stable knowledge.
+The lifecycle context preflight exposes a deterministic `knowledge_reconciliation_check`:
+an invalid Plan decision blocks Implementation before semantic work, while Testing and
+Review receive exact findings so they can record the gap and prevent a successful review.
+
+**Reasoning:** Coupling reconciliation to the task's actual diff — rather than a
+scheduled or full-repository refresh — keeps knowledge updates evidence-based, bounded,
+and reviewable, and gives Testing/Review an honest signal instead of a silent pass when
+a required update is missing.
+
+**Consequences:** An unplanned stable-fact change found during Implementation is
+recorded as a deviation and corrected with the smallest safe change, following the
+existing material-plan-deviation return-to-Plan rule (PG-016) when applicable. This
+decision does not introduce a knowledge-refresh command or workspace/repository-wide
+refresh workflow; those remain out of scope.
+
+**Affected sources:** `framework/templates/plan.md`, `framework/templates/implementation.md`,
+`framework/templates/testing.md`, `framework/workflows/plan.md`,
+`framework/workflows/implementation.md`, `framework/workflows/testing.md`,
+`framework/workflows/review.md`, `framework/workers/readiness-validator.md`,
+`framework/schemas/task-manifest.schema.json`, `framework/templates/task-manifest.yaml`,
+`src/lifecycle/knowledge-reconciliation.ts`, and `src/commands/context-command.ts`.
+
+## D-045 — Lifecycle artifact maturity labels are non-gating; orchestration state stays in the manifest
+
+```yaml
+id: D-045
+category: lifecycle-governance
+type: governance
+status: accepted
+date: 2026-08-04
+implementation_status: implemented
+```
+
+**Context:** Document maturity (is this file a draft), orchestration state (has this
+phase run), and evidence/approval state (has a human approved this) are three distinct
+concerns. Presenting document maturity as a user-facing "Draft" or "Pending approval"
+banner on generated lifecycle artifacts risks implying the file itself blocks
+progression, when the actual gates are the approval records and evidence statuses
+already defined in `governance/lifecycle.md`.
+
+**Decision:** Generated lifecycle artifacts (`requirements.md` through `review.md`)
+carry no user-facing maturity banner and no document-status field blocks phase
+progression. Internal orchestration state remains exactly where it already lived —
+`manifest.yaml` `phases:` (`pending | passed | failed | conditionally-passed |
+waived-by-human | skipped`) — for orchestration, recovery, validation, and
+observability, never rendered as document maturity. In manual mode, a human's explicit
+invocation of the next phase is itself the acknowledgment that the prior artifact was
+reviewed.
+
+**Reasoning:** Separating maturity, orchestration, and approval prevents a UI/label
+concern from being mistaken for a governance gate, without touching any genuine gate.
+
+**Consequences:** Genuine gates are unchanged and remain fully in force: blocking
+clarification questions, scope lock, plan approval, independent AI review, final human
+review authority, evidence statuses (`EXECUTED-PASS`, `EXECUTED-FAIL`, `INSPECTED`,
+`PROPOSED`, `UNAVAILABLE`), and invalid/conflicted knowledge handling. Knowledge
+metadata states (`draft | approved | stale | conflicted`) may remain internally
+available for trust and context selection; `draft` alone still never blocks normal
+Requirements or Analysis work by itself.
+
+**Affected sources:** `framework/governance/lifecycle.md` ("Document maturity is not a
+phase gate").
+
+## D-046 — Knowledge scan scope, context strategy, and execution mode are independent controls
+
+```yaml
+id: D-046
+category: context-terminology
+type: governance
+status: accepted
+date: 2026-08-04
+implementation_status: implemented
+supersedes: partial-D-043-terminology
+```
+
+**Context:** D-043 established deterministic, mode-sensitive context resolution
+(`knowledge-aware` / `cost-optimized`), documented as "context modes." That term risked
+being read as equivalent to Init's knowledge-scan scope (`--scan full` and narrower
+scopes) or to the manual/auto execution mode, which are unrelated controls.
+
+**Decision:** User-facing content uses **context strategy**, never "context mode," "full
+mode," "cost mode," or "full vs. cost initialization." Three controls are documented and
+exposed as independent: knowledge scan scope (what Init analyzes), context strategy (how
+lifecycle phases load existing knowledge), and execution mode (how phases are invoked).
+`poimen config --context-strategy knowledge-aware|cost-optimized` is the deterministic
+CLI surface; the tracked storage location (`project.yaml → context.mode`) and the
+runtime resolver behavior established in D-043 are unchanged. Reopening configuration
+shows the current value; an unrecognized value is rejected with a focused error.
+
+**Reasoning:** Naming and exposing the three controls independently prevents a change to
+one (e.g., a broader Init scan) from being misread as changing another (e.g., loading
+strategy or automation), and gives users a deterministic, discoverable way to set the
+strategy without adding a mandatory first-time setup question.
+
+**Consequences:** This supersedes only the *terminology and exposure* of D-043 (a
+`--context-strategy` CLI flag, prompt, and docs section were added); D-043's runtime
+resolution mechanics, storage location, and mode-sensitivity rules are retained
+unchanged, not superseded.
+
+**Affected sources:** `framework/governance/context-policy.md`,
+`framework/onboarding/terminology.md`, `framework/templates/project.yaml`,
+`framework/schemas/project.schema.json`, `framework/templates/agents-root.md`,
+`framework/workflows/config.md`, `src/cli.ts`, `src/commands/config-command.ts`,
+`src/ui/views/dashboard.ts`, `scripts/docs-lib.mjs`, `AGENTS.md`.
+
+## D-047 — Human-invoked, scoped profile and role authoring; roles remain additive contracts
+
+```yaml
+id: D-047
+category: profiles-and-roles
+type: governance
+status: accepted
+date: 2026-08-04
+implementation_status: partial
+```
+
+**Context:** Poimen needed a canonical, validated role catalog (mirroring the existing
+profile catalog) before profile and role authoring could become a real, scoped,
+human-invoked capability alongside the existing add-skill/add-guardrail workflows.
+
+**Decision:** Poimen supports human-invoked, scoped profile and role authoring.
+
+Omitted scope resolves to global, consistent with skill and guardrail authoring.
+
+Profiles remain technology-guidance bundles. Detection may recommend profiles but never
+activate them automatically.
+
+Roles remain responsibility contracts. Core lifecycle roles cannot be replaced. Custom
+and specialist roles are additive and require explicit workflow bindings or deterministic
+activation conditions.
+
+Global authoring is available only from a verified Poimen framework source checkout.
+Project authoring writes only tracked project-owned contracts.
+
+Every mutation requires an exact preview and explicit default-No human confirmation.
+
+This introduces no lifecycle phase, does not permit automatic phase transitions, and does
+not change final human authority.
+
+**Reasoning:** A structured, semantically validated role catalog (`framework/roles/catalog.yaml`,
+`framework/schemas/roles-catalog.schema.json`) is the prerequisite every later authoring,
+CLI, and materialization capability builds on; landing it first, with the six core roles
+made immutable and the two new specialist roles (`ui-ux-designer`, `security-reviewer`)
+wired in additively and selected only by deterministic topic/path triggers
+(`src/context/trigger-matcher.ts`), keeps the lifecycle and its human-authority guarantees
+unchanged while making roles a real, testable capability rather than free-text convention.
+
+**Consequences:** This decision's role-catalog foundation, semantic validation
+(`role-contract-resolution`, `role-workflow-membership`, `project-role-membership`,
+`role-core-immutability`, `role-legacy-alias`), and the `ui-ux-designer`/`security-reviewer`
+wiring are implemented and tested. The `/<namespace>-add-profile` and
+`/<namespace>-add-role` scoped authoring workflows, the `poimen profile
+list|enable|disable` CLI journey, catalog-driven profile detection, and the beta profile
+bundles remain **not yet implemented** — tracked as follow-on work building on this
+foundation, not a change to the decision itself.
+
+**Affected sources:** `framework/roles/catalog.yaml`, `framework/schemas/roles-catalog.schema.json`,
+`framework/roles/security-reviewer.md`, `framework/workers/security-reviewer.md`,
+`framework/validation/catalog-membership.yaml`, `src/validation/semantic-validator.ts`,
+`src/config/framework-loader.ts`, `src/types/index.ts`, `src/commands/config-command.ts`,
+`src/commands/context-command.ts`, `src/context/role-selector.ts`, `src/cli.ts`,
+`framework/schemas/task-manifest.schema.json`, `scripts/docs-lib.mjs`.

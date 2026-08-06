@@ -38,7 +38,7 @@ human-approved or eligible `not-required` in auto mode. Works only on the curren
 ## Required context
 
 Role `repo-analyst` · `lifecycle.md` · `templates/analysis.md` · context
-discovery per `governance/context-discovery.md` under the active context mode
+discovery per `governance/context-discovery.md` under the active context strategy
 (`project.yaml → context.mode`): mandatory set always; knowledge candidates via the
 canonical index chain (root index → feature metadata), loaded only
 after selection.
@@ -58,7 +58,7 @@ repos read-only via workers · source-control history on demand.
 
 ## Allowed writes
 
-`{{paths.project}}/tasks/<task-id>/analysis.md`; manifest updates (`contracts[]`,
+`{{paths.tasks}}/<task-id>/analysis.md`; manifest updates (`contracts[]`,
 `repos.affected[]`, context fields) only.
 
 ## Prohibited actions
@@ -78,8 +78,12 @@ applies.
 
 ## Required workers
 
-`context-validator` (knowledge claims vs reality). Optional: `external-repo-explorer`,
-`cross-repo-impact-analyst`, `github-repo-agent` for multi-repo impact.
+Conditional: `context-validator` when context is stale, contradicted, conflicting, or
+explicitly needs validation; `external-repo-explorer` for unfamiliar/external repos;
+`cross-repo-impact-analyst` when multiple repositories may change; `integration-agent`
+when configured source-control or another external context is required. Each integration
+invocation names one integration ID, capability, purpose, allowed neutral operations,
+output artifact, and expected wait behavior.
 
 ## Required integrations
 

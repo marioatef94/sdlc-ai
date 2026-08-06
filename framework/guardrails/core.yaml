@@ -4,7 +4,7 @@
 #
 # KERNEL SEMANTICS: every rule in this file is part of the Core Guardrail
 # Kernel. The kernel is included in EVERY Effective Guardrail Set,
-# unconditionally — no context mode (including cost-optimized), no phase,
+# unconditionally — no context strategy (including cost-optimized), no phase,
 # no selection, and no worker envelope may exclude it. Kernel rules protect
 # human authority, safety, scope, evidence, and mandatory governance.
 #
@@ -26,7 +26,7 @@ kernel: true
 description: >
   Non-removable guardrails protecting human authority, safety, scope,
   evidence integrity, and mandatory governance. Always included in every
-  Effective Guardrail Set regardless of context mode, phase, or selection.
+  Effective Guardrail Set regardless of context strategy, phase, or selection.
 
 rules:
   - id: PG-001
