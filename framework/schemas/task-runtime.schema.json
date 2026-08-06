@@ -15,6 +15,25 @@
       "type": "string",
       "description": "Matches {{paths.tasks}}/<task-id>/. Empty only in the template."
     },
+    "worktrees": {
+      "type": "array",
+      "description": "Optional for records created before isolated-worktree routing. Machine-local namespace-relative execution paths only.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["repo_id", "branch", "path"],
+        "properties": {
+          "repo_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
+          "branch": { "type": "string", "minLength": 1, "maxLength": 48 },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^(?![A-Za-z]:)(?![/\\\\])(?!.*(?:^|[/\\\\])\\.\\.(?:[/\\\\]|$)).+",
+            "description": "Namespace-relative path such as .poimen-local/worktrees/TASK-42/web-app; absolute and traversal paths are forbidden."
+          }
+        }
+      }
+    },
     "phase_executions": {
       "type": "array",
       "items": {

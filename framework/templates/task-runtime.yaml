@@ -20,6 +20,13 @@ schema_version: 1
 
 task_id: ""                     # matches {{paths.tasks}}/<task-id>/
 
+# Machine-local execution roots for repositories resolved to isolated linked worktrees.
+# Paths are namespace-relative (never absolute) and are reused by every later phase.
+# - repo_id: web-app
+#   branch: TASK-42
+#   path: {{paths.local}}/worktrees/TASK-42/web-app
+worktrees: []
+
 # One entry per phase execution on this machine (re-runs append new entries).
 #
 # - phase: ""                   # requirements | analysis | clarification | plan |

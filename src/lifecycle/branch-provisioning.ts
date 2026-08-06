@@ -1,8 +1,13 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { spawnSync } from "node:child_process";
 import { CliError } from "../types/index.js";
 
 export const DEFAULT_BASE_BRANCH = "master";
 export const MAX_TASK_BRANCH_LENGTH = 48;
+
+export type DirtyResolution = "none" | "carried-to-task-branch" | "isolated-worktree";
+export type DirtyRepositoryChoice = "carry" | "isolated-worktree" | "manual-clean";
 
 export interface BranchNameInput {
   namespace: string;
@@ -18,12 +23,120 @@ export interface BranchTarget {
   reuseAllowed?: boolean;
 }
 
+export interface WorktreeChangeSummary {
+  staged: number;
+  modified: number;
+  untracked: number;
+}
+
 export interface BranchProvisionResult {
   repo_id: string;
   branch: string;
   base_branch: string;
   base_revision: string;
   outcome: "created" | "reused";
+  dirty_resolution: DirtyResolution;
+  /** Machine-local only. Never serialize this field into the committed task manifest. */
+  worktree_path?: string;
+}
+
+export interface BranchProvisionOptions {
+  taskId: string;
+  /** Absolute or cwd-relative physical root for Poimen-managed linked worktrees. */
+  worktreeRoot: string;
+  /** Namespace-relative local runtime root persisted in runtime.yaml. */
+  runtimeWorktreeRoot: string;
+  resolutions?: Readonly<Record<string, DirtyRepositoryChoice>>;
+}
+
+export interface BranchProvisioningPrompt {
+  repo_id: string;
+  repository_path: string;
+  current_branch: string | null;
+  target_branch: string;
+  base_branch: string;
+  changes: WorktreeChangeSummary;
+  carry_allowed: boolean;
+  carry_disabled_reason?: string;
+  selected: DirtyRepositoryChoice | null;
+}
+
+interface PreparedTarget {
+  target: BranchTarget;
+  canonicalPath: string;
+  baseBranch: string;
+  baseRef: string;
+  baseRevision: string;
+  originalBranch: string | null;
+  originalRevision: string;
+  statusSnapshot: string;
+  changes: WorktreeChangeSummary;
+  action: "create" | "reuse-local" | "reuse-remote";
+  dirtyResolution: DirtyResolution;
+  worktreePath?: string;
+  runtimeWorktreePath?: string;
+}
+
+export interface BranchProvisioningPlan {
+  status: "ready" | "waiting-for-human";
+  branch: string;
+  waiting_reason?: "dirty-resolution-required" | "manual-clean" | "carry-unavailable";
+  prompts: BranchProvisioningPrompt[];
+  /** Opaque validated transaction data. Call applyBranchProvisioningPlan rather than editing it. */
+  prepared: PreparedTarget[];
+}
+
+export class DirtyWorktreeResolutionRequired extends CliError {
+  constructor(public readonly plan: BranchProvisioningPlan) {
+    super("Uncommitted changes require an explicit per-repository resolution; no Git or task-artifact changes were made.");
+    this.name = "DirtyWorktreeResolutionRequired";
+  }
+}
+
+export class CarryChangesError extends CliError {
+  public readonly alternatives = ["isolated-worktree", "manual-clean"] as const;
+
+  constructor(repoId: string, detail: string) {
+    super(`Could not carry uncommitted changes for "${repoId}" safely: ${detail}. Choose isolated-worktree or manual-clean.`);
+    this.name = "CarryChangesError";
+  }
+}
+
+export function formatDirtyWorktreePrompt(prompt: BranchProvisioningPrompt): string {
+  const carryNote = prompt.carry_allowed
+    ? [
+        `1. Carry changes to ${prompt.target_branch}`,
+        "   Keep using this working directory and carry the current staged,",
+        "   unstaged, and untracked changes onto the new task branch.",
+      ]
+    : [
+        `1. Carry changes to ${prompt.target_branch} (Unavailable)`,
+        `   ${prompt.carry_disabled_reason ?? "The current Git state cannot be carried safely."}`,
+      ];
+  return [
+    "Uncommitted changes detected",
+    "",
+    `Repository:      ${prompt.repo_id}`,
+    `Path:            ${prompt.repository_path}`,
+    `Current branch:  ${prompt.current_branch ?? "detached HEAD"}`,
+    `Target branch:   ${prompt.target_branch}`,
+    `Configured base: ${prompt.base_branch}`,
+    `Changes:         ${prompt.changes.staged} staged · ${prompt.changes.modified} modified · ${prompt.changes.untracked} untracked`,
+    "",
+    "How should Poimen continue?",
+    "",
+    ...carryNote,
+    "",
+    "2. Keep the current worktree unchanged (Recommended)",
+    `   Leave ${prompt.current_branch ?? "detached HEAD"} and its changes exactly where they are.`,
+    `   Create ${prompt.target_branch} in an isolated Poimen-managed Git worktree.`,
+    "",
+    "3. Clean manually and retry",
+    "   Make no branch or artifact changes. Wait until the repository",
+    "   has been cleaned.",
+    "",
+    "No Git changes will be made until you select an option.",
+  ].join("\n");
 }
 
 export function taskManifestAllowsBranchReuse(
@@ -87,38 +200,32 @@ export function assertValidGitBranchName(name: string, runner: GitRunner = runGi
   if (result.status !== 0) throw new CliError(`Invalid task branch name "${name}".`);
 }
 
-interface PreparedTarget {
-  target: BranchTarget;
-  baseBranch: string;
-  baseRef: string;
-  baseRevision: string;
-  originalBranch: string | null;
-  originalRevision: string;
-  action: "create" | "reuse-local" | "reuse-remote";
-}
-
 /**
- * Preflight every repo, then switch all of them. No fetch, push, tracking, merge, or PR
- * operation is ever issued. A mid-transaction failure restores the original refs.
+ * Resolve every repository, base, collision, status, and dirty choice without mutation.
+ * A dirty repository with no explicit choice returns WAITING_FOR_HUMAN semantics.
  */
-export function provisionTaskBranches(
+export function planTaskBranchProvisioning(
   branch: string,
   targets: readonly BranchTarget[],
+  options: BranchProvisionOptions,
   runner: GitRunner = runGit,
-): BranchProvisionResult[] {
+): BranchProvisioningPlan {
   if (targets.length === 0) throw new CliError("At least one changing repository is required.");
   assertValidGitBranchName(branch, runner);
+  assertManagedPathSegment(options.taskId, "task ID");
   const ids = new Set<string>();
   const paths = new Set<string>();
-  const prepared = targets.map((target) => {
+  const prompts: BranchProvisioningPrompt[] = [];
+  let waitingReason: BranchProvisioningPlan["waiting_reason"];
+
+  const prepared = targets.map((target): PreparedTarget => {
+    assertManagedPathSegment(target.repoId, "repository ID");
     if (ids.has(target.repoId)) throw new CliError(`Duplicate branch target repo ID "${target.repoId}".`);
     ids.add(target.repoId);
-    const canonical = git(target, ["rev-parse", "--show-toplevel"], runner).trim();
-    const pathKey = canonical.toLowerCase();
-    if (paths.has(pathKey)) throw new CliError(`Multiple repo IDs resolve to the same Git worktree: ${canonical}.`);
+    const canonicalPath = git(target, ["rev-parse", "--show-toplevel"], runner).trim();
+    const pathKey = canonicalPath.toLowerCase();
+    if (paths.has(pathKey)) throw new CliError(`Multiple repo IDs resolve to the same Git worktree: ${canonicalPath}.`);
     paths.add(pathKey);
-    const dirty = git(target, ["status", "--porcelain", "--untracked-files=normal"], runner);
-    if (dirty.trim()) throw new CliError(`Repository "${target.repoId}" has uncommitted changes; branch provisioning paused.`);
 
     const baseBranch = target.baseBranch?.trim() || DEFAULT_BASE_BRANCH;
     assertValidGitBranchName(baseBranch, runner);
@@ -132,6 +239,10 @@ export function provisionTaskBranches(
     const originalRevision = git(target, ["rev-parse", "HEAD"], runner).trim();
     const branchProbe = runner(target.path, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
     const originalBranch = branchProbe.status === 0 ? branchProbe.stdout.trim() : null;
+    const statusSnapshot = git(target, ["status", "--porcelain=v1", "--untracked-files=normal"], runner);
+    const changes = summarizeStatus(statusSnapshot);
+    const dirty = statusSnapshot.trim().length > 0;
+
     const refs = git(target, ["for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes/origin"], runner)
       .split(/\r?\n/).filter(Boolean);
     const localRef = `refs/heads/${branch}`;
@@ -147,51 +258,290 @@ export function provisionTaskBranches(
     if ((hasLocal || hasRemote) && !target.reuseAllowed) {
       throw new CliError(`Branch "${branch}" already exists in "${target.repoId}" but is not recorded for this task.`);
     }
+
+    let dirtyResolution: DirtyResolution = "none";
+    let worktreePath: string | undefined;
+    let runtimeWorktreePath: string | undefined;
+    if (dirty) {
+      const selected = options.resolutions?.[target.repoId] ?? null;
+      const carryDisabledReason = unsafeCarryReason(target, runner);
+      prompts.push({
+        repo_id: target.repoId,
+        repository_path: canonicalPath,
+        current_branch: originalBranch,
+        target_branch: branch,
+        base_branch: baseBranch,
+        changes,
+        carry_allowed: !carryDisabledReason,
+        ...(carryDisabledReason ? { carry_disabled_reason: carryDisabledReason } : {}),
+        selected,
+      });
+      if (!selected) waitingReason ??= "dirty-resolution-required";
+      else if (selected === "manual-clean") waitingReason = "manual-clean";
+      else if (selected === "carry") {
+        if (carryDisabledReason) waitingReason ??= "carry-unavailable";
+        else dirtyResolution = "carried-to-task-branch";
+      } else {
+        dirtyResolution = "isolated-worktree";
+        worktreePath = path.resolve(options.worktreeRoot, options.taskId, target.repoId);
+        runtimeWorktreePath = joinRuntimePath(options.runtimeWorktreeRoot, options.taskId, target.repoId);
+        if (fs.existsSync(worktreePath)) {
+          throw new CliError(`Poimen-managed worktree path already exists for "${target.repoId}": ${worktreePath}`);
+        }
+      }
+    }
+
     return {
-      target, baseBranch, baseRef, baseRevision, originalBranch, originalRevision,
-      action: hasLocal ? "reuse-local" as const : hasRemote ? "reuse-remote" as const : "create" as const,
+      target, canonicalPath, baseBranch, baseRef, baseRevision, originalBranch, originalRevision,
+      statusSnapshot, changes, dirtyResolution, worktreePath, runtimeWorktreePath,
+      action: hasLocal ? "reuse-local" : hasRemote ? "reuse-remote" : "create",
     };
   });
 
-  const changed: Array<{ item: PreparedTarget; deleteBranch: boolean }> = [];
+  return {
+    status: waitingReason ? "waiting-for-human" : "ready",
+    branch,
+    ...(waitingReason ? { waiting_reason: waitingReason } : {}),
+    prompts,
+    prepared,
+  };
+}
+
+/** Apply only a complete, validated plan. All repositories are rechecked before mutation. */
+export function applyBranchProvisioningPlan(
+  plan: BranchProvisioningPlan,
+  runner: GitRunner = runGit,
+): BranchProvisionResult[] {
+  if (plan.status !== "ready") throw new DirtyWorktreeResolutionRequired(plan);
+  revalidatePlan(plan, runner);
+
+  const changed: Array<{ item: PreparedTarget; kind: "switched" | "worktree"; deleteBranch: boolean }> = [];
   try {
     const results: BranchProvisionResult[] = [];
-    for (const item of prepared) {
-      if (item.action === "reuse-local") {
-        git(item.target, ["switch", branch], runner);
-        changed.push({ item, deleteBranch: false });
+    for (const item of plan.prepared) {
+      if (item.dirtyResolution === "isolated-worktree") {
+        fs.mkdirSync(path.dirname(item.worktreePath!), { recursive: true });
+        const args = worktreeAddArgs(plan.branch, item);
+        const result = runner(item.target.path, args);
+        if (result.status !== 0) throw new CliError(`Git worktree add failed for "${item.target.repoId}": ${gitFailure(result)}`);
+        changed.push({ item, kind: "worktree", deleteBranch: item.action !== "reuse-local" });
       } else {
-        const start = item.action === "reuse-remote" ? `refs/remotes/origin/${branch}` : item.baseRef;
-        git(item.target, ["switch", "--no-track", "-c", branch, start], runner);
-        changed.push({ item, deleteBranch: true });
+        const args = switchArgs(plan.branch, item);
+        const result = runner(item.target.path, args);
+        if (result.status !== 0) {
+          if (item.dirtyResolution === "carried-to-task-branch") {
+            ensureCarryFailureDidNotMutate(item, plan.branch, runner);
+            throw new CarryChangesError(item.target.repoId, gitFailure(result));
+          }
+          throw new CliError(`Git switch failed for "${item.target.repoId}": ${gitFailure(result)}`);
+        }
+        changed.push({ item, kind: "switched", deleteBranch: item.action !== "reuse-local" });
       }
       results.push({
         repo_id: item.target.repoId,
-        branch,
+        branch: plan.branch,
         base_branch: item.baseBranch,
         base_revision: item.baseRevision,
         outcome: item.action === "create" ? "created" : "reused",
+        dirty_resolution: item.dirtyResolution,
+        ...(item.runtimeWorktreePath ? { worktree_path: item.runtimeWorktreePath } : {}),
       });
     }
     return results;
   } catch (error) {
-    const rollbackErrors: string[] = [];
-    for (const change of changed.reverse()) {
-      const { item } = change;
-      const restore = item.originalBranch
-        ? runner(item.target.path, ["switch", item.originalBranch])
-        : runner(item.target.path, ["switch", "--detach", item.originalRevision]);
-      if (restore.status !== 0) rollbackErrors.push(`${item.target.repoId}: restore failed`);
-      if (change.deleteBranch) {
-        const remove = runner(item.target.path, ["branch", "-D", branch]);
-        if (remove.status !== 0) rollbackErrors.push(`${item.target.repoId}: branch cleanup failed`);
-      }
-    }
+    const rollbackErrors = rollback(changed, plan.branch, runner);
     if (rollbackErrors.length) {
       throw new CliError(`Branch provisioning failed and rollback was incomplete (${rollbackErrors.join("; ")}). Original error: ${message(error)}`);
     }
     throw error;
   }
+}
+
+/** Compatibility entry point for clean repositories. Dirty repositories return a resumable waiting error. */
+export function provisionTaskBranches(
+  branch: string,
+  targets: readonly BranchTarget[],
+  runner: GitRunner = runGit,
+): BranchProvisionResult[] {
+  const plan = planTaskBranchProvisioning(branch, targets, {
+    taskId: branch,
+    worktreeRoot: path.resolve(".poimen-local", "worktrees"),
+    runtimeWorktreeRoot: ".poimen-local/worktrees",
+  }, runner);
+  return applyBranchProvisioningPlan(plan, runner);
+}
+
+/** Strip machine-local worktree paths before writing source_control.repositories. */
+export function branchResultsForManifest(results: readonly BranchProvisionResult[]): Array<Omit<BranchProvisionResult, "worktree_path">> {
+  return results.map(({ worktree_path: _worktreePath, ...entry }) => entry);
+}
+
+/** Build the machine-local runtime mapping used by later lifecycle sessions. */
+export function branchResultsForRuntime(results: readonly BranchProvisionResult[]): Array<{ repo_id: string; branch: string; path: string }> {
+  return results.flatMap((entry) => entry.worktree_path
+    ? [{ repo_id: entry.repo_id, branch: entry.branch, path: entry.worktree_path }]
+    : []);
+}
+
+/** Build the committed/local documents that Requirements writes only after provisioning succeeds. */
+export function recordBranchProvisioning(
+  manifest: any,
+  runtime: any,
+  results: readonly BranchProvisionResult[],
+): { manifest: any; runtime: any } {
+  if (results.length === 0) throw new CliError("Cannot record an empty branch-provisioning result.");
+  const branches = new Set(results.map((entry) => entry.branch));
+  if (branches.size !== 1) throw new CliError("Branch-provisioning results do not share one task branch.");
+  const mappings = branchResultsForRuntime(results);
+  const replacedRepoIds = new Set(results.map((entry) => entry.repo_id));
+  const priorMappings = Array.isArray(runtime?.worktrees)
+    ? runtime.worktrees.filter((entry: any) => !replacedRepoIds.has(entry?.repo_id))
+    : [];
+  return {
+    manifest: {
+      ...manifest,
+      source_control: {
+        branch: results[0]!.branch,
+        repositories: branchResultsForManifest(results),
+      },
+    },
+    runtime: {
+      schema_version: runtime?.schema_version ?? 1,
+      task_id: runtime?.task_id ?? manifest?.task?.id ?? "",
+      worktrees: [...priorMappings, ...mappings],
+      phase_executions: runtime?.phase_executions ?? [],
+    },
+  };
+}
+
+function switchArgs(branch: string, item: PreparedTarget): string[] {
+  if (item.action === "reuse-local") return ["switch", branch];
+  const start = item.action === "reuse-remote" ? `refs/remotes/origin/${branch}` : item.baseRef;
+  return item.action === "reuse-remote"
+    ? ["switch", "--no-track", "-c", branch, start]
+    : ["switch", "-c", branch, start];
+}
+
+function worktreeAddArgs(branch: string, item: PreparedTarget): string[] {
+  if (item.action === "reuse-local") return ["worktree", "add", item.worktreePath!, branch];
+  const start = item.action === "reuse-remote" ? `refs/remotes/origin/${branch}` : item.baseRef;
+  return ["worktree", "add", "--no-track", "-b", branch, item.worktreePath!, start];
+}
+
+function revalidatePlan(plan: BranchProvisioningPlan, runner: GitRunner): void {
+  for (const item of plan.prepared) {
+    const status = git(item.target, ["status", "--porcelain=v1", "--untracked-files=normal"], runner);
+    const revision = git(item.target, ["rev-parse", "HEAD"], runner).trim();
+    const baseRevision = git(item.target, ["rev-parse", item.baseRef], runner).trim();
+    const branchProbe = runner(item.target.path, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+    const currentBranch = branchProbe.status === 0 ? branchProbe.stdout.trim() : null;
+    if (status !== item.statusSnapshot || revision !== item.originalRevision || currentBranch !== item.originalBranch || baseRevision !== item.baseRevision) {
+      throw new CliError(`Repository "${item.target.repoId}" changed after preflight; the complete provisioning plan must be rebuilt.`);
+    }
+    if (item.worktreePath && fs.existsSync(item.worktreePath)) {
+      throw new CliError(`Poimen-managed worktree path appeared after preflight for "${item.target.repoId}"; no changes were made.`);
+    }
+  }
+}
+
+function rollback(
+  changed: Array<{ item: PreparedTarget; kind: "switched" | "worktree"; deleteBranch: boolean }>,
+  branch: string,
+  runner: GitRunner,
+): string[] {
+  const errors: string[] = [];
+  for (const change of changed.reverse()) {
+    const { item } = change;
+    let restored = true;
+    if (change.kind === "worktree") {
+      const status = runner(item.worktreePath!, ["status", "--porcelain=v1", "--untracked-files=normal"]);
+      if (status.status !== 0 || status.stdout.trim()) {
+        errors.push(`${item.target.repoId}: created worktree is not clean and was preserved`);
+        restored = false;
+      } else {
+        const remove = runner(item.target.path, ["worktree", "remove", item.worktreePath!]);
+        if (remove.status !== 0) {
+          errors.push(`${item.target.repoId}: worktree cleanup failed`);
+          restored = false;
+        }
+      }
+    } else {
+      const restoreArgs = item.originalBranch
+        ? ["switch", item.originalBranch]
+        : ["switch", "--detach", item.originalRevision];
+      const restore = runner(item.target.path, restoreArgs);
+      if (restore.status !== 0) {
+        errors.push(`${item.target.repoId}: restore failed`);
+        restored = false;
+      } else {
+        const status = runner(item.target.path, ["status", "--porcelain=v1", "--untracked-files=normal"]);
+        if (status.status !== 0 || status.stdout !== item.statusSnapshot) {
+          errors.push(`${item.target.repoId}: restored worktree does not match the preflight snapshot`);
+          restored = false;
+        }
+      }
+    }
+    if (restored && change.deleteBranch) {
+      const remove = runner(item.target.path, ["branch", "-d", branch]);
+      if (remove.status !== 0) errors.push(`${item.target.repoId}: branch cleanup failed`);
+    }
+  }
+  return errors;
+}
+
+function ensureCarryFailureDidNotMutate(item: PreparedTarget, branch: string, runner: GitRunner): void {
+  const current = runner(item.target.path, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+  const currentBranch = current.status === 0 ? current.stdout.trim() : null;
+  if (currentBranch !== item.originalBranch) {
+    const restoreArgs = item.originalBranch ? ["switch", item.originalBranch] : ["switch", "--detach", item.originalRevision];
+    const restore = runner(item.target.path, restoreArgs);
+    if (restore.status !== 0) throw new CliError(`Carry failed for "${item.target.repoId}" and the original branch could not be restored.`);
+  }
+  const status = runner(item.target.path, ["status", "--porcelain=v1", "--untracked-files=normal"]);
+  if (status.status !== 0 || status.stdout !== item.statusSnapshot) {
+    throw new CliError(`Carry failed for "${item.target.repoId}" and the working state no longer matches the preflight snapshot.`);
+  }
+  const branchExists = runner(item.target.path, ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`]);
+  if (branchExists.status === 0 && item.action === "create") {
+    const remove = runner(item.target.path, ["branch", "-d", branch]);
+    if (remove.status !== 0) throw new CliError(`Carry failed for "${item.target.repoId}" and the attempt-created branch could not be removed safely.`);
+  }
+}
+
+function unsafeCarryReason(target: BranchTarget, runner: GitRunner): string | undefined {
+  const unmerged = runner(target.path, ["diff", "--name-only", "--diff-filter=U"]);
+  if (unmerged.status !== 0) return "Git could not inspect unresolved conflicts";
+  if (unmerged.stdout.trim()) return "the worktree contains unresolved merge conflicts";
+  for (const marker of ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "REBASE_HEAD"]) {
+    const markerPath = runner(target.path, ["rev-parse", "--git-path", marker]);
+    if (markerPath.status === 0) {
+      const resolved = path.resolve(target.path, markerPath.stdout.trim());
+      if (fs.existsSync(resolved)) return `Git operation state ${marker} is active`;
+    }
+  }
+  return undefined;
+}
+
+function summarizeStatus(status: string): WorktreeChangeSummary {
+  const summary = { staged: 0, modified: 0, untracked: 0 };
+  for (const line of status.split(/\r?\n/).filter(Boolean)) {
+    const x = line[0] ?? " ";
+    const y = line[1] ?? " ";
+    if (x === "?" && y === "?") summary.untracked += 1;
+    else {
+      if (x !== " ") summary.staged += 1;
+      if (y !== " ") summary.modified += 1;
+    }
+  }
+  return summary;
+}
+
+function assertManagedPathSegment(value: string, label: string): void {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(value)) throw new CliError(`Invalid ${label} for managed worktree path: "${value}".`);
+}
+
+function joinRuntimePath(...parts: string[]): string {
+  return parts.map((part) => part.replaceAll("\\", "/").replace(/^\/+|\/+$/g, "")).filter(Boolean).join("/");
 }
 
 function succeeds(target: BranchTarget, args: readonly string[], runner: GitRunner): boolean {
@@ -201,9 +551,13 @@ function succeeds(target: BranchTarget, args: readonly string[], runner: GitRunn
 function git(target: BranchTarget, args: readonly string[], runner: GitRunner): string {
   const result = runner(target.path, args);
   if (result.status !== 0) {
-    throw new CliError(`Git ${args[0]} failed for "${target.repoId}": ${(result.stderr || result.stdout || "unknown error").trim()}`);
+    throw new CliError(`Git ${args[0]} failed for "${target.repoId}": ${gitFailure(result)}`);
   }
   return result.stdout;
+}
+
+function gitFailure(result: GitResult): string {
+  return (result.stderr || result.stdout || "unknown error").trim();
 }
 
 function message(error: unknown): string {

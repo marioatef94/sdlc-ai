@@ -282,12 +282,18 @@ describe("generated documentation", () => {
   it("documents local-only Requirements branch provisioning", () => {
     const html = renderDocsHtml(buildDocsData(root));
     const content = section(html, "branch-provisioning");
-    expect(content).toContain("IGNITE-739");
+    expect(content).toContain("EXAMPLE-42");
     expect(content).toContain('data-namespace-branch="fix-search-icons"');
     expect(content).toContain("poimen-fix-search-icons");
     expect(content).not.toContain("konovo-fix-search-icons");
     expect(fs.readFileSync(path.join(root, "docs/assets/docs.js"), "utf8")).toContain("data-namespace-branch");
-    expect(content).toContain("never fetches, pushes");
+    expect(content).toContain("Uncommitted changes need your decision");
+    expect(content).toContain("Pressing Enter never selects a default");
+    expect(content).toContain("Use an isolated worktree");
+    expect(content).toContain("even in Auto Mode");
+    expect(content).toContain("route every later phase to that same worktree");
+    expect(content).toContain("git worktree list");
+    expect(content).toContain("never auto-stashes, commits, resets, cleans, discards, fetches, pulls, pushes");
     expect(html).toContain("poimen repo update");
     expect(html).toContain("--base-branch");
   });

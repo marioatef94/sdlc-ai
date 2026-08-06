@@ -849,3 +849,37 @@ maturity, and explicit context-strategy configuration/runtime verification.
 - Manual/Auto continuation behavior, clarification gates, plan approval, independent AI
   Review, final Human Review, evidence statuses, conflicted knowledge handling, deployment,
   and merge authority were not weakened or redesigned.
+
+---
+
+## Audit 2026-08-06 — explicit dirty-worktree resolution
+
+Requirements branch provisioning now separates complete read-only planning from mutation.
+Dirty changing repositories produce an explicit per-repository human-waiting decision for
+carry, isolated linked worktree, or manual cleanup. The implementation preserves working
+state, persists only neutral resolution metadata in the task manifest, stores isolated
+execution paths only in machine-local runtime state, and routes later context resolution
+through that mapping.
+
+### Executed validation
+
+| Check | Result | Evidence |
+|---|---|---|
+| `npm run build` | EXECUTED-PASS | TypeScript compiled without diagnostics. |
+| Focused branch/schema/lifecycle/context suites | EXECUTED-PASS | 4 files and 70 tests passed after final routing review, including real temporary Git repositories for staged, unstaged, untracked, combined carry, conflict preservation, nested linked worktrees, fresh-session routing, manual-clean waiting, mixed multi-repo decisions, rollback, and pre-existing-resource protection. |
+| Adapter/docs/product/context suites | EXECUTED-PASS | 4 files and 72 tests passed; generated Claude/Codex/shared Requirements contracts contain the updated neutral workflow. |
+| `npm run docs:build` | EXECUTED-PASS | Deterministic documentation generated and validated with 16 commands, 14 workflows, 5 adapters, and 8 providers. |
+| `npm test -- --maxWorkers=2` | EXECUTED-PASS | 42/42 files and 483/483 tests passed. |
+| `npm run test:package` | EXECUTED-PASS | The first offline attempt was unavailable because `fast-uri@3.1.5` was absent from the npm cache; after safely priming that package, the unchanged smoke test passed and its isolated dry-run made zero writes. |
+| `git diff --check` | EXECUTED-PASS | No whitespace errors; Git reported line-ending conversion notices only. |
+| `npm run lint` | UNAVAILABLE | `package.json` defines no `lint` script. |
+
+### Boundaries
+
+- No active repository branch or linked worktree was changed; behavioral Git tests used
+  disposable temporary repositories, including paths containing spaces.
+- No fetch, pull, push, commit, stash, reset, clean, merge, force switch, branch deletion,
+  tracking setup, PR creation, deployment, publication, credential write, or remote
+  mutation was performed by the implementation flow.
+- Public examples are generic. No private incident names, repository names, filesystem
+  paths, or ticket identifiers were added.

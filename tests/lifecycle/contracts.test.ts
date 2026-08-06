@@ -34,10 +34,23 @@ describe("automatic lifecycle contract", () => {
   it("provisions local task branches during Requirements without remote Git actions", () => {
     const requirements = ctx.readText("workflows/requirements.md");
     expect(requirements).toContain("## Local task branch provisioning");
-    expect(requirements).toContain("`IGNITE-739` is the exact branch name");
-    expect(requirements).toContain("Preflight every target before switching");
-    expect(requirements).toContain("Never fetch, push, publish, create a PR");
+    expect(requirements).toContain("`EXAMPLE-42` is the exact branch name");
+    expect(requirements).toContain("Preflight every target before mutation");
+    expect(requirements).toContain("Never fetch, pull, push, publish, create a PR");
     expect(lifecycle).toContain("same local task branch across the complete changing-repo");
+  });
+
+  it("pauses for explicit per-repository dirty-worktree resolution in every mode", () => {
+    const requirements = ctx.readText("workflows/requirements.md");
+    expect(requirements).toContain("`WAITING_FOR_HUMAN` condition, not terminal");
+    expect(requirements).toContain("pressing Enter selects nothing");
+    expect(requirements).toContain("Carry changes to the task branch");
+    expect(requirements).toContain("Keep the current worktree unchanged (recommended)");
+    expect(requirements).toContain("Clean manually and retry");
+    expect(requirements).toContain("Collect a separate decision for every dirty target before applying any decision");
+    expect(policy).toContain("No choice has a");
+    expect(policy).toContain("Auto Mode cannot select one");
+    expect(policy).toContain("canonical state remains `lifecycle.auto_run.status: paused`");
   });
 
   it("keeps blocking clarification, assumptions, risk, readiness, and deviations pausing", () => {

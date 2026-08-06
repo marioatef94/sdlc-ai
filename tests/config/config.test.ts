@@ -128,6 +128,10 @@ describe("poimen config", () => {
     expect(requirementsSkill).toContain("immediately load and execute the next phase contract");
     expect(requirementsSkill).toContain("Do not stop, ask the human to invoke the next command");
     expect(requirementsSkill).toContain("disable-model-invocation: true");
+    const requirementsContract = fs.readFileSync(path.join(r, ".poimen/workflows/requirements.md"), "utf8");
+    expect(requirementsContract).toContain("`WAITING_FOR_HUMAN` condition, not terminal");
+    expect(requirementsContract).toContain("Keep the current worktree unchanged (recommended)");
+    expect(requirementsContract).toContain("pressing Enter selects nothing");
     const tasksSkill = fs.readFileSync(path.join(r, ".claude/skills/poimen-tasks/SKILL.md"), "utf8");
     expect(tasksSkill).toContain("Load `.poimen/workflows/tasks.md` at startup");
     expect(tasksSkill).toContain("disable-model-invocation: true");

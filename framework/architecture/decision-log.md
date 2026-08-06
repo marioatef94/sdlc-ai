@@ -1136,3 +1136,52 @@ foundation, not a change to the decision itself.
 `src/config/framework-loader.ts`, `src/types/index.ts`, `src/commands/config-command.ts`,
 `src/commands/context-command.ts`, `src/context/role-selector.ts`, `src/cli.ts`,
 `framework/schemas/task-manifest.schema.json`, `scripts/docs-lib.mjs`.
+
+## D-048 — Dirty worktrees require explicit per-repository resolution
+
+```yaml
+id: D-048
+category: lifecycle
+type: behavioral
+status: accepted
+date: 2026-08-06
+implementation_status: implemented
+supersedes: D-038-dirty-worktree-clause-only
+```
+
+**Context:** D-038 correctly made Requirements branch provisioning an all-target local
+transaction, but classified every dirty changing repository as terminally blocked. That
+prevented safe work from continuing even when the user wanted to carry the working state
+or isolate the task from unrelated current work.
+
+**Decision:** A dirty target now enters `WAITING_FOR_HUMAN` and requires one explicit
+choice for that repository: carry its staged, unstaged, and untracked changes to the task
+branch; keep the original worktree unchanged and create the task branch in a Poimen-
+managed linked worktree (recommended); or clean manually and retry with zero writes.
+There is no default selection. Auto Mode pauses for the same human decision and persists
+the existing canonical paused state rather than inventing a competing lifecycle status.
+
+Poimen collects every dirty-repository decision and validates the complete multi-
+repository plan before mutation. Carry uses normal non-force Git switching and preserves
+the index, unstaged changes, and untracked files. Linked worktrees start at the resolved
+configured-base revision. No path is committed: `manifest.yaml` records only the neutral
+`dirty_resolution`, while the namespace-relative execution path is stored in machine-
+local `runtime.yaml` and routes later phases.
+
+Provisioning never fetches, pulls, pushes, commits, stashes, resets, cleans, merges,
+forces, discards, configures tracking, or deletes a user branch. Rollback restores only
+working directories switched by the attempt and removes only clean worktrees and
+uncommitted branches created by that attempt; pre-existing or dirty worktrees are never
+removed automatically.
+
+**Consequences:** This supersedes only D-038's statement that dirty worktrees block the
+transaction. D-038's task naming, base resolution, all-target preflight, branch-collision,
+local-only authority, transaction, and rollback guarantees remain in force.
+
+**Affected sources:** `src/lifecycle/branch-provisioning.ts`,
+`src/context/repository-router.ts`, `src/commands/context-command.ts`,
+`framework/workflows/requirements.md`, `framework/governance/lifecycle.md`,
+`framework/governance/automatic-execution.md`, `framework/templates/agents-root.md`,
+`framework/templates/task-manifest.yaml`, `framework/templates/task-runtime.yaml`,
+`framework/schemas/task-manifest.schema.json`, `framework/schemas/task-runtime.schema.json`,
+`scripts/docs-lib.mjs`.

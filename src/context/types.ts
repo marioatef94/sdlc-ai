@@ -74,6 +74,7 @@ export interface ContextResolutionInput {
   namespace: string;
   project: any;
   local: any;
+  taskRuntime?: any;
   taskId: string;
   phase: string;
   repositories: TaskRepositoryScope;

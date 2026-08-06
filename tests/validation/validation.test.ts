@@ -269,9 +269,18 @@ describe("task lifecycle execution state", () => {
         base_branch: "master",
         base_revision: "a".repeat(40),
         outcome: "created",
+        dirty_resolution: "isolated-worktree",
       }],
     };
     expect(schemas.isValid("task-manifest.schema.json", current)).toBe(true);
+
+    const preDirtyResolution = structuredClone(current);
+    delete preDirtyResolution.source_control.repositories[0].dirty_resolution;
+    expect(schemas.isValid("task-manifest.schema.json", preDirtyResolution)).toBe(true);
+
+    current.source_control.repositories[0].dirty_resolution = "auto-stashed";
+    expect(schemas.isValid("task-manifest.schema.json", current)).toBe(false);
+    current.source_control.repositories[0].dirty_resolution = "isolated-worktree";
 
     const legacy = manifest();
     delete legacy.source_control;
@@ -279,6 +288,21 @@ describe("task lifecycle execution state", () => {
 
     current.source_control.repositories[0].outcome = "switched";
     expect(schemas.isValid("task-manifest.schema.json", current)).toBe(false);
+  });
+
+  it("accepts only machine-local relative isolated-worktree runtime mappings", () => {
+    const schemas = new SchemaValidator(loadFramework());
+    const runtime = {
+      schema_version: 1,
+      task_id: "TASK-42",
+      worktrees: [{ repo_id: "web-app", branch: "TASK-42", path: ".poimen-local/worktrees/TASK-42/web-app" }],
+      phase_executions: [],
+    };
+    expect(schemas.isValid("task-runtime.schema.json", runtime)).toBe(true);
+    expect(schemas.isValid("task-runtime.schema.json", { ...runtime, worktrees: undefined })).toBe(true);
+    for (const invalidPath of ["C:\\private\\repo", "/private/repo", "../repo", ".poimen-local/../repo"]) {
+      expect(schemas.isValid("task-runtime.schema.json", { ...runtime, worktrees: [{ ...runtime.worktrees[0], path: invalidPath }] })).toBe(false);
+    }
   });
 
   it("never permits final human review to become not-required automatically", () => {

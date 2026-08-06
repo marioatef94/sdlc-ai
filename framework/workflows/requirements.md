@@ -93,32 +93,65 @@ reader writes only the designated source section of requirements.md.
 
 Resolve the source, task ID/title, namespace, complete repo set, branch name, and every
 base entirely in memory before any write. A canonical Jira-style external ID such as
-`IGNITE-739` is the exact branch name. Otherwise slug the normalized task title to two to
+`EXAMPLE-42` is the exact branch name. Otherwise slug the normalized task title to two to
 four lowercase ASCII keywords, prefix the namespace, and cap the full name at 48
-characters (for example `konovo-fix-search-icons`). If no keyword survives, allocate the
-first common two-digit namespace fallback such as `konovo-01`. Validate with
+characters (for example `poimen-fix-search-icons`). If no keyword survives, allocate the
+first common two-digit namespace fallback such as `poimen-01`. Validate with
 `git check-ref-format --branch`.
 
 The project base is `source_control.default_base_branch`, defaulting to `master` when
 absent; `workspace.repos[].base_branch` overrides it. Resolve only an existing local base
-or `refs/remotes/origin/<base>` without fetching. Preflight every target before switching:
-valid worktree, completely clean status including untracked files, resolvable base,
-authorized repo, and no unrelated exact or case-insensitive branch collision.
+or `refs/remotes/origin/<base>` without fetching. Preflight every target before mutation:
+valid worktree, resolvable base and revision, authorized repo, exact staged/modified/
+untracked status, unsafe Git-operation state, and no unrelated exact or case-insensitive
+branch collision.
 
-After every preflight passes, create the same local branch independently in every repo.
-Use `--no-track` for an origin ref. Reuse an existing local/origin branch only when the
-current task manifest at `{{paths.tasks}}/<task-id>/manifest.yaml` already records the
-same source, branch, and repo mapping. In workspace mode, never inspect or fall back to
+An uncommitted status is a resumable `WAITING_FOR_HUMAN` condition, not terminal
+`BLOCKED`. Present every dirty repository separately with its name, path, current branch,
+target branch, configured base, and staged/modified/untracked counts. Require an explicit
+selection; pressing Enter selects nothing. The choices are:
+
+1. **Carry changes to the task branch.** Use normal safe `git switch -c <target> <base>`
+   behavior in the current working directory. Preserve the index, unstaged changes, and
+   untracked files. Never force, merge, stash, commit, reset, clean, discard, or rewrite.
+   Disable this choice for unresolved conflicts or another unsafe Git operation state. If
+   Git rejects the carry, retain or restore the original branch and exact working state,
+   write no task artifacts, explain the failure, and offer choices 2 and 3 again.
+2. **Keep the current worktree unchanged (recommended).** Create the task branch from the
+   resolved base revision in a linked Git worktree under
+   `{{paths.local}}/worktrees/<task-id>/<repo-id>/`. Leave the original branch, index,
+   unstaged changes, and untracked files unchanged. Continue Requirements and every later
+   phase in this resolved worktree.
+3. **Clean manually and retry.** Make no Git, worktree, manifest, requirements, or other
+   lifecycle-artifact writes. Stay `WAITING_FOR_HUMAN`; after confirmation rerun the
+   complete preflight and present the choices again if the repository remains dirty.
+
+Collect a separate decision for every dirty target before applying any decision. Auto
+Mode pauses for the same explicit choices. In the manifest this uses the canonical
+`lifecycle.auto_run.status: paused` state with the dirty-repository reason; the phase result
+is reported as `WAITING_FOR_HUMAN`, avoiding a competing persisted status vocabulary.
+
+After every preflight and every required human choice is validated, create the same local
+branch independently in every repo or its selected isolated worktree. Use `--no-track`
+for an origin ref. Reuse an existing local/origin branch only when the current task
+manifest at `{{paths.tasks}}/<task-id>/manifest.yaml` already records the same source,
+branch, and repo mapping. In workspace mode, never inspect or fall back to
 `{{paths.project}}/tasks`; legacy tracked workspace task files are not task state. On any
-mid-transaction failure, restore original refs and delete only empty local branches made
-by this attempt; an incomplete rollback is CRITICAL and reports exact repo state. Record
-branch, repo ID, base, base revision, and `created | reused` in `manifest.yaml ->
-source_control`. No source or implementation write may begin until every repo is on the
-recorded branch.
+mid-transaction failure, restore working directories switched by this attempt, preserve
+their exact dirty state, and remove only clean worktrees and uncommitted local branches
+created by this attempt using normal non-force Git operations. Never remove a pre-existing
+or dirty linked worktree. An incomplete rollback is CRITICAL and reports exact repo state.
+Record branch, repo ID, base, base revision, `created | reused`, and
+`none | carried-to-task-branch | isolated-worktree` in `manifest.yaml -> source_control`.
+Record the namespace-relative isolated execution path only in
+`{{paths.local}}/tasks/<task-id>/runtime.yaml -> worktrees`; never put an absolute or
+machine-specific path in committed task artifacts. No source or implementation write may
+begin until every repo is on the recorded branch at its resolved execution path.
 
-This authorization is local-only. Never fetch, push, publish, create a PR, configure
-tracking, merge, or mutate a remote. A dirty repo, missing base/binding, unresolved repo
-set, invalid name, or unrelated collision is BLOCKED before any branch is changed.
+This authorization is local-only. Never fetch, pull, push, publish, create a PR, configure
+tracking, merge, commit, stash, reset, clean, delete a user branch, or mutate a remote.
+Missing base/binding, unresolved repo set, invalid name, or unrelated collision remains
+BLOCKED before any branch is changed; a dirty repository follows the human-waiting flow.
 
 ## Prohibited actions
 

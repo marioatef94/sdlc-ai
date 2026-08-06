@@ -79,6 +79,13 @@ This intentionally makes workspace task history machine-local and therefore unav
 on another machine through Git. External work items and the task branch remain the
 durable shared references.
 
+When Requirements resolves a repository to an isolated linked worktree, the committed
+manifest records only the branch/base/outcome and `dirty_resolution`; the namespace-
+relative execution path lives in the machine-local task `runtime.yaml -> worktrees` list.
+Analysis, Clarification, Plan, Tasks, Implementation, Testing, and Review resolve that
+mapping before the ordinary local repository binding and verify the recorded branch.
+Absolute machine paths never enter committed task artifacts.
+
 ## Selected-repository knowledge preflight
 
 Every requirements or analysis invocation evaluates the selected repository, not only the
@@ -148,9 +155,12 @@ Escalation guidance per phase: see `{{paths.runtime}}/governance/model-routing.m
   Never fabricate an external work-item identifier. When no external work item exists,
   use `local-<short-slug>` as the task id.
 - Requirements provisions the same local task branch across the complete changing-repo
-  set before artifacts or source writes. This narrowly authorizes local branch refs and
-  worktree switches, not fetch, push, tracking, publication, PR creation, merge, or remote
-  mutation. Any dirty target or incomplete repo resolution blocks the whole transaction.
+  set before artifacts or source writes. This narrowly authorizes local branch refs,
+  ordinary worktree switches, and explicitly selected linked-worktree creation—not fetch,
+  pull, push, tracking, publication, PR creation, commit, stash, reset, clean, merge, or
+  remote mutation. A dirty target enters `WAITING_FOR_HUMAN` for an explicit per-repository
+  carry, isolated-worktree, or manual-clean decision. All decisions and the complete plan
+  are validated before any mutation; incomplete repository resolution still blocks.
 
 ## Interactive question & approval resolution
 

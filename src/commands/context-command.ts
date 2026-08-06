@@ -47,6 +47,18 @@ export function runContextResolveCommand(cwd: string, opts: ContextResolveOption
   const localFile = path.join(root, localPath(ns, "config.yaml"));
   const local = fs.existsSync(localFile) ? parseYaml(fs.readFileSync(localFile, "utf8")) as any : {};
   const manifest = parseYaml(fs.readFileSync(taskManifestFile, "utf8")) as any;
+  const runtimeFile = path.join(root, localPath(ns, `tasks/${opts.task}/runtime.yaml`));
+  const taskRuntime = fs.existsSync(runtimeFile) ? parseYaml(fs.readFileSync(runtimeFile, "utf8")) as any : undefined;
+  const ctx = loadFramework();
+  if (taskRuntime) {
+    new SchemaValidator(ctx).assertValid("task-runtime.schema.json", taskRuntime, `${ns.localDir}/tasks/${opts.task}/runtime.yaml`);
+    for (const mapping of taskRuntime.worktrees ?? []) {
+      const committed = manifest.source_control?.repositories?.find((entry: any) => entry?.repo_id === mapping.repo_id);
+      if (!committed || committed.branch !== mapping.branch || committed.dirty_resolution !== "isolated-worktree") {
+        throw new CliError(`Task runtime worktree mapping for "${mapping.repo_id}" does not match the committed source-control record.`);
+      }
+    }
+  }
   const phase = opts.phase ?? manifest.lifecycle?.current_phase;
   if (!phase || phase === "done" || phase === "human-review") throw new CliError("Context resolution requires an active semantic lifecycle phase.");
   const supporting = manifest.repos?.supporting ?? (manifest.repos?.affected ?? []).map((repo: any) => repo.name).filter((id: string) => id !== manifest.repos?.primary);
@@ -57,14 +69,13 @@ export function runContextResolveCommand(cwd: string, opts: ContextResolveOption
     { kind: "guardrail" as const, id: "core", relative_path: `${ns.runtimeDir}/guardrails/core.yaml` },
   ];
   const result = resolveTaskContext({
-    controlRoot: root, namespace: ns.id, project, local, taskId: opts.task, phase,
+    controlRoot: root, namespace: ns.id, project, local, taskRuntime, taskId: opts.task, phase,
     repositories: { primary: manifest.repos?.primary, supporting }, contextMode: project.context?.mode ?? "knowledge-aware",
     changedPaths: opts.changedPath, topics: opts.topic, mandatoryContext,
     priorSelection: manifest.context?.selected_context as SelectedContextEntry[] | undefined, now,
   });
   const knowledgeCheck = lifecycleKnowledgeCheck(manifest, phase);
   const lifecycleBlocked = phase === "implementation" && knowledgeCheck?.status === "invalid";
-  const ctx = loadFramework();
   const roleSelection = selectRoles(ctx, phase, opts.topic, opts.changedPath, opts.role ?? [], now);
   const persisted = recordRoleSelection(recordContextSelection(manifest, result), roleSelection);
   new SchemaValidator(ctx).assertValid("task-manifest.schema.json", persisted, taskManifestRel);

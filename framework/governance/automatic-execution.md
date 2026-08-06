@@ -143,6 +143,9 @@ History is preserved. Independent AI review is a phase result, never an approval
 Pause, persist the exact blocker, and request the required human action when any of these
 conditions exists:
 
+0. Requirements finds an uncommitted changing repository and needs its explicit,
+   per-repository carry, isolated-worktree, or manual-clean decision. No choice has a
+   default, and Auto Mode cannot select one.
 1. A `BLOCKING` clarification or `ASSUMPTION_REQUIRING_APPROVAL` exists.
 2. Requirements, intended behavior, or scope contradict one another.
 3. Risk is high or critical.
@@ -208,6 +211,10 @@ may also receive `--cancel`; cancellation preserves valid artifacts and code, se
 to `cancelled`, and stops without rollback or evidence deletion.
 
 Resume and cancel are invalid for a manual task or an auto task not in paused state.
+`WAITING_FOR_HUMAN` is the phase-result label for an unanswered dirty-worktree decision;
+the persisted canonical state remains `lifecycle.auto_run.status: paused` with the exact
+repository decision in `pause_reason`. Manual mode also returns `WAITING_FOR_HUMAN` but
+does not fabricate auto authorization.
 
 ## Transition output
 

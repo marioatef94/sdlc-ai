@@ -15,6 +15,7 @@ export function resolveRepositoryRoutes(input: {
   namespace: string;
   project: any;
   local: any;
+  taskRuntime?: any;
   repositories: TaskRepositoryScope;
 }): { routes: ResolvedRepositoryRoute[]; diagnostics: ContextDiagnostic[]; blocked: string[]; unavailable: string[]; proposals: Array<{ candidate_repo: string; from_repo: string; reason: string }> } {
   const diagnostics: ContextDiagnostic[] = [];
@@ -29,17 +30,21 @@ export function resolveRepositoryRoutes(input: {
   const registered = new Map<string, any>((input.project?.workspace?.repos ?? []).map((repo: any) => [repo.id, repo]));
   const routes: ResolvedRepositoryRoute[] = [];
   for (const repoId of requested) {
-    if (repoId === controlRepoId) {
-      routes.push({ repoId, root: canonicalDirectory(input.controlRoot, repoId), placement: "target-repo", indexRelativePath: `.${input.namespace}-project/knowledge/index.md`, relationships: [] });
-      continue;
-    }
+    const isControlRepo = repoId === controlRepoId;
     const repo = registered.get(repoId);
-    if (!repo || repo.enabled === false) {
+    if (!isControlRepo && (!repo || repo.enabled === false)) {
       blocked.push(repoId);
       diagnostics.push({ state: "blocked", repo_id: repoId, reasons: [repo ? "repository is disabled" : "repository is outside the registered workspace"] });
       continue;
     }
-    const configuredPath = input.local?.repo_connections?.[repoId]?.path;
+    const runtimeWorktree = Array.isArray(input.taskRuntime?.worktrees)
+      ? input.taskRuntime.worktrees.find((entry: any) => entry?.repo_id === repoId)
+      : undefined;
+    if (isControlRepo && !runtimeWorktree) {
+      routes.push({ repoId, root: canonicalDirectory(input.controlRoot, repoId), placement: "target-repo", indexRelativePath: `.${input.namespace}-project/knowledge/index.md`, relationships: [] });
+      continue;
+    }
+    const configuredPath = runtimeWorktree?.path ?? input.local?.repo_connections?.[repoId]?.path;
     if (!configuredPath) {
       unavailable.push(repoId);
       diagnostics.push({ state: "unavailable", repo_id: repoId, reasons: ["machine-local repository binding is missing"] });
@@ -48,13 +53,19 @@ export function resolveRepositoryRoutes(input: {
     let root: string;
     try {
       root = canonicalDirectory(path.resolve(input.controlRoot, configuredPath), repoId, true);
+      if (runtimeWorktree?.branch) {
+        const branch = spawnSync("git", ["-C", root, "symbolic-ref", "--quiet", "--short", "HEAD"], { encoding: "utf8", shell: false, timeout: 10_000 });
+        if (branch.status !== 0 || branch.stdout.trim() !== runtimeWorktree.branch) {
+          throw new CliError(`Repository "${repoId}" isolated worktree is not on recorded branch "${runtimeWorktree.branch}".`);
+        }
+      }
     } catch (error) {
       unavailable.push(repoId);
       diagnostics.push({ state: "unavailable", repo_id: repoId, reasons: [error instanceof Error ? error.message : String(error)] });
       continue;
     }
-    const placement = normalizeKnowledgePlacementPolicy(repo.knowledge?.placement_policy);
-    const relationships = Array.isArray(repo.relationships) ? repo.relationships : [];
+    const placement = isControlRepo ? "target-repo" : normalizeKnowledgePlacementPolicy(repo.knowledge?.placement_policy);
+    const relationships = isControlRepo ? [] : Array.isArray(repo.relationships) ? repo.relationships : [];
     routes.push({ repoId, root, placement, indexRelativePath: `.${input.namespace}-project/knowledge/index.md`, relationships });
     for (const relationship of relationships) {
       if (relationship?.status !== "approved" || requested.includes(relationship.repo_id)) continue;
