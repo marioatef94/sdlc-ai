@@ -198,6 +198,7 @@ describe("generated documentation", () => {
     expect(strategy).not.toContain("<code>poimen init --here");
     expect(strategy).toContain("poimen config --context-strategy knowledge-aware");
     expect(strategy).toContain("poimen config --context-strategy cost-optimized");
+    expect(strategy.match(/class="command-prompt"/g)).toHaveLength(4);
     expect(strategy).toContain("Controls how much optional project knowledge Poimen loads during lifecycle work.");
     expect(strategy).toContain("project.yaml</code> → <code>context.mode");
     expect(strategy).toContain("Neither strategy weakens mandatory guardrails");

@@ -1153,7 +1153,7 @@ function contextStrategySection() {
     "poimen config --context-strategy knowledge-aware",
     "poimen config --context-strategy cost-optimized",
   ];
-  const commandRows = commands.map((command) => `<div class="code-row"><code>${escapeHtml(command)}</code>${copyButton(command)}</div>`).join("");
+  const commandRows = commands.map((command) => commandRow(command)).join("");
   const prompt = `<pre>Context strategy
 
 Controls how much optional project knowledge Poimen loads during lifecycle work.
