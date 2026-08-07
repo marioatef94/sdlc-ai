@@ -8,12 +8,17 @@ load: on-demand
 
 # Config command
 
-`poimen config` with no edit options displays the current configuration as workspace,
+`poimen config` is a read-only dashboard and displays the current configuration as workspace,
 AI-coding-agent, model-mapping, registered-repo, and integration tables. Saved display
 names are rendered verbatim. It presents current state before these management areas:
 Workspace, AI coding agents, Model mappings, Repos, Integrations, and Verification.
 
-Edits use the same setup-owned journey:
+`poimen config validate` checks persisted tracked/local configuration and references
+without writing and supports deterministic `--json` output. Focused top-level `agent`,
+`repo`, `integration`, `model`, and `profile` groups own post-setup changes. Existing beta
+flags remain compatibility aliases routed through the same underlying services.
+
+Edits use the same safe journey and confirmation defaults to No:
 
 ```text
 collect -> validate -> review -> confirm -> apply -> validate
@@ -27,10 +32,10 @@ file-change tables. The complete preview must be confirmed before either the tra
 registry or machine-local binding is written.
 
 Repo management appends to the existing configuration. It does not replace existing
-registrations or introduce another CLI command.
+registrations. The focused repository group is the primary public surface.
 
 `poimen config --integration` remains a backward-compatible route to intent-first
-integration management. `poimen integration list|add|remove|status` is the preferred
+integration management. `poimen integration list|add|enable|disable|remove|status` is the preferred
 surface. Catalog listing and status read stored declarative intent/readiness only and
 never execute native MCP discovery. Native configuration, authentication, discovery,
 verification, and diagnostics belong to the invoked AI coding agent.

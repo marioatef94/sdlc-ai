@@ -1228,3 +1228,36 @@ approval cannot rewrite an unexecuted automated check as passed.
 `src/commands/knowledge-command.ts`, `src/cli.ts`, `framework/workflows/init.md`,
 `framework/workflows/knowledge-approve.md`, `framework/onboarding/init-command.md`,
 `framework/conformance/init.md`, `scripts/package-smoke.mjs`.
+
+## D-050 — Post-setup configuration management
+
+```yaml
+id: D-050
+category: configuration-management
+type: behavioral
+status: accepted
+date: 2026-08-07
+implementation_status: implemented
+```
+
+**Context:** Users need to change Poimen configuration after first-time setup without
+rerunning onboarding or starting a lifecycle phase.
+
+**Decision:** `poimen setup` owns first-time onboarding. `poimen config` is the
+read-only configuration dashboard, with `poimen config validate` for integrity checks.
+Focused top-level resource groups manage agents, registered repositories, integrations,
+machine-local model mappings, and technology profiles.
+
+Tracked Poimen intent, machine-local state, and coding-agent-native configuration remain
+separate. Removing a Poimen integration, repository registration, or coding agent never
+silently deletes user-owned native configuration or source repositories. Every mutation
+follows collect → validate → review → confirm → atomic apply → persisted-state
+validation.
+
+Public documentation includes a separate “Manage Poimen after setup” section generated
+from executable command and native-workflow contracts.
+
+**Consequences:** Post-setup management becomes discoverable and consistent.
+Compatibility aliases are maintained during the beta migration. Native MCP changes
+remain adapter-specific and separately approved. Documentation and executable commands
+require consistency validation.

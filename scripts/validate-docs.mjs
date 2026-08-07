@@ -23,7 +23,7 @@ if (fs.readFileSync(generatedDataFile, "utf8") !== expectedJson) throw new Error
 if (html !== expectedHtml) throw new Error("docs/index.html is stale or was edited manually.");
 
 const sectionOrder = [
-  "overview", "installation", "setup-journey", "initialize-repo-knowledge", "init-outputs", "goal",
+  "overview", "installation", "setup-journey", "manage-after-setup", "initialize-repo-knowledge", "init-outputs", "goal",
   "lifecycle", "branch-provisioning", "why-poimen", "cli-reference", "context-strategy", "workspaces", "knowledge-placement", "profiles-roles", "skills-guardrails",
   "workers", "integrations", "state-boundaries", "security", "configuration-files", "vocabulary",
   "supported-agents", "troubleshooting",
@@ -38,7 +38,7 @@ if (JSON.stringify(actualNav) !== JSON.stringify(sectionOrder)) throw new Error(
 if (JSON.stringify(actualNavGroups) !== JSON.stringify(["welcome", "get-started", "delivery-lifecycle", "framework", "governance", "reference"])) throw new Error("Sidebar documentation groups are invalid.");
 const getStartedStart = nav.indexOf('data-nav-group="get-started"');
 const getStarted = nav.slice(getStartedStart, nav.indexOf("</section>", getStartedStart));
-if (JSON.stringify([...getStarted.matchAll(/href="#([^"]+)"/g)].map((match) => match[1])) !== JSON.stringify(["installation", "setup-journey"])) throw new Error("Get Started must contain only Installation and Poimen Setup.");
+if (JSON.stringify([...getStarted.matchAll(/href="#([^"]+)"/g)].map((match) => match[1])) !== JSON.stringify(["installation", "setup-journey", "manage-after-setup"])) throw new Error("Get Started must contain Installation, setup, and post-setup management.");
 
 for (const required of [
   "<main id=\"main-content\"", "<nav class=\"left-nav\"", "<aside class=\"right-toc\"",

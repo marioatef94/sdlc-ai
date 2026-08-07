@@ -14,12 +14,12 @@ import { interactiveConfirm, yesNoPrompt } from "../../src/ui/confirmation.js";
 describe("CLI yes/no confirmations", () => {
   beforeEach(() => confirmMock.mockClear());
 
-  it("uses Yes as the default so Inquirer renders the (Y/n) hint", async () => {
+  it("uses No as the default for explicit mutation approval", async () => {
     await yesNoPrompt("Apply these changes");
 
     expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
       message: "Apply these changes?",
-      default: true,
+      default: false,
     }));
   });
 
@@ -35,7 +35,6 @@ describe("CLI yes/no confirmations", () => {
     const srcRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "src");
     const sharedConfirmation = path.join(srcRoot, "ui", "confirmation.ts");
     const directImports: string[] = [];
-    const legacyHints: string[] = [];
 
     const walk = (directory: string): void => {
       for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
@@ -49,12 +48,10 @@ describe("CLI yes/no confirmations", () => {
         if (fullPath !== sharedConfirmation && /import\s*\{[^}]*\bconfirm\b[^}]*\}\s*from\s*["']@inquirer\/prompts["']/.test(source)) {
           directImports.push(fullPath);
         }
-        if (source.includes("[y/N]")) legacyHints.push(fullPath);
       }
     };
 
     walk(srcRoot);
     expect(directImports).toEqual([]);
-    expect(legacyHints).toEqual([]);
   });
 });

@@ -34,7 +34,7 @@ export function renderPortableSkill(ctx: FrameworkContext, ns: NamespaceContext,
         `Codex: $${skillName} [--mode <manual|auto>] [--repo <repo-id> ...] ["<request>" | --file <path>]`,
         `Slash-command agents: /${skillName} [--mode <manual|auto>] [--repo <repo-id> ...] ["<request>" | --file <path>]`,
       ]
-    : workflowId === "add-skill" || workflowId === "add-guardrail"
+    : ["add-skill", "add-guardrail", "add-role", "add-profile"].includes(workflowId)
       ? [
           `Codex: $${skillName} ${MAINTENANCE_ARGUMENT_HINT}`,
           `Slash-command agents: /${skillName} ${MAINTENANCE_ARGUMENT_HINT}`,

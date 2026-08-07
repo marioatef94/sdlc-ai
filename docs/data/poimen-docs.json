@@ -112,7 +112,7 @@
       "command": "poimen config",
       "declaration": "config",
       "syntax": "poimen config",
-      "description": "View or change Poimen configuration",
+      "description": "Read-only configuration dashboard (legacy mutation flags remain aliases)",
       "options": [
         {
           "flags": "--agent <agent-id>",
@@ -217,6 +217,255 @@
       ],
       "nextAction": "Use the focused repo and integration commands for routine resource management.",
       "exampleOutput": "Example output — no command was executed.\nConfiguration dashboard or reviewed mutation plan."
+    },
+    {
+      "id": "poimen config validate",
+      "command": "poimen config validate",
+      "declaration": "validate",
+      "syntax": "poimen config validate",
+      "description": "Validate persisted tracked and machine-local configuration without writing",
+      "options": [
+        {
+          "flags": "--json",
+          "description": "emit deterministic machine-readable output",
+          "default": false,
+          "repeatable": false
+        }
+      ],
+      "source": "src/cli.ts",
+      "purpose": "Validate persisted tracked and machine-local configuration without writing",
+      "preconditions": [
+        "Poimen must be configured unless this is a command-group help request."
+      ],
+      "writes": [
+        "None."
+      ],
+      "nonActions": [
+        "Never writes credentials, starts a lifecycle phase, or modifies registered source repositories."
+      ],
+      "confirmation": "None.",
+      "output": "Human-readable command output; --json is available where declared in executable options.",
+      "examples": [
+        "poimen config validate"
+      ],
+      "errors": [
+        "Invalid identifiers, unavailable prerequisites, or persisted-state validation failures stop before writes."
+      ],
+      "nextAction": "Run poimen config validate after a mutation, or use the corresponding status/list command.",
+      "exampleOutput": "Example output — no command was executed.\nHuman-readable command output; --json is available where declared in executable options."
+    },
+    {
+      "id": "poimen agent",
+      "command": "poimen agent",
+      "declaration": "agent",
+      "syntax": "poimen agent",
+      "description": "Manage enabled AI coding agents",
+      "options": [],
+      "source": "src/cli.ts",
+      "purpose": "Manage enabled AI coding agents",
+      "preconditions": [
+        "Poimen must be configured unless this is a command-group help request."
+      ],
+      "writes": [
+        "Only the reviewed tracked or machine-local Poimen state declared by this resource."
+      ],
+      "nonActions": [
+        "Never writes credentials, starts a lifecycle phase, or modifies registered source repositories."
+      ],
+      "confirmation": "None.",
+      "output": "Human-readable command output; --json is available where declared in executable options.",
+      "examples": [
+        "poimen agent"
+      ],
+      "errors": [
+        "Invalid identifiers, unavailable prerequisites, or persisted-state validation failures stop before writes."
+      ],
+      "nextAction": "Run poimen config validate after a mutation, or use the corresponding status/list command.",
+      "exampleOutput": "Example output — no command was executed.\nHuman-readable command output; --json is available where declared in executable options."
+    },
+    {
+      "id": "poimen agent list",
+      "command": "poimen agent list",
+      "declaration": "list",
+      "syntax": "poimen agent list",
+      "description": "List catalog and enabled coding agents",
+      "options": [],
+      "source": "src/cli.ts",
+      "purpose": "List catalog and enabled coding agents",
+      "preconditions": [
+        "Poimen must be configured unless this is a command-group help request."
+      ],
+      "writes": [
+        "None."
+      ],
+      "nonActions": [
+        "Never writes credentials, starts a lifecycle phase, or modifies registered source repositories."
+      ],
+      "confirmation": "None.",
+      "output": "Human-readable command output; --json is available where declared in executable options.",
+      "examples": [
+        "poimen agent list"
+      ],
+      "errors": [
+        "Invalid identifiers, unavailable prerequisites, or persisted-state validation failures stop before writes."
+      ],
+      "nextAction": "Run poimen config validate after a mutation, or use the corresponding status/list command.",
+      "exampleOutput": "Example output — no command was executed.\nHuman-readable command output; --json is available where declared in executable options."
+    },
+    {
+      "id": "poimen agent add",
+      "command": "poimen agent add",
+      "declaration": "add",
+      "syntax": "poimen agent add <agent-id>",
+      "description": "Enable and materialize a coding agent",
+      "options": [
+        {
+          "flags": "--dry-run",
+          "description": "preview changes without writing",
+          "default": false,
+          "repeatable": false
+        },
+        {
+          "flags": "--yes",
+          "description": "approve the reviewed change",
+          "default": false,
+          "repeatable": false
+        }
+      ],
+      "source": "src/cli.ts",
+      "purpose": "Enable and materialize a coding agent",
+      "preconditions": [
+        "Poimen must be configured unless this is a command-group help request."
+      ],
+      "writes": [
+        "Only the reviewed tracked or machine-local Poimen state declared by this resource."
+      ],
+      "nonActions": [
+        "Never writes credentials, starts a lifecycle phase, or modifies registered source repositories."
+      ],
+      "confirmation": "Explicit approval is required and defaults to No; --yes approves the reviewed change.",
+      "output": "Human-readable command output; --json is available where declared in executable options.",
+      "examples": [
+        "poimen agent add"
+      ],
+      "errors": [
+        "Invalid identifiers, unavailable prerequisites, or persisted-state validation failures stop before writes."
+      ],
+      "nextAction": "Run poimen config validate after a mutation, or use the corresponding status/list command.",
+      "exampleOutput": "Example output — no command was executed.\nHuman-readable command output; --json is available where declared in executable options."
+    },
+    {
+      "id": "poimen agent remove",
+      "command": "poimen agent remove",
+      "declaration": "remove",
+      "syntax": "poimen agent remove <agent-id>",
+      "description": "Remove Poimen's agent selection; preserve native user configuration",
+      "options": [
+        {
+          "flags": "--dry-run",
+          "description": "preview changes without writing",
+          "default": false,
+          "repeatable": false
+        },
+        {
+          "flags": "--yes",
+          "description": "approve the reviewed removal",
+          "default": false,
+          "repeatable": false
+        }
+      ],
+      "source": "src/cli.ts",
+      "purpose": "Remove Poimen's agent selection; preserve native user configuration",
+      "preconditions": [
+        "Poimen must be configured unless this is a command-group help request."
+      ],
+      "writes": [
+        "Only the reviewed tracked or machine-local Poimen state declared by this resource."
+      ],
+      "nonActions": [
+        "Never writes credentials, starts a lifecycle phase, or modifies registered source repositories."
+      ],
+      "confirmation": "Explicit approval is required and defaults to No; --yes approves the reviewed change.",
+      "output": "Human-readable command output; --json is available where declared in executable options.",
+      "examples": [
+        "poimen agent remove"
+      ],
+      "errors": [
+        "Invalid identifiers, unavailable prerequisites, or persisted-state validation failures stop before writes."
+      ],
+      "nextAction": "Run poimen config validate after a mutation, or use the corresponding status/list command.",
+      "exampleOutput": "Example output — no command was executed.\nHuman-readable command output; --json is available where declared in executable options."
+    },
+    {
+      "id": "poimen agent status",
+      "command": "poimen agent status",
+      "declaration": "status",
+      "syntax": "poimen agent status [agent-id]",
+      "description": "Show specification, materialization, availability, and verification state",
+      "options": [],
+      "source": "src/cli.ts",
+      "purpose": "Show specification, materialization, availability, and verification state",
+      "preconditions": [
+        "Poimen must be configured unless this is a command-group help request."
+      ],
+      "writes": [
+        "None."
+      ],
+      "nonActions": [
+        "Never writes credentials, starts a lifecycle phase, or modifies registered source repositories."
+      ],
+      "confirmation": "None.",
+      "output": "Human-readable command output; --json is available where declared in executable options.",
+      "examples": [
+        "poimen agent status"
+      ],
+      "errors": [
+        "Invalid identifiers, unavailable prerequisites, or persisted-state validation failures stop before writes."
+      ],
+      "nextAction": "Run poimen config validate after a mutation, or use the corresponding status/list command.",
+      "exampleOutput": "Example output — no command was executed.\nHuman-readable command output; --json is available where declared in executable options."
+    },
+    {
+      "id": "poimen agent verify",
+      "command": "poimen agent verify",
+      "declaration": "verify",
+      "syntax": "poimen agent verify [agent-id]",
+      "description": "Run adapter-defined local runtime verification",
+      "options": [
+        {
+          "flags": "--dry-run",
+          "description": "preview the readiness write",
+          "default": false,
+          "repeatable": false
+        },
+        {
+          "flags": "--yes",
+          "description": "approve the reviewed readiness write",
+          "default": false,
+          "repeatable": false
+        }
+      ],
+      "source": "src/cli.ts",
+      "purpose": "Run adapter-defined local runtime verification",
+      "preconditions": [
+        "Poimen must be configured unless this is a command-group help request."
+      ],
+      "writes": [
+        "None."
+      ],
+      "nonActions": [
+        "Never writes credentials, starts a lifecycle phase, or modifies registered source repositories."
+      ],
+      "confirmation": "None.",
+      "output": "Human-readable command output; --json is available where declared in executable options.",
+      "examples": [
+        "poimen agent verify"
+      ],
+      "errors": [
+        "Invalid identifiers, unavailable prerequisites, or persisted-state validation failures stop before writes."
+      ],
+      "nextAction": "Run poimen config validate after a mutation, or use the corresponding status/list command.",
+      "exampleOutput": "Example output — no command was executed.\nHuman-readable command output; --json is available where declared in executable options."
     },
     {
       "id": "poimen knowledge",
@@ -541,8 +790,33 @@
       "command": "poimen repo update",
       "declaration": "update",
       "syntax": "poimen repo update <repo-id>",
-      "description": "Update tracked policy for one registered repo",
+      "description": "Update tracked policy or the machine-local binding for one registered repo",
       "options": [
+        {
+          "flags": "--display-name <name>",
+          "description": "tracked display name",
+          "repeatable": false
+        },
+        {
+          "flags": "--repo-type <type>",
+          "description": "tracked repository type",
+          "repeatable": false
+        },
+        {
+          "flags": "--base-branch <branch>",
+          "description": "tracked base branch for local task branches",
+          "repeatable": false
+        },
+        {
+          "flags": "--knowledge-placement <policy>",
+          "description": "target-repo or reference-only",
+          "repeatable": false
+        },
+        {
+          "flags": "--path <path>",
+          "description": "machine-local path binding",
+          "repeatable": false
+        },
         {
           "flags": "--dry-run",
           "description": "preview changes without writing",
@@ -582,6 +856,132 @@
       ],
       "nextAction": "Run Requirements when ready to provision local task branches.",
       "exampleOutput": "Example output — no command was executed.\nA concise base-branch preview and apply result."
+    },
+    {
+      "id": "poimen repo enable",
+      "command": "poimen repo enable",
+      "declaration": "enable",
+      "syntax": "poimen repo enable <repo-id>",
+      "description": "Enable a registered workspace repository",
+      "options": [
+        {
+          "flags": "--dry-run",
+          "description": "preview changes without writing",
+          "default": false,
+          "repeatable": false
+        },
+        {
+          "flags": "--yes",
+          "description": "approve the reviewed change",
+          "default": false,
+          "repeatable": false
+        }
+      ],
+      "source": "src/cli.ts",
+      "purpose": "Enable a registered workspace repository",
+      "preconditions": [
+        "Poimen must be configured unless this is a command-group help request."
+      ],
+      "writes": [
+        "Only the reviewed tracked or machine-local Poimen state declared by this resource."
+      ],
+      "nonActions": [
+        "Never writes credentials, starts a lifecycle phase, or modifies registered source repositories."
+      ],
+      "confirmation": "Explicit approval is required and defaults to No; --yes approves the reviewed change.",
+      "output": "Human-readable command output; --json is available where declared in executable options.",
+      "examples": [
+        "poimen repo enable"
+      ],
+      "errors": [
+        "Invalid identifiers, unavailable prerequisites, or persisted-state validation failures stop before writes."
+      ],
+      "nextAction": "Run poimen config validate after a mutation, or use the corresponding status/list command.",
+      "exampleOutput": "Example output — no command was executed.\nHuman-readable command output; --json is available where declared in executable options."
+    },
+    {
+      "id": "poimen repo disable",
+      "command": "poimen repo disable",
+      "declaration": "disable",
+      "syntax": "poimen repo disable <repo-id>",
+      "description": "Disable a registered workspace repository",
+      "options": [
+        {
+          "flags": "--dry-run",
+          "description": "preview changes without writing",
+          "default": false,
+          "repeatable": false
+        },
+        {
+          "flags": "--yes",
+          "description": "approve the reviewed change",
+          "default": false,
+          "repeatable": false
+        }
+      ],
+      "source": "src/cli.ts",
+      "purpose": "Disable a registered workspace repository",
+      "preconditions": [
+        "Poimen must be configured unless this is a command-group help request."
+      ],
+      "writes": [
+        "Only the reviewed tracked or machine-local Poimen state declared by this resource."
+      ],
+      "nonActions": [
+        "Never writes credentials, starts a lifecycle phase, or modifies registered source repositories."
+      ],
+      "confirmation": "Explicit approval is required and defaults to No; --yes approves the reviewed change.",
+      "output": "Human-readable command output; --json is available where declared in executable options.",
+      "examples": [
+        "poimen repo disable"
+      ],
+      "errors": [
+        "Invalid identifiers, unavailable prerequisites, or persisted-state validation failures stop before writes."
+      ],
+      "nextAction": "Run poimen config validate after a mutation, or use the corresponding status/list command.",
+      "exampleOutput": "Example output — no command was executed.\nHuman-readable command output; --json is available where declared in executable options."
+    },
+    {
+      "id": "poimen repo remove",
+      "command": "poimen repo remove",
+      "declaration": "remove",
+      "syntax": "poimen repo remove <repo-id>",
+      "description": "Remove only Poimen registration and local binding",
+      "options": [
+        {
+          "flags": "--dry-run",
+          "description": "preview changes without writing",
+          "default": false,
+          "repeatable": false
+        },
+        {
+          "flags": "--yes",
+          "description": "approve the reviewed removal",
+          "default": false,
+          "repeatable": false
+        }
+      ],
+      "source": "src/cli.ts",
+      "purpose": "Remove only Poimen registration and local binding",
+      "preconditions": [
+        "Poimen must be configured unless this is a command-group help request."
+      ],
+      "writes": [
+        "Only the reviewed tracked or machine-local Poimen state declared by this resource."
+      ],
+      "nonActions": [
+        "Never writes credentials, starts a lifecycle phase, or modifies registered source repositories."
+      ],
+      "confirmation": "Explicit approval is required and defaults to No; --yes approves the reviewed change.",
+      "output": "Human-readable command output; --json is available where declared in executable options.",
+      "examples": [
+        "poimen repo remove"
+      ],
+      "errors": [
+        "Invalid identifiers, unavailable prerequisites, or persisted-state validation failures stop before writes."
+      ],
+      "nextAction": "Run poimen config validate after a mutation, or use the corresponding status/list command.",
+      "exampleOutput": "Example output — no command was executed.\nHuman-readable command output; --json is available where declared in executable options."
     },
     {
       "id": "poimen integration",
@@ -654,7 +1054,7 @@
       "id": "poimen integration add",
       "command": "poimen integration add",
       "declaration": "add",
-      "syntax": "poimen integration add",
+      "syntax": "poimen integration add [integration-id]",
       "description": "Select project integration intent; native setup remains pending",
       "options": [
         {
@@ -773,6 +1173,403 @@
       ],
       "nextAction": "Use the enabled agent's native Poimen config workflow for pending or stale items.",
       "exampleOutput": "Example output — no command was executed.\nStored readiness and the correct adapter-native next command."
+    },
+    {
+      "id": "poimen integration enable",
+      "command": "poimen integration enable",
+      "declaration": "enable",
+      "syntax": "poimen integration enable <integration-id>",
+      "description": "Enable existing Poimen integration intent",
+      "options": [
+        {
+          "flags": "--dry-run",
+          "description": "preview changes without writing",
+          "default": false,
+          "repeatable": false
+        },
+        {
+          "flags": "--yes",
+          "description": "approve the reviewed change",
+          "default": false,
+          "repeatable": false
+        }
+      ],
+      "source": "src/cli.ts",
+      "purpose": "Enable existing Poimen integration intent",
+      "preconditions": [
+        "Poimen must be configured unless this is a command-group help request."
+      ],
+      "writes": [
+        "Only the reviewed tracked or machine-local Poimen state declared by this resource."
+      ],
+      "nonActions": [
+        "Never writes credentials, starts a lifecycle phase, or modifies registered source repositories."
+      ],
+      "confirmation": "Explicit approval is required and defaults to No; --yes approves the reviewed change.",
+      "output": "Human-readable command output; --json is available where declared in executable options.",
+      "examples": [
+        "poimen integration enable"
+      ],
+      "errors": [
+        "Invalid identifiers, unavailable prerequisites, or persisted-state validation failures stop before writes."
+      ],
+      "nextAction": "Run poimen config validate after a mutation, or use the corresponding status/list command.",
+      "exampleOutput": "Example output — no command was executed.\nHuman-readable command output; --json is available where declared in executable options."
+    },
+    {
+      "id": "poimen integration disable",
+      "command": "poimen integration disable",
+      "declaration": "disable",
+      "syntax": "poimen integration disable <integration-id>",
+      "description": "Disable existing Poimen integration intent",
+      "options": [
+        {
+          "flags": "--dry-run",
+          "description": "preview changes without writing",
+          "default": false,
+          "repeatable": false
+        },
+        {
+          "flags": "--yes",
+          "description": "approve the reviewed change",
+          "default": false,
+          "repeatable": false
+        }
+      ],
+      "source": "src/cli.ts",
+      "purpose": "Disable existing Poimen integration intent",
+      "preconditions": [
+        "Poimen must be configured unless this is a command-group help request."
+      ],
+      "writes": [
+        "Only the reviewed tracked or machine-local Poimen state declared by this resource."
+      ],
+      "nonActions": [
+        "Never writes credentials, starts a lifecycle phase, or modifies registered source repositories."
+      ],
+      "confirmation": "Explicit approval is required and defaults to No; --yes approves the reviewed change.",
+      "output": "Human-readable command output; --json is available where declared in executable options.",
+      "examples": [
+        "poimen integration disable"
+      ],
+      "errors": [
+        "Invalid identifiers, unavailable prerequisites, or persisted-state validation failures stop before writes."
+      ],
+      "nextAction": "Run poimen config validate after a mutation, or use the corresponding status/list command.",
+      "exampleOutput": "Example output — no command was executed.\nHuman-readable command output; --json is available where declared in executable options."
+    },
+    {
+      "id": "poimen model",
+      "command": "poimen model",
+      "declaration": "model",
+      "syntax": "poimen model",
+      "description": "Manage machine-local model mappings",
+      "options": [],
+      "source": "src/cli.ts",
+      "purpose": "Manage machine-local model mappings",
+      "preconditions": [
+        "Poimen must be configured unless this is a command-group help request."
+      ],
+      "writes": [
+        "Only the reviewed tracked or machine-local Poimen state declared by this resource."
+      ],
+      "nonActions": [
+        "Never writes credentials, starts a lifecycle phase, or modifies registered source repositories."
+      ],
+      "confirmation": "None.",
+      "output": "Human-readable command output; --json is available where declared in executable options.",
+      "examples": [
+        "poimen model"
+      ],
+      "errors": [
+        "Invalid identifiers, unavailable prerequisites, or persisted-state validation failures stop before writes."
+      ],
+      "nextAction": "Run poimen config validate after a mutation, or use the corresponding status/list command.",
+      "exampleOutput": "Example output — no command was executed.\nHuman-readable command output; --json is available where declared in executable options."
+    },
+    {
+      "id": "poimen model list",
+      "command": "poimen model list",
+      "declaration": "list",
+      "syntax": "poimen model list",
+      "description": "List mappings and evidence state",
+      "options": [],
+      "source": "src/cli.ts",
+      "purpose": "List mappings and evidence state",
+      "preconditions": [
+        "Poimen must be configured unless this is a command-group help request."
+      ],
+      "writes": [
+        "None."
+      ],
+      "nonActions": [
+        "Never writes credentials, starts a lifecycle phase, or modifies registered source repositories."
+      ],
+      "confirmation": "None.",
+      "output": "Human-readable command output; --json is available where declared in executable options.",
+      "examples": [
+        "poimen model list"
+      ],
+      "errors": [
+        "Invalid identifiers, unavailable prerequisites, or persisted-state validation failures stop before writes."
+      ],
+      "nextAction": "Run poimen config validate after a mutation, or use the corresponding status/list command.",
+      "exampleOutput": "Example output — no command was executed.\nHuman-readable command output; --json is available where declared in executable options."
+    },
+    {
+      "id": "poimen model set",
+      "command": "poimen model set",
+      "declaration": "set",
+      "syntax": "poimen model set <agent-id> <capability> <model>",
+      "description": "Set a machine-local capability mapping",
+      "options": [
+        {
+          "flags": "--dry-run",
+          "description": "preview changes without writing",
+          "default": false,
+          "repeatable": false
+        },
+        {
+          "flags": "--yes",
+          "description": "approve the reviewed change",
+          "default": false,
+          "repeatable": false
+        }
+      ],
+      "source": "src/cli.ts",
+      "purpose": "Set a machine-local capability mapping",
+      "preconditions": [
+        "Poimen must be configured unless this is a command-group help request."
+      ],
+      "writes": [
+        "Only the reviewed tracked or machine-local Poimen state declared by this resource."
+      ],
+      "nonActions": [
+        "Never writes credentials, starts a lifecycle phase, or modifies registered source repositories."
+      ],
+      "confirmation": "Explicit approval is required and defaults to No; --yes approves the reviewed change.",
+      "output": "Human-readable command output; --json is available where declared in executable options.",
+      "examples": [
+        "poimen model set"
+      ],
+      "errors": [
+        "Invalid identifiers, unavailable prerequisites, or persisted-state validation failures stop before writes."
+      ],
+      "nextAction": "Run poimen config validate after a mutation, or use the corresponding status/list command.",
+      "exampleOutput": "Example output — no command was executed.\nHuman-readable command output; --json is available where declared in executable options."
+    },
+    {
+      "id": "poimen model remove",
+      "command": "poimen model remove",
+      "declaration": "remove",
+      "syntax": "poimen model remove <agent-id> [capability]",
+      "description": "Remove one or all machine-local mappings for an agent",
+      "options": [
+        {
+          "flags": "--dry-run",
+          "description": "preview changes without writing",
+          "default": false,
+          "repeatable": false
+        },
+        {
+          "flags": "--yes",
+          "description": "approve the reviewed removal",
+          "default": false,
+          "repeatable": false
+        }
+      ],
+      "source": "src/cli.ts",
+      "purpose": "Remove one or all machine-local mappings for an agent",
+      "preconditions": [
+        "Poimen must be configured unless this is a command-group help request."
+      ],
+      "writes": [
+        "Only the reviewed tracked or machine-local Poimen state declared by this resource."
+      ],
+      "nonActions": [
+        "Never writes credentials, starts a lifecycle phase, or modifies registered source repositories."
+      ],
+      "confirmation": "Explicit approval is required and defaults to No; --yes approves the reviewed change.",
+      "output": "Human-readable command output; --json is available where declared in executable options.",
+      "examples": [
+        "poimen model remove"
+      ],
+      "errors": [
+        "Invalid identifiers, unavailable prerequisites, or persisted-state validation failures stop before writes."
+      ],
+      "nextAction": "Run poimen config validate after a mutation, or use the corresponding status/list command.",
+      "exampleOutput": "Example output — no command was executed.\nHuman-readable command output; --json is available where declared in executable options."
+    },
+    {
+      "id": "poimen profile",
+      "command": "poimen profile",
+      "declaration": "profile",
+      "syntax": "poimen profile",
+      "description": "Inspect and activate technology profiles",
+      "options": [],
+      "source": "src/cli.ts",
+      "purpose": "Inspect and activate technology profiles",
+      "preconditions": [
+        "Poimen must be configured unless this is a command-group help request."
+      ],
+      "writes": [
+        "Only the reviewed tracked or machine-local Poimen state declared by this resource."
+      ],
+      "nonActions": [
+        "Never writes credentials, starts a lifecycle phase, or modifies registered source repositories."
+      ],
+      "confirmation": "None.",
+      "output": "Human-readable command output; --json is available where declared in executable options.",
+      "examples": [
+        "poimen profile"
+      ],
+      "errors": [
+        "Invalid identifiers, unavailable prerequisites, or persisted-state validation failures stop before writes."
+      ],
+      "nextAction": "Run poimen config validate after a mutation, or use the corresponding status/list command.",
+      "exampleOutput": "Example output — no command was executed.\nHuman-readable command output; --json is available where declared in executable options."
+    },
+    {
+      "id": "poimen profile list",
+      "command": "poimen profile list",
+      "declaration": "list",
+      "syntax": "poimen profile list",
+      "description": "List catalog profiles and activation state",
+      "options": [],
+      "source": "src/cli.ts",
+      "purpose": "List catalog profiles and activation state",
+      "preconditions": [
+        "Poimen must be configured unless this is a command-group help request."
+      ],
+      "writes": [
+        "None."
+      ],
+      "nonActions": [
+        "Never writes credentials, starts a lifecycle phase, or modifies registered source repositories."
+      ],
+      "confirmation": "None.",
+      "output": "Human-readable command output; --json is available where declared in executable options.",
+      "examples": [
+        "poimen profile list"
+      ],
+      "errors": [
+        "Invalid identifiers, unavailable prerequisites, or persisted-state validation failures stop before writes."
+      ],
+      "nextAction": "Run poimen config validate after a mutation, or use the corresponding status/list command.",
+      "exampleOutput": "Example output — no command was executed.\nHuman-readable command output; --json is available where declared in executable options."
+    },
+    {
+      "id": "poimen profile recommend",
+      "command": "poimen profile recommend",
+      "declaration": "recommend",
+      "syntax": "poimen profile recommend",
+      "description": "Read-only evidence-based profile recommendation",
+      "options": [],
+      "source": "src/cli.ts",
+      "purpose": "Read-only evidence-based profile recommendation",
+      "preconditions": [
+        "Poimen must be configured unless this is a command-group help request."
+      ],
+      "writes": [
+        "None."
+      ],
+      "nonActions": [
+        "Never writes credentials, starts a lifecycle phase, or modifies registered source repositories."
+      ],
+      "confirmation": "None.",
+      "output": "Human-readable command output; --json is available where declared in executable options.",
+      "examples": [
+        "poimen profile recommend"
+      ],
+      "errors": [
+        "Invalid identifiers, unavailable prerequisites, or persisted-state validation failures stop before writes."
+      ],
+      "nextAction": "Run poimen config validate after a mutation, or use the corresponding status/list command.",
+      "exampleOutput": "Example output — no command was executed.\nHuman-readable command output; --json is available where declared in executable options."
+    },
+    {
+      "id": "poimen profile enable",
+      "command": "poimen profile enable",
+      "declaration": "enable",
+      "syntax": "poimen profile enable <profile-id>",
+      "description": "Enable tracked profile activation",
+      "options": [
+        {
+          "flags": "--dry-run",
+          "description": "preview changes without writing",
+          "default": false,
+          "repeatable": false
+        },
+        {
+          "flags": "--yes",
+          "description": "approve the reviewed change",
+          "default": false,
+          "repeatable": false
+        }
+      ],
+      "source": "src/cli.ts",
+      "purpose": "Enable tracked profile activation",
+      "preconditions": [
+        "Poimen must be configured unless this is a command-group help request."
+      ],
+      "writes": [
+        "Only the reviewed tracked or machine-local Poimen state declared by this resource."
+      ],
+      "nonActions": [
+        "Never writes credentials, starts a lifecycle phase, or modifies registered source repositories."
+      ],
+      "confirmation": "Explicit approval is required and defaults to No; --yes approves the reviewed change.",
+      "output": "Human-readable command output; --json is available where declared in executable options.",
+      "examples": [
+        "poimen profile enable"
+      ],
+      "errors": [
+        "Invalid identifiers, unavailable prerequisites, or persisted-state validation failures stop before writes."
+      ],
+      "nextAction": "Run poimen config validate after a mutation, or use the corresponding status/list command.",
+      "exampleOutput": "Example output — no command was executed.\nHuman-readable command output; --json is available where declared in executable options."
+    },
+    {
+      "id": "poimen profile disable",
+      "command": "poimen profile disable",
+      "declaration": "disable",
+      "syntax": "poimen profile disable <profile-id>",
+      "description": "Disable tracked profile activation",
+      "options": [
+        {
+          "flags": "--dry-run",
+          "description": "preview changes without writing",
+          "default": false,
+          "repeatable": false
+        },
+        {
+          "flags": "--yes",
+          "description": "approve the reviewed change",
+          "default": false,
+          "repeatable": false
+        }
+      ],
+      "source": "src/cli.ts",
+      "purpose": "Disable tracked profile activation",
+      "preconditions": [
+        "Poimen must be configured unless this is a command-group help request."
+      ],
+      "writes": [
+        "Only the reviewed tracked or machine-local Poimen state declared by this resource."
+      ],
+      "nonActions": [
+        "Never writes credentials, starts a lifecycle phase, or modifies registered source repositories."
+      ],
+      "confirmation": "Explicit approval is required and defaults to No; --yes approves the reviewed change.",
+      "output": "Human-readable command output; --json is available where declared in executable options.",
+      "examples": [
+        "poimen profile disable"
+      ],
+      "errors": [
+        "Invalid identifiers, unavailable prerequisites, or persisted-state validation failures stop before writes."
+      ],
+      "nextAction": "Run poimen config validate after a mutation, or use the corresponding status/list command.",
+      "exampleOutput": "Example output — no command was executed.\nHuman-readable command output; --json is available where declared in executable options."
     }
   ],
   "workflows": [
@@ -1048,6 +1845,48 @@
       "output": "Global owns the approved universal catalog/category change and only materially affected supporting content required by PG-018. Project owns only the relevant tracked project guardrail sections and evidence entries.",
       "stop": "Stop after the maintenance completion report. Never begin or recommend an automatic workflow transition.",
       "source": "framework/workflows/add-guardrail.md"
+    },
+    {
+      "id": "add-profile",
+      "title": "Add Profile",
+      "kind": "maintenance",
+      "phase": null,
+      "invocations": {
+        "claude-code": "/poimen-add-profile",
+        "codex": "$poimen-add-profile"
+      },
+      "purpose": "Create reusable technology or domain guidance and guardrails without activating the profile in a project.",
+      "inputs": "See the workflow contract.",
+      "role": "Not declared.",
+      "workers": "None declared.",
+      "reads": "See the workflow contract.",
+      "writes": "See the workflow contract.",
+      "prohibited": "See the workflow contract.",
+      "approval": "No explicit gate declared.",
+      "output": "Owns only the reviewed profile definition, guidance, guardrails, testing contract, and catalog entry in the selected scope, plus generated Poimen-owned native launchers where supported.",
+      "stop": "Stop after persisted-state validation, cancellation with zero writes, or an actionable validation/conflict report.",
+      "source": "framework/workflows/add-profile.md"
+    },
+    {
+      "id": "add-role",
+      "title": "Add Role",
+      "kind": "maintenance",
+      "phase": null,
+      "invocations": {
+        "claude-code": "/poimen-add-role",
+        "codex": "$poimen-add-role"
+      },
+      "purpose": "Create a reusable behavioral perspective or responsibility contract without treating it as a technology profile or lifecycle phase.",
+      "inputs": "See the workflow contract.",
+      "role": "Not declared.",
+      "workers": "None declared.",
+      "reads": "See the workflow contract.",
+      "writes": "See the workflow contract.",
+      "prohibited": "See the workflow contract.",
+      "approval": "No explicit gate declared.",
+      "output": "Owns only the reviewed role contract and catalog entry in the selected global or project scope, plus generated Poimen-owned native launchers where supported.",
+      "stop": "Stop after persisted-state validation, cancellation with zero writes, or an actionable validation/conflict report.",
+      "source": "framework/workflows/add-role.md"
     },
     {
       "id": "add-skill",
@@ -1583,6 +2422,8 @@
         "testing": "/poimen-testing",
         "review": "/poimen-review",
         "add-guardrail": "/poimen-add-guardrail",
+        "add-profile": "/poimen-add-profile",
+        "add-role": "/poimen-add-role",
         "add-skill": "/poimen-add-skill"
       },
       "source": "framework/adapters/antigravity-cli/adapter.yaml"
@@ -1612,6 +2453,8 @@
         "testing": "/poimen-test",
         "review": "/poimen-review",
         "add-guardrail": "/poimen-add-guardrail",
+        "add-profile": "/poimen-add-profile",
+        "add-role": "/poimen-add-role",
         "add-skill": "/poimen-add-skill"
       },
       "source": "framework/adapters/claude-code/adapter.yaml"
@@ -1641,6 +2484,8 @@
         "testing": "/poimen-testing",
         "review": "/poimen-review",
         "add-guardrail": "/poimen-add-guardrail",
+        "add-profile": "/poimen-add-profile",
+        "add-role": "/poimen-add-role",
         "add-skill": "/poimen-add-skill"
       },
       "source": "framework/adapters/gemini-cli/adapter.yaml"
@@ -1670,6 +2515,8 @@
         "testing": "/poimen-testing",
         "review": "/poimen-review",
         "add-guardrail": "/poimen-add-guardrail",
+        "add-profile": "/poimen-add-profile",
+        "add-role": "/poimen-add-role",
         "add-skill": "/poimen-add-skill"
       },
       "source": "framework/adapters/github-copilot/adapter.yaml"
@@ -1699,6 +2546,8 @@
         "testing": "$poimen-test",
         "review": "$poimen-review",
         "add-guardrail": "$poimen-add-guardrail",
+        "add-profile": "$poimen-add-profile",
+        "add-role": "$poimen-add-role",
         "add-skill": "$poimen-add-skill"
       },
       "source": "framework/adapters/codex/adapter.yaml"
@@ -3074,8 +3923,57 @@
       "id": "Command:poimen config",
       "type": "Command",
       "title": "poimen config",
-      "summary": "View or change Poimen configuration View current configuration or apply deterministic advanced configuration changes.",
+      "summary": "Read-only configuration dashboard (legacy mutation flags remain aliases) View current configuration or apply deterministic advanced configuration changes.",
       "location": "#command-poimen-config"
+    },
+    {
+      "id": "Command:poimen config validate",
+      "type": "Command",
+      "title": "poimen config validate",
+      "summary": "Validate persisted tracked and machine-local configuration without writing Validate persisted tracked and machine-local configuration without writing",
+      "location": "#command-poimen-config-validate"
+    },
+    {
+      "id": "Command:poimen agent",
+      "type": "Command",
+      "title": "poimen agent",
+      "summary": "Manage enabled AI coding agents Manage enabled AI coding agents",
+      "location": "#command-poimen-agent"
+    },
+    {
+      "id": "Command:poimen agent list",
+      "type": "Command",
+      "title": "poimen agent list",
+      "summary": "List catalog and enabled coding agents List catalog and enabled coding agents",
+      "location": "#command-poimen-agent-list"
+    },
+    {
+      "id": "Command:poimen agent add",
+      "type": "Command",
+      "title": "poimen agent add <agent-id>",
+      "summary": "Enable and materialize a coding agent Enable and materialize a coding agent",
+      "location": "#command-poimen-agent-add"
+    },
+    {
+      "id": "Command:poimen agent remove",
+      "type": "Command",
+      "title": "poimen agent remove <agent-id>",
+      "summary": "Remove Poimen's agent selection; preserve native user configuration Remove Poimen's agent selection; preserve native user configuration",
+      "location": "#command-poimen-agent-remove"
+    },
+    {
+      "id": "Command:poimen agent status",
+      "type": "Command",
+      "title": "poimen agent status [agent-id]",
+      "summary": "Show specification, materialization, availability, and verification state Show specification, materialization, availability, and verification state",
+      "location": "#command-poimen-agent-status"
+    },
+    {
+      "id": "Command:poimen agent verify",
+      "type": "Command",
+      "title": "poimen agent verify [agent-id]",
+      "summary": "Run adapter-defined local runtime verification Run adapter-defined local runtime verification",
+      "location": "#command-poimen-agent-verify"
     },
     {
       "id": "Command:poimen knowledge",
@@ -3130,8 +4028,29 @@
       "id": "Command:poimen repo update",
       "type": "Command",
       "title": "poimen repo update <repo-id>",
-      "summary": "Update tracked policy for one registered repo Update the configured local task-branch base for one registered repository.",
+      "summary": "Update tracked policy or the machine-local binding for one registered repo Update the configured local task-branch base for one registered repository.",
       "location": "#command-poimen-repo-update"
+    },
+    {
+      "id": "Command:poimen repo enable",
+      "type": "Command",
+      "title": "poimen repo enable <repo-id>",
+      "summary": "Enable a registered workspace repository Enable a registered workspace repository",
+      "location": "#command-poimen-repo-enable"
+    },
+    {
+      "id": "Command:poimen repo disable",
+      "type": "Command",
+      "title": "poimen repo disable <repo-id>",
+      "summary": "Disable a registered workspace repository Disable a registered workspace repository",
+      "location": "#command-poimen-repo-disable"
+    },
+    {
+      "id": "Command:poimen repo remove",
+      "type": "Command",
+      "title": "poimen repo remove <repo-id>",
+      "summary": "Remove only Poimen registration and local binding Remove only Poimen registration and local binding",
+      "location": "#command-poimen-repo-remove"
     },
     {
       "id": "Command:poimen integration",
@@ -3150,7 +4069,7 @@
     {
       "id": "Command:poimen integration add",
       "type": "Command",
-      "title": "poimen integration add",
+      "title": "poimen integration add [integration-id]",
       "summary": "Select project integration intent; native setup remains pending Select provider intent from the flat catalog and apply restrictive governance defaults.",
       "location": "#command-poimen-integration-add"
     },
@@ -3167,6 +4086,83 @@
       "title": "poimen integration status [integration-id]",
       "summary": "Show stored agent-native readiness without discovery Show selected project intent and non-secret agent-written readiness.",
       "location": "#command-poimen-integration-status"
+    },
+    {
+      "id": "Command:poimen integration enable",
+      "type": "Command",
+      "title": "poimen integration enable <integration-id>",
+      "summary": "Enable existing Poimen integration intent Enable existing Poimen integration intent",
+      "location": "#command-poimen-integration-enable"
+    },
+    {
+      "id": "Command:poimen integration disable",
+      "type": "Command",
+      "title": "poimen integration disable <integration-id>",
+      "summary": "Disable existing Poimen integration intent Disable existing Poimen integration intent",
+      "location": "#command-poimen-integration-disable"
+    },
+    {
+      "id": "Command:poimen model",
+      "type": "Command",
+      "title": "poimen model",
+      "summary": "Manage machine-local model mappings Manage machine-local model mappings",
+      "location": "#command-poimen-model"
+    },
+    {
+      "id": "Command:poimen model list",
+      "type": "Command",
+      "title": "poimen model list",
+      "summary": "List mappings and evidence state List mappings and evidence state",
+      "location": "#command-poimen-model-list"
+    },
+    {
+      "id": "Command:poimen model set",
+      "type": "Command",
+      "title": "poimen model set <agent-id> <capability> <model>",
+      "summary": "Set a machine-local capability mapping Set a machine-local capability mapping",
+      "location": "#command-poimen-model-set"
+    },
+    {
+      "id": "Command:poimen model remove",
+      "type": "Command",
+      "title": "poimen model remove <agent-id> [capability]",
+      "summary": "Remove one or all machine-local mappings for an agent Remove one or all machine-local mappings for an agent",
+      "location": "#command-poimen-model-remove"
+    },
+    {
+      "id": "Command:poimen profile",
+      "type": "Command",
+      "title": "poimen profile",
+      "summary": "Inspect and activate technology profiles Inspect and activate technology profiles",
+      "location": "#command-poimen-profile"
+    },
+    {
+      "id": "Command:poimen profile list",
+      "type": "Command",
+      "title": "poimen profile list",
+      "summary": "List catalog profiles and activation state List catalog profiles and activation state",
+      "location": "#command-poimen-profile-list"
+    },
+    {
+      "id": "Command:poimen profile recommend",
+      "type": "Command",
+      "title": "poimen profile recommend",
+      "summary": "Read-only evidence-based profile recommendation Read-only evidence-based profile recommendation",
+      "location": "#command-poimen-profile-recommend"
+    },
+    {
+      "id": "Command:poimen profile enable",
+      "type": "Command",
+      "title": "poimen profile enable <profile-id>",
+      "summary": "Enable tracked profile activation Enable tracked profile activation",
+      "location": "#command-poimen-profile-enable"
+    },
+    {
+      "id": "Command:poimen profile disable",
+      "type": "Command",
+      "title": "poimen profile disable <profile-id>",
+      "summary": "Disable tracked profile activation Disable tracked profile activation",
+      "location": "#command-poimen-profile-disable"
     },
     {
       "id": "Workflow:config",
@@ -3258,6 +4254,20 @@
       "title": "Add Guardrail",
       "summary": "Create or revise a guardrail with deterministic global-versus-project ownership while preserving restrictive precedence, ID integrity, enforcement honesty, validation, and durable context.",
       "location": "#skills-guardrails"
+    },
+    {
+      "id": "Workflow:add-profile",
+      "type": "Workflow",
+      "title": "Add Profile",
+      "summary": "Create reusable technology or domain guidance and guardrails without activating the profile in a project.",
+      "location": "#workflow-add-profile"
+    },
+    {
+      "id": "Workflow:add-role",
+      "type": "Workflow",
+      "title": "Add Role",
+      "summary": "Create a reusable behavioral perspective or responsibility contract without treating it as a technology profile or lifecycle phase.",
+      "location": "#workflow-add-role"
     },
     {
       "id": "Workflow:add-skill",

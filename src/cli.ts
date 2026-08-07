@@ -12,10 +12,26 @@ import { probeVersion } from "./utils/process-detection.js";
 import { isoNow } from "./utils/timestamps.js";
 import { interactiveIntegrationPrompts } from "./ui/integration-prompts.js";
 import {
+  runAgentListCommand,
+  runAgentRemoveCommand,
+  runAgentStatusCommand,
+  runAgentVerifyCommand,
+  runConfigValidateCommand,
+  runIntegrationAddCommand,
+  runIntegrationRemoveCommand,
+  runIntegrationStateCommand,
+  runModelListCommand,
+  runModelRemoveCommand,
+  runModelSetCommand,
+  runProfileListCommand,
+  runProfileRecommendCommand,
+  runProfileStateCommand,
+  runRepoEditCommand,
   runIntegrationListCommand,
   runIntegrationStatusCommand,
   runRepoListCommand,
-  runRepoUpdateCommand,
+  runRepoRemoveCommand,
+  runRepoStateCommand,
 } from "./commands/resource-commands.js";
 import { runKnowledgeValidateCommand } from "./commands/knowledge-command.js";
 import { runContextResolveCommand } from "./commands/context-command.js";
@@ -60,7 +76,9 @@ program
 program.addHelpText("after", `
 Examples:
   poimen setup
-  poimen config --agent claude-code --yes
+  poimen config
+  poimen config validate
+  poimen agent add claude-code
 `);
 
 program
@@ -88,14 +106,28 @@ repo.command("add")
     }, deps);
   });
 repo.command("update")
-  .description("Update tracked policy for one registered repo")
+  .description("Update tracked policy or the machine-local binding for one registered repo")
   .argument("<repo-id>")
-  .requiredOption("--base-branch <branch>", "base branch for local task branches")
+  .option("--display-name <name>", "tracked display name")
+  .option("--repo-type <type>", "tracked repository type")
+  .option("--base-branch <branch>", "tracked base branch for local task branches")
+  .option("--knowledge-placement <policy>", "target-repo or reference-only")
+  .option("--path <path>", "machine-local path binding")
   .option("--dry-run", "preview changes without writing", false)
   .option("--yes", "approve the reviewed configuration change", false)
-  .action(async (repoId: string, opts: { baseBranch: string; dryRun: boolean; yes: boolean }) => {
-    process.exitCode = await runRepoUpdateCommand(process.cwd(), repoId, opts.baseBranch, opts, deps);
+  .action(async (repoId: string, opts) => {
+    process.exitCode = await runRepoEditCommand(process.cwd(), repoId, { ...opts, placement: opts.knowledgePlacement }, deps);
   });
+repo.command("enable").description("Enable a registered workspace repository").argument("<repo-id>").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed change", false).action(async (id, opts) => { process.exitCode = await runRepoStateCommand(process.cwd(), id, true, opts, deps); });
+repo.command("disable").description("Disable a registered workspace repository").argument("<repo-id>").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed change", false).action(async (id, opts) => { process.exitCode = await runRepoStateCommand(process.cwd(), id, false, opts, deps); });
+repo.command("remove").description("Remove only Poimen registration and local binding").argument("<repo-id>").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed removal", false).action(async (id, opts) => { process.exitCode = await runRepoRemoveCommand(process.cwd(), id, opts, deps); });
+
+const agent = program.command("agent").description("Manage enabled AI coding agents");
+agent.command("list").description("List catalog and enabled coding agents").action(() => { process.exitCode = runAgentListCommand(process.cwd(), deps); });
+agent.command("add").description("Enable and materialize a coding agent").argument("<agent-id>").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed change", false).action(async (id, opts) => { process.exitCode = await runConfigCommand(process.cwd(), { agent: [id], manageRepos: false, integration: false, manageModels: false, dryRun: opts.dryRun, yes: opts.yes }, deps); });
+agent.command("remove").description("Remove Poimen's agent selection; preserve native user configuration").argument("<agent-id>").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed removal", false).action(async (id, opts) => { process.exitCode = await runAgentRemoveCommand(process.cwd(), id, opts, deps); });
+agent.command("status").description("Show specification, materialization, availability, and verification state").argument("[agent-id]").action((id) => { process.exitCode = runAgentStatusCommand(process.cwd(), id, deps); });
+agent.command("verify").description("Run adapter-defined local runtime verification").argument("[agent-id]").option("--dry-run", "preview the readiness write", false).option("--yes", "approve the reviewed readiness write", false).action(async (id, opts) => { process.exitCode = await runAgentVerifyCommand(process.cwd(), id, opts, deps); });
 
 const integration = program.command("integration").description("Manage project integration intent");
 integration.command("list")
@@ -106,9 +138,11 @@ integration.command("list")
   });
 integration.command("add")
   .description("Select project integration intent; native setup remains pending")
+  .argument("[integration-id]")
   .option("--dry-run", "preview changes without writing", false)
   .option("--yes", "approve the reviewed intent changes", false)
-  .action(async (opts: { dryRun: boolean; yes: boolean }) => {
+  .action(async (integrationId: string | undefined, opts: { dryRun: boolean; yes: boolean }) => {
+    if (integrationId) { process.exitCode = await runIntegrationAddCommand(process.cwd(), integrationId, opts, deps); return; }
     process.exitCode = await runConfigCommand(process.cwd(), {
       agent: [], manageRepos: false, integration: true, manageModels: false,
       dryRun: opts.dryRun, yes: opts.yes,
@@ -123,19 +157,7 @@ integration.command("remove")
   .option("--dry-run", "preview changes without writing", false)
   .option("--yes", "approve the reviewed intent removal", false)
   .action(async (integrationId: string, opts: { dryRun: boolean; yes: boolean }) => {
-    process.exitCode = await runConfigCommand(process.cwd(), {
-      agent: [], manageRepos: false, integration: true, manageModels: false,
-      dryRun: opts.dryRun, yes: opts.yes,
-    }, deps, undefined, undefined, {
-      ...interactiveIntegrationPrompts,
-      action: async () => "remove",
-      connection: async (choices) => {
-        if (!choices.some((choice) => choice.value === integrationId)) {
-          throw new CliError(`Unknown or unselected integration "${integrationId}".`);
-        }
-        return integrationId;
-      },
-    });
+    process.exitCode = await runIntegrationRemoveCommand(process.cwd(), integrationId, opts, deps);
   });
 integration.command("status")
   .description("Show stored agent-native readiness without discovery")
@@ -143,10 +165,12 @@ integration.command("status")
   .action((integrationId?: string) => {
     process.exitCode = runIntegrationStatusCommand(process.cwd(), integrationId, deps);
   });
+integration.command("enable").description("Enable existing Poimen integration intent").argument("<integration-id>").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed change", false).action(async (id, opts) => { process.exitCode = await runIntegrationStateCommand(process.cwd(), id, true, opts, deps); });
+integration.command("disable").description("Disable existing Poimen integration intent").argument("<integration-id>").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed change", false).action(async (id, opts) => { process.exitCode = await runIntegrationStateCommand(process.cwd(), id, false, opts, deps); });
 
-program
+const config = program
   .command("config")
-  .description("View or change Poimen configuration")
+  .description("Read-only configuration dashboard (legacy mutation flags remain aliases)")
   .option(
     "--agent <agent-id>",
     "enable an AI coding agent; repeat to enable several",
@@ -185,6 +209,18 @@ program
   }) => {
     process.exitCode = await runConfigCommand(process.cwd(), opts, deps);
   });
+config.command("validate").description("Validate persisted tracked and machine-local configuration without writing").option("--json", "emit deterministic machine-readable output", false).action((opts: { json: boolean }) => { process.exitCode = runConfigValidateCommand(process.cwd(), opts.json, deps); });
+
+const model = program.command("model").description("Manage machine-local model mappings");
+model.command("list").description("List mappings and evidence state").action(() => { process.exitCode = runModelListCommand(process.cwd(), deps); });
+model.command("set").description("Set a machine-local capability mapping").argument("<agent-id>").argument("<capability>").argument("<model>").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed change", false).action(async (agentId, capability, modelId, opts) => { process.exitCode = await runModelSetCommand(process.cwd(), agentId, capability, modelId, opts, deps); });
+model.command("remove").description("Remove one or all machine-local mappings for an agent").argument("<agent-id>").argument("[capability]").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed removal", false).action(async (agentId, capability, opts) => { process.exitCode = await runModelRemoveCommand(process.cwd(), agentId, capability, opts, deps); });
+
+const profile = program.command("profile").description("Inspect and activate technology profiles");
+profile.command("list").description("List catalog profiles and activation state").action(() => { process.exitCode = runProfileListCommand(process.cwd(), deps); });
+profile.command("recommend").description("Read-only evidence-based profile recommendation").action(() => { process.exitCode = runProfileRecommendCommand(process.cwd(), deps); });
+profile.command("enable").description("Enable tracked profile activation").argument("<profile-id>").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed change", false).action(async (id, opts) => { process.exitCode = await runProfileStateCommand(process.cwd(), id, true, opts, deps); });
+profile.command("disable").description("Disable tracked profile activation").argument("<profile-id>").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed change", false).action(async (id, opts) => { process.exitCode = await runProfileStateCommand(process.cwd(), id, false, opts, deps); });
 
 const knowledge = program.command("knowledge").description("Inspect and validate project knowledge");
 knowledge.command("validate")

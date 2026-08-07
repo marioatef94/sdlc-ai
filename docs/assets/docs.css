@@ -1670,6 +1670,45 @@ footer {
   }
 }
 
+.management-categories {
+  display: grid;
+  gap: 2rem;
+  margin-top: 2rem;
+}
+
+.management-category {
+  scroll-margin-top: 7rem;
+}
+
+.management-command-table td:first-child {
+  min-width: 18rem;
+}
+
+.management-command-table td:last-child,
+.management-command-table th:last-child {
+  width: 3.5rem;
+  text-align: center;
+}
+
+.management-command-table .copy-button {
+  margin-inline: auto;
+}
+
+@media (max-width: 720px) {
+  .management-command-table td:first-child {
+    min-width: 0;
+  }
+
+  .management-command-table td:last-child {
+    width: auto;
+    text-align: left;
+  }
+
+  .management-command-table .copy-button {
+    margin-inline: 0;
+  }
+}
+
 @media (max-width: 640px) {
   :root {
     --header-height: 58px;

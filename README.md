@@ -9,6 +9,12 @@ coding agent.
 ```text
 poimen setup
 poimen config
+poimen config validate
+poimen agent list|add|remove|status|verify
+poimen repo list|add|update|enable|disable|remove
+poimen integration list|add|enable|disable|status|remove
+poimen model list|set|remove
+poimen profile list|recommend|enable|disable
 ```
 
 `setup` detects the installed adapter catalog and offers only locally available AI coding
@@ -17,8 +23,11 @@ control-repo identity, registered repos, and optional declarative integration in
 consolidated mutation plan before writing. It does not analyze source code, generate
 business or technical knowledge, store credentials, or start a lifecycle phase.
 
-`config` shows the current configuration when invoked without flags. Configuration edits
-use the same collect, validate, review, confirm, apply, and post-write validation pattern.
+`setup` is first-time onboarding. When valid configuration already exists it stops without
+writing and points to the post-setup resource commands. `config` is the read-only dashboard;
+`config validate` checks persisted tracked and local state without changing it. Legacy
+configuration flags remain compatibility aliases. Focused mutations use the same collect,
+validate, review, explicit confirmation (default No), atomic apply, and post-write validation pattern.
 Mutation previews are grouped by state boundary with file-level detail on demand
 (always printed for `--dry-run` and non-interactive output), and every flow ends with
 the exact recommended next command:
@@ -42,7 +51,7 @@ affect only Poimen project use and never mutate agent-native MCP configuration. 
 are YAML/Markdown only, remain under the
 active project integration directory, and always require manual review.
 
-Clearer command aliases are available:
+Focused post-setup commands are the primary surface:
 
 ```bash
 poimen repo list

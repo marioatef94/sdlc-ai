@@ -15,6 +15,8 @@ const PUBLIC_COMMAND_ORDER = [
   "poimen",
   "poimen setup",
   "poimen config",
+  "poimen config validate",
+  "poimen agent", "poimen agent list", "poimen agent add", "poimen agent remove", "poimen agent status", "poimen agent verify",
   "poimen knowledge",
   "poimen knowledge validate",
   "poimen context",
@@ -23,11 +25,15 @@ const PUBLIC_COMMAND_ORDER = [
   "poimen repo list",
   "poimen repo add",
   "poimen repo update",
+  "poimen repo enable", "poimen repo disable", "poimen repo remove",
   "poimen integration",
   "poimen integration list",
   "poimen integration add",
   "poimen integration remove",
   "poimen integration status",
+  "poimen integration enable", "poimen integration disable",
+  "poimen model", "poimen model list", "poimen model set", "poimen model remove",
+  "poimen profile", "poimen profile list", "poimen profile recommend", "poimen profile enable", "poimen profile disable",
 ];
 
 const COMMAND_GUIDANCE = {
@@ -359,7 +365,17 @@ export function extractCliCommands(root) {
   const normalized = PUBLIC_COMMAND_ORDER.map((id) => {
     const command = byId.get(id);
     if (!command) throw new Error(`Expected public command is missing from src/cli.ts: ${id}`);
-    const guidance = COMMAND_GUIDANCE[id];
+    const guidance = COMMAND_GUIDANCE[id] ?? {
+      purpose: command.description || `Run ${id}.`,
+      preconditions: ["Poimen must be configured unless this is a command-group help request."],
+      writes: [/\b(list|status|verify|validate|recommend)$/.test(id) ? "None." : "Only the reviewed tracked or machine-local Poimen state declared by this resource."],
+      nonActions: ["Never writes credentials, starts a lifecycle phase, or modifies registered source repositories."],
+      confirmation: /\b(add|set|remove|enable|disable|update)$/.test(id) ? "Explicit approval is required and defaults to No; --yes approves the reviewed change." : "None.",
+      output: "Human-readable command output; --json is available where declared in executable options.",
+      examples: [id],
+      errors: ["Invalid identifiers, unavailable prerequisites, or persisted-state validation failures stop before writes."],
+      nextAction: "Run poimen config validate after a mutation, or use the corresponding status/list command.",
+    };
     return {
       ...command,
       ...guidance,
@@ -1088,7 +1104,7 @@ function setupJourneySection(data) {
     ["AI coding agents", "Selects supported agents detected locally.", "Only detected and available supported agents are selectable. Multiple agents may be selected and at least one is required.", "Setup does not present unavailable agents as selectable."],
     ["Repos", "Configures the active standalone repo or explicit workspace source-repo registrations.", "A workspace control repo may register source repos explicitly.", "Registration does not scan or initialize source code; a workspace member does not control the registry."],
     ["Integrations", "Records optional project integration intent and restrictive policy.", "Define or select integrations appropriate to the project.", "Native configuration, authentication, and verification remain outside this setup stage."],
-    ["Review and Apply", "Shows the consolidated mutation plan before any write.", "Approval uses selectable Yes/No options and defaults to Yes; review every planned change before proceeding.", "Nothing is written before approval. --dry-run writes nothing, and setup does not analyze source, initialize knowledge, or start the lifecycle."],
+    ["Review and Apply", "Shows the consolidated mutation plan before any write.", "Approval uses selectable Yes/No options and defaults to No; review every planned change before proceeding.", "Nothing is written before approval. --dry-run writes nothing, and setup does not analyze source, initialize knowledge, or start the lifecycle."],
   ];
   return `<section class="doc-section" id="setup-journey"><p class="eyebrow">Setup journey</p><h2>Poimen Setup</h2><p>Setup performs deterministic configuration. It does not analyze source code, generate knowledge, start a lifecycle phase, store credentials, or install or authenticate integrations.</p><div class="setup-simulator-launch"><button class="button primary" type="button" data-setup-simulator-open>Try interactive setup</button><p>Browser-only simulation · No files are written</p></div><div class="setup-steps">${details.map(([title, configures, choices, effect], index) => `<details class="setup-step"><summary><span class="step-number">${String(index + 1).padStart(2, "0")}</span><span>${escapeHtml(title)}</span>${icon("chevron", "summary-icon")}</summary><div class="setup-step-body"><p><strong>Configures:</strong> ${escapeHtml(configures)}</p><p><strong>Choices:</strong> ${escapeHtml(choices)}</p><p><strong>Result and boundaries:</strong> ${escapeHtml(effect)}</p></div></details>`).join("")}</div>${commandRow("poimen setup")}${commandRow("poimen setup --dry-run")}<p class="constraint">The executable remains <code>poimen</code> for every namespace.</p></section>`;
 }
@@ -1138,6 +1154,52 @@ function lifecycleSection(data) {
 
 function branchProvisioningSection() {
   return `<section class="doc-section" id="branch-provisioning"><p class="eyebrow">Local task isolation</p><h2>Requirements creates the task branches</h2><p>A Jira-style ticket such as <code>EXAMPLE-42</code> keeps its exact ID. Documents and free text use a short namespace-prefixed summary such as <code data-namespace-branch="fix-search-icons">poimen-fix-search-icons</code>. Every changing repository receives the same local task branch after the complete multi-repository plan is validated.</p><h3>Uncommitted changes need your decision</h3><p>Uncommitted changes belong to a working tree; they are not safely stored on a branch by themselves. A dirty repository therefore pauses Requirements for one explicit choice per repository—even in Auto Mode. Pressing Enter never selects a default.</p><div class="comparison-grid"><article><h3>Carry the changes</h3><p>Switch the current working directory to the task branch while preserving staged, unstaged, and untracked changes. Git may reject this when the configured base conflicts with the current work.</p></article><article class="recommended"><p class="badge">Recommended for unrelated work</p><h3>Use an isolated worktree</h3><p>Leave the current branch and changes untouched, create the task branch in a Poimen-managed linked worktree, and route every later phase to that same worktree.</p></article><article><h3>Clean manually and retry</h3><p>Make no Git or task-artifact changes. After cleanup, Poimen reruns the complete preflight rather than trusting the earlier status.</p></article></div><h3>Inspecting finished worktrees</h3><p>Use <code>git worktree list</code> to inspect linked worktrees. After the task is finished and the linked worktree is clean, you may remove it manually with <code>git worktree remove &lt;path&gt;</code>. Poimen never automatically removes a worktree that contains changes.</p><p class="constraint">Base branches default to <code>master</code> and may be overridden per repo. Requirements never auto-stashes, commits, resets, cleans, discards, fetches, pulls, pushes, configures tracking, creates a PR, or merges.</p></section>`;
+}
+
+function legacyManagementSection(data) {
+  const primary = data.commands.filter((command) => /^(poimen (config(?: validate)?|agent (?:list|add|remove|status|verify)|repo (?:list|add|update|enable|disable|remove)|integration (?:list|add|enable|disable|status|remove)|model (?:list|set|remove)|profile (?:list|recommend|enable|disable)))$/.test(command.id));
+  const cards = primary.map((command) => commandCard(command).replace(`id="command-${slug(command.id)}"`, `id="manage-command-${slug(command.id)}"`).replace("CLI reference", "Post-setup task")).join("");
+  return `<section class="doc-section" id="manage-after-setup"><p class="eyebrow">Post-setup configuration</p><h2>Manage Poimen after setup</h2><p><code>poimen setup</code> is first-time onboarding. After that, use the read-only dashboard and focused resource commands; none of these commands initializes knowledge or starts a lifecycle phase.</p>
+  <div class="stack">
+  <article><h3>1. Setup versus post-setup configuration</h3><p>Setup creates the initial configuration once. Existing projects are directed to <code>poimen config</code>, <code>agent</code>, <code>repo</code>, <code>integration</code>, <code>model</code>, and <code>profile</code>.</p></article>
+  <article><h3>2. Configuration dashboard and validation</h3><p><code>poimen config</code> is read-only. <code>poimen config validate</code> distinguishes valid, warning, pending, unavailable, and invalid persisted state.</p></article>
+  <article><h3>3. Registered workspace repositories</h3><p>Manage registered workspace repositories without editing their source, Git history, branches, or repository-owned knowledge.</p></article>
+  <article><h3>4. Coding agents</h3><p>Multiple agents may be enabled. Runtime availability, generated materialization, specification support, and verification remain separate facts.</p></article>
+  <article><h3>5. Integrations and MCP</h3><p>Poimen owns intent and readiness records. Each coding agent owns its native MCP setup and provider authentication.</p></article>
+  <article><h3>6. Model mappings and context strategy</h3><p>Model mappings are machine-local and never imply availability. Context strategy remains tracked through the compatibility route <code>poimen config --context-strategy &lt;value&gt;</code>.</p></article>
+  <article><h3>7. Technology profiles</h3><p>Recommendations are read-only. Activation is tracked; definitions remain reusable and advisory rather than mechanically enforced.</p></article>
+  <article><h3>8. Skills, guardrails, roles, and custom profiles</h3><p>Use the enabled coding agent's native <code>poimen-add-skill</code>, <code>poimen-add-guardrail</code>, <code>poimen-add-role</code>, and <code>poimen-add-profile</code> workflows. Global remains the default scope.</p></article>
+  <article><h3>9. Safe removal and ownership boundaries</h3><p>Every mutation follows collect → validate → preview → explicit confirmation (default No) → atomic apply → persisted-state validation. Removal never deletes credentials, registered source repositories, or unproven user-owned native content.</p></article>
+  <article><h3>10. Configuration troubleshooting</h3><p>Run <code>poimen config validate --json</code> for deterministic findings. Pending or unavailable evidence is never reported as verified.</p></article>
+  </div><h3>Task command cards</h3><div class="stack">${cards}</div></section>`;
+}
+
+function managementSection(data) {
+  const byId = new Map(data.commands.map((command) => [command.id, command]));
+  const selected = (ids) => ids.map((id) => {
+    const command = byId.get(id);
+    if (!command) throw new Error(`Post-setup documentation references missing executable command: ${id}`);
+    return command;
+  });
+  const configCommand = byId.get("poimen config");
+  const contextFlag = configCommand?.options.find((option) => String(option.flags).startsWith("--context-strategy"))?.flags;
+  if (!contextFlag) throw new Error("Post-setup documentation cannot resolve the executable context-strategy option.");
+  const categories = [
+    { id: "configuration-management", title: "Configuration dashboard", storage: "Read-only across tracked and machine-local Poimen state.", commands: [...selected(["poimen config", "poimen config validate"]), { ...configCommand, id: "poimen config context-strategy alias", syntax: `poimen config ${contextFlag}`, purpose: "Change the tracked context-loading strategy through the supported compatibility route." }] },
+    { id: "repo-management", title: "Repository management", storage: "Repository policy is tracked; machine-local path bindings stay local.", commands: selected(["poimen repo list", "poimen repo add", "poimen repo update", "poimen repo enable", "poimen repo disable", "poimen repo remove"]) },
+    { id: "agent-management", title: "Coding-agent management", storage: "Agent selection is tracked; runtime evidence is machine-local; native user configuration remains agent-owned.", commands: selected(["poimen agent list", "poimen agent add", "poimen agent remove", "poimen agent status", "poimen agent verify"]) },
+    { id: "integration-management", title: "Integration and MCP management", storage: "Poimen intent is tracked and readiness is local. Native MCP configuration and credentials remain agent/provider-owned.", commands: selected(["poimen integration list", "poimen integration add", "poimen integration enable", "poimen integration disable", "poimen integration status", "poimen integration remove"]) },
+    { id: "model-management", title: "Model mapping management", storage: "Concrete model mappings and their evidence remain machine-local.", commands: selected(["poimen model list", "poimen model set", "poimen model remove"]) },
+    { id: "profile-management", title: "Technology-profile management", storage: "Profile activation is tracked; reusable definitions remain in their catalog.", commands: selected(["poimen profile list", "poimen profile recommend", "poimen profile enable", "poimen profile disable"]) },
+  ];
+  const commandTable = (category) => `<section class="management-category" id="${category.id}" aria-labelledby="${category.id}-title"><h3 id="${category.id}-title">${escapeHtml(category.title)}</h3><p>${escapeHtml(category.storage)}</p><div class="table-region management-command-table" role="region" aria-label="${escapeHtml(category.title)} commands" tabindex="0"><table><thead><tr><th>Command</th><th>Purpose</th><th><span class="sr-only">Copy command</span></th></tr></thead><tbody>${category.commands.map((command) => `<tr><td data-label="Command"><code>${escapeHtml(command.syntax)}</code></td><td data-label="Purpose">${escapeHtml(command.purpose)}</td><td data-label="Copy">${copyButton(command.syntax)}</td></tr>`).join("")}</tbody></table></div></section>`;
+  const nativeWorkflows = ["add-skill", "add-guardrail", "add-role", "add-profile"].map((id) => {
+    const workflow = data.workflows.find((entry) => entry.id === id);
+    if (!workflow) throw new Error(`Post-setup documentation references missing native workflow: ${id}`);
+    return { slash: workflow.invocations["claude-code"], codex: workflow.invocations.codex, purpose: workflow.purpose };
+  });
+  const nativeTable = `<section class="management-category" id="extension-authoring" aria-labelledby="extension-authoring-title"><h3 id="extension-authoring-title">Skills, guardrails, roles, and custom profiles</h3><p>These are human-invoked, agent-native authoring workflows rather than <code>poimen</code> CLI resource groups. Global is the default scope.</p><div class="table-region management-command-table" role="region" aria-label="Agent-native extension authoring commands" tabindex="0"><table><thead><tr><th>Slash-command agents</th><th>Codex</th><th>Purpose</th></tr></thead><tbody>${nativeWorkflows.map((workflow) => `<tr><td data-label="Slash-command agents"><code>${escapeHtml(workflow.slash)}</code></td><td data-label="Codex"><code>${escapeHtml(workflow.codex)}</code></td><td data-label="Purpose">${escapeHtml(workflow.purpose)}</td></tr>`).join("")}</tbody></table></div></section>`;
+  return `<section class="doc-section" id="manage-after-setup"><p class="eyebrow">Post-setup configuration</p><h2>Manage Poimen after setup</h2><p><code>poimen setup</code> is first-time onboarding. After that, use the read-only dashboard and focused resource commands; none of these commands initializes knowledge or starts a lifecycle phase.</p><p class="constraint">Every mutation follows collect → validate → preview → explicit confirmation (default No) → atomic apply → persisted-state validation. Removal never deletes credentials, registered source repositories, or unproven user-owned native content.</p><div class="management-categories">${categories.map(commandTable).join("")}${nativeTable}</div><section class="management-category" id="configuration-troubleshooting" aria-labelledby="configuration-troubleshooting-title"><h3 id="configuration-troubleshooting-title">Configuration troubleshooting</h3><p>Run <code>poimen config validate --json</code> for deterministic findings. Valid, warning, pending, unavailable, and invalid remain distinct; unavailable evidence is never reported as verified.</p>${commandRow("poimen config validate --json")}</section></section>`;
 }
 
 function contextStrategySection() {
@@ -1202,7 +1264,7 @@ export function renderDocsHtml(data) {
   const embedded = JSON.stringify(data).replaceAll("<", "\\u003c");
   const navGroups = [
     { id: "welcome", label: "Welcome", items: [["overview", "Overview"]] },
-    { id: "get-started", label: "Get Started", items: [["installation", "Installation"], ["setup-journey", "Poimen Setup"]] },
+    { id: "get-started", label: "Get Started", items: [["installation", "Installation"], ["setup-journey", "Poimen Setup"], ["manage-after-setup", "Manage Poimen after setup"]] },
     { id: "delivery-lifecycle", label: "Delivery Lifecycle", items: [["initialize-repo-knowledge", "Initialize Repo Knowledge"], ["init-outputs", "Init Outputs"], ["goal", "Goal"], ["lifecycle", "Lifecycle"], ["branch-provisioning", "Task Branches"]] },
     { id: "framework", label: "Framework", items: [["why-poimen", "Why Poimen"], ["cli-reference", "CLI Reference"], ["context-strategy", "Scan Scope vs Context Strategy vs Execution Mode"], ["workspaces", "Workspaces and Repos"], ["knowledge-placement", "Knowledge Placement"], ["profiles-roles", "Profiles and Roles"], ["skills-guardrails", "Skills and Guardrails"], ["workers", "Sub-agents"], ["integrations", "Integrations"]] },
     { id: "governance", label: "Governance", items: [["state-boundaries", "State Boundaries"], ["security", "Security Model"]] },
@@ -1223,6 +1285,7 @@ export function renderDocsHtml(data) {
 <section class="hero doc-section" id="overview"><div class="hero-copy"><p class="eyebrow">OPEN-SOURCE AI-ASSISTED ENGINEERING DELIVERY</p><h1>Deliver changes with<br><span>context, evidence, and control.</span></h1><p>Poimen adds reviewable repository knowledge, explicit workflow contracts, scoped context loading, governed evidence, and agent-native adapters to AI-assisted software delivery.</p><div class="hero-actions"><a class="button primary" href="#installation">Get started</a><a class="button" href="#lifecycle">See how Poimen works</a></div><p class="supported-agents-context">Poimen works through agent-native adapters. <a class="supported-agents-link" href="#supported-agents">View supported AI agents →</a></p><p class="final-authority">${icon("shieldCheck")} Human review is final in manual and auto modes.</p></div><div class="terminal-card namespace-customizer" aria-label="Documentation namespace customizer"><div class="terminal-bar"><span></span><span></span><span></span><p>poimen://docs preferences</p></div><div class="terminal-body"><p class="eyebrow">Customize the documentation</p><label for="namespace-input">Namespace</label><div class="terminal-input-row"><span aria-hidden="true">$</span><input id="namespace-input" value="poimen" maxlength="32" pattern="[a-z][a-z0-9-]{0,31}" aria-describedby="namespace-status" autocomplete="off" spellcheck="false"><button type="button" data-namespace-reset>Reset</button></div><p id="namespace-status" data-namespace-status aria-live="polite">Using the default namespace.</p><p class="muted">Updates documentation examples only. The executable remains <code>poimen</code>.</p></div></div></section>
 <section class="doc-section" id="installation"><p class="eyebrow">Getting started</p><h2>Installation</h2><article class="installation-card"><h3>Install from a trusted source checkout</h3><p>Install dependencies and build Poimen in a trusted checkout, then run this verified command from the repository root.</p>${commandRow("npm install --global .")}<p class="constraint">This private source package does not claim availability from a public package registry.</p></article></section>
 ${setupJourneySection(data)}
+${managementSection(data)}
 ${initializationSection(data)}
 <section class="doc-section" id="init-outputs"><p class="eyebrow">Init outputs</p><h2>Evidence-backed, repo-local knowledge</h2><p>Init creates only evidence-supported knowledge after selectable default-Yes confirmations. It never silently migrates an existing layout or creates empty placeholders when no evidence exists.</p><div class="table-region" role="region" aria-label="Initialization outputs" tabindex="0"><table><thead><tr><th>Knowledge type</th><th>Generated location</th></tr></thead><tbody><tr><td>System purpose and conventions</td><td><code>knowledge/system/overview.md</code></td></tr><tr><td>System topology and constraints</td><td><code>knowledge/system/architecture.md</code></td></tr><tr><td>Business rules</td><td><code>knowledge/business/&lt;feature-id&gt;.md</code></td></tr><tr><td>Contracts</td><td><code>knowledge/contracts/&lt;feature-id&gt;.md</code></td></tr><tr><td>Testing</td><td><code>knowledge/testing/&lt;feature-id&gt;.md</code></td></tr><tr><td>Operations</td><td><code>knowledge/operations/&lt;feature-id&gt;.md</code></td></tr></tbody></table></div></section>
 ${canonicalGoalDocumentation()}

@@ -14,7 +14,7 @@ import {
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const expectedSections = [
-  "overview", "installation", "setup-journey", "initialize-repo-knowledge", "init-outputs", "goal",
+  "overview", "installation", "setup-journey", "manage-after-setup", "initialize-repo-knowledge", "init-outputs", "goal",
   "lifecycle", "branch-provisioning", "why-poimen", "cli-reference", "context-strategy", "workspaces", "knowledge-placement", "profiles-roles", "skills-guardrails",
   "workers", "integrations", "state-boundaries", "security", "configuration-files", "vocabulary",
   "supported-agents", "troubleshooting",
@@ -44,10 +44,14 @@ describe("generated documentation", () => {
     expect(renderDocsHtml(first)).toBe(renderDocsHtml(second));
     expect(validateDocsData(root, first)).toBe(true);
     expect(first.commands.map((entry: any) => entry.id)).toEqual([
-      "poimen", "poimen setup", "poimen config", "poimen knowledge", "poimen knowledge validate",
+      "poimen", "poimen setup", "poimen config", "poimen config validate",
+      "poimen agent", "poimen agent list", "poimen agent add", "poimen agent remove", "poimen agent status", "poimen agent verify",
+      "poimen knowledge", "poimen knowledge validate",
       "poimen context", "poimen context resolve",
-      "poimen repo", "poimen repo list", "poimen repo add", "poimen repo update", "poimen integration",
-      "poimen integration list", "poimen integration add", "poimen integration remove", "poimen integration status",
+      "poimen repo", "poimen repo list", "poimen repo add", "poimen repo update", "poimen repo enable", "poimen repo disable", "poimen repo remove", "poimen integration",
+      "poimen integration list", "poimen integration add", "poimen integration remove", "poimen integration status", "poimen integration enable", "poimen integration disable",
+      "poimen model", "poimen model list", "poimen model set", "poimen model remove",
+      "poimen profile", "poimen profile list", "poimen profile recommend", "poimen profile enable", "poimen profile disable",
     ]);
   });
 
@@ -338,7 +342,7 @@ describe("generated documentation", () => {
     expect(navGroups).toEqual(["welcome", "get-started", "delivery-lifecycle", "framework", "governance", "reference"]);
     const getStartedStart = nav.indexOf('data-nav-group="get-started"');
     const getStarted = nav.slice(getStartedStart, nav.indexOf("</section>", getStartedStart));
-    expect([...getStarted.matchAll(/href="#([^"]+)"/g)].map((match) => match[1])).toEqual(["installation", "setup-journey"]);
+    expect([...getStarted.matchAll(/href="#([^"]+)"/g)].map((match) => match[1])).toEqual(["installation", "setup-journey", "manage-after-setup"]);
     expect(getStarted).toContain(">Get Started</h3>");
     expect(sectionIds.indexOf("init-outputs")).toBeLessThan(sectionIds.indexOf("cli-reference"));
     expect(sectionIds.indexOf("supported-agents")).toBe(sectionIds.length - 2);
@@ -350,6 +354,27 @@ describe("generated documentation", () => {
     expect(html).not.toContain('id="status-vocabulary"');
     expect(html).not.toContain('id="glossary"');
     expect(html).toContain('id="vocabulary"');
+  });
+
+  it("groups post-setup commands into accurate accessible category tables", () => {
+    const document = renderDocsHtml(buildDocsData(root));
+    const start = document.indexOf('<section class="doc-section" id="manage-after-setup">');
+    const end = document.indexOf('<section class="doc-section"', start + 1);
+    const html = document.slice(start, end);
+    for (const category of [
+      "configuration-management", "repo-management", "agent-management",
+      "integration-management", "model-management", "profile-management",
+      "extension-authoring", "configuration-troubleshooting",
+    ]) expect(html).toContain(`id="${category}"`);
+    for (const command of [
+      "poimen repo add", "poimen repo update &lt;repo-id&gt;", "poimen repo remove &lt;repo-id&gt;",
+      "poimen agent verify [agent-id]", "poimen integration add [integration-id]",
+      "poimen model set &lt;agent-id&gt; &lt;capability&gt; &lt;model&gt;",
+      "poimen profile enable &lt;profile-id&gt;", "poimen config validate --json",
+    ]) expect(html).toContain(command);
+    expect(html).not.toContain("Task command cards");
+    expect((html.match(/class="table-region management-command-table"/g) ?? []).length).toBe(7);
+    expect((html.match(/aria-label="Copy poimen repo add to clipboard"/g) ?? []).length).toBe(1);
   });
 
   it("keeps the overview technical and explains the integrated design after task branches", () => {

@@ -13,9 +13,17 @@ import { repoTypeLabel } from "../ui/views/repos.js";
 import { nativeConfigCommand } from "../ui/native-handoff.js";
 import { isPlausibleBranchName } from "../workspace/repo-registration.js";
 import { serializeProjectConfig } from "../config/project-config.js";
+import { serializeLocalConfig } from "../config/local-config.js";
 import { SchemaValidator } from "../validation/schema-validator.js";
 import { validateProjectMembership } from "../validation/semantic-validator.js";
-import { applyPlan } from "../materialization/executor.js";
+import { applyPlanWithValidation } from "../materialization/executor.js";
+import { validateLocalMembership } from "../validation/semantic-validator.js";
+import { loadAdapterDescriptor } from "../config/framework-loader.js";
+import { detectAdapterRuntime } from "./config-command.js";
+import { capabilityProfiles } from "../models/configuration.js";
+import { recommendProfiles } from "../discovery/profile-detection.js";
+import { runtimePath } from "../framework/paths.js";
+import { readTextIfExists } from "../utils/filesystem.js";
 
 function readState(cwd: string): { ctx: FrameworkContext; project: any; local: any; ns: any } {
   const root = path.resolve(cwd);
@@ -101,13 +109,17 @@ export async function runRepoUpdateCommand(
     deps.out("Dry run: no files were changed.");
     return 0;
   }
-  if (!opts.yes && !await deps.confirm("Save this repo base-branch change? [Y/n]")) {
+  if (!opts.yes && !await deps.confirm("Save this repo base-branch change? [y/N]")) {
     deps.out("Configuration cancelled. No files were changed.");
     return 1;
   }
-  applyPlan({ root }, { entries: [{
+  applyPlanWithValidation({ root }, { entries: [{
     path: rel, action: "UPDATE", owner: "core", reason: `repo ${repoId} base branch`, desiredContent,
-  }] });
+  }] }, () => {
+    const persisted = parseYaml(fs.readFileSync(path.join(root, rel), "utf8"));
+    new SchemaValidator(ctx).assertValid("project.schema.json", persisted, rel);
+    validateProjectMembership(ctx, persisted);
+  });
   deps.out(`Updated ${repoId}. Branch creation remains local and occurs only during Requirements.`);
   return 0;
 }
@@ -178,3 +190,129 @@ export function runIntegrationStatusCommand(cwd: string, id: string | undefined,
   deps.out("Status is read from non-secret agent-written local state; no native discovery was executed.");
   return 0;
 }
+
+export type ConfigurationFindingStatus = "valid" | "warning" | "pending" | "unavailable" | "invalid";
+export interface ConfigurationFinding { status: ConfigurationFindingStatus; code: string; message: string; }
+
+export function validateConfigurationState(cwd: string): { status: ConfigurationFindingStatus; findings: ConfigurationFinding[] } {
+  const root = path.resolve(cwd);
+  const findings: ConfigurationFinding[] = [];
+  let state: ReturnType<typeof readState>;
+  try { state = readState(root); }
+  catch (error) { return { status: "invalid", findings: [{ status: "invalid", code: "configuration", message: String(error instanceof Error ? error.message : error) }] }; }
+  const { ctx, project, local, ns } = state;
+  try { new SchemaValidator(ctx).assertValid("project.schema.json", project, projectPath(ns, "project.yaml")); validateProjectMembership(ctx, project); findings.push({ status: "valid", code: "tracked", message: "Tracked configuration is structurally and semantically valid." }); }
+  catch (error) { findings.push({ status: "invalid", code: "tracked", message: String(error instanceof Error ? error.message : error) }); }
+  try { new SchemaValidator(ctx).assertValid("local-config.schema.json", local, localPath(ns, "config.yaml")); validateLocalMembership(ctx, local); findings.push({ status: "valid", code: "local", message: "Machine-local configuration is structurally and semantically valid." }); }
+  catch (error) { findings.push({ status: "invalid", code: "local", message: String(error instanceof Error ? error.message : error) }); }
+  for (const [id, policy] of Object.entries<any>(project.ai_agents ?? {})) {
+    if (!policy?.enabled) continue;
+    const runtime = local.agents?.[id];
+    if (!runtime) findings.push({ status: "invalid", code: `agent:${id}`, message: `Enabled agent "${id}" has no machine-local state.` });
+    else if (!runtime.available) findings.push({ status: "unavailable", code: `agent:${id}`, message: `Enabled agent "${id}" is not locally available.` });
+    else if (runtime.verification_status !== "passed") findings.push({ status: "pending", code: `agent:${id}`, message: `Enabled agent "${id}" has not been verified.` });
+  }
+  const identity = readNormalizedOperatingIdentity(project);
+  if (identity?.mode === "workspace" && identity.workspaceRole === "root") {
+    const registered = new Set((project.workspace?.repos ?? []).map((repo: any) => repo.id));
+    for (const repo of project.workspace?.repos ?? []) {
+      const configured = local.repo_connections?.[repo.id]?.path;
+      if (!configured) findings.push({ status: "pending", code: `repo:${repo.id}`, message: `Registered repository "${repo.id}" has no local binding.` });
+      else if (!fs.existsSync(path.resolve(root, configured))) findings.push({ status: "unavailable", code: `repo:${repo.id}`, message: `Local binding for "${repo.id}" is unavailable.` });
+    }
+    for (const id of Object.keys(local.repo_connections ?? {})) if (!registered.has(id)) findings.push({ status: "warning", code: `repo:${id}`, message: `Local binding "${id}" is orphaned.` });
+  }
+  for (const [id, connection] of Object.entries<any>(project.integrations?.connections ?? {})) {
+    for (const agent of connection.allowed_agents ?? []) {
+      const readiness = local.integration_readiness?.[id]?.agents?.[agent];
+      if (!readiness) findings.push({ status: "pending", code: `integration:${id}:${agent}`, message: `Integration "${id}" has no native readiness record for "${agent}".` });
+      else if (readiness.status === "unavailable" || readiness.status === "unsupported") findings.push({ status: "unavailable", code: `integration:${id}:${agent}`, message: `Integration "${id}" is ${readiness.status} for "${agent}".` });
+      else if (readiness.status !== "verified") findings.push({ status: "pending", code: `integration:${id}:${agent}`, message: `Integration "${id}" remains ${readiness.status} for "${agent}".` });
+    }
+  }
+  const rank: Record<ConfigurationFindingStatus, number> = { valid: 0, warning: 1, pending: 2, unavailable: 3, invalid: 4 };
+  const status = findings.reduce<ConfigurationFindingStatus>((current, finding) => rank[finding.status] > rank[current] ? finding.status : current, "valid");
+  return { status, findings: findings.sort((a, b) => a.code.localeCompare(b.code) || a.status.localeCompare(b.status)) };
+}
+
+export function runConfigValidateCommand(cwd: string, json: boolean, deps: Pick<Deps, "out">): number {
+  const result = validateConfigurationState(cwd);
+  if (json) deps.out(JSON.stringify(result, null, 2));
+  else {
+    deps.out(`Configuration validation: ${result.status.toUpperCase()}`);
+    for (const finding of result.findings) deps.out(`${finding.status.toUpperCase().padEnd(11)} ${finding.message}`);
+  }
+  return result.status === "invalid" ? 1 : 0;
+}
+
+function validateDocuments(ctx: FrameworkContext, ns: any, project: any, local: any): void {
+  new SchemaValidator(ctx).assertValid("project.schema.json", project, projectPath(ns, "project.yaml"));
+  new SchemaValidator(ctx).assertValid("local-config.schema.json", local, localPath(ns, "config.yaml"));
+  validateProjectMembership(ctx, project); validateLocalMembership(ctx, local);
+}
+
+async function applyResourceMutation(cwd: string, label: string, nextProject: any, nextLocal: any, opts: { dryRun: boolean; yes: boolean }, deps: Pick<Deps, "out" | "confirm">): Promise<number> {
+  const root = path.resolve(cwd); const { ctx, project, local, ns } = readState(root);
+  validateDocuments(ctx, ns, nextProject, nextLocal);
+  const projectRel = projectPath(ns, "project.yaml"); const localRel = localPath(ns, "config.yaml");
+  const projectContent = serializeProjectConfig(nextProject); const localContent = serializeLocalConfig(nextLocal);
+  const entries: any[] = [];
+  if (serializeProjectConfig(project) !== projectContent) entries.push({ path: projectRel, action: "UPDATE", owner: "core", reason: label, desiredContent: projectContent });
+  if (serializeLocalConfig(local) !== localContent) entries.push({ path: localRel, action: "UPDATE", owner: "core", reason: label, desiredContent: localContent });
+  if (!entries.length) { deps.out(`${label}: already in the requested state.`); return 0; }
+  deps.out(`${label}`); for (const entry of entries) deps.out(`  ${entry.path} (${entry.owner})`);
+  if (opts.dryRun) { deps.out("Dry run: no files were changed."); return 0; }
+  if (!opts.yes && !await deps.confirm("Apply this reviewed configuration change? [y/N]")) { deps.out("Cancelled. No files were changed."); return 1; }
+  const written = applyPlanWithValidation({ root }, { entries }, () => {
+    const persistedProject = parseYaml(fs.readFileSync(path.join(root, projectRel), "utf8"));
+    const persistedLocal = parseYaml(fs.readFileSync(path.join(root, localRel), "utf8"));
+    validateDocuments(ctx, ns, persistedProject, persistedLocal);
+  });
+  deps.out(`Applied ${written} file change${written === 1 ? "" : "s"}; persisted state validated.`); return 0;
+}
+
+export function runAgentListCommand(cwd: string, deps: Pick<Deps, "out">): number { return runAgentStatusCommand(cwd, undefined, deps); }
+export function runAgentStatusCommand(cwd: string, agentId: string | undefined, deps: Pick<Deps, "out">): number {
+  const { ctx, project, local } = readState(cwd); const ids = agentId ? [agentId] : Object.keys(ctx.adapterCatalog);
+  if (agentId && !ctx.adapterCatalog[agentId]) throw new CliError(`Unknown AI coding agent "${agentId}".`);
+  emitDataTable(ids.map((id) => { const spec: any = ctx.adapterCatalog[id]; const runtime = local.agents?.[id]; return { id, product: spec.product ?? id, enabled: project.ai_agents?.[id]?.enabled ? "Yes" : "No", specification: spec.specification_status ?? "unknown", materialization: spec.materializer_status ?? "unknown", availability: runtime?.available ? "Available" : "Unavailable", verification: runtime?.verification_status ?? "pending" }; }), [
+    { header: "AGENT", value: (r) => `${r.product} (${r.id})` }, { header: "ENABLED", value: (r) => r.enabled }, { header: "SPEC", value: (r) => r.specification }, { header: "MATERIALIZATION", value: (r) => r.materialization }, { header: "RUNTIME", value: (r) => r.availability }, { header: "VERIFICATION", value: (r) => r.verification },
+  ], deps.out); return 0;
+}
+export async function runAgentVerifyCommand(cwd: string, agentId: string | undefined, opts: { dryRun: boolean; yes: boolean }, deps: Pick<Deps, "out" | "confirm" | "now" | "probeVersion">): Promise<number> {
+  const root = path.resolve(cwd); const { ctx, project, local, ns } = readState(root); const ids = agentId ? [agentId] : Object.entries<any>(project.ai_agents ?? {}).filter(([,v]) => v.enabled).map(([id]) => id);
+  if (!ids.length) { deps.out("No enabled coding agents."); return 0; }
+  const candidate = structuredClone(local);
+  for (const id of ids) { if (!project.ai_agents?.[id]?.enabled) throw new CliError(`AI coding agent "${id}" is not enabled.`); const detection = detectAdapterRuntime(loadAdapterDescriptor(ctx, id), deps as Deps); candidate.agents[id] = { ...(candidate.agents?.[id] ?? {}), installed: detection.installed, available: detection.available, verification_status: detection.verificationStatus, verified_at: detection.verificationStatus === "passed" ? deps.now() : null, ...(detection.version ? { version: detection.version } : {}), model_mapping: candidate.agents?.[id]?.model_mapping ?? {} }; }
+  validateDocuments(ctx, ns, project, candidate); const rel = localPath(ns, "config.yaml"); const desiredContent = serializeLocalConfig(candidate); const current = fs.readFileSync(path.join(root, rel), "utf8");
+  if (current !== desiredContent) {
+    deps.out(`Agent verification will update ${rel} with non-secret runtime evidence.`);
+    if (opts.dryRun) { deps.out("Dry run: no files were changed."); return 0; }
+    if (!opts.yes && !await deps.confirm("Persist this reviewed agent verification result? [y/N]")) { deps.out("Cancelled. No files were changed."); return 1; }
+    applyPlanWithValidation({ root }, { entries: [{ path: rel, action: "UPDATE", owner: "core", reason: "agent runtime verification", desiredContent }] }, () => validateDocuments(ctx, ns, project, parseYaml(fs.readFileSync(path.join(root, rel), "utf8"))));
+  }
+  return runAgentStatusCommand(root, agentId, deps);
+}
+export async function runAgentRemoveCommand(cwd: string, agentId: string, opts: { dryRun: boolean; yes: boolean }, deps: Pick<Deps, "out" | "confirm">): Promise<number> {
+  const { project, local } = readState(cwd); if (!project.ai_agents?.[agentId]) throw new CliError(`AI coding agent "${agentId}" is not enabled.`);
+  for (const [id, value] of Object.entries<any>(project.integrations?.connections ?? {})) if ((value.allowed_agents ?? []).includes(agentId)) throw new CliError(`Agent "${agentId}" is referenced by integration "${id}". Remove or reconfigure that intent first.`);
+  const nextProject = structuredClone(project); const nextLocal = structuredClone(local); delete nextProject.ai_agents[agentId]; delete nextLocal.agents?.[agentId];
+  deps.out("Native MCP configuration, credentials, and user-owned agent settings will not be removed. Adapter-owned files require a separate ownership review.");
+  return applyResourceMutation(cwd, `Remove Poimen coding-agent selection: ${agentId}`, nextProject, nextLocal, opts, deps);
+}
+
+export async function runRepoStateCommand(cwd: string, repoId: string, enabled: boolean, opts: { dryRun: boolean; yes: boolean }, deps: Pick<Deps, "out" | "confirm">): Promise<number> { const { project, local } = readState(cwd); const next = structuredClone(project); const repo = next.workspace?.repos?.find((r: any) => r.id === repoId); if (!repo) throw new CliError(`Repo "${repoId}" is not registered.`); if (enabled) { const binding = local.repo_connections?.[repoId]?.path; if (!binding || !fs.existsSync(path.resolve(cwd, binding))) throw new CliError(`Repo "${repoId}" cannot be enabled until its local binding is available.`); } repo.enabled = enabled; return applyResourceMutation(cwd, `${enabled ? "Enable" : "Disable"} registered workspace repository: ${repoId}`, next, local, opts, deps); }
+export async function runRepoRemoveCommand(cwd: string, repoId: string, opts: { dryRun: boolean; yes: boolean }, deps: Pick<Deps, "out" | "confirm">): Promise<number> { const { project, local } = readState(cwd); const repo = project.workspace?.repos?.find((r: any) => r.id === repoId); if (!repo) throw new CliError(`Repo "${repoId}" is not registered.`); const nextProject = structuredClone(project); const nextLocal = structuredClone(local); nextProject.workspace.repos = nextProject.workspace.repos.filter((r: any) => r.id !== repoId); delete nextLocal.repo_connections?.[repoId]; deps.out(`Repository: ${repo.display_name ?? repoId} (${repoId})`); deps.out("Removes only Poimen's tracked registration and machine-local binding. The source repository, Git history, branches, files, and knowledge are never changed."); return applyResourceMutation(cwd, `Remove registered workspace repository: ${repoId}`, nextProject, nextLocal, opts, deps); }
+export async function runRepoEditCommand(cwd: string, repoId: string, values: { displayName?: string; repoType?: string; baseBranch?: string; placement?: string; path?: string; dryRun: boolean; yes: boolean }, deps: Pick<Deps, "out" | "confirm">): Promise<number> { const { project, local } = readState(cwd); const nextProject = structuredClone(project); const nextLocal = structuredClone(local); const repo = nextProject.workspace?.repos?.find((r: any) => r.id === repoId); if (!repo) throw new CliError(`Repo "${repoId}" is not registered.`); if (values.displayName !== undefined) repo.display_name = values.displayName.trim(); if (values.repoType !== undefined) { repo.classification ??= { source: "human", status: "confirmed" }; if (typeof repo.classification === "string") repo.classification = { repo_type: values.repoType, source: "human", status: "confirmed" }; else repo.classification.repo_type = values.repoType; } if (values.baseBranch !== undefined) { if (!isPlausibleBranchName(values.baseBranch)) throw new CliError(`Invalid base branch "${values.baseBranch}".`); repo.base_branch = values.baseBranch; } if (values.placement !== undefined) { if (!["target-repo", "reference-only"].includes(values.placement)) throw new CliError(`Invalid knowledge placement "${values.placement}".`); repo.knowledge ??= { initialization_status: "registered" }; repo.knowledge.placement_policy = values.placement; } if (values.path !== undefined) { const resolved = path.resolve(cwd, values.path); if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) throw new CliError(`Local binding path is unavailable: ${values.path}`); nextLocal.repo_connections ??= {}; nextLocal.repo_connections[repoId] = { path: resolved }; } return applyResourceMutation(cwd, `Update registered workspace repository: ${repoId}`, nextProject, nextLocal, values, deps); }
+
+export async function runIntegrationStateCommand(cwd: string, id: string, enabled: boolean, opts: { dryRun: boolean; yes: boolean }, deps: Pick<Deps, "out" | "confirm">): Promise<number> { const { project, local } = readState(cwd); if (!project.integrations?.connections?.[id]) throw new CliError(`Integration "${id}" is not selected.`); const next = structuredClone(project); next.integrations.connections[id].enabled = enabled; next.integrations.connections[id].activation = enabled ? "on-demand" : "disabled"; for (const cap of next.integrations.connections[id].capabilities ?? []) if (next.capabilities?.[cap]) { next.capabilities[cap].enabled = enabled; next.capabilities[cap].activation = enabled ? "on-demand" : "disabled"; } return applyResourceMutation(cwd, `${enabled ? "Enable" : "Disable"} Poimen integration intent: ${id}`, next, local, opts, deps); }
+export async function runIntegrationAddCommand(cwd: string, id: string, opts: { dryRun: boolean; yes: boolean }, deps: Pick<Deps, "out" | "confirm">): Promise<number> { const { ctx, project, local } = readState(cwd); const provider: any = ctx.integrationProviders[id]; if (!provider) throw new CliError(`Unknown integration "${id}".`); const agents = Object.entries<any>(project.ai_agents ?? {}).filter(([,v]) => v.enabled).map(([agentId]) => agentId); if (!agents.length) throw new CliError("At least one coding agent must be enabled before adding integration intent."); const nextProject = structuredClone(project); const nextLocal = structuredClone(local); nextProject.integrations ??= { connections: {} }; nextProject.integrations.connections ??= {}; const existing = nextProject.integrations.connections[id]; nextProject.integrations.connections[id] = { display_name: existing?.display_name ?? provider.display_name ?? id, enabled: true, capabilities: existing?.capabilities ?? [...(provider.capabilities ?? [])], activation: "on-demand", allowed_agents: existing?.allowed_agents ?? agents, classification: existing?.classification ?? "optional", classification_source: existing?.classification_source ?? (provider.custom ? "none" : "poimen-catalog"), configuration_owner: "agent-native", permissions: existing?.permissions ?? provider.default_permissions }; nextLocal.integration_readiness ??= {}; nextLocal.integration_readiness[id] ??= { agents: {} }; for (const agentId of nextProject.integrations.connections[id].allowed_agents) nextLocal.integration_readiness[id].agents[agentId] ??= { status: "pending", verified_at: null, evidence: null }; return applyResourceMutation(cwd, `Add Poimen integration intent: ${id} (native configuration remains pending)`, nextProject, nextLocal, opts, deps); }
+export async function runIntegrationRemoveCommand(cwd: string, id: string, opts: { dryRun: boolean; yes: boolean }, deps: Pick<Deps, "out" | "confirm">): Promise<number> { const { project, local } = readState(cwd); if (!project.integrations?.connections?.[id]) throw new CliError(`Integration "${id}" is not selected.`); const nextProject = structuredClone(project); const nextLocal = structuredClone(local); delete nextProject.integrations.connections[id]; delete nextLocal.integration_readiness?.[id]; deps.out("This removes only Poimen intent and Poimen-owned readiness. Native MCP configuration and provider authentication are unchanged."); return applyResourceMutation(cwd, `Remove Poimen integration intent: ${id}`, nextProject, nextLocal, opts, deps); }
+
+export function runModelListCommand(cwd: string, deps: Pick<Deps, "out">): number { const { ctx, project, local } = readState(cwd); const rows = Object.entries<any>(project.ai_agents ?? {}).filter(([,v]) => v.enabled).flatMap(([id]) => capabilityProfiles.map((capability) => ({ agent: id, capability, model: local.agents?.[id]?.model_mapping?.[capability] ?? "unmapped", status: local.agents?.[id]?.model_mapping_verification?.[capability]?.status ?? "pending" }))); emitDataTable(rows, [{ header: "AGENT", value: r => r.agent }, { header: "CAPABILITY", value: r => r.capability }, { header: "MODEL", value: r => r.model }, { header: "EVIDENCE", value: r => r.status }], deps.out); return 0; }
+export async function runModelSetCommand(cwd: string, agent: string, capability: string, model: string, opts: { dryRun: boolean; yes: boolean }, deps: Pick<Deps, "out" | "confirm">): Promise<number> { const { project, local } = readState(cwd); if (!project.ai_agents?.[agent]?.enabled) throw new CliError(`AI coding agent "${agent}" is not enabled.`); if (!(capabilityProfiles as readonly string[]).includes(capability)) throw new CliError(`Unknown capability "${capability}".`); if (!model.trim()) throw new CliError("Model identifier is required."); const next = structuredClone(local); next.agents[agent].model_mapping ??= {}; next.agents[agent].model_mapping_verification ??= {}; next.agents[agent].model_mapping[capability] = model.trim(); next.agents[agent].model_mapping_verification[capability] = { status: "pending", verified_at: null }; return applyResourceMutation(cwd, `Set machine-local model mapping: ${agent}/${capability} -> ${model.trim()} (availability not inferred)`, project, next, opts, deps); }
+export async function runModelRemoveCommand(cwd: string, agent: string, capability: string | undefined, opts: { dryRun: boolean; yes: boolean }, deps: Pick<Deps, "out" | "confirm">): Promise<number> { const { project, local } = readState(cwd); if (!project.ai_agents?.[agent]?.enabled) throw new CliError(`AI coding agent "${agent}" is not enabled.`); const next = structuredClone(local); if (capability) { if (!(capabilityProfiles as readonly string[]).includes(capability)) throw new CliError(`Unknown capability "${capability}".`); delete next.agents?.[agent]?.model_mapping?.[capability]; delete next.agents?.[agent]?.model_mapping_verification?.[capability]; } else { next.agents[agent].model_mapping = {}; next.agents[agent].model_mapping_verification = {}; } const code = await applyResourceMutation(cwd, `Remove machine-local model mapping: ${agent}/${capability ?? "all"}`, project, next, opts, deps); if (code === 0 && !opts.dryRun) deps.out("Resulting state: fallback is agent-native where supported; otherwise unmapped."); return code; }
+
+export function runProfileListCommand(cwd: string, deps: Pick<Deps, "out">): number { const { ctx, project } = readState(cwd); const enabled = new Set(project.profiles?.enabled ?? []); emitDataTable(Object.entries<any>(ctx.profileCatalog).map(([id, profile]) => ({ id, source: profile.custom ? "custom" : "built-in", enabled: enabled.has(id) ? "Yes" : "No", status: profile.status ?? "unknown" })), [{ header: "PROFILE", value: r => r.id }, { header: "SOURCE", value: r => r.source }, { header: "ENABLED", value: r => r.enabled }, { header: "CATALOG STATUS", value: r => r.status }], deps.out); deps.out("Profile guidance is advisory; catalog presence does not imply mechanical enforcement."); return 0; }
+export function runProfileRecommendCommand(cwd: string, deps: Pick<Deps, "out">): number { const root = path.resolve(cwd); const { ctx } = readState(root); let packageJson: any; try { packageJson = JSON.parse(readTextIfExists(path.join(root, "package.json")) ?? "null"); } catch { packageJson = undefined; } const depsMap = { ...(packageJson?.dependencies ?? {}), ...(packageJson?.devDependencies ?? {}) }; const recs = recommendProfiles(ctx, { facts: [], packageJson, hasTsconfig: fs.existsSync(path.join(root, "tsconfig.json")), hasCdkJson: fs.existsSync(path.join(root, "cdk.json")), hasAwsCdkDependency: Object.keys(depsMap).some(id => id === "aws-cdk-lib" || id.startsWith("@aws-cdk/")), sourceDirs: [], testSignals: [], infraSignals: [], docsSignals: [], ciSignals: [], hasGit: fs.existsSync(path.join(root, ".git")), entryPoints: [] }); if (!recs.length) deps.out("No technology profile recommendation is supported by the inspected root metadata."); else for (const rec of recs) deps.out(`${rec.profileId}: ${rec.matchedHints.join("; ")}`); deps.out("Recommendations are read-only and never enable a profile."); return 0; }
+export async function runProfileStateCommand(cwd: string, id: string, enabled: boolean, opts: { dryRun: boolean; yes: boolean }, deps: Pick<Deps, "out" | "confirm">): Promise<number> { const { ctx, project, local } = readState(cwd); if (!ctx.profileCatalog[id]) throw new CliError(`Unknown technology profile "${id}".`); const next = structuredClone(project); const values = new Set<string>(next.profiles?.enabled ?? []); enabled ? values.add(id) : values.delete(id); next.profiles = { enabled: [...values].sort() }; return applyResourceMutation(cwd, `${enabled ? "Enable" : "Disable"} technology profile: ${id}`, next, local, opts, deps); }

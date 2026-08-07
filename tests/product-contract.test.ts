@@ -20,33 +20,14 @@ afterEach(() => {
 });
 
 describe("approved product-contract enhancements", () => {
-  it("keeps binary human questions selectable and default-Yes across product contracts", () => {
-    const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-    const sources = [
-      path.join(repositoryRoot, "framework"),
-      path.join(repositoryRoot, "design"),
-      path.join(repositoryRoot, "docs"),
-      path.join(repositoryRoot, "README.md"),
-      path.join(repositoryRoot, "scripts", "docs-lib.mjs"),
-    ];
-    const offenders: string[] = [];
-    const staleDefault = /default[- ]?no|defaults? to no|defaulting to \*\*no\*\*|approval defaults to no/i;
-    const inspect = (entryPath: string): void => {
-      const stat = fs.statSync(entryPath);
-      if (stat.isDirectory()) {
-        for (const entry of fs.readdirSync(entryPath)) inspect(path.join(entryPath, entry));
-        return;
-      }
-      if (!new Set([".md", ".mjs", ".js", ".json", ".html", ".css"]).has(path.extname(entryPath))) return;
-      if (staleDefault.test(fs.readFileSync(entryPath, "utf8"))) offenders.push(path.relative(repositoryRoot, entryPath));
-    };
-    for (const source of sources) inspect(source);
-
-    expect(offenders).toEqual([]);
+  it("keeps general binary questions selectable while configuration mutations default to No", () => {
     const rootInstructions = loadFramework().readText("templates/agents-root.md");
     expect(rootInstructions).toContain("native structured choice UI");
     expect(rootInstructions).toContain("`Yes` first and selected by default");
     expect(rootInstructions).toContain("Never require the human to type a");
+    const configContract = loadFramework().readText("onboarding/config-command.md");
+    expect(configContract).toContain("confirmation defaults to No");
+    expect(fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "ui", "confirmation.ts"), "utf8")).toContain("default: false");
   });
 
   it("recommends only task-relevant active-agent MCPs and never disables one", () => {

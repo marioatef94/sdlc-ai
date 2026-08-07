@@ -241,7 +241,7 @@ export interface DiscoveryResult {
 
 /** Injected side-effect boundary so planners/materializers stay pure and testable. */
 export interface Deps {
-  /** Ask the human a yes/no question with Yes as the interactive default. */
+  /** Ask the human for explicit approval; configuration mutations default to No. */
   confirm(message: string): Promise<boolean>;
   /** True when an interactive terminal is attached. */
   isInteractive(): boolean;

@@ -101,6 +101,19 @@ export async function runSetupCommand(
   repoPrompts: RepoRegistrationPrompts = interactiveRepoRegistrationPrompts,
   integrationPrompts: IntegrationPrompts = skipIntegrationPrompts,
 ): Promise<number> {
+  const existing = discoverNamespace(path.resolve(cwd));
+  if (existing.status === "configured") {
+    deps.out("Poimen setup has already been completed for this repository.");
+    deps.out("Use the post-setup configuration commands instead:");
+    deps.out("  poimen config");
+    deps.out("  poimen agent ...");
+    deps.out("  poimen repo ...");
+    deps.out("  poimen integration ...");
+    deps.out("  poimen model ...");
+    deps.out("  poimen profile ...");
+    deps.out("No files were changed.");
+    return 0;
+  }
   const journey = new NavigationJourney(() => deps.confirm("Cancel the entire setup journey? [Y/n]"));
   while (true) {
     journey.beginPass();

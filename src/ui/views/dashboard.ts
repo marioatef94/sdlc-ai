@@ -70,6 +70,12 @@ export function renderDashboard(model: DashboardModel, out: (line: string) => vo
   out("Model mappings");
   renderModelsTable(ctx, project, local, out);
 
+  out("");
+  out("Technology profiles");
+  const enabledProfiles = project.profiles?.enabled ?? [];
+  if (enabledProfiles.length) for (const profile of enabledProfiles) out(`  ${profile}   Active (advisory)`);
+  else out("No technology profiles active.");
+
   if (!model.knowledgeInitialized) {
     out("");
     renderNextStep(ctx, ns, project, local, out, {
@@ -78,13 +84,28 @@ export function renderDashboard(model: DashboardModel, out: (line: string) => vo
   }
 
   out("");
+  out("Configuration health");
+  const warnings: string[] = [];
+  for (const [id, policy] of Object.entries<any>(project.ai_agents ?? {})) {
+    if (policy?.enabled && !local.agents?.[id]?.available) warnings.push(`Enabled agent ${id} is unavailable on this machine.`);
+  }
+  for (const repo of project.workspace?.repos ?? []) {
+    if (!local.repo_connections?.[repo.id]?.path) warnings.push(`Registered repository ${repo.id} has no machine-local binding.`);
+  }
+  if (warnings.length) for (const warning of warnings) out(`  WARN  ${warning}`);
+  else out("  No dashboard warnings. Run poimen config validate for full integrity checks.");
+
+  out("");
   out("Manage");
   const commands: Array<[string, string]> = [];
   if (identity?.mode === "workspace") {
-    commands.push(["poimen config --manage-repos", "Register or edit workspace repos"]);
+    commands.push(["poimen repo ...", "Manage registered workspace repositories"]);
   }
-  commands.push(["poimen config --integration", "Add, edit, or verify integrations"]);
-  commands.push(["poimen config --manage-models", "Configure model mappings"]);
+  commands.push(["poimen agent ...", "Manage coding agents"]);
+  commands.push(["poimen integration ...", "Manage integration intent and readiness"]);
+  commands.push(["poimen model ...", "Configure machine-local model mappings"]);
+  commands.push(["poimen profile ...", "Manage technology profiles"]);
+  commands.push(["poimen config validate", "Validate persisted configuration"]);
   commands.push(["poimen config --context-strategy <value>", "Set knowledge-aware or cost-optimized"]);
   keyValues(commands, out);
 }

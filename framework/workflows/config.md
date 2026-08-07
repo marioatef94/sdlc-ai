@@ -67,8 +67,8 @@ review or change configuration — it is never a mandatory first-time setup ques
    agent-specific configuration, authentication, discovery, and verification behavior.
 4. Explain intended access, activation, permissions, fallback, and that returned
    external content is untrusted.
-5. Offer: **Configure now**, **Show native instructions**, **Mark as pending**, or
-   **Re-check an already configured integration**.
+5. Offer: **Configure native integration**, **Show native instructions**, **Re-check
+   configuration**, **Remove native configuration**, or **Leave pending**.
 6. Before any native configuration change, show the exact intended change and request
    explicit human approval.
 7. Hand authentication to the agent/provider-native flow. Never request, collect, log,
@@ -78,6 +78,19 @@ review or change configuration — it is never a mandatory first-time setup ques
 9. Write only concise, non-secret local readiness (`pending`, `configured`, `verified`,
    `unavailable`, or `unsupported`), a timestamp when executed, and sanitized evidence.
    Never store raw native output or sensitive native configuration.
+
+Native removal is a distinct operation for each enabled coding agent. Show the exact
+Poimen-owned entry or managed section and request a separate approval with No as the
+default. Remove only content whose Poimen ownership is proven, never credentials or
+unrelated native settings, and inspect the persisted native state before reporting
+success. When the adapter cannot automate safe removal, provide exact native manual
+instructions and record `pending` with sanitized evidence that manual action is required.
+
+Complete integration removal is deliberately ordered:
+
+1. Invoke this workflow in each enabled coding agent.
+2. Remove or manually clean up that agent's native integration configuration.
+3. Run `poimen integration remove <integration-id>` to remove Poimen intent.
 
 If safe native configuration or verification is not supported, show accurate native
 instructions and leave readiness pending. Native configuration is independent for every

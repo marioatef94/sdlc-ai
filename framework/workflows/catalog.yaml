@@ -120,3 +120,17 @@ workflows:
     neutral_command: "poimen add-guardrail"
     claude_invocation: "/{{commands.skill_prefix}}-add-guardrail"
     codex_invocation: "${{commands.skill_prefix}}-add-guardrail"
+
+  add-role:
+    kind: maintenance
+    contract: .poimen/workflows/add-role.md
+    neutral_command: "<native-add-role> [--scope global|project] <request>"
+    claude_invocation: "/{{commands.skill_prefix}}-add-role"
+    codex_invocation: "${{commands.skill_prefix}}-add-role"
+
+  add-profile:
+    kind: maintenance
+    contract: .poimen/workflows/add-profile.md
+    neutral_command: "<native-add-profile> [--scope global|project] <request>"
+    claude_invocation: "/{{commands.skill_prefix}}-add-profile"
+    codex_invocation: "${{commands.skill_prefix}}-add-profile"
