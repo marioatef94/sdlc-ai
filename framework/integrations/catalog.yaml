@@ -154,6 +154,67 @@ capabilities:
           codex: [mcp]
           gemini-cli: [mcp]
 
+  database-backend:
+    id: database-backend
+    display_name: Database & Backend
+    purpose: Read database schema and query evidence, and read backend configuration.
+    capabilities: [database-schema, database-query, backend-configuration]
+    status: draft
+    capability_contract: .poimen/integrations/database-backend/capability.md
+    default_permissions:
+      read-schema: allowed
+      read-query: allowed
+      read-backend-configuration: allowed
+      mutate-database: prohibited
+    default_fallback:
+      type: human-only
+      description: Classify database and backend evidence as setup-required or human-only.
+    providers: []
+
+  observability:
+    id: observability
+    display_name: Observability
+    purpose: Read logs, metrics, traces, and incidents without mutating monitored systems.
+    capabilities: [logs, metrics, traces, incidents]
+    status: draft
+    capability_contract: .poimen/integrations/observability/capability.md
+    default_permissions:
+      read-logs: allowed
+      read-metrics: allowed
+      read-traces: allowed
+      read-incidents: allowed
+    default_fallback:
+      type: human-only
+      description: Classify observability evidence as setup-required or human-only.
+    providers: []
+
+  documentation-knowledge:
+    id: documentation-knowledge
+    display_name: Documentation & Knowledge
+    purpose: Read and search externally hosted documentation and knowledge bases.
+    capabilities: [documentation-read, documentation-search]
+    status: draft
+    capability_contract: .poimen/integrations/documentation-knowledge/capability.md
+    default_permissions:
+      read-documentation: allowed
+      search-documentation: allowed
+    default_fallback:
+      type: pasted-content
+      description: Use documentation content supplied directly by a human.
+    providers: []
+
+  local-files-documents:
+    id: local-files-documents
+    display_name: Local Files / Documents
+    purpose: Read locally supplied files and documents as a native, non-MCP requirement source.
+    capabilities: [document-read, document-extract]
+    status: draft
+    capability_contract: .poimen/integrations/local-files-documents/capability.md
+    default_permissions:
+      read-document: allowed
+      extract-document: allowed
+    providers: []
+
   browser-testing:
     id: browser-testing
     display_name: Browser testing

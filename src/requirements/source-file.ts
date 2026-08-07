@@ -1,11 +1,12 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { createHash } from "node:crypto";
 import { CliError } from "../types/index.js";
 
 export interface RequirementsSource {
   resolvedPath: string;
   content: string;
-  provenance: { kind: "file"; path: string };
+  provenance: { kind: "file"; path: string; fingerprint: string };
 }
 
 export function readRequirementsSourceFile(
@@ -38,7 +39,8 @@ export function readRequirementsSourceFile(
   if (looksBinary(bytes)) throw new CliError(`Requirements source file is binary or unsupported: ${resolvedPath}`);
   const content = bytes.toString("utf8").trim();
   if (!content) throw new CliError(`Requirements source file is empty: ${resolvedPath}`);
-  return { resolvedPath, content, provenance: { kind: "file", path: resolvedPath } };
+  const fingerprint = `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
+  return { resolvedPath, content, provenance: { kind: "file", path: resolvedPath, fingerprint } };
 }
 
 function looksBinary(bytes: Buffer): boolean {

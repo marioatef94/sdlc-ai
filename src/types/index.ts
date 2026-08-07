@@ -153,6 +153,15 @@ export interface WorkerCatalogEntry {
   role?: string;
 }
 
+export type IntegrationProviderMaturity = "GA" | "Beta" | "Preview" | "Public Alpha" | "Experimental" | "unverified";
+
+export interface IntegrationProviderProvenance {
+  publisher: string;
+  type: "first-party" | "curated-third-party" | "unverified";
+  official_source?: string;
+  last_verified_at?: string;
+}
+
 export interface WorkerLegacyAlias {
   target: string;
   status: "deprecated";
@@ -171,6 +180,8 @@ export interface FrameworkContext {
       id: string;
       supported_transports?: string[];
       supported_bindings?: Record<string, string[]>;
+      provenance?: IntegrationProviderProvenance;
+      maturity?: IntegrationProviderMaturity;
       [k: string]: unknown;
     }>;
     [k: string]: any;
@@ -182,6 +193,8 @@ export interface FrameworkContext {
     purpose: string;
     default_permissions: Record<string, "allowed" | "approval-required" | "prohibited">;
     custom?: boolean;
+    provenance?: IntegrationProviderProvenance;
+    maturity?: IntegrationProviderMaturity;
     [k: string]: any;
   }>;
   profileCatalog: Record<string, { detection_hints?: string[]; [k: string]: unknown }>;

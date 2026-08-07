@@ -21,7 +21,7 @@ async function configured(): Promise<string> {
 }
 
 const capabilityInput = {
-  id: "observability",
+  id: "runtime-monitoring",
   purpose: "Read operational evidence.",
   neutralOperations: ["read-signal"],
   prohibitedOperations: ["mutate-service"],
@@ -67,7 +67,7 @@ describe("custom integration authoring", () => {
       loadFramework(), { root }, buildNamespaceContext("poimen"), capabilityInput,
     ));
     const ctx = withProjectIntegrationCatalog(loadFramework(), root, buildNamespaceContext("poimen"));
-    expect(ctx.integrationCatalog.observability).toMatchObject({
+    expect(ctx.integrationCatalog["runtime-monitoring"]).toMatchObject({
       custom: true,
       verification_policy: "manual-review-required",
     });

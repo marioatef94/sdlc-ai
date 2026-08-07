@@ -39,7 +39,7 @@ describe("project-scoped custom integration catalogs", () => {
   });
 
   it("registers a fully declarative custom capability with pending-only verification", () => {
-    const root = writeCatalog({ capabilities: { observability: {
+    const root = writeCatalog({ capabilities: { "runtime-monitoring": {
       purpose: "Read operational evidence.",
       neutral_operations: ["read-signal"],
       prohibited_operations: ["mutate-service"],
@@ -52,7 +52,7 @@ describe("project-scoped custom integration catalogs", () => {
       providers: [{ id: "datadog", supported_transports: ["mcp", "api"] }],
     } } });
     const ctx = withProjectIntegrationCatalog(loadFramework(), root, buildNamespaceContext("poimen"));
-    expect(ctx.integrationCatalog.observability).toMatchObject({
+    expect(ctx.integrationCatalog["runtime-monitoring"]).toMatchObject({
       custom: true,
       verification_policy: "manual-review-required",
     });

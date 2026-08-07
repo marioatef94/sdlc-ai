@@ -52,6 +52,20 @@
               "items": { "enum": ["native-integration", "cli", "mcp", "api"] }
             }
           }
+        },
+        "provenance": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["publisher", "type"],
+          "properties": {
+            "publisher": { "type": "string", "minLength": 1 },
+            "type": { "enum": ["first-party", "curated-third-party", "unverified"] },
+            "official_source": { "type": "string", "format": "uri" },
+            "last_verified_at": { "type": "string", "format": "date" }
+          }
+        },
+        "maturity": {
+          "enum": ["GA", "Beta", "Preview", "Public Alpha", "Experimental", "unverified"]
         }
       }
     },

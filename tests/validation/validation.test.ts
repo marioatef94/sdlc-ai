@@ -96,7 +96,7 @@ describe("semantic validation (layer 3)", () => {
   it("unknown agent, capability, provider, and profile all fail membership", () => {
     const ctx = loadFramework();
     expect(() => validateProjectMembership(ctx, { ai_agents: { cursor: { enabled: true } } })).toThrow(/unknown agent/);
-    expect(() => validateProjectMembership(ctx, { capabilities: { observability: { enabled: false } } })).toThrow(/unknown capability/);
+    expect(() => validateProjectMembership(ctx, { capabilities: { "not-a-real-capability": { enabled: false } } })).toThrow(/unknown capability/);
     expect(() =>
       validateProjectMembership(ctx, { capabilities: { "issue-tracker": { enabled: true, provider: "linear" } } }),
     ).toThrow(/unknown provider/);
