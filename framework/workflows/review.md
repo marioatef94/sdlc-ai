@@ -107,7 +107,11 @@ updated, updated knowledge matches the implemented behavior (checked against the
 not taken on faith), the Plan's `repository_knowledge_impact` and the Implementation's
 `knowledge_reconciliation` agree, and no task-specific or speculative content was
 promoted into stable project knowledge — a missing required update is a BLOCKED finding
-and prevents a successful review verdict.
+and prevents a successful review verdict. For a multi-repo task, this check is per
+repo: every repo required in `repository_knowledge_impact.repos` must have a matching
+`knowledge_reconciliation.repos` entry with `validation: passed`; a repo left pending,
+failed, or unavailable is a BLOCKED finding for that repo and the task must not be
+reported as fully knowledge-reconciled, even if other affected repos succeeded.
 
 ## Phase-transition output
 

@@ -1353,3 +1353,53 @@ deployment/merge/secret-handling boundaries are unchanged by this decision.
 `src/commands/context-command.ts`, `src/cli.ts`,
 `framework/schemas/task-manifest.schema.json`,
 `tests/validation/roles.test.ts`, `tests/context/resolver.test.ts`.
+
+## D-052 — Per-repo knowledge reconciliation in workspace mode
+
+```yaml
+id: D-052
+category: lifecycle-knowledge
+type: governance
+status: accepted
+date: 2026-08-10
+implementation_status: implemented-with-runtime-semantic-validation
+```
+
+**Context:** D-044 scoped task-coupled knowledge reconciliation (`repository_knowledge_impact`
+/ `knowledge_reconciliation`) to a single implicit target and explicitly left
+workspace/repository-wide behavior out of scope. In practice a workspace task can
+change stable facts in more than one registered repo (e.g. an API contract change in
+`api` and a corresponding authentication-flow change in `web`), and the flat single-target
+shape could not represent that: it had no repo identity, so Implementation and Review
+could only verify reconciliation against one implicit repo, and a task touching multiple
+repos had no way to prove every affected repo — and only the affected repos — was
+reconciled.
+
+**Decision:** `repository_knowledge_impact` and `knowledge_reconciliation` gain an
+optional `repos[]` array (`repo_id`, plus the existing per-target fields, plus a
+`validation: unavailable` state for a repo whose local binding cannot be reached). When
+`repos[]` is non-empty it is authoritative over the flat fields, which remain for the
+standalone/single-repo case (D-044, unchanged). Plan records one impact entry per
+affected repo; Implementation records one reconciliation entry per repo Plan marked
+required; unaffected registered repos must not appear at all. Independent Review
+verifies each required repo independently — one repo's failed, pending, or unavailable
+reconciliation is a BLOCKED finding for that repo and prevents the task from being
+reported as fully knowledge-reconciled, even when other affected repos succeeded.
+`src/lifecycle/knowledge-reconciliation.ts` implements both shapes; the flat-shape
+runtime and schema behavior from D-044 is unchanged.
+
+**Reasoning:** Reusing the same reconciliation engine and cross-field rules per repo
+(rather than introducing a second mechanism) keeps a multi-repo task's knowledge
+reconciliation held to the identical bar as a single-repo task, and keeps the
+affected-repo-only scoping from D-044 intact — Implementation never rescans a registered
+repo the task did not change.
+
+**Consequences:** A new manual `poimen-refresh-knowledge` operation and full adapter
+materialization for it remain out of scope for this decision and are deferred to a
+follow-up; this decision only closes the Implementation/Review multi-repo gap in the
+existing lifecycle-coupled mechanism.
+
+**Affected sources:** `src/lifecycle/knowledge-reconciliation.ts`,
+`framework/schemas/task-manifest.schema.json`, `framework/templates/plan.md`,
+`framework/templates/implementation.md`, `framework/workflows/review.md`,
+`tests/lifecycle/knowledge-reconciliation.test.ts`.

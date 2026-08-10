@@ -270,13 +270,29 @@
     },
     "repository_knowledge_impact": {
       "type": "object",
-      "description": "Plan's structured decision on whether this task changes a stable project fact (architecture/component responsibilities, contracts, data models, integration behavior, business rules, operational behavior, or repo structure/ownership future tasks depend on). Never omitted.",
+      "description": "Plan's structured decision on whether this task changes a stable project fact (architecture/component responsibilities, contracts, data models, integration behavior, business rules, operational behavior, or repo structure/ownership future tasks depend on). Never omitted. In workspace mode, use `repos[]` to record the decision per affected registered repo instead of the flat fields.",
       "additionalProperties": false,
       "required": ["required", "affected_documents", "reason"],
       "properties": {
         "required": { "type": "boolean" },
         "affected_documents": { "type": "array", "items": { "type": "string" } },
-        "reason": { "type": "string" }
+        "reason": { "type": "string" },
+        "repos": {
+          "type": "array",
+          "description": "Workspace mode only: one decision per affected registered repo. When present and non-empty, this is authoritative over the flat required/affected_documents/reason fields above.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["repo_id", "required", "affected_documents", "reason"],
+            "properties": {
+              "repo_id": { "type": "string", "minLength": 1 },
+              "required": { "type": "boolean" },
+              "affected_documents": { "type": "array", "items": { "type": "string" } },
+              "reason": { "type": "string" },
+              "status": { "enum": ["pending", "reconciled", "failed", "unavailable"] }
+            }
+          }
+        }
       },
       "allOf": [
         {
@@ -291,7 +307,7 @@
     },
     "knowledge_reconciliation": {
       "type": "object",
-      "description": "Implementation's structured record of incremental project-knowledge reconciliation against the Plan's repository_knowledge_impact decision. Scoped to the current change; never a full repository scan.",
+      "description": "Implementation's structured record of incremental project-knowledge reconciliation against the Plan's repository_knowledge_impact decision. Scoped to the current change; never a full repository scan. In workspace mode, use `repos[]` to reconcile each affected repo independently instead of the flat fields.",
       "additionalProperties": false,
       "required": ["required", "planned_documents", "updated_documents", "unchanged_documents", "deviations", "validation"],
       "properties": {
@@ -300,7 +316,25 @@
         "updated_documents": { "type": "array", "items": { "type": "string" } },
         "unchanged_documents": { "type": "array", "items": { "type": "string" } },
         "deviations": { "type": "array", "items": { "type": "string" } },
-        "validation": { "enum": ["passed", "failed", "not-required"] }
+        "validation": { "enum": ["passed", "failed", "not-required"] },
+        "repos": {
+          "type": "array",
+          "description": "Workspace mode only: one reconciliation record per affected registered repo named in repository_knowledge_impact.repos. Only required repos need an entry; unaffected repos must not be scanned.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["repo_id", "required", "planned_documents", "updated_documents", "unchanged_documents", "deviations", "validation"],
+            "properties": {
+              "repo_id": { "type": "string", "minLength": 1 },
+              "required": { "type": "boolean" },
+              "planned_documents": { "type": "array", "items": { "type": "string" } },
+              "updated_documents": { "type": "array", "items": { "type": "string" } },
+              "unchanged_documents": { "type": "array", "items": { "type": "string" } },
+              "deviations": { "type": "array", "items": { "type": "string" } },
+              "validation": { "enum": ["passed", "failed", "not-required", "unavailable"] }
+            }
+          }
+        }
       },
       "allOf": [
         {

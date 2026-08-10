@@ -27,11 +27,22 @@
 
 ## Repo knowledge impact (M)
 
+<!-- Standalone / single-repo: fill the flat fields. Workspace, multi-repo task: use
+     `repos[]` instead — one decision per affected registered repo; the flat fields
+     become placeholders (required: false, affected_documents: [], reason: "see repos[]").
+     Only name repos this task actually changes — never every registered repo. -->
+
 ```yaml
 repository_knowledge_impact:
   required: true | false
   affected_documents: []
   reason: ""
+  repos:                     # workspace mode only, omit for a single-repo task
+    - repo_id: ""
+      required: true | false
+      affected_documents: []
+      reason: ""
+      status: pending
 ```
 
 ## Implementation sequence / workstreams (M)

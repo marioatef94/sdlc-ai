@@ -77,3 +77,91 @@ describe("runtime knowledge reconciliation validation", () => {
     expect(validateKnowledgeReconciliation(value, "plan").findings.join(" ")).toMatch(/unsafe non-relative path/i);
   });
 });
+
+const apiDocument = ".poimen-project/knowledge/contracts/http-api.md";
+const webDocument = ".poimen-project/knowledge/architecture/authentication.md";
+
+function multiRepoTask(overrides: Record<string, unknown> = {}): any {
+  return {
+    repository_knowledge_impact: {
+      required: true,
+      affected_documents: [],
+      reason: "see repos[]",
+      repos: [
+        { repo_id: "api", required: true, affected_documents: [apiDocument], reason: "API contract changed." },
+        { repo_id: "web", required: true, affected_documents: [webDocument], reason: "Authentication flow changed." },
+      ],
+    },
+    knowledge_reconciliation: {
+      required: true,
+      planned_documents: [],
+      updated_documents: [],
+      unchanged_documents: [],
+      deviations: [],
+      validation: "not-required",
+      repos: [
+        {
+          repo_id: "api", required: true, planned_documents: [apiDocument], updated_documents: [apiDocument],
+          unchanged_documents: [], deviations: [], validation: "passed",
+        },
+        {
+          repo_id: "web", required: true, planned_documents: [webDocument], updated_documents: [webDocument],
+          unchanged_documents: [], deviations: [], validation: "passed",
+        },
+      ],
+    },
+    ...overrides,
+  };
+}
+
+describe("workspace multi-repo knowledge reconciliation", () => {
+  it("accepts every affected repo independently reconciled", () => {
+    expect(validateKnowledgeReconciliation(multiRepoTask(), "review")).toEqual({
+      status: "valid", stage: "review", findings: [],
+    });
+  });
+
+  it("does not require unaffected registered repos to appear at all", () => {
+    const value = multiRepoTask();
+    expect(validateKnowledgeReconciliation(value, "review").status).toBe("valid");
+  });
+
+  it("flags a required repo missing entirely from knowledge_reconciliation.repos", () => {
+    const value = multiRepoTask();
+    value.knowledge_reconciliation.repos = value.knowledge_reconciliation.repos.filter((r: any) => r.repo_id !== "web");
+    const check = validateKnowledgeReconciliation(value, "review");
+    expect(check.status).toBe("invalid");
+    expect(check.findings.join(" ")).toMatch(/"web" is required but has no knowledge_reconciliation\.repos entry/i);
+  });
+
+  it("does not let one required repo's failure be masked by another repo's success", () => {
+    const value = multiRepoTask();
+    value.knowledge_reconciliation.repos[1].validation = "failed";
+    const check = validateKnowledgeReconciliation(value, "review");
+    expect(check.status).toBe("invalid");
+    expect(check.findings.join(" ")).toMatch(/repo "web".*cannot be treated as successful/i);
+  });
+
+  it("treats an unavailable repo binding as blocking, not silently skipped", () => {
+    const value = multiRepoTask();
+    value.knowledge_reconciliation.repos[0].validation = "unavailable";
+    const check = validateKnowledgeReconciliation(value, "review");
+    expect(check.status).toBe("invalid");
+  });
+
+  it("rejects a reconciliation entry for a repo never named in the Plan's impact", () => {
+    const value = multiRepoTask();
+    value.knowledge_reconciliation.repos.push({
+      repo_id: "notifications", required: true, planned_documents: [], updated_documents: [],
+      unchanged_documents: [], deviations: [], validation: "not-required",
+    });
+    const check = validateKnowledgeReconciliation(value, "review");
+    expect(check.status).toBe("invalid");
+    expect(check.findings.join(" ")).toMatch(/"notifications".*not present in repository_knowledge_impact\.repos/i);
+  });
+
+  it("stops at Plan stage for multi-repo shape validation without requiring Implementation data", () => {
+    const value = { repository_knowledge_impact: multiRepoTask().repository_knowledge_impact };
+    expect(validateKnowledgeReconciliation(value, "plan").status).toBe("valid");
+  });
+});

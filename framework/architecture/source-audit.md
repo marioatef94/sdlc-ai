@@ -1014,3 +1014,54 @@ recall:
 - `docs/data/poimen-docs.json` regeneration and `docs/04-09_DECISION_LOG.md` (the stale,
   out-of-sync older decision log, capped at D-047) were not reconciled as part of this
   audit; only the canonical `framework/architecture/decision-log.md` was updated.
+
+---
+
+## Audit 2026-08-10 - workspace multi-repo knowledge reconciliation (D-052)
+
+Scoped follow-up to the 2026-08-04 audit. Investigated whether the existing
+task-coupled knowledge-reconciliation mechanism (D-044) could represent and verify
+more than one affected registered repo per task, and closed the gap found.
+
+### Findings before this change
+
+| Question | Status | Evidence and boundary |
+|---|---|---|
+| Implementation writes permanent knowledge automatically | PARTIAL | `src/lifecycle/knowledge-reconciliation.ts` only cross-validated a self-reported `knowledge_reconciliation` claim against `repository_knowledge_impact`; no code path wrote a knowledge document. |
+| `repository_knowledge_impact` detection/persistence | IMPLEMENTED | Author-asserted at Plan, schema-required, runtime cross-field validated; not derived from an actual diff. |
+| Analysis mutates knowledge | MISSING (correctly) | `framework/workflows/analysis.md` explicitly prohibits it (PG-010); `src/knowledge/validator.ts` is read-only. |
+| Plan records impact before Implementation | IMPLEMENTED | `framework/templates/plan.md`; validated via `validateKnowledgeReconciliation(task, "plan")`. |
+| Review verifies reconciliation occurred | IMPLEMENTED | `framework/workflows/review.md` exit criteria; covered for the `review` stage in `tests/lifecycle/knowledge-reconciliation.test.ts`. |
+| Workspace tasks can reconcile every affected repo | PARTIAL (the gap this audit closes) | The schema description stated reconciliation is "scoped to the current change; never a full repository scan" with no repo-identity field; `src/knowledge/target-resolver.ts` targeted one `--repository-id` at a time; `src/workspace/` had no reconciliation references. |
+| Reusable knowledge refresh/init engine exists | IMPLEMENTED (not reused here; out of scope) | `src/knowledge/scan-modes.ts` (`ScanMode: "changed"`) and `framework/workflows/init.md` already support incremental refresh for one configured repo. A manual `poimen-refresh-knowledge` command reusing this engine is deferred (see D-052 consequences). |
+| Adapters materialize a knowledge-refresh command | MISSING for all 5 adapters | `knowledge-approve` exists in the workflow catalog/renderer but appears in zero adapters' `generated_files`. D-044 explicitly left a refresh command out of scope. |
+
+### Change made
+
+| Surface | Status | Evidence |
+|---|---|---|
+| Multi-repo impact/reconciliation schema | IMPLEMENTED | `framework/schemas/task-manifest.schema.json` `repository_knowledge_impact.repos[]` / `knowledge_reconciliation.repos[]`, additive; flat single-repo shape unchanged. |
+| Runtime per-repo validation | IMPLEMENTED-AND-TESTED | `src/lifecycle/knowledge-reconciliation.ts` (`validateMultiRepo`, `checkReconciliationAgainstImpact`); every required repo is checked independently, a missing or failed required repo invalidates the stage regardless of other repos' success, and a reconciliation entry for a repo not named in the Plan's impact is rejected. |
+| Templates | IMPLEMENTED | `framework/templates/plan.md`, `framework/templates/implementation.md` document the `repos[]` shape and the standalone/workspace convention. |
+| Review exit criteria | IMPLEMENTED | `framework/workflows/review.md` states the per-repo verification rule explicitly. |
+
+### Executed validation
+
+| Check | Result | Evidence |
+|---|---|---|
+| `tests/lifecycle/knowledge-reconciliation.test.ts` | EXECUTED-PASS | 13/13 tests, including 7 new multi-repo cases (independent success, missing required repo, one-repo-failure not masked by another repo's success, unavailable binding blocks, rejecting an unnamed repo, Plan-stage-only shape check). |
+| `tests/lifecycle/knowledge-reconciliation.test.ts` + `tests/validation/validation.test.ts` + `tests/lifecycle/contracts.test.ts` | EXECUTED-PASS | 55/55 tests. |
+| `npx tsc --noEmit` | EXECUTED-PASS | No diagnostics. |
+| Full suite (`npx vitest run`) | EXECUTED-PASS | 47/47 files, 527/527 tests. |
+| `framework/schemas/task-manifest.schema.json` JSON syntax | EXECUTED-PASS | Parsed successfully. |
+
+### Explicit exclusions
+
+- No `poimen-refresh-knowledge` command was added; no adapter materialization for it was
+  added. Both remain out of scope for this change per D-052 and are a follow-up.
+- No automatic detection of stable-fact changes from a diff was added; `repository_knowledge_impact`
+  and `knowledge_reconciliation` remain author-asserted, runtime-validated claims, not
+  diff-derived facts, for both the flat and `repos[]` shapes.
+- No workspace routing/catalog/status metadata reconciliation was added; `src/workspace/`
+  is unchanged.
+- Adapter runtime/materialization behavior was not touched or re-verified in this audit.

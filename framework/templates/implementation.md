@@ -49,6 +49,11 @@
      record it under deviations, apply the smallest safe correction, and follow the
      existing return-to-Plan rule (PG-016) if it is a material plan deviation. -->
 
+<!-- Workspace, multi-repo task: use `repos[]` — one entry per repo named required in
+     the Plan's repository_knowledge_impact.repos. Reconcile only those repos; do not
+     rescan unaffected registered repos. A repo whose binding is unavailable records
+     validation: unavailable, which still blocks a successful review verdict. -->
+
 ```yaml
 knowledge_reconciliation:
   required: true | false
@@ -57,6 +62,14 @@ knowledge_reconciliation:
   unchanged_documents: []
   deviations: []
   validation: passed | failed | not-required
+  repos:                     # workspace mode only, omit for a single-repo task
+    - repo_id: ""
+      required: true | false
+      planned_documents: []
+      updated_documents: []
+      unchanged_documents: []
+      deviations: []
+      validation: passed | failed | not-required | unavailable
 ```
 
 ## Out-of-scope observations (M — may be "none"; NOT fixed)
