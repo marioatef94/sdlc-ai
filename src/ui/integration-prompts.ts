@@ -18,6 +18,24 @@ import {
 } from "./prompt-theme.js";
 import { yesNoPrompt } from "./confirmation.js";
 
+/** Catalog results per page. "Other" is a virtual choice and is never counted here. */
+export const CATALOG_PAGE_SIZE = 6;
+export const OTHER_CHOICE_VALUE = "__other__";
+const NEXT_PAGE_VALUE = "__next_page__";
+const PREV_PAGE_VALUE = "__prev_page__";
+
+/** Pure pagination over an already-filtered list — "Other" is appended by the caller, never here. */
+export function paginateChoices<T>(
+  items: readonly T[],
+  page: number,
+  pageSize: number = CATALOG_PAGE_SIZE,
+): { pageItems: T[]; pageCount: number; page: number } {
+  const pageCount = Math.max(1, Math.ceil(items.length / pageSize));
+  const clampedPage = Math.min(Math.max(0, page), pageCount - 1);
+  const start = clampedPage * pageSize;
+  return { pageItems: items.slice(start, start + pageSize), pageCount, page: clampedPage };
+}
+
 export type IntegrationAction =
   | "list"
   | "select"
@@ -105,17 +123,37 @@ export const interactiveIntegrationPrompts: IntegrationPrompts = {
     ].filter(Boolean).join(" ").toLocaleLowerCase("en-US");
     const visible = queryText ? entries.filter((entry) => searchable(entry).includes(queryText)) : entries;
     const visibleIds = new Set(visible.map(([id]) => id));
-    const chosen = await checkbox({
-      message: selection("Select the integrations you want to prepare"),
-      choices: visible.map(([id, entry]) => ({
-        value: id,
-        name: `${String(entry.display_name ?? display(id)).padEnd(20)} ${(entry.capabilities ?? []).join(", ")}`,
-        checked: selected.includes(id),
-      })),
-      instructions: checkboxInstructions(),
-      theme: poimenPromptTheme,
-    });
-    return [...new Set([...selected.filter((id) => !visibleIds.has(id)), ...chosen])];
+    const chosenSet = new Set(selected.filter((id) => visibleIds.has(id)));
+    let page = 0;
+    for (;;) {
+      const { pageItems, pageCount } = paginateChoices(visible, page);
+      const pageIds = new Set(pageItems.map(([id]) => id));
+      const navigation = [
+        ...(page > 0 ? [{ value: PREV_PAGE_VALUE, name: "« Previous page" }] : []),
+        ...(page < pageCount - 1 ? [{ value: NEXT_PAGE_VALUE, name: "Next page »" }] : []),
+      ];
+      const chosen = await checkbox({
+        message: selection(`Select the integrations you want to prepare (page ${page + 1}/${pageCount})`),
+        choices: [
+          ...pageItems.map(([id, entry]) => ({
+            value: id,
+            name: `${String(entry.display_name ?? display(id)).padEnd(20)} ${(entry.capabilities ?? []).join(", ")}` +
+              (chosenSet.has(id) ? ` (connected — extend capabilities: ${(entry.capabilities ?? []).join(", ")})` : ""),
+            checked: chosenSet.has(id),
+          })),
+          ...navigation,
+          { value: OTHER_CHOICE_VALUE, name: "Other (author a custom provider)", checked: false },
+        ],
+        instructions: checkboxInstructions(),
+        theme: poimenPromptTheme,
+      });
+      for (const id of pageIds) chosenSet.delete(id);
+      for (const id of chosen) if (pageIds.has(id)) chosenSet.add(id);
+      if (chosen.includes(NEXT_PAGE_VALUE)) { page += 1; continue; }
+      if (chosen.includes(PREV_PAGE_VALUE)) { page -= 1; continue; }
+      const other = chosen.includes(OTHER_CHOICE_VALUE);
+      return [...new Set([...selected.filter((id) => !visibleIds.has(id)), ...chosenSet, ...(other ? [OTHER_CHOICE_VALUE] : [])])];
+    }
   },
   discoveredConnections: async (choices, selected) => {
     const queryText = (await input({
@@ -129,17 +167,36 @@ export const interactiveIntegrationPrompts: IntegrationPrompts = {
         choice.agents.some((agent) => agent.toLocaleLowerCase("en-US").includes(queryText)))
       : choices;
     const visibleIds = new Set(visible.map((choice) => choice.connection_id));
-    const chosen = await checkbox({
-    message: selection("Select the MCP integrations Poimen may use for this project"),
-    choices: visible.map((choice) => ({
-      value: choice.connection_id,
-      name: `${choice.display_name}  ${choice.agents.join(", ")}`,
-      checked: selected.includes(choice.connection_id),
-    })),
-    instructions: checkboxInstructions(),
-    theme: poimenPromptTheme,
-    });
-    return [...new Set([...selected.filter((id) => !visibleIds.has(id)), ...chosen])];
+    const chosenSet = new Set(selected.filter((id) => visibleIds.has(id)));
+    let page = 0;
+    for (;;) {
+      const { pageItems, pageCount } = paginateChoices(visible, page);
+      const pageIds = new Set(pageItems.map((choice) => choice.connection_id));
+      const navigation = [
+        ...(page > 0 ? [{ value: PREV_PAGE_VALUE, name: "« Previous page" }] : []),
+        ...(page < pageCount - 1 ? [{ value: NEXT_PAGE_VALUE, name: "Next page »" }] : []),
+      ];
+      const chosen = await checkbox({
+        message: selection(`Select the MCP integrations Poimen may use for this project (page ${page + 1}/${pageCount})`),
+        choices: [
+          ...pageItems.map((choice) => ({
+            value: choice.connection_id,
+            name: `${choice.display_name}  ${choice.agents.join(", ")}`,
+            checked: chosenSet.has(choice.connection_id),
+          })),
+          ...navigation,
+          { value: OTHER_CHOICE_VALUE, name: "Other (author a custom provider)", checked: false },
+        ],
+        instructions: checkboxInstructions(),
+        theme: poimenPromptTheme,
+      });
+      for (const id of pageIds) chosenSet.delete(id);
+      for (const id of chosen) if (pageIds.has(id)) chosenSet.add(id);
+      if (chosen.includes(NEXT_PAGE_VALUE)) { page += 1; continue; }
+      if (chosen.includes(PREV_PAGE_VALUE)) { page -= 1; continue; }
+      const other = chosen.includes(OTHER_CHOICE_VALUE);
+      return [...new Set([...selected.filter((id) => !visibleIds.has(id)), ...chosenSet, ...(other ? [OTHER_CHOICE_VALUE] : [])])];
+    }
   },
   connection: (choices, initial) => select({
     message: selection("Select an MCP connection"),

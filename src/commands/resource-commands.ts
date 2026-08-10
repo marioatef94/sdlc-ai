@@ -24,6 +24,7 @@ import { capabilityProfiles } from "../models/configuration.js";
 import { recommendProfiles } from "../discovery/profile-detection.js";
 import { runtimePath } from "../framework/paths.js";
 import { readTextIfExists } from "../utils/filesystem.js";
+import { deriveIntegrationStatus } from "../integrations/status-view.js";
 
 function readState(cwd: string): { ctx: FrameworkContext; project: any; local: any; ns: any } {
   const root = path.resolve(cwd);
@@ -188,6 +189,56 @@ export function runIntegrationStatusCommand(cwd: string, id: string | undefined,
     { header: "NEXT ACTION", value: (row) => row.next },
   ], deps.out);
   deps.out("Status is read from non-secret agent-written local state; no native discovery was executed.");
+  return 0;
+}
+
+/**
+ * Detailed, derived 8-dimension status breakdown (D-047). This is a separate
+ * command path from runIntegrationStatusCommand's single-fact dashboard row —
+ * per D-018, the dashboard/list view keeps one collapsed status fact and never
+ * grows a compound cell. Only the capability-level binding model (populated by
+ * composeIntegrationConfiguration/composeIntegrationBinding) carries the fields
+ * this view derives from; a provider configured only through the basic
+ * provider-intent flow (composeProviderIntentSelection) has no capability
+ * binding yet, and that gap is reported honestly rather than guessed.
+ */
+export function runIntegrationDetailStatusCommand(cwd: string, providerId: string | undefined, deps: Pick<Deps, "out">): number {
+  const { ctx, project, local } = readState(cwd);
+  if (!providerId) {
+    deps.out("Detailed status requires a specific integration id:  poimen integration status <integration-id> --detail");
+    return 1;
+  }
+  const capabilities = Object.entries<any>(project.capabilities ?? {})
+    .filter(([, policy]) => (policy.providers ?? []).includes(providerId));
+  if (!capabilities.length) {
+    deps.out(`No capability-level binding configuration exists yet for "${providerId}".`);
+    deps.out("This integration may only be configured via the basic catalog provider-intent flow");
+    deps.out("(poimen integration add), which does not populate per-dimension binding state.");
+    deps.out("Detailed status requires advanced capability/binding configuration.");
+    return 0;
+  }
+  const rows = capabilities.flatMap(([capabilityId, policy]) =>
+    (policy.allowed_agents ?? []).map((agentId: string) => {
+      const dims = deriveIntegrationStatus(ctx, project, local, capabilityId, agentId);
+      return { capability: capabilityId, agent: agentId, ...dims };
+    }));
+  if (!rows.length) {
+    deps.out(`Integration "${providerId}" has no allowed agents configured for any bound capability.`);
+    return 0;
+  }
+  emitDataTable<any>(rows, [
+    { header: "CAPABILITY", value: (row) => row.capability },
+    { header: "AGENT", value: (row) => row.agent },
+    { header: "DESIRED STATE", value: (row) => row.desired_state },
+    { header: "BINDING", value: (row) => row.binding_installation },
+    { header: "CONNECTIVITY", value: (row) => row.connectivity },
+    { header: "AUTHENTICATION", value: (row) => row.authentication },
+    { header: "TRUST", value: (row) => row.trust },
+    { header: "INVENTORY", value: (row) => row.inventory },
+    { header: "CONFORMANCE", value: (row) => row.conformance },
+    { header: "RUNTIME", value: (row) => row.runtime },
+  ], deps.out);
+  deps.out("Each column is one independently derived fact; overall readiness is not stored, only computed.");
   return 0;
 }
 

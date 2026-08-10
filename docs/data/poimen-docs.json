@@ -1147,7 +1147,14 @@
       "declaration": "status",
       "syntax": "poimen integration status [integration-id]",
       "description": "Show stored agent-native readiness without discovery",
-      "options": [],
+      "options": [
+        {
+          "flags": "--detail",
+          "description": "show the derived desired-state/binding/connectivity/authentication/trust/inventory/conformance/runtime breakdown",
+          "default": false,
+          "repeatable": false
+        }
+      ],
       "source": "src/cli.ts",
       "purpose": "Show selected project intent and non-secret agent-written readiness.",
       "preconditions": [
@@ -2332,6 +2339,7 @@
         "id": "atlassian",
         "displayName": "Atlassian",
         "capabilities": [
+          "documentation-knowledge",
           "issue-tracker"
         ]
       },
@@ -2354,6 +2362,20 @@
         "displayName": "Bitbucket",
         "capabilities": [
           "source-control"
+        ]
+      },
+      {
+        "id": "context7",
+        "displayName": "Context7",
+        "capabilities": [
+          "documentation-knowledge"
+        ]
+      },
+      {
+        "id": "datadog",
+        "displayName": "Datadog",
+        "capabilities": [
+          "observability"
         ]
       },
       {
@@ -2380,10 +2402,38 @@
         ]
       },
       {
+        "id": "grafana",
+        "displayName": "Grafana",
+        "capabilities": [
+          "observability"
+        ]
+      },
+      {
+        "id": "neon",
+        "displayName": "Neon",
+        "capabilities": [
+          "database-backend"
+        ]
+      },
+      {
+        "id": "notion",
+        "displayName": "Notion",
+        "capabilities": [
+          "documentation-knowledge"
+        ]
+      },
+      {
         "id": "playwright",
         "displayName": "Playwright",
         "capabilities": [
           "browser-testing"
+        ]
+      },
+      {
+        "id": "supabase",
+        "displayName": "Supabase",
+        "capabilities": [
+          "database-backend"
         ]
       }
     ],
@@ -2630,6 +2680,67 @@
         "source": "framework/integrations/catalog.yaml"
       },
       {
+        "id": "database-backend",
+        "title": "Database & Backend",
+        "purpose": "Read database schema and query evidence, and read backend configuration.",
+        "status": "draft",
+        "permissions": {
+          "read-schema": "allowed",
+          "read-query": "allowed",
+          "read-backend-configuration": "allowed",
+          "mutate-database": "prohibited"
+        },
+        "fallback": {
+          "type": "human-only",
+          "description": "Classify database and backend evidence as setup-required or human-only."
+        },
+        "source": "framework/integrations/catalog.yaml"
+      },
+      {
+        "id": "observability",
+        "title": "Observability",
+        "purpose": "Read logs, metrics, traces, and incidents without mutating monitored systems.",
+        "status": "draft",
+        "permissions": {
+          "read-logs": "allowed",
+          "read-metrics": "allowed",
+          "read-traces": "allowed",
+          "read-incidents": "allowed"
+        },
+        "fallback": {
+          "type": "human-only",
+          "description": "Classify observability evidence as setup-required or human-only."
+        },
+        "source": "framework/integrations/catalog.yaml"
+      },
+      {
+        "id": "documentation-knowledge",
+        "title": "Documentation & Knowledge",
+        "purpose": "Read and search externally hosted documentation and knowledge bases.",
+        "status": "draft",
+        "permissions": {
+          "read-documentation": "allowed",
+          "search-documentation": "allowed"
+        },
+        "fallback": {
+          "type": "pasted-content",
+          "description": "Use documentation content supplied directly by a human."
+        },
+        "source": "framework/integrations/catalog.yaml"
+      },
+      {
+        "id": "local-files-documents",
+        "title": "Local Files / Documents",
+        "purpose": "Read locally supplied files and documents as a native, non-MCP requirement source.",
+        "status": "draft",
+        "permissions": {
+          "read-document": "allowed",
+          "extract-document": "allowed"
+        },
+        "fallback": null,
+        "source": "framework/integrations/catalog.yaml"
+      },
+      {
         "id": "browser-testing",
         "title": "Browser testing",
         "purpose": "Inspect pages and run governed browser tests.",
@@ -2651,6 +2762,7 @@
         "id": "atlassian",
         "displayName": "Atlassian",
         "capabilities": [
+          "documentation-knowledge",
           "issue-tracker"
         ],
         "bindings": {
@@ -2671,6 +2783,7 @@
           "native-integration"
         ],
         "contracts": [
+          "framework/integrations/documentation-knowledge/providers/atlassian.md",
           "framework/integrations/issue-tracker/providers/atlassian.md"
         ],
         "permissions": {
@@ -2678,12 +2791,18 @@
           "read-linked-document": "allowed",
           "write-comment": "prohibited",
           "update-work-item": "prohibited",
-          "transition-work-item": "prohibited"
+          "transition-work-item": "prohibited",
+          "read-documentation": "allowed",
+          "search-documentation": "allowed"
         },
         "fallbacks": [
           {
             "type": "pasted-content",
             "description": "Use ticket content supplied directly by a human."
+          },
+          {
+            "type": "pasted-content",
+            "description": "Use documentation content supplied directly by a human."
           }
         ],
         "source": "framework/integrations/catalog.yaml"
@@ -2788,6 +2907,79 @@
           {
             "type": "local-clone",
             "description": "Use the local Git checkout when remote access is unavailable."
+          }
+        ],
+        "source": "framework/integrations/catalog.yaml"
+      },
+      {
+        "id": "context7",
+        "displayName": "Context7",
+        "capabilities": [
+          "documentation-knowledge"
+        ],
+        "bindings": {
+          "claude-code": [
+            "mcp"
+          ],
+          "codex": [
+            "mcp"
+          ],
+          "gemini-cli": [
+            "mcp"
+          ]
+        },
+        "transports": [
+          "mcp"
+        ],
+        "contracts": [
+          "framework/integrations/documentation-knowledge/providers/context7.md"
+        ],
+        "permissions": {
+          "read-documentation": "allowed",
+          "search-documentation": "allowed"
+        },
+        "fallbacks": [
+          {
+            "type": "pasted-content",
+            "description": "Use documentation content supplied directly by a human."
+          }
+        ],
+        "source": "framework/integrations/catalog.yaml"
+      },
+      {
+        "id": "datadog",
+        "displayName": "Datadog",
+        "capabilities": [
+          "observability"
+        ],
+        "bindings": {
+          "claude-code": [
+            "mcp"
+          ],
+          "codex": [
+            "mcp"
+          ],
+          "gemini-cli": [
+            "mcp"
+          ]
+        },
+        "transports": [
+          "api",
+          "mcp"
+        ],
+        "contracts": [
+          "framework/integrations/observability/providers/datadog.md"
+        ],
+        "permissions": {
+          "read-logs": "allowed",
+          "read-metrics": "allowed",
+          "read-traces": "allowed",
+          "read-incidents": "allowed"
+        },
+        "fallbacks": [
+          {
+            "type": "human-only",
+            "description": "Classify observability evidence as setup-required or human-only."
           }
         ],
         "source": "framework/integrations/catalog.yaml"
@@ -2929,6 +3121,116 @@
         "source": "framework/integrations/catalog.yaml"
       },
       {
+        "id": "grafana",
+        "displayName": "Grafana",
+        "capabilities": [
+          "observability"
+        ],
+        "bindings": {
+          "claude-code": [
+            "mcp"
+          ],
+          "codex": [
+            "mcp"
+          ],
+          "gemini-cli": [
+            "mcp"
+          ]
+        },
+        "transports": [
+          "api",
+          "mcp"
+        ],
+        "contracts": [
+          "framework/integrations/observability/providers/grafana.md"
+        ],
+        "permissions": {
+          "read-logs": "allowed",
+          "read-metrics": "allowed",
+          "read-traces": "allowed",
+          "read-incidents": "allowed"
+        },
+        "fallbacks": [
+          {
+            "type": "human-only",
+            "description": "Classify observability evidence as setup-required or human-only."
+          }
+        ],
+        "source": "framework/integrations/catalog.yaml"
+      },
+      {
+        "id": "neon",
+        "displayName": "Neon",
+        "capabilities": [
+          "database-backend"
+        ],
+        "bindings": {
+          "claude-code": [
+            "mcp"
+          ],
+          "codex": [
+            "mcp"
+          ],
+          "gemini-cli": [
+            "mcp"
+          ]
+        },
+        "transports": [
+          "mcp"
+        ],
+        "contracts": [
+          "framework/integrations/database-backend/providers/neon.md"
+        ],
+        "permissions": {
+          "read-schema": "allowed",
+          "read-query": "allowed",
+          "read-backend-configuration": "allowed",
+          "mutate-database": "prohibited"
+        },
+        "fallbacks": [
+          {
+            "type": "human-only",
+            "description": "Classify database and backend evidence as setup-required or human-only."
+          }
+        ],
+        "source": "framework/integrations/catalog.yaml"
+      },
+      {
+        "id": "notion",
+        "displayName": "Notion",
+        "capabilities": [
+          "documentation-knowledge"
+        ],
+        "bindings": {
+          "claude-code": [
+            "mcp"
+          ],
+          "codex": [
+            "mcp"
+          ],
+          "gemini-cli": [
+            "mcp"
+          ]
+        },
+        "transports": [
+          "mcp"
+        ],
+        "contracts": [
+          "framework/integrations/documentation-knowledge/providers/notion.md"
+        ],
+        "permissions": {
+          "read-documentation": "allowed",
+          "search-documentation": "allowed"
+        },
+        "fallbacks": [
+          {
+            "type": "pasted-content",
+            "description": "Use documentation content supplied directly by a human."
+          }
+        ],
+        "source": "framework/integrations/catalog.yaml"
+      },
+      {
         "id": "playwright",
         "displayName": "Playwright",
         "capabilities": [
@@ -2961,6 +3263,44 @@
           {
             "type": "human-only",
             "description": "Classify browser testing as setup-required or human-only."
+          }
+        ],
+        "source": "framework/integrations/catalog.yaml"
+      },
+      {
+        "id": "supabase",
+        "displayName": "Supabase",
+        "capabilities": [
+          "database-backend"
+        ],
+        "bindings": {
+          "claude-code": [
+            "mcp"
+          ],
+          "codex": [
+            "mcp"
+          ],
+          "gemini-cli": [
+            "mcp"
+          ]
+        },
+        "transports": [
+          "api",
+          "mcp"
+        ],
+        "contracts": [
+          "framework/integrations/database-backend/providers/supabase.md"
+        ],
+        "permissions": {
+          "read-schema": "allowed",
+          "read-query": "allowed",
+          "read-backend-configuration": "allowed",
+          "mutate-database": "prohibited"
+        },
+        "fallbacks": [
+          {
+            "type": "human-only",
+            "description": "Classify database and backend evidence as setup-required or human-only."
           }
         ],
         "source": "framework/integrations/catalog.yaml"

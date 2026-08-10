@@ -56,4 +56,28 @@ describe("requirements source file", () => {
     expect(() => readRequirementsSourceFile(repo, ["binary.dat"])).toThrow(/binary or unsupported/);
     expect(() => readRequirementsSourceFile(repo, ["a", "b"])).toThrow(/exactly one/);
   });
+
+  it("names the specific unsupported binary format instead of a generic message", () => {
+    const repo = root();
+    const pdfBytes = Buffer.concat([Buffer.from("%PDF-1.7\n"), Buffer.from([0, 1, 2, 3])]);
+    fs.writeFileSync(path.join(repo, "requirements.pdf"), pdfBytes);
+    const docxBytes = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.from([0, 1, 2, 3])]);
+    fs.writeFileSync(path.join(repo, "requirements.docx"), docxBytes);
+    const xlsxBytes = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.from([0, 1, 2, 3])]);
+    fs.writeFileSync(path.join(repo, "requirements.xlsx"), xlsxBytes);
+
+    expect(() => readRequirementsSourceFile(repo, ["requirements.pdf"]))
+      .toThrow(/PDF document; PDF text extraction is not yet supported/);
+    expect(() => readRequirementsSourceFile(repo, ["requirements.docx"]))
+      .toThrow(/Word \(\.docx\) document; DOCX text extraction is not yet supported/);
+    expect(() => readRequirementsSourceFile(repo, ["requirements.xlsx"]))
+      .toThrow(/Excel \(\.xlsx\) spreadsheet; XLSX text extraction is not yet supported/);
+  });
+
+  it("leaves plain-text format acceptance unaffected by the format-sniffing message change", () => {
+    const repo = root();
+    fs.writeFileSync(path.join(repo, "requirements.yaml"), "requirement: retain audit history\n");
+    expect(readRequirementsSourceFile(repo, ["requirements.yaml"]).content)
+      .toContain("retain audit history");
+  });
 });

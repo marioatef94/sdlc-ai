@@ -414,4 +414,28 @@ describe("integration configuration integrity", () => {
     });
     expect(migrated.local.mcp_discovery.agents["claude-code"].github).toBeDefined();
   });
+
+  it("re-unions a provider's capabilities from the catalog instead of freezing them on first selection", async () => {
+    const root = await configured(["claude-code"]);
+    const baseCtx = loadFramework();
+    const narrowedCtx = { ...baseCtx, integrationProviders: {
+      ...baseCtx.integrationProviders,
+      atlassian: { ...baseCtx.integrationProviders.atlassian, capabilities: ["issue-tracker"] },
+    } };
+    const firstSelection = composeProviderIntentSelection(
+      narrowedCtx, { root }, buildNamespaceContext("poimen"), base(), ["atlassian"], ["claude-code"],
+    );
+    expect(firstSelection.project.integrations.connections.atlassian.capabilities).toEqual(["issue-tracker"]);
+    for (const entry of firstSelection.plan.entries) if (entry.desiredContent) fs.writeFileSync(path.join(root, entry.path), entry.desiredContent);
+
+    // The catalog gains documentation-knowledge for the same connector (as it does today for atlassian/Confluence);
+    // re-selecting it must extend, not freeze, the recorded capabilities.
+    const widenedCtx = loadFramework();
+    expect(widenedCtx.integrationProviders.atlassian.capabilities.sort()).toEqual(["documentation-knowledge", "issue-tracker"]);
+    const secondSelection = composeProviderIntentSelection(
+      widenedCtx, { root }, buildNamespaceContext("poimen"), base(), ["atlassian"], ["claude-code"],
+    );
+    expect(secondSelection.project.integrations.connections.atlassian.capabilities.sort())
+      .toEqual(["documentation-knowledge", "issue-tracker"]);
+  });
 });

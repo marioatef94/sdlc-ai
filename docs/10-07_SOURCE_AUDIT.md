@@ -246,3 +246,51 @@ portable Goal entry points. Namespace-aware Goal/result schemas and local semant
 cover suitability, risk floors, resumable transitions, budgets, path overlap, completion
 evidence, and distinct-context review. No agent-native runtime execution is claimed by
 this addendum; local materialization and automated tests are the available evidence.
+
+## 2026-08-10 Catalog expansion and status-model addendum
+
+Scope: D-047 (curated catalog expansion, cross-category provider reuse, paginated
+picker, honest document-format messaging, derived integration status). Base examined:
+branch `dev`, working tree clean before this change.
+
+Files changed: `framework/integrations/catalog.yaml`; new provider contracts
+`framework/integrations/{database-backend,observability,documentation-knowledge}/providers/*.md`;
+`src/integrations/configuration.ts`; `src/ui/integration-prompts.ts`;
+`src/commands/config-command.ts`; `src/requirements/source-file.ts`; new
+`src/integrations/status-view.ts`; `src/commands/resource-commands.ts`; `src/cli.ts`;
+new/extended tests under `tests/integrations/`, `tests/ui/`, `tests/requirements/`.
+
+Catalog entries added: `supabase`, `neon` (database-backend); `grafana`, `datadog`
+(observability); `notion`, `context7`, `atlassian` (documentation-knowledge, atlassian
+reusing the existing issue-tracker connector identity). Official-source verification
+for each was performed via live web search/fetch against the vendor's own GitHub
+repository at implementation time — EXECUTED-PASS. No vendor published an explicit
+GA/Beta/Preview maturity label at verification time, so `maturity: unverified` was
+recorded for all six rather than assuming GA — INSPECTED, honestly labeled.
+
+Build: `npm run build` — EXECUTED-PASS (clean `tsc` compile).
+Tests: `npm test` (vitest) — EXECUTED-PASS, 519/519 tests across 47 files, including 26
+new/extended cases covering catalog provenance optionality, the capability-union
+regression (written to fail against pre-fix code, then confirmed passing after the
+fix), pagination boundary/short-page/clamp/zero-result behavior, the "Other" sentinel's
+identity, format-specific document-rejection messages, and all eight derived status
+dimensions in isolation.
+Package smoke: `npm run test:package` — EXECUTED-PASS (offline tarball install,
+workspace-member validation, isolated dry-run).
+CLI manual spot-check in a scratch repo — EXECUTED-PASS: `poimen integration list`
+renders all six new catalog entries under their categories; `poimen integration status
+<id> --detail` on an integration configured only through the basic provider-intent flow
+correctly reports "No capability-level binding configuration exists yet" rather than
+fabricating dimension values.
+
+Runtime validation: Claude Code / Codex / Gemini CLI native MCP runtime, and the MCP
+servers themselves (Supabase, Neon, Grafana, Datadog, Notion, Context7) — UNAVAILABLE
+(not executed; this pass verified catalog metadata and CLI/data-model behavior only,
+never a live MCP connection).
+
+Remaining limitations (see D-047's deferred list for the complete roadmap): no real
+PDF/DOCX/XLSX parsing; no deterministic per-adapter native MCP config writer; no
+governed custom-MCP tool-discovery/approval flow; `docs/09-04_INTEGRATIONS.md` and this
+document's pre-2026-08-02 body remain a stale, pre-rename (Konovo-era) snapshot and were
+not rewritten in this pass — treat only the live `framework/integrations/**` and
+`src/integrations/**` sources, and this addendum, as current.

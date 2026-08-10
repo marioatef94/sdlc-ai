@@ -36,11 +36,39 @@ export function readRequirementsSourceFile(
   }
   const bytes = fs.readFileSync(resolvedPath);
   if (!bytes.length) throw new CliError(`Requirements source file is empty: ${resolvedPath}`);
-  if (looksBinary(bytes)) throw new CliError(`Requirements source file is binary or unsupported: ${resolvedPath}`);
+  if (looksBinary(bytes)) {
+    throw new CliError(
+      `${describeUnsupportedFormat(resolvedPath, bytes)} Supply a .md/.txt/.json/.yaml/.csv export instead: ${resolvedPath}`,
+    );
+  }
   const content = bytes.toString("utf8").trim();
   if (!content) throw new CliError(`Requirements source file is empty: ${resolvedPath}`);
   const fingerprint = `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
   return { resolvedPath, content, provenance: { kind: "file", path: resolvedPath, fingerprint } };
+}
+
+/**
+ * Message-only honesty improvement: name the specific unsupported binary
+ * format when it's cheaply detectable, instead of a generic "binary" message.
+ * This never changes the accept/reject decision made by looksBinary().
+ */
+function describeUnsupportedFormat(resolvedPath: string, bytes: Buffer): string {
+  const ext = path.extname(resolvedPath).toLowerCase();
+  const isZipContainer = bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
+  const isPdf = bytes.length >= 5 && bytes.subarray(0, 5).toString("latin1") === "%PDF-";
+  if (isPdf || ext === ".pdf") {
+    return "Requirements source file is a PDF document; PDF text extraction is not yet supported.";
+  }
+  if ((isZipContainer && ext === ".docx") || ext === ".docx") {
+    return "Requirements source file is a Word (.docx) document; DOCX text extraction is not yet supported.";
+  }
+  if ((isZipContainer && ext === ".xlsx") || ext === ".xlsx") {
+    return "Requirements source file is an Excel (.xlsx) spreadsheet; XLSX text extraction is not yet supported.";
+  }
+  if (isZipContainer) {
+    return "Requirements source file is a ZIP-based binary format; text extraction is not yet supported.";
+  }
+  return "Requirements source file is binary or unsupported.";
 }
 
 function looksBinary(bytes: Buffer): boolean {

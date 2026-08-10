@@ -1,5 +1,76 @@
 # Decision Log
 
+## D-047 — Curated catalog expansion, cross-category provider reuse, and derived integration status
+
+Context: a large integration-architecture request asked for category-driven onboarding,
+a curated MCP catalog with provenance, cross-category connector reuse, paginated
+provider selection with a deterministic "Other," honest local-document format
+messaging, and an authentication-aware 8-dimension status model. A baseline audit found
+most of this already implemented under different, mature naming (9 fixed categories in
+`framework/integrations/catalog.yaml`, kebab-case verb-noun operations, a working
+`poimen integration` CLI, a tested binding/preflight model in
+`src/integrations/binding-resolver.ts`, adapter-native MCP discovery, and legacy
+migration). Decision: reconcile the new requirements onto the existing conventions
+rather than rename mature, tested surface, and implement a prioritized subset now with
+the remainder recorded here as a deferred roadmap rather than attempted in one pass.
+
+Implemented:
+- Curated catalog expansion for previously-empty categories: `supabase`/`neon`
+  (database-backend), `grafana`/`datadog` (observability), `notion`/`context7`
+  (documentation-knowledge), each with vendor-verified `provenance` (publisher, type,
+  official source, verification date) and `maturity` fields reusing the vocabulary
+  already defined in `framework/schemas/integration-extension-catalog.schema.json`
+  (`GA|Beta|Preview|Public Alpha|Experimental|unverified`) — recorded as `unverified`
+  where the vendor's own documentation stated no formal maturity label, never assumed
+  GA. Existing providers (atlassian, github, gitlab, azure-devops, bitbucket, aws,
+  figma, playwright) were left unbackfilled.
+- Cross-category connector reuse: `atlassian` now also appears under
+  `documentation-knowledge` (Confluence), reusing the same provider identity already
+  proven by github/gitlab spanning issue-tracker/source-control. Fixed a real bug in
+  `composeProviderIntentSelection` (`src/integrations/configuration.ts`) that froze a
+  provider's recorded `capabilities` on first selection instead of re-unioning from the
+  catalog — re-selecting a provider after it gains a new category now extends it
+  instead of requiring a manual remove+re-add.
+- Paginated provider picker: `src/ui/integration-prompts.ts` now paginates the catalog
+  and discovered-MCP pickers (`CATALOG_PAGE_SIZE = 6`) with a synthetic `Other` choice
+  that is always last, never counted toward the page size, and present even on
+  zero search results. Selecting `Other` signals the caller
+  (`runIntegrationManagement` in `src/commands/config-command.ts`) to point the user at
+  the existing "Author a custom provider" action rather than silently discarding intent.
+- Honest local-document format messaging: `src/requirements/source-file.ts` now names
+  PDF/DOCX/XLSX specifically via cheap magic-byte sniffing when rejecting a binary
+  source, instead of a generic "binary or unsupported" message. The accept/reject
+  decision itself is unchanged — no new parsing was added.
+- Derived 8-dimension integration status (`desired_state, binding_installation,
+  connectivity, authentication, trust, inventory, conformance, runtime`) in the new
+  `src/integrations/status-view.ts::deriveIntegrationStatus`, reusing
+  `computeBindingFingerprint` from `binding-resolver.ts` rather than forking its logic.
+  Per D-018 (no compound status cells), this is exposed only via a new
+  `poimen integration status <id> --detail` view
+  (`runIntegrationDetailStatusCommand`), never merged into the existing single-fact
+  dashboard row. The detail view only has data for capabilities configured through the
+  advanced capability/binding flow (`composeIntegrationConfiguration`); an integration
+  configured only through the basic provider-intent flow
+  (`composeProviderIntentSelection`) honestly reports that no capability-level binding
+  exists yet, rather than fabricating dimension values from a schema that doesn't apply.
+
+Deferred (explicitly not attempted in this pass — recorded so the gap isn't silently
+dropped):
+- A full vendor-verified catalog across every category and provider named in the
+  original request (this pass covered the previously-empty categories only).
+- Real PDF/DOCX/XLSX text extraction via pinned, vetted parser packages.
+- Deterministic per-adapter native MCP config writing/diff/apply/rollback.
+- The full governed custom-MCP flow: tool discovery (`tools/list`), operation-to-tool
+  mapping proposals, and human approval of unknown/destructive tools.
+- Task-scoped sub-agent activation redesign (the existing single `integration-agent`
+  worker with phase-gated binding resolution, D-040, was left as-is; it already
+  satisfies the activation-scoping intent).
+- A first-time JSON Schema for the built-in `framework/integrations/catalog.yaml`
+  itself (only the project-scoped extension catalog is schema-validated today).
+- A full rewrite of `docs/09-04_INTEGRATIONS.md` / `docs/10-07_SOURCE_AUDIT.md`'s
+  pre-rename (Konovo-era) sections — only a new dated audit addendum was added; the
+  stale body sections were left as historical record, flagged as stale, not rewritten.
+
 ## D-046 — Knowledge scan scope, context strategy, and execution mode are independent controls
 
 User-facing content now says **context strategy**, never "context mode," "full mode," or

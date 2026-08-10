@@ -30,6 +30,29 @@ describe("project-scoped custom integration catalogs", () => {
     expect(ctx.integrationProviders["azure-devops"].capabilities).toEqual(["issue-tracker"]);
   });
 
+  it("parses curated catalog additions with optional provenance/maturity, leaving older providers unbackfilled", () => {
+    const ctx = loadFramework();
+    expect(ctx.integrationProviders.supabase.capabilities).toEqual(["database-backend"]);
+    expect(ctx.integrationProviders.supabase.provenance).toMatchObject({
+      publisher: "Supabase", type: "first-party",
+    });
+    expect(ctx.integrationProviders.supabase.maturity).toBe("unverified");
+    expect(ctx.integrationProviders.grafana.capabilities).toEqual(["observability"]);
+    expect(ctx.integrationProviders.datadog.capabilities).toEqual(["observability"]);
+    expect(ctx.integrationProviders.notion.capabilities).toEqual(["documentation-knowledge"]);
+    expect(ctx.integrationProviders.context7.capabilities).toEqual(["documentation-knowledge"]);
+    // Older providers are untouched — no backfilled provenance/maturity fields.
+    expect(ctx.integrationProviders.aws.provenance).toBeUndefined();
+    expect(ctx.integrationProviders.aws.maturity).toBeUndefined();
+  });
+
+  it("unions atlassian across issue-tracker and documentation-knowledge into one provider identity", () => {
+    const ctx = loadFramework();
+    expect(ctx.integrationProviders.atlassian.capabilities.sort())
+      .toEqual(["documentation-knowledge", "issue-tracker"]);
+    expect(Object.keys(ctx.integrationProviders).filter((id) => id === "atlassian")).toHaveLength(1);
+  });
+
   it("registers a custom provider for a built-in capability deterministically", () => {
     const root = writeCatalog({ providers: {
       "source-control": [{ id: "gitea", supported_transports: ["mcp", "api"] }],

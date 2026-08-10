@@ -169,7 +169,37 @@ capabilities:
     default_fallback:
       type: human-only
       description: Classify database and backend evidence as setup-required or human-only.
-    providers: []
+    providers:
+      - id: supabase
+        display_name: Supabase
+        capabilities: [database-backend]
+        provider_contract: .poimen/integrations/database-backend/providers/supabase.md
+        supported_transports: [mcp, api]
+        supported_bindings:
+          claude-code: [mcp]
+          codex: [mcp]
+          gemini-cli: [mcp]
+        provenance:
+          publisher: Supabase
+          type: first-party
+          official_source: https://github.com/supabase/mcp
+          last_verified_at: "2026-08-10"
+        maturity: unverified
+      - id: neon
+        display_name: Neon
+        capabilities: [database-backend]
+        provider_contract: .poimen/integrations/database-backend/providers/neon.md
+        supported_transports: [mcp]
+        supported_bindings:
+          claude-code: [mcp]
+          codex: [mcp]
+          gemini-cli: [mcp]
+        provenance:
+          publisher: Neon (a Databricks company)
+          type: first-party
+          official_source: https://github.com/neondatabase/mcp-server-neon
+          last_verified_at: "2026-08-10"
+        maturity: unverified
 
   observability:
     id: observability
@@ -186,7 +216,37 @@ capabilities:
     default_fallback:
       type: human-only
       description: Classify observability evidence as setup-required or human-only.
-    providers: []
+    providers:
+      - id: grafana
+        display_name: Grafana
+        capabilities: [observability]
+        provider_contract: .poimen/integrations/observability/providers/grafana.md
+        supported_transports: [mcp, api]
+        supported_bindings:
+          claude-code: [mcp]
+          codex: [mcp]
+          gemini-cli: [mcp]
+        provenance:
+          publisher: Grafana Labs
+          type: first-party
+          official_source: https://github.com/grafana/mcp-grafana
+          last_verified_at: "2026-08-10"
+        maturity: unverified
+      - id: datadog
+        display_name: Datadog
+        capabilities: [observability]
+        provider_contract: .poimen/integrations/observability/providers/datadog.md
+        supported_transports: [mcp, api]
+        supported_bindings:
+          claude-code: [mcp]
+          codex: [mcp]
+          gemini-cli: [mcp]
+        provenance:
+          publisher: Datadog
+          type: first-party
+          official_source: https://github.com/datadog-labs/mcp-server
+          last_verified_at: "2026-08-10"
+        maturity: unverified
 
   documentation-knowledge:
     id: documentation-knowledge
@@ -201,7 +261,46 @@ capabilities:
     default_fallback:
       type: pasted-content
       description: Use documentation content supplied directly by a human.
-    providers: []
+    providers:
+      - id: atlassian
+        display_name: Atlassian Confluence
+        capabilities: [issue-tracker, documentation-knowledge]
+        provider_contract: .poimen/integrations/documentation-knowledge/providers/atlassian.md
+        supported_transports: [native-integration, cli, mcp, api]
+        supported_bindings:
+          claude-code: [mcp]
+          codex: [mcp]
+          gemini-cli: [mcp]
+      - id: notion
+        display_name: Notion
+        capabilities: [documentation-knowledge]
+        provider_contract: .poimen/integrations/documentation-knowledge/providers/notion.md
+        supported_transports: [mcp]
+        supported_bindings:
+          claude-code: [mcp]
+          codex: [mcp]
+          gemini-cli: [mcp]
+        provenance:
+          publisher: Notion Labs
+          type: first-party
+          official_source: https://github.com/makenotion/notion-mcp-server
+          last_verified_at: "2026-08-10"
+        maturity: unverified
+      - id: context7
+        display_name: Context7
+        capabilities: [documentation-knowledge]
+        provider_contract: .poimen/integrations/documentation-knowledge/providers/context7.md
+        supported_transports: [mcp]
+        supported_bindings:
+          claude-code: [mcp]
+          codex: [mcp]
+          gemini-cli: [mcp]
+        provenance:
+          publisher: Upstash
+          type: first-party
+          official_source: https://github.com/upstash/context7
+          last_verified_at: "2026-08-10"
+        maturity: unverified
 
   local-files-documents:
     id: local-files-documents

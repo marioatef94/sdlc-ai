@@ -29,6 +29,7 @@ import {
   runRepoEditCommand,
   runIntegrationListCommand,
   runIntegrationStatusCommand,
+  runIntegrationDetailStatusCommand,
   runRepoListCommand,
   runRepoRemoveCommand,
   runRepoStateCommand,
@@ -162,8 +163,11 @@ integration.command("remove")
 integration.command("status")
   .description("Show stored agent-native readiness without discovery")
   .argument("[integration-id]")
-  .action((integrationId?: string) => {
-    process.exitCode = runIntegrationStatusCommand(process.cwd(), integrationId, deps);
+  .option("--detail", "show the derived desired-state/binding/connectivity/authentication/trust/inventory/conformance/runtime breakdown", false)
+  .action((integrationId?: string, opts?: { detail: boolean }) => {
+    process.exitCode = opts?.detail
+      ? runIntegrationDetailStatusCommand(process.cwd(), integrationId, deps)
+      : runIntegrationStatusCommand(process.cwd(), integrationId, deps);
   });
 integration.command("enable").description("Enable existing Poimen integration intent").argument("<integration-id>").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed change", false).action(async (id, opts) => { process.exitCode = await runIntegrationStateCommand(process.cwd(), id, true, opts, deps); });
 integration.command("disable").description("Disable existing Poimen integration intent").argument("<integration-id>").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed change", false).action(async (id, opts) => { process.exitCode = await runIntegrationStateCommand(process.cwd(), id, false, opts, deps); });

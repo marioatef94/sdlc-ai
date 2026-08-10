@@ -90,7 +90,7 @@ export function composeProviderIntentSelection(
     project.integrations.connections[providerId] = {
       display_name: existing?.display_name ?? provider.display_name,
       enabled: existing?.enabled ?? true,
-      capabilities: existing?.capabilities?.length ? existing.capabilities : [...provider.capabilities],
+      capabilities: [...new Set([...(existing?.capabilities ?? []), ...provider.capabilities])],
       activation: existing?.activation ?? "on-demand",
       allowed_agents: existing?.allowed_agents?.length ? existing.allowed_agents : allowedAgents,
       classification: existing?.classification ?? "optional",

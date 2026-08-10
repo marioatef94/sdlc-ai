@@ -46,6 +46,7 @@ import {
 import { serializeProjectConfig } from "../config/project-config.js";
 import {
   interactiveIntegrationPrompts,
+  OTHER_CHOICE_VALUE,
   type IntegrationPrompts,
 } from "../ui/integration-prompts.js";
 import {
@@ -328,12 +329,18 @@ async function runIntegrationManagement(
     deps.out("No integration intent or native configuration was changed.");
     return 0;
   } else {
-    const chosen = prompts.catalogSelection
+    const rawChosen = prompts.catalogSelection
       ? await prompts.catalogSelection(ctx, selectedIds)
       : [await prompts.provider(Object.keys(ctx.integrationProviders).map((value) => ({ value, name: value })))];
+    const requestedCustom = rawChosen.includes(OTHER_CHOICE_VALUE);
+    const chosen = rawChosen.filter((providerId) => providerId !== OTHER_CHOICE_VALUE);
+    if (requestedCustom) {
+      deps.out("Not listed: use the \"Author a custom provider\" action to add an integration outside the curated catalog.");
+    }
     for (const providerId of chosen) {
       if (!ctx.integrationProviders[providerId]) throw new CliError(`Unknown integration provider "${providerId}".`);
     }
+    if (!chosen.length) return (deps.out("No catalog integrations were selected."), 0);
     composition = composeProviderIntentSelection(ctx, target, ns, base, chosen, agents);
   }
   validateWorkspaceRegistrationDocuments(ctx, ns, composition.project, composition.local, manifest);
