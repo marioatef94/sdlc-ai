@@ -251,7 +251,12 @@
         },
         "resolved_at": { "anyOf": [{ "const": "" }, { "$ref": "#/$defs/iso8601Timestamp" }] },
         "resolver_status": { "enum": ["resolved", "blocked"] },
-        "diagnostics": { "type": "array", "items": { "$ref": "#/$defs/contextDiagnostic" } }
+        "diagnostics": { "type": "array", "items": { "$ref": "#/$defs/contextDiagnostic" } },
+        "agent_reported_context": {
+          "type": "array",
+          "description": "Additional indexed knowledge the active coding agent independently loaded beyond index-first resolution, recorded honestly for audit/telemetry. Never validated, ranked, or budgeted by Poimen.",
+          "items": { "$ref": "#/$defs/agentReportedContextEntry" }
+        }
       }
     },
     "capabilities": {
@@ -499,6 +504,16 @@
         "knowledge_id": { "type": "string" },
         "relative_path": { "type": "string" },
         "reasons": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "agentReportedContextEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repo_id", "relative_path", "reason"],
+      "properties": {
+        "repo_id": { "type": "string", "minLength": 1 },
+        "relative_path": { "type": "string", "minLength": 1 },
+        "reason": { "type": "string", "minLength": 1 }
       }
     },
     "phaseStatus": {

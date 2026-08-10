@@ -1,5 +1,12 @@
 capability_matrix_version: 1
-reviewed_at: "2026-07-09"
+reviewed_at: "2026-08-10"
+# Skills capability re-verified 2026-08-10 against current official adapter docs
+# (see framework/architecture/source-audit.md). All five adapters now document
+# contextual/implicit skill discovery as their default. codex's
+# implicit_invocation_can_be_disabled is downgraded to false: no documented native
+# field was found that forces explicit-only invocation for a Codex skill, so
+# Poimen's generated `agents/openai.yaml` policy for its own maintenance workflows
+# is an unverified, best-effort advisory, not a confirmed enforcement mechanism.
 
 adapters:
   claude-code:
@@ -43,7 +50,11 @@ adapters:
       supported: true
       path: ".agents/skills"
       explicit_invocation: "$<namespace>-<workflow>"
-      implicit_invocation_can_be_disabled: true
+      implicit_invocation_can_be_disabled: false
+      implicit_invocation_can_be_disabled_note: >-
+        unverified — no documented native field found; Poimen's generated
+        agents/openai.yaml allow_implicit_invocation policy for its own maintenance
+        workflows is advisory only
     workers:
       native_custom_agents: true
       isolation: native

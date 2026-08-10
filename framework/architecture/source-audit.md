@@ -944,3 +944,73 @@ the policy-defined member `knowledge/` root.
 - A local binding is authenticated as the registered target by the control-owned ID-to-path
   mapping and verified as a real Git worktree. Members intentionally have no duplicate
   project identity file to compare.
+
+## Audit 2026-08-10 — governed core with native coding-agent delegation (D-051)
+
+Implements D-051: shrink Poimen's generic role/skill extensibility machinery to what is
+actually deterministic, delegating ordinary contextual expertise/relevance reasoning to
+the active coding agent.
+
+### Preliminary coverage audit
+
+| Area | Finding |
+|---|---|
+| Skills | `add-skill` maintenance workflow correctly explicit-only; the project-skill template and workflow contract defaulted every *created* skill to explicit-only too, with no distinction from the maintenance workflow's own invocation. No code path materializes custom project skills (that workflow is agent-executed from the neutral contract, not a Poimen CLI command) — the fix is entirely in the two prose contracts. |
+| Adapter capability claims | `framework/adapters/capabilities.yaml` last reviewed 2026-07-09, disconnected from all rendering code (`grep` for the file path in `src/` returned no hits — it is reference documentation only). Re-verified against live official docs 2026-08-10 (see agent research below): all five adapters (Claude Code, Codex, Gemini CLI, GitHub Copilot, Antigravity CLI) document contextual/implicit skill discovery as default; only Claude Code has a documented native field (`disable-model-invocation`) to force explicit-only. Codex's `implicit_invocation_can_be_disabled: true` and `manual_invocation_enforcement: native-policy` were unverified claims — no documented Codex field was found. GitHub Copilot's and Antigravity CLI's citations did not previously include a skills-specific doc. |
+| Roles | `src/context/role-selector.ts` implemented a real topic/path trigger-routing engine for `ui-ux-designer`/`security-reviewer` (`framework/roles/catalog.yaml` `activation_conditions`), reusing `src/context/trigger-matcher.ts`. That matcher is also used, independently, by `src/context/resolver.ts` for knowledge-document candidate selection — that second use is unaffected and retained. Deterministic security governance does not depend on the role's auto-activation: it is separately covered by the guardrail kernel and the built-in `security-reviewer` worker (`framework/workers/catalog.yaml`). |
+| add-role / add-profile | Both are prose-only workflow contracts (no dedicated TypeScript command); no project role/profile fixtures exist in this repo to migrate. Deprecating them as promoted extension paths required no data migration, only contract-doc changes plus a decision-log record — existing catalog entries and any already-generated native launchers remain unchanged and functional. |
+| Context resolver | `src/context/resolver.ts` / `src/context/types.ts` had no field for the coding agent to report supplemental context it loaded beyond Poimen's index-first selection; the contract implicitly assumed itself as the only context source. |
+| Guardrails / workers / integrations / knowledge | Audited and found already consistent with the target boundary (self-contained guardrail category model with no topic/operation taxonomy dependency; single `integration-agent` worker with declarative, non-executable custom-capability authoring; no generic MCP tool-router; knowledge index/reconciliation independent of role/skill machinery). No changes made in these areas. |
+
+### Adapter documentation re-verification (2026-08-10)
+
+Performed via live web research against current official docs, not from training-data
+recall:
+
+- Claude Code: `code.claude.com/docs/en/skills` — contextual by default; `disable-model-invocation: true` frontmatter forces explicit-only. Confirmed accurate as previously described.
+- Codex: `developers.openai.com/codex/concepts/customization` — "Skills can be invoked explicitly, and Codex can also choose them implicitly when the task matches the skill description." No documented flag to force explicit-only was found; Poimen's generated `agents/openai.yaml` `allow_implicit_invocation: false` is now recorded as an unverified, best-effort advisory rather than a confirmed enforcement mechanism.
+- Gemini CLI: `geminicli.com/docs/cli/skills/` — implicit/contextual by default via `activate_skill`, gated by a confirmation prompt, not by slash-command-only invocation. Poimen's existing `manual_invocation_enforcement: advisory` framing was already accurate; only the citation and reviewed-at date were refreshed.
+- GitHub Copilot: `docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/add-skills` — an official, skills-specific doc (not merely generic custom-instructions) documenting the same description-matching contextual mechanism; added as a new citation. Existing `advisory` framing was already accurate.
+- Antigravity CLI: `antigravity.google/docs/skills` — official Antigravity-specific doc (not inferred from Gemini CLI) stating "You don't need to explicitly tell the agent to use a skill—it decides based on context." Added as a new citation. Existing `advisory` framing was already accurate.
+
+### Implemented contract
+
+- `framework/templates/project-skill.md` "Invocation ownership": contextual by default; explicit-only only on request and only for a verified adapter mechanism.
+- `framework/workflows/add-skill.md`: new "Skill invocation mode" section separates the maintenance workflow's own explicit-only invocation from the invocation mode of the skill it authors; "Allowed writes", "Prohibited actions", and "Validation" sections reworded to make the invocation-mode restriction conditional and honestly verified rather than automatic.
+- `framework/roles/catalog.yaml` / `src/context/role-selector.ts`: `ui-ux-designer` and `security-reviewer` `activation_conditions` reduced to `explicit-selection` only; `selectRoles()` no longer imports or calls `matchTriggers`. `framework/roles/security-reviewer.md` reworded to match.
+- `framework/workflows/add-role.md` / `add-profile.md`: added a "Deprecation notice" section each, citing D-051, preserving all existing behavior and content.
+- `src/context/types.ts` / `resolver.ts` / `selection-recorder.ts` / `commands/context-command.ts` / `cli.ts`: new `AgentReportedContextEntry`, `ContextResolutionInput.agentReportedContext`, `ContextResolutionResult.agent_reported_context`, `ContextTelemetry.agent_reported_context_count`, persisted at `context.agent_reported_context` in the task manifest (schema updated), and a new repeatable `--agent-context repo_id:relative_path:reason` CLI flag. Never validated, ranked, or merged into index-selected context.
+- `framework/adapters/capabilities.yaml`, `codex/adapter.yaml`, `github-copilot/adapter.yaml`, `antigravity-cli/adapter.yaml`: citations and enforcement-honesty fields corrected per the re-verification above; `sources_reviewed_at` bumped to 2026-08-10.
+
+### Executed validation
+
+| Check | Result | Evidence |
+|---|---|---|
+| `npx tsc --noEmit` | EXECUTED-PASS | No diagnostics. |
+| `tests/validation/roles.test.ts` | EXECUTED-PASS | 16 tests; rewritten to assert topic/path triggers are ignored and only explicit-selection activates a specialist role. |
+| `tests/workflows/maintenance-authoring.test.ts` | EXECUTED-PASS | 9 tests unchanged in assertions; confirms add-skill/add-guardrail maintenance-workflow invocation and materialization behavior is untouched. |
+| `tests/context/resolver.test.ts` | EXECUTED-PASS | 13 tests, including one new test asserting `agent_reported_context` is recorded honestly and never merged into index-selected context. |
+| `npm run build` | see final report | run once at the end of the full change set |
+| `npm test` | see final report | run once at the end of the full change set |
+| `npm run test:package` | see final report | run once at the end of the full change set |
+
+### Boundaries and remaining limitations
+
+- Adapter-capability re-verification was performed via a research subagent's live web
+  fetches against current vendor documentation; it was not independently re-fetched by
+  this audit's author and not runtime-verified against a live Claude/Codex/Gemini/
+  Copilot/Antigravity process. Treat the specific claims as `documented`, not
+  `runtime-verified` — consistent with every adapter's existing
+  `runtime_validation_status: not-applicable-at-framework-source-stage`.
+- Codex's `allow_implicit_invocation: false` policy file is still generated for Poimen's
+  own maintenance-workflow skills (unchanged behavior, existing tests depend on it); its
+  documentation now honestly states this is unverified rather than a confirmed native
+  mechanism. No attempt was made to determine whether Codex actually honors this file.
+- `framework/schemas/roles-catalog.schema.json` still permits `topic-trigger`/
+  `path-trigger` `activation_conditions` kinds (unchanged) so that any pre-existing
+  external project role catalog using them remains schema-valid; those conditions are
+  simply no longer evaluated by `selectRoles()`. No migration tooling was written for
+  such a catalog because none exists in this repository to migrate.
+- `docs/data/poimen-docs.json` regeneration and `docs/04-09_DECISION_LOG.md` (the stale,
+  out-of-sync older decision log, capped at D-047) were not reconciled as part of this
+  audit; only the canonical `framework/architecture/decision-log.md` was updated.

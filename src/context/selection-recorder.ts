@@ -26,6 +26,7 @@ export function recordContextSelection(manifest: any, result: ContextResolutionR
   normalized.context.resolved_at = result.telemetry.recorded_at;
   normalized.context.resolver_status = result.status;
   normalized.context.diagnostics = result.diagnostics;
+  normalized.context.agent_reported_context = result.agent_reported_context;
   return normalized;
 }
 

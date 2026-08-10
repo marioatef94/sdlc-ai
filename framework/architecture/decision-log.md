@@ -1261,3 +1261,95 @@ from executable command and native-workflow contracts.
 Compatibility aliases are maintained during the beta migration. Native MCP changes
 remain adapter-specific and separately approved. Documentation and executable commands
 require consistency validation.
+
+## D-051 — Governed core with native coding-agent delegation
+
+```yaml
+id: D-051
+category: extensibility-boundary
+type: governance
+status: accepted
+date: 2026-08-10
+implementation_status: implemented
+```
+
+**Context:** Poimen had begun growing generic role/skill extensibility machinery —
+deterministic topic/path trigger-based specialist-role auto-activation
+(`src/context/role-selector.ts`, `src/context/trigger-matcher.ts`, D-047) and a
+skill-authoring default that made every project-owned custom skill explicitly
+human-invoked only (`framework/templates/project-skill.md`,
+`framework/workflows/add-skill.md`) — that overlaps with, and duplicates, contextual
+reasoning the active AI coding agent already performs natively. Re-verifying the five
+supported adapters' official documentation (2026-08-10; see source-audit) confirmed that
+Claude Code, Codex, Gemini CLI, GitHub Copilot, and Antigravity CLI all now document
+contextual/implicit skill discovery as their default behavior, and that no adapter
+except Claude Code has a documented native field that actually disables implicit
+invocation.
+
+**Decision:** Poimen owns deterministic engineering governance and curated built-ins.
+Normal contextual expertise, tool, and relevance decisions are delegated to the active
+coding agent. Concretely:
+
+- **Skills** remain a governed maintenance capability (`add-skill` stays explicitly
+  human-invoked), but an ordinary project skill it authors is now **contextual by
+  default** — the coding agent's native skill discovery decides relevance from the
+  skill's `description`. Explicit-only invocation is available only on request, and
+  only rendered for an adapter with a verified native mechanism (today: Claude Code's
+  `disable-model-invocation`); an unverified mechanism (e.g. Codex's
+  `agents/openai.yaml` policy file) is never asserted as enforced.
+- **Roles**: the six core lifecycle roles remain mandatory and phase-bound, unchanged.
+  Specialist roles (`ui-ux-designer`, `security-reviewer`) are selected only by
+  explicit human/task request — Poimen no longer runs a topic/path role-routing engine
+  for them. `src/context/trigger-matcher.ts` is retained unchanged for its other,
+  narrower use: `src/context/resolver.ts`'s knowledge-document candidate selection.
+  `add-role` is deprecated as a promoted extension mechanism (superseding that part of
+  D-047) but not removed: existing catalog entries, generated launchers, and any
+  project-owned role content remain functional and undeleted.
+- **Profiles**: `add-profile` is deprecated as a promoted beta extension mechanism for
+  the same reason and with the same preserve-don't-delete handling. Built-in curated
+  profiles and `poimen profile list/recommend/enable/disable` are unaffected.
+- **Guardrails, workers, integrations, knowledge structure**: audited and found already
+  consistent with this boundary — no changes made. Guardrail authoring, enforcement
+  honesty, the single `integration-agent` worker, and the built-in `security-reviewer`
+  worker are the deterministic mechanisms that continue to carry governance obligations
+  this refactor does not weaken.
+- **Context resolver**: `src/context/resolver.ts` gains an `agent_reported_context`
+  extension point — the coding agent may report additional indexed knowledge it loaded
+  beyond Poimen's index-first selection, recorded honestly for telemetry/audit. Poimen
+  never validates, ranks, or budgets these entries; it remains the sole owner of
+  index-based selection.
+
+**Reasoning:** Specialist-need recognition ("does this task need UI/UX or security
+judgment?") and skill relevance are exactly the kind of contextual reasoning a coding
+agent already does well and that a static topic/path trigger list approximates poorly.
+Keeping Poimen's own trigger-matching machinery for the one place it is deterministic
+and load-bearing (knowledge-document candidate selection against `topic_triggers`/
+`path_triggers` frontmatter) while removing it from role activation shrinks the
+framework's surface without touching any of the guardrail kernel, independent review,
+final human authority, or evidence-honesty mechanisms this framework exists to enforce.
+
+**Consequences:**
++ Smaller framework surface; less duplicated AI-agent-runtime behavior.
++ Better agent agnosticism — adapters differ genuinely in skill/role capability, and
+  Poimen now reports that honestly instead of asserting uniform behavior.
++ Native progressive-disclosure/skill-discovery behavior is retained per adapter.
+- Optional expertise selection is less deterministic than trigger-based auto-activation
+  was; this is accepted as the intended delegation, not a regression.
+- Adapters must keep their skills-capability citations current as vendor docs change;
+  `framework/adapters/capabilities.yaml` and the per-adapter `official_sources` now
+  carry a re-verification date (2026-08-10) for this reason.
+
+**Explicit exception:** Mandatory governance is never delegated. The guardrail kernel,
+independent review requirement, final human review, evidence-vocabulary honesty, and
+deployment/merge/secret-handling boundaries are unchanged by this decision.
+
+**Affected sources:** `framework/templates/project-skill.md`,
+`framework/workflows/add-skill.md`, `framework/workflows/add-role.md`,
+`framework/workflows/add-profile.md`, `framework/roles/catalog.yaml`,
+`framework/roles/security-reviewer.md`, `framework/adapters/capabilities.yaml`,
+`framework/adapters/codex/adapter.yaml`, `framework/adapters/github-copilot/adapter.yaml`,
+`framework/adapters/antigravity-cli/adapter.yaml`, `src/context/role-selector.ts`,
+`src/context/types.ts`, `src/context/resolver.ts`, `src/context/selection-recorder.ts`,
+`src/commands/context-command.ts`, `src/cli.ts`,
+`framework/schemas/task-manifest.schema.json`,
+`tests/validation/roles.test.ts`, `tests/context/resolver.test.ts`.

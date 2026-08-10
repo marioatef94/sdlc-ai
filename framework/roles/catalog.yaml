@@ -16,9 +16,15 @@
 # workflows — a project role catalog may never redefine one of these ids
 # (enforced by validation/catalog-membership.yaml + semantic-validator.ts).
 # `type: specialist` roles are always `binding: additive`: they never replace
-# a core role, and are selected only when their `activation_conditions` match
-# (see src/context/trigger-matcher.ts — the same deterministic topic/path
-# trigger matching already used for context-document selection).
+# a core role, and are selected only by explicit human/task request
+# (`activation_conditions: [{ kind: explicit-selection, ... }]`). Poimen does
+# not run a generic topic/path role-routing engine — normal specialist-need
+# reasoning ("does this task need UI/UX or security judgment?") is delegated
+# to the active coding agent's own contextual reasoning and native skill
+# discovery. Deterministic security governance is unaffected by this: it
+# remains covered by the guardrail kernel and the built-in `security-reviewer`
+# worker (framework/workers/catalog.yaml), independent of this role's
+# activation.
 #
 # `type: governance-owner` is reserved for a future non-lifecycle maintainer
 # entry; no such entry exists yet — do not confuse it with the `maintainer`
@@ -94,16 +100,6 @@ roles:
     applicable_workflows: [requirements, clarification, plan, review]
     binding: additive
     activation_conditions:
-      - { kind: topic-trigger, value: ui }
-      - { kind: topic-trigger, value: ux }
-      - { kind: topic-trigger, value: accessibility }
-      - { kind: topic-trigger, value: design-system }
-      - { kind: topic-trigger, value: figma }
-      - { kind: path-trigger, value: "**/*.figma" }
-      - { kind: path-trigger, value: "**/components/**" }
-      - { kind: path-trigger, value: "**/styles/**" }
-      - { kind: path-trigger, value: "**/*.css" }
-      - { kind: path-trigger, value: "**/*.scss" }
       - { kind: explicit-selection, value: ui-ux-designer }
     incompatibilities: []
     maintainer: engineering-governance-owner
@@ -115,19 +111,6 @@ roles:
     applicable_workflows: [analysis, plan, testing, review]
     binding: additive
     activation_conditions:
-      - { kind: topic-trigger, value: auth }
-      - { kind: topic-trigger, value: authorization }
-      - { kind: topic-trigger, value: authentication }
-      - { kind: topic-trigger, value: secrets }
-      - { kind: topic-trigger, value: credentials }
-      - { kind: topic-trigger, value: pii }
-      - { kind: topic-trigger, value: iam }
-      - { kind: topic-trigger, value: privilege }
-      - { kind: topic-trigger, value: supply-chain }
-      - { kind: path-trigger, value: "**/auth/**" }
-      - { kind: path-trigger, value: "**/iam/**" }
-      - { kind: path-trigger, value: "**/*secret*" }
-      - { kind: path-trigger, value: "**/*credential*" }
       - { kind: explicit-selection, value: security-reviewer }
     incompatibilities: []
     maintainer: engineering-governance-owner

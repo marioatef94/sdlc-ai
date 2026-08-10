@@ -95,6 +95,20 @@ describe("deterministic federated context resolution", () => {
     expect(result.scope_expansion_proposals).toEqual([{ candidate_repo: "unscoped-consumer", from_repo: "managed-service", reason: "approved one-hop repository relationship" }]);
   });
 
+  it("records agent-reported supplemental context honestly without validating, ranking, or budgeting it", () => {
+    const fixture = workspaceFixture();
+    const reported = [{ repo_id: "managed-service", relative_path: "knowledge/business/settlement.md", reason: "cross-checked settlement rules while implementing refund reversal" }];
+    const result = resolveTaskContext(input(fixture, { agentReportedContext: reported }));
+    expect(result.agent_reported_context).toEqual(reported);
+    expect(result.telemetry.agent_reported_context_count).toBe(1);
+    // Never merged into index-selected context — it is a separate, honestly-labeled record.
+    expect(result.selected_context.some((entry) => entry.relative_path.endsWith("settlement.md"))).toBe(false);
+
+    const withNone = resolveTaskContext(input(fixture));
+    expect(withNone.agent_reported_context).toEqual([]);
+    expect(withNone.telemetry.agent_reported_context_count).toBe(0);
+  });
+
   it("matches topics and globs, orders stably, and makes cost-optimized selection stricter", () => {
     const fixture = workspaceFixture();
     const first = resolveTaskContext(input(fixture));

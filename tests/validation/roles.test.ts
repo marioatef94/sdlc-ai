@@ -115,33 +115,31 @@ describe("deterministic role selection", () => {
     expect(selection).toEqual([{ role_id: "solution-architect", binding: "required", phase: "plan", selection_reasons: ["core:required-for-phase"], resolved_at: now }]);
   });
 
-  it("ui-ux-designer is selected only when a topic or path trigger matches", () => {
+  it("ui-ux-designer is never auto-activated by topics or paths — Poimen no longer routes specialists by trigger", () => {
     const noMatch = selectRoles(ctx, "plan", ["billing"], ["src/payments/service.ts"], [], now);
     expect(noMatch.find((r) => r.role_id === "ui-ux-designer")).toBeUndefined();
 
-    const topicMatch = selectRoles(ctx, "plan", ["accessibility"], [], [], now);
-    const uiRole = topicMatch.find((r) => r.role_id === "ui-ux-designer");
-    expect(uiRole).toMatchObject({ binding: "additive" });
-    expect(uiRole!.selection_reasons).toContain("topic:accessibility");
+    const topicIgnored = selectRoles(ctx, "plan", ["accessibility"], [], [], now);
+    expect(topicIgnored.find((r) => r.role_id === "ui-ux-designer")).toBeUndefined();
 
-    const pathMatch = selectRoles(ctx, "review", [], ["web/components/Button.tsx"], [], now);
-    expect(pathMatch.find((r) => r.role_id === "ui-ux-designer")?.selection_reasons).toContain("path:**/components/**");
+    const pathIgnored = selectRoles(ctx, "review", [], ["web/components/Button.tsx"], [], now);
+    expect(pathIgnored.find((r) => r.role_id === "ui-ux-designer")).toBeUndefined();
+
+    const explicit = selectRoles(ctx, "plan", ["accessibility"], ["web/components/Button.tsx"], ["ui-ux-designer"], now);
+    expect(explicit.find((r) => r.role_id === "ui-ux-designer")).toMatchObject({ binding: "additive", selection_reasons: ["explicit-selection"] });
   });
 
-  it("ui-ux-designer is never selected for a workflow it is not bound to", () => {
+  it("ui-ux-designer is never selected for a workflow it is not bound to, even with explicit selection", () => {
     const selection = selectRoles(ctx, "testing", ["ui", "accessibility"], ["web/components/Button.tsx"], ["ui-ux-designer"], now);
     expect(selection.find((r) => r.role_id === "ui-ux-designer")).toBeUndefined();
   });
 
-  it("security-reviewer activates on security-sensitive topics and paths, not on unrelated ones", () => {
-    const noMatch = selectRoles(ctx, "review", ["ui"], ["web/components/Button.tsx"], [], now);
-    expect(noMatch.find((r) => r.role_id === "security-reviewer")).toBeUndefined();
+  it("security-reviewer is never auto-activated by security-sensitive topics or paths — only explicit selection activates it", () => {
+    const topicIgnored = selectRoles(ctx, "analysis", ["authorization"], [], [], now);
+    expect(topicIgnored.find((r) => r.role_id === "security-reviewer")).toBeUndefined();
 
-    const topicMatch = selectRoles(ctx, "analysis", ["authorization"], [], [], now);
-    expect(topicMatch.find((r) => r.role_id === "security-reviewer")?.selection_reasons).toContain("topic:authorization");
-
-    const pathMatch = selectRoles(ctx, "testing", [], ["src/auth/session.ts"], [], now);
-    expect(pathMatch.find((r) => r.role_id === "security-reviewer")?.selection_reasons).toContain("path:**/auth/**");
+    const pathIgnored = selectRoles(ctx, "testing", [], ["src/auth/session.ts"], [], now);
+    expect(pathIgnored.find((r) => r.role_id === "security-reviewer")).toBeUndefined();
   });
 
   it("explicit selection activates a specialist role with no topic/path match", () => {
@@ -151,7 +149,7 @@ describe("deterministic role selection", () => {
 
   it("records the selected roles and reasons into the task manifest without loading every role", () => {
     const manifest = { task: { id: "t" } };
-    const selection = selectRoles(ctx, "review", ["auth"], [], [], now);
+    const selection = selectRoles(ctx, "review", ["auth"], [], ["security-reviewer"], now);
     const persisted = recordRoleSelection(manifest, selection);
     expect(persisted.roles.selected.map((r: any) => r.role_id).sort()).toEqual(["independent-reviewer", "security-reviewer"].sort());
     const schemas = new SchemaValidator(ctx);

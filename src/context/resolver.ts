@@ -25,6 +25,7 @@ export function resolveTaskContext(input: ContextResolutionInput): ContextResolu
     document_bodies_loaded: 0, repository_indexes_opened: 0, estimated_bytes_loaded: 0,
     estimated_tokens_loaded: 0, estimate_method: "utf8-bytes-divided-by-4" as const,
     selection_replay_hits: 0, invalidated_selections: 0, context_expansion_requests: routeResult.proposals.length,
+    agent_reported_context_count: input.agentReportedContext?.length ?? 0,
     blocked_repositories: [...routeResult.blocked].sort(), unavailable_repositories: [...routeResult.unavailable].sort(),
     selection_reasons: {} as Record<string, string[]>, resolver_duration_ms: 0, recorded_at: recordedAt,
   };
@@ -116,7 +117,7 @@ export function resolveTaskContext(input: ContextResolutionInput): ContextResolu
   return {
     status: telemetry.blocked_repositories.length || telemetry.unavailable_repositories.length || routeResult.blocked.length || routeResult.unavailable.length ? "blocked" : "resolved",
     selected_context: selected, mandatory_context: [...(input.mandatoryContext ?? [])], diagnostics,
-    scope_expansion_proposals: routeResult.proposals, telemetry,
+    scope_expansion_proposals: routeResult.proposals, agent_reported_context: [...(input.agentReportedContext ?? [])], telemetry,
   };
 }
 

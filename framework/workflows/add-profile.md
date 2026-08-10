@@ -1,5 +1,16 @@
 # Add profile workflow
 
+## Deprecation notice
+
+Deprecated as a general beta extension mechanism (decision D-051, "Governed core with
+native coding-agent delegation"). This workflow, its catalog entry, and any
+already-generated native launchers remain fully functional — nothing here is removed, and
+no existing project-owned profile content is deleted. New adoptions should not be steered
+toward authoring a custom technology-profile ecosystem: unsupported technology does not
+block Poimen, and the coding agent can inspect repository conventions and project
+knowledge directly. Built-in curated profiles and `poimen profile list/recommend/
+enable/disable` are unaffected.
+
 ## Purpose
 
 Create reusable technology or domain guidance and guardrails without activating the profile in a project.

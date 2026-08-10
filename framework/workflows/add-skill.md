@@ -40,8 +40,24 @@ adapter surfaces, documentation, validation, and durable context synchronized.
 
 ## Invocation ownership
 
-Explicitly human-invoked only; one maintenance workflow per invocation. It is not eligible
-for implicit invocation, cannot be started by another workflow, and never starts another workflow.
+This maintenance workflow itself: Explicitly human-invoked only; one maintenance workflow
+per invocation. It is not eligible for implicit invocation, cannot be started by another
+workflow, and never starts another workflow. This governs the workflow's own invocation
+only, distinct from the invocation mode of the skill it authors — see "Skill invocation
+mode".
+
+## Skill invocation mode
+
+A skill created or revised by this workflow is contextual by default: the coding agent's
+native skill discovery decides when it is relevant, driven by a high-quality `description`.
+Explicit-only invocation is available only when the human request specifically asks for a
+human-only skill, and only for an adapter whose current documented mechanism actually
+supports disabling implicit invocation (recorded per-adapter in
+`framework/adapters/capabilities.yaml`, e.g. Claude Code's `disable-model-invocation`
+frontmatter field). When no verified mechanism exists for an enabled adapter, generate that
+adapter's native surface as contextual and report the limitation honestly rather than
+asserting an unverified restriction. This choice never changes the fact that the created
+skill never starts a lifecycle phase or another workflow on its own.
 
 ## Preconditions
 
@@ -140,9 +156,11 @@ project-owned, generated-runtime, or user-home state.
 ## Prohibited actions
 
 Start a delivery lifecycle phase; modify lifecycle order or behavior; silently broaden
-scope; create agent-specific policy without a neutral contract; weaken explicit-only
-invocation; overwrite drift; write credentials or secrets; write local/user-home state;
-modify registered external repositories; deploy; merge.
+scope; create agent-specific policy without a neutral contract; weaken this maintenance
+workflow's own explicit-only invocation; assert an unverified native invocation-mode
+restriction as enforced for a skill it creates; overwrite drift; write credentials or
+secrets; write local/user-home state; modify registered external repositories; deploy;
+merge.
 
 ## Required role
 
@@ -151,7 +169,8 @@ modify registered external repositories; deploy; merge.
 ## Validation
 
 Validate catalog and contract syntax, unique IDs and invocations, namespace rendering,
-exact adapter paths, explicit-only invocation policy, drift behavior, runtime inventory,
+exact adapter paths, invocation-mode policy (contextual by default; explicit-only only
+when requested and adapter-verified), drift behavior, runtime inventory,
 focused tests, deterministic generated documentation when changed, and absence of
 out-of-scope writes. Distinguish mocked adapter scenarios from real native runtimes.
 

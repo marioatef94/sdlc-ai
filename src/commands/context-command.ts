@@ -6,7 +6,7 @@ import { resolveTaskContext } from "../context/resolver.js";
 import { selectRoles, recordRoleSelection } from "../context/role-selector.js";
 import { recordContextSelection } from "../context/selection-recorder.js";
 import { serializeContextTelemetry } from "../context/telemetry.js";
-import type { SelectedContextEntry } from "../context/types.js";
+import type { AgentReportedContextEntry, SelectedContextEntry } from "../context/types.js";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
 import { localPath, projectPath } from "../framework/paths.js";
 import { validateKnowledgeReconciliation, type KnowledgeReconciliationCheck } from "../lifecycle/knowledge-reconciliation.js";
@@ -27,7 +27,20 @@ export interface ContextResolveOptions {
   read: string[];
   write: string[];
   role?: string[];
+  agentContext?: string[];
   json: boolean;
+}
+
+/** Parses repeatable `--agent-context repo_id:relative_path:reason` flags. */
+function parseAgentReportedContext(raw: string[] | undefined): AgentReportedContextEntry[] {
+  return (raw ?? []).map((entry) => {
+    const [repoId, relativePath, ...reasonParts] = entry.split(":");
+    const reason = reasonParts.join(":");
+    if (!repoId?.trim() || !relativePath?.trim() || !reason.trim()) {
+      throw new CliError(`Invalid --agent-context entry (expected repo_id:relative_path:reason): ${entry}`);
+    }
+    return { repo_id: repoId.trim(), relative_path: relativePath.trim(), reason: reason.trim() };
+  });
 }
 
 /** Runtime preflight only: resolve/persist context; never executes or chains a lifecycle phase. */
@@ -72,6 +85,7 @@ export function runContextResolveCommand(cwd: string, opts: ContextResolveOption
     controlRoot: root, namespace: ns.id, project, local, taskRuntime, taskId: opts.task, phase,
     repositories: { primary: manifest.repos?.primary, supporting }, contextMode: project.context?.mode ?? "knowledge-aware",
     changedPaths: opts.changedPath, topics: opts.topic, mandatoryContext,
+    agentReportedContext: parseAgentReportedContext(opts.agentContext),
     priorSelection: manifest.context?.selected_context as SelectedContextEntry[] | undefined, now,
   });
   const knowledgeCheck = lifecycleKnowledgeCheck(manifest, phase);
@@ -106,7 +120,7 @@ export function runContextResolveCommand(cwd: string, opts: ContextResolveOption
     selected_context: result.selected_context.map((entry) => ({ repo_id: entry.repo_id, path: entry.relative_path, reasons: entry.selection_reasons })),
     mandatory_context: result.mandatory_context, diagnostics: result.diagnostics,
     knowledge_reconciliation_check: knowledgeCheck ?? null, envelope: envelopePath ?? null,
-    selected_roles: roleSelection,
+    selected_roles: roleSelection, agent_reported_context: result.agent_reported_context,
   };
   if (opts.json) deps.out(JSON.stringify(output, null, 2));
   else {

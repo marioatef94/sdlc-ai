@@ -6,10 +6,12 @@ adapter:
   materializer_status: partial
   runtime_validation_status: not-applicable-at-framework-source-stage
   adapter_status: experimental
-  sources_reviewed_at: "2026-07-09"
+  sources_reviewed_at: "2026-08-10"
   official_sources:
     - url: https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/
       supports: [product transition, CLI identity]
+    - url: https://antigravity.google/docs/skills
+      supports: [Agent Skills, .agents/skills, contextual skill discovery]
 
 runtime:
   command: agy
@@ -36,7 +38,11 @@ skills:
   path: .agents/skills/<skill-name>/SKILL.md
   invocation: "Use the /<skill-name> skill"
   manual_invocation_enforcement: advisory
-  limitation: Automatic skill selection cannot be fully blocked by Poimen.
+  limitation: >-
+    Antigravity CLI discovers and invokes skills contextually by default (confirmed
+    2026-08-10 against the official Antigravity skills doc); explicit mention by name
+    is optional reinforcement, not a governing mechanism, and automatic skill
+    selection cannot be fully blocked by Poimen.
 
 workers:
   native_custom_agents: false

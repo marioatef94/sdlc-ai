@@ -14,8 +14,13 @@ version: 0.1.0
 
 ## Invocation ownership
 
-Explicitly human-invoked through the namespace-prefixed native surface. Never inferred
-or started by another workflow.
+Contextual by default. The active coding agent's native skill discovery decides when this
+expertise is relevant, using the `description` below as the matching signal; this skill is
+never itself eligible to start another workflow. Mark this skill explicit-only only when
+the human request specifically requires human-only invocation, and only render that
+restriction for an adapter whose documented mechanism actually supports disabling implicit
+invocation (see `framework/adapters/capabilities.yaml`) — never assert an unverified
+restriction as enforced.
 
 ## Inputs
 

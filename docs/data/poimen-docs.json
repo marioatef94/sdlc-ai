@@ -609,6 +609,12 @@
           "repeatable": true
         },
         {
+          "flags": "--agent-context <repo_id:relative_path:reason>",
+          "description": "additional knowledge the coding agent independently loaded; repeatable",
+          "default": [],
+          "repeatable": true
+        },
+        {
           "flags": "--worker <worker-id>",
           "description": "also generate one bounded worker envelope",
           "repeatable": false
@@ -1910,7 +1916,7 @@
       "workers": "None declared.",
       "reads": "Global: authoritative framework identity files, workflow and guardrail catalogs, neutral contracts, adapter descriptors/renderers, focused tests, public docs, and append-only decision/audit records. Project: the active configured repository's project manifest, project skill catalog and contracts, built-in workflow IDs, enabled-adapter descriptors and planned native files, plus the runtime templates. Registered external repositories are read-only references.",
       "writes": "Global may update framework/workflows/catalog.yaml, framework/workflows/<skill-id>.md, relevant adapter declarations, focused renderer/materialization tests, public documentation, and required decision/audit records. Use the neutral contract as authority and the active namespace only for adopter-facing names. Project may update only .<namespace>-project/skills/catalog.yaml, .<namespace>-project/skills/<skill-id>.md, and supported native thin launchers for currently enabled adapters, such as .claude/skills/<namespace>-<skill-id>/SKILL.md, .agents/skills/<namespace>-<skill-id>/SKILL.md, its optional agents/openai.yaml, or .gemini/commands/<namespace>-<skill-id>.toml when that adapter contract supports the surface. Contract paths in the project catalog are relative to the project skills directory.",
-      "prohibited": "Start a delivery lifecycle phase; modify lifecycle order or behavior; silently broaden scope; create agent-specific policy without a neutral contract; weaken explicit-only invocation; overwrite drift; write credentials or secrets; write local/user-home state; modify registered external repositories; deploy; merge.",
+      "prohibited": "Start a delivery lifecycle phase; modify lifecycle order or behavior; silently broaden scope; create agent-specific policy without a neutral contract; weaken this maintenance workflow's own explicit-only invocation; assert an unverified native invocation-mode restriction as enforced for a skill it creates; overwrite drift; write credentials or secrets; write local/user-home state; modify registered external repositories; deploy; merge.",
       "approval": "Show the exact mutation plan and require explicit human approval before every write. Use the native structured choice UI with Yes first, recommended, and selected by default; never require a free-text yes/no response. Approval for one scope does not authorize another.",
       "output": "Global owns the approved neutral workflow/catalog change and synchronized generated tests/docs required by PG-018. Project owns the tracked project catalog/contract and its thin generated launchers; policy remains only in the tracked project contract.",
       "stop": "Stop after the maintenance completion report. Never begin or recommend an automatic workflow transition.",
@@ -4079,7 +4085,7 @@
     {
       "id": "security-reviewer",
       "title": "Role: security-reviewer",
-      "summary": "# Role: security-reviewer Used by: Analysis, Plan, Testing, and Review phases, conditionally — selected only when the task's topics or changed paths match a security-sensitive activation condition (framework/roles/catalog.yaml), never loaded for every task. Act as an advisory sec",
+      "summary": "# Role: security-reviewer Used by: Analysis, Plan, Testing, and Review phases, conditionally — selected only by explicit human/task request (framework/roles/catalog.yaml), never loaded for every task. Poimen does not automatically activate this role from topics or changed paths; ",
       "type": "specialist",
       "binding": "additive",
       "applicableWorkflows": [
@@ -4795,7 +4801,7 @@
       "id": "Role:security-reviewer",
       "type": "Role",
       "title": "Role: security-reviewer",
-      "summary": "# Role: security-reviewer Used by: Analysis, Plan, Testing, and Review phases, conditionally — selected only when the task's topics or changed paths match a security-sensitive activation condition (framework/roles/catalog.yaml), never loade",
+      "summary": "# Role: security-reviewer Used by: Analysis, Plan, Testing, and Review phases, conditionally — selected only by explicit human/task request (framework/roles/catalog.yaml), never loaded for every task. Poimen does not automatically activate ",
       "location": "#profiles-roles"
     },
     {

@@ -5,7 +5,7 @@ adapter:
   specification_status: draft
   materializer_status: partial
   runtime_validation_status: not-applicable-at-framework-source-stage
-  sources_reviewed_at: "2026-07-09"
+  sources_reviewed_at: "2026-08-10"
   official_sources:
     - url: https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/add-custom-instructions/add-repo-instructions
       supports: [.github/copilot-instructions.md]
@@ -13,6 +13,8 @@ adapter:
       supports: [custom agents, tools, frontmatter]
     - url: https://docs.github.com/en/copilot/concepts/agents/copilot-cli/about-copilot-cli
       supports: [Copilot CLI]
+    - url: https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/add-skills
+      supports: [Agent Skills, .github/skills, .agents/skills, contextual skill discovery]
 
 runtime:
   command: copilot
@@ -39,7 +41,10 @@ skills:
   path: .agents/skills/<skill-name>/SKILL.md
   invocation: "/<skill-name>"
   manual_invocation_enforcement: advisory
-  limitation: GitHub Copilot may infer skills automatically; Poimen does not claim a hard manual-only skill control.
+  limitation: >-
+    GitHub Copilot discovers and invokes skills contextually by default (confirmed
+    2026-08-10 against the official Agent Skills doc); Poimen does not claim a hard
+    manual-only skill control for this adapter.
 
 workers:
   native_custom_agents: true

@@ -29,6 +29,12 @@ export interface SelectedContextEntry {
   resolved_at: string;
 }
 
+export interface AgentReportedContextEntry {
+  repo_id: string;
+  relative_path: string;
+  reason: string;
+}
+
 export interface MandatoryContextReference {
   kind: "lifecycle" | "guardrail";
   id: string;
@@ -62,6 +68,7 @@ export interface ContextTelemetry {
   selection_replay_hits: number;
   invalidated_selections: number;
   context_expansion_requests: number;
+  agent_reported_context_count: number;
   blocked_repositories: string[];
   unavailable_repositories: string[];
   selection_reasons: Record<string, string[]>;
@@ -82,6 +89,15 @@ export interface ContextResolutionInput {
   changedPaths?: string[];
   topics?: string[];
   mandatoryContext?: MandatoryContextReference[];
+  /**
+   * Additional indexed knowledge the active coding agent independently loaded
+   * beyond this index-first resolution, reported for honest telemetry/audit.
+   * The resolver never validates, ranks, or budgets these entries — it only
+   * records what the agent says it used. Not a semantic classifier: Poimen
+   * still owns index-based selection; this is the delegated-reasoning escape
+   * hatch, not a second selection engine.
+   */
+  agentReportedContext?: AgentReportedContextEntry[];
   priorSelection?: SelectedContextEntry[];
   now?: string;
   maxRelationshipHops?: number;
@@ -94,6 +110,7 @@ export interface ContextResolutionResult {
   mandatory_context: MandatoryContextReference[];
   diagnostics: ContextDiagnostic[];
   scope_expansion_proposals: Array<{ candidate_repo: string; from_repo: string; reason: string }>;
+  agent_reported_context: AgentReportedContextEntry[];
   telemetry: ContextTelemetry;
 }
 

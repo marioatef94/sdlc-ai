@@ -5,10 +5,12 @@ adapter:
   specification_status: draft
   materializer_status: partial
   runtime_validation_status: not-applicable-at-framework-source-stage
-  sources_reviewed_at: "2026-07-09"
+  sources_reviewed_at: "2026-08-10"
   official_sources:
     - url: https://developers.openai.com/codex/codex-manual.md
       supports: [AGENTS.md, Agent Skills, custom agents, configuration, MCP, hooks]
+    - url: https://developers.openai.com/codex/concepts/customization
+      supports: [Agent Skills, contextual skill discovery]
 
 runtime:
   command: codex
@@ -46,7 +48,13 @@ skills:
   path: .agents/skills/<skill-name>/SKILL.md
   invocation: "$<skill-name>"
   metadata: .agents/skills/<skill-name>/agents/openai.yaml
-  manual_invocation_enforcement: native-policy
+  manual_invocation_enforcement: advisory
+  limitation: >-
+    Codex discovers and invokes skills contextually by default (confirmed 2026-08-10
+    against the official customization doc); no documented native field was found
+    that forces explicit-only invocation, so the generated agents/openai.yaml
+    allow_implicit_invocation policy for Poimen's own maintenance workflows is a
+    best-effort advisory, not a confirmed enforcement mechanism.
 
 workers:
   native_custom_agents: true

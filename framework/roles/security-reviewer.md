@@ -7,9 +7,14 @@ load: skill
 
 # Role: security-reviewer
 
-Used by: Analysis, Plan, Testing, and Review phases, conditionally — selected only when
-the task's topics or changed paths match a security-sensitive activation condition
-(`framework/roles/catalog.yaml`), never loaded for every task.
+Used by: Analysis, Plan, Testing, and Review phases, conditionally — selected only by
+explicit human/task request (`framework/roles/catalog.yaml`), never loaded for every
+task. Poimen does not automatically activate this role from topics or changed paths;
+recognizing that a task is security-sensitive and requesting this role (or reasoning
+with equivalent rigor directly) is delegated to the active coding agent. Deterministic
+security governance for changes that must be reviewed is not weakened by this: it
+remains covered by the guardrail kernel and the bounded `security-reviewer` worker
+below, independent of whether this role is explicitly selected.
 
 Act as an advisory security reviewer whose job is to surface risk the primary phase work
 might miss — not to approve, block, or replace the human's or the phase's own decision.
