@@ -1403,3 +1403,174 @@ existing lifecycle-coupled mechanism.
 `framework/schemas/task-manifest.schema.json`, `framework/templates/plan.md`,
 `framework/templates/implementation.md`, `framework/workflows/review.md`,
 `tests/lifecycle/knowledge-reconciliation.test.ts`.
+
+## D-053 — Manual refresh-knowledge workflow and mechanical draft demotion
+
+```yaml
+id: D-053
+category: lifecycle-knowledge
+type: governance
+status: accepted
+date: 2026-08-11
+implementation_status: implemented-and-tested
+```
+
+**Context:** D-052 closed the multi-repo Implementation/Review reconciliation gap but
+explicitly deferred "a new manual `poimen-refresh-knowledge` operation and full adapter
+materialization for it" to a follow-up. Until now, a human who wanted to re-check
+persisted repository knowledge against its current on-disk state outside a task's
+lifecycle had no dedicated entry point: `knowledge validate` reports validity but writes
+nothing, and `knowledge-approve` only accepts drafts already prepared by another process.
+There was no mechanical way to detect "this approved knowledge item's underlying content
+changed since it was approved" and honestly demote it back to draft pending re-approval,
+across one repository or an entire workspace.
+
+**Decision:** Add `refresh-knowledge` as a new `kind: adoption` catalog entry
+(`framework/workflows/catalog.yaml`, contract `framework/workflows/refresh-knowledge.md`),
+modeled directly on `knowledge-approve`'s section structure and human-invocation-only
+contract. It is backed by `poimen knowledge refresh [--repo <repo-id> | --all]` and a new
+read-only `poimen knowledge status [--repo <repo-id> | --all]` reporter, both wired in
+`src/cli.ts` as subcommands of the existing `knowledge` command group (mirroring how
+`knowledge validate` is already a subcommand rather than a separate top-level command).
+Target resolution reuses `resolveKnowledgeValidationTarget` (`src/knowledge/target-resolver.ts`)
+unchanged for `--repo`; a new `resolveRefreshTargets` helper
+(`src/knowledge/refresh-targets.ts`) enumerates `--all` targets — every `enabled`
+registered workspace repository, or the single configured repository in standalone mode —
+resolving each independently so one repository's binding failure never aborts the rest.
+Change detection reuses `validateKnowledgeRoot`'s existing deterministic `content_revision`
+(`src/knowledge/validator.ts`) against a machine-local baseline
+(`.poimen-local/knowledge-refresh/<repo-id>.json`); no second hashing or diff engine was
+introduced. When content differs from the baseline, only files whose persisted `status`
+was `approved` and whose own artifact hash changed are demoted to `draft` in place —
+substantive content is preserved unchanged, never overwritten — and `knowledge-approve`
+remains the sole path back to `approved` (PG-005). Unchanged knowledge triggers zero
+writes (idempotent no-op).
+
+**Reasoning:** Reusing the existing validator, target-resolver, and catalog/renderer
+mechanisms (rather than inventing a parallel resolution or hashing path) keeps
+refresh-knowledge held to the same routing and evidence-honesty bar as every other
+knowledge workflow, and keeps this decision scoped to closing exactly the gap D-052
+named — no change to the current `draft`/`approved`/`stale`/`conflicted` knowledge model
+and no movement toward the deferred Raw Evidence → Candidate → Approved Knowledge Engine
+(D-007..D-010, still out of scope).
+
+**Consequences:**
++ A human now has a deterministic, mechanical way to detect and honestly report drifted
+  knowledge across one repository or an entire workspace without any semantic re-scan of
+  source.
++ Every registered coding-agent adapter (Claude, Codex, Gemini CLI, GitHub Copilot,
+  Antigravity CLI) receives a generated `refresh-knowledge` entry point automatically
+  through the existing generic catalog-driven materialization path — no adapter-specific
+  rendering code was added beyond Claude's per-workflow `argument-hint` case and Gemini's
+  args-usage-guard list, both of which already special-cased `knowledge-approve` the same
+  way.
+- Refresh baseline bookkeeping is a new machine-local artifact
+  (`.poimen-local/knowledge-refresh/`) that must be treated as non-authoritative,
+  non-approval evidence; it is never read by `knowledge-approve` or by lifecycle
+  reconciliation.
+- `--all` in workspace mode enumerates registered *member* repositories only (the control
+  repository's own knowledge is covered by the no-selector form); this mirrors how
+  `knowledge validate --repository-id` already treats the control repository as the
+  implicit no-selector target, not a `--all` member.
+
+**Affected sources:** `framework/workflows/refresh-knowledge.md`,
+`framework/workflows/catalog.yaml`, `src/rendering/claude-workflow-renderer.ts`,
+`src/rendering/gemini-command-renderer.ts`, `src/knowledge/refresh-targets.ts`,
+`src/knowledge/refresh.ts`, `src/commands/knowledge-refresh-command.ts`,
+`src/commands/knowledge-status-command.ts`, `src/cli.ts`,
+`tests/knowledge/refresh.test.ts`, `tests/workflows/refresh-knowledge-rendering.test.ts`.
+
+## D-054 — Human-only `approve` terminal task closure and `lifecycle.disposition`
+
+```yaml
+id: D-054
+category: lifecycle-governance
+type: governance
+status: accepted
+date: 2026-08-11
+implementation_status: implemented-and-tested
+```
+
+**Context:** The lifecycle ends at "9. Human review" (`governance/lifecycle.md`), and
+`approvals.human_review.status: approved` records that gate's outcome. But nothing in the
+manifest previously distinguished "the human-review gate passed" from "the task is
+finally closed and a new Requirements invocation may begin," nor did anything distinguish
+an approved-closed task from one the human deliberately abandoned before completion.
+Requirements' existing "one current task only" precondition had no defined resolution
+path beyond an undifferentiated block message, and no code path enforced that
+`decided_by` on any closing decision is a real human identity rather than an AI identity
+string.
+
+**Decision:** Add a human-only `approve` workflow (`kind: outcome`,
+`framework/workflows/catalog.yaml`, contract `framework/workflows/approve.md`, modeled
+structurally on `knowledge-approve.md`) that presents exactly one native command,
+`<native-approve> --task <task-id>`, and a four-way disposition menu — Stop and wait /
+Approve `<task-id>` / Abandon `<task-id>` / Other — through the active agent's native
+structured choice UI with **no default selection**, a deliberate, documented deviation
+from AGENTS.md's usual "Yes recommended and selected by default" rule for binary
+questions, justified by the menu's irreversible consequences. Add the smallest additive,
+backward-compatible manifest field, `lifecycle.disposition` (`state: none | approved |
+abandoned` plus `decided_by`/`decided_at`/`source_reference`/`reason`/append-only
+`history`), optional in `task-manifest.schema.json` so manifests written before this
+change keep validating with no `disposition` at all. Implement all eligibility, approve,
+and abandon logic exactly once, in `src/lifecycle/task-closure.ts`
+(`checkApproveEligibility`, `checkAbandonEligibility`, `applyApprove`, `applyAbandon`,
+`isTaskTerminal`, `buildFourWayMenu`), used by both the new `poimen approve` CLI command
+(`src/commands/approve-command.ts`) and by Requirements' active-task-block section
+(`framework/workflows/requirements.md`), which now builds the identical four-way menu
+instead of a flat block message — never a second implementation. Approve requires
+`current_phase == "human-review"`, `approvals.human_review.status == "pending"`,
+`phases.testing` and `phases.ai_review` each `passed` or `conditionally-passed`, and no
+unresolved `BLOCKED` review finding (the exact vocabulary already defined in
+`workflows/review.md`/`schemas/worker-result.schema.json` — `PASS | WARN | BLOCKED` — no
+new vocabulary invented). Abandon requires only that no disposition exists yet, from any
+non-terminal phase, and — critically — never deletes an artifact, branch, or worktree,
+and never invokes git at all; `task-closure.ts` contains no `fs`/`child_process` import,
+verified directly by a source-text assertion in `tests/lifecycle/task-closure.test.ts`.
+`decided_by` on either action is rejected when it matches a new `AI_IDENTITY_SENTINELS`
+list (`claude`, `anthropic`, `chatgpt`, `gpt-`, `openai`, `codex`, `gemini`, `copilot`,
+`assistant`, `ai-agent`, `poimen-agent`), extending the same prohibition
+`automatic-execution.md` already states in prose for `authorized_by`/`resumed_by` to an
+actual enforced code path for `decided_by`, since no such enforcement existed anywhere
+in the codebase before this change. When Requirements' active-task block resolves to
+Abandon, it stops and instructs the human to re-invoke Requirements for the new request
+rather than auto-continuing into the new task in the same invocation — no strong existing
+precedent for continuing past a resolved blocker within one invocation was found in
+`requirements.md`, so the safer, simpler behavior was chosen and is documented in both
+the workflow contract and here.
+
+**Reasoning:** Reusing `task-closure.ts` as the single implementation for both the
+standalone CLI path and the Requirements active-task-block path satisfies PG-003 (no
+duplicated, potentially-diverging scope-mutation logic) and keeps the eligibility bar
+identical regardless of `execution_mode` (PG-001: `auto_run` reaching `completed` never
+by itself satisfies closure). Keeping `disposition` additive and optional, rather than
+repurposing `approvals.human_review` to mean "task closed," preserves the existing,
+narrower meaning of that gate (PG-004: it would otherwise be dishonest to say a merely
+gate-approved task is finally closed, or to make an abandoned task look rejected on the
+merits when `approvals.human_review` was left untouched).
+
+**Consequences:**
++ A human now has one explicit, discoverable place to close a task, with an honest
+  disabled-with-reason Approve option whenever any exit criterion is unmet, rather than a
+  binary block/proceed decision.
++ Old manifests without `lifecycle.disposition` remain valid and are treated as "no
+  disposition yet" (`state: none`), never as a validation error — verified directly by a
+  schema test asserting the current `templates/task-manifest.yaml` (which carries no
+  `disposition`) still validates unchanged.
++ Abandon is structurally incapable of touching git or deleting a file: no import of
+  `fs` or `child_process` exists anywhere in `task-closure.ts`.
+- The "mandatory HUMAN_ONLY acknowledgement item" named in the originating task
+  description does not exist anywhere in the current schema/templates; rather than
+  inventing a new field for it, `approve.md` documents it as a no-op deferred to a future
+  change, consistent with not silently expanding scope (PG-003).
+- Requirements' active-task-block Abandon path is deliberately non-continuing (report and
+  ask the human to re-invoke Requirements) rather than resuming into the new task in the
+  same turn; if a future task wants same-invocation continuation, that is a separate,
+  explicit decision — not assumed here.
+
+**Affected sources:** `framework/workflows/approve.md`, `framework/workflows/catalog.yaml`,
+`framework/workflows/requirements.md`, `framework/governance/lifecycle.md`,
+`framework/governance/automatic-execution.md`, `framework/templates/task-manifest.yaml`,
+`framework/schemas/task-manifest.schema.json`, `src/lifecycle/task-closure.ts`,
+`src/commands/approve-command.ts`, `src/cli.ts`, `src/rendering/claude-workflow-renderer.ts`,
+`tests/lifecycle/task-closure.test.ts`, `tests/workflows/approve-rendering.test.ts`.

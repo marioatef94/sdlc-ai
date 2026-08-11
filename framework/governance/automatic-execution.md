@@ -195,6 +195,13 @@ Auto mode never authorizes deployment, production mutation, merge, destructive a
 silent scope expansion, bypassing permissions, handling credentials outside established
 secure mechanisms, or push/PR creation where approval is required. An AI identity is
 never a human approver. Other guardrails and environment policies remain authoritative.
+`auto_run` reaching `status: completed` never itself satisfies task closure: the terminal
+`lifecycle.disposition` (approve or abandon, `{{paths.runtime}}/workflows/approve.md`) is
+always a separate, explicit human action, in both `manual` and `auto` execution modes —
+closure semantics never differ by mode. `src/lifecycle/task-closure.ts` enforces the same
+AI-identity prohibition applied here to `authorized_by`/`resumed_by` for `disposition`'s
+own `decided_by` field, via a shared sentinel list (`AI_IDENTITY_SENTINELS`), rejecting
+known AI-identity strings rather than relying on prose alone.
 
 ## Persisted state, pause, resume, and cancel
 

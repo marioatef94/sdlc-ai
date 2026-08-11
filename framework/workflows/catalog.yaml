@@ -36,6 +36,13 @@ workflows:
     claude_invocation: "/{{commands.skill_prefix}}-knowledge-approve"
     codex_invocation: "${{commands.skill_prefix}}-knowledge-approve"
 
+  refresh-knowledge:
+    kind: adoption
+    contract: .poimen/workflows/refresh-knowledge.md
+    neutral_command: "<native-refresh-knowledge> [repo --id <repo-id> | --all]"
+    claude_invocation: "/{{commands.skill_prefix}}-refresh-knowledge"
+    codex_invocation: "${{commands.skill_prefix}}-refresh-knowledge"
+
   goal:
     kind: outcome
     contract: .poimen/workflows/goal.md
@@ -106,6 +113,13 @@ workflows:
     neutral_command: "poimen review [--resume | --cancel]"
     claude_invocation: "/{{commands.skill_prefix}}-review"
     codex_invocation: "${{commands.skill_prefix}}-review"
+
+  approve:
+    kind: outcome
+    contract: .poimen/workflows/approve.md
+    neutral_command: "<native-approve> --task <task-id>"
+    claude_invocation: "/{{commands.skill_prefix}}-approve"
+    codex_invocation: "${{commands.skill_prefix}}-approve"
 
   add-skill:
     kind: maintenance

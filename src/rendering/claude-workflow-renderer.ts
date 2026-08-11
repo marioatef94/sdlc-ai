@@ -44,12 +44,16 @@ export function renderClaudeSkill(ctx: FrameworkContext, ns: NamespaceContext, s
         ? ['argument-hint: \'[--mode <manual|auto>] [--repo <repo-id> ...] ["<request>" | --file <path>]\'']
       : workflowId === "goal"
         ? ['argument-hint: "[<request> | --from-file <path> | --resume <goal-id>] [--dry-run] [--risk low|medium|high|critical]"']
+      : workflowId === "approve"
+        ? ['argument-hint: "--task <task-id>"']
       : ["add-skill", "add-guardrail", "add-role", "add-profile"].includes(workflowId)
         ? [`argument-hint: "${MAINTENANCE_ARGUMENT_HINT}"`]
       : catalogEntry.kind === "delivery"
         ? ['argument-hint: "[--resume | --cancel]"']
       : workflowId === "knowledge-approve"
         ? ['argument-hint: "[repo --id <repo-id> | --here]"']
+      : workflowId === "refresh-knowledge"
+        ? ['argument-hint: "[repo --id <repo-id> | --all]"']
         : []),
     "---",
     `<!-- poimen:generated source=${sourceContract} renderer=claude-code/workflow-rendering -->`,

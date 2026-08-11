@@ -1,0 +1,117 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { discoverNamespace } from "../framework/namespace-discovery.js";
+import { localPath } from "../framework/paths.js";
+import { resolveRefreshTargets } from "../knowledge/refresh-targets.js";
+import { validateKnowledgeRoot } from "../knowledge/validator.js";
+import type { Deps } from "../types/index.js";
+
+export interface KnowledgeStatusOptions {
+  repositoryId?: string;
+  all: boolean;
+  json: boolean;
+}
+
+export type RefreshRecommendation = "recommended" | "not-recommended" | "unknown" | "unavailable";
+
+export interface KnowledgeStatusEntry {
+  repository_id: string;
+  recommendation: RefreshRecommendation;
+  reason: string;
+  content_revision: string | null;
+  baseline_content_revision: string | null;
+}
+
+export interface KnowledgeStatusCommandResult {
+  repositories: KnowledgeStatusEntry[];
+}
+
+/**
+ * `poimen knowledge status` — a deterministic, read-only reporter: does
+ * persisted knowledge exist, is a `content_revision` computable, and does it
+ * match the last recorded refresh baseline? This is a structural readiness
+ * check, not semantic source analysis — it never scans source code and never
+ * writes anything.
+ */
+export function runKnowledgeStatusCommand(
+  cwd: string,
+  options: KnowledgeStatusOptions,
+  deps: Pick<Deps, "out">,
+): number {
+  let result: KnowledgeStatusCommandResult;
+  try {
+    const resolutions = resolveRefreshTargets(cwd, { repositoryId: options.repositoryId, all: options.all });
+    const repositories: KnowledgeStatusEntry[] = resolutions.map((resolution) => {
+      if (!resolution.target) {
+        return {
+          repository_id: resolution.repositoryId,
+          recommendation: "unavailable",
+          reason: resolution.unavailableReason ?? "repository is unavailable",
+          content_revision: null,
+          baseline_content_revision: null,
+        };
+      }
+      const validation = validateKnowledgeRoot(resolution.target.targetKnowledgeRoot, resolution.repositoryId, false);
+      if (!validation.scan_mode || validation.status === "invalid") {
+        return {
+          repository_id: resolution.repositoryId,
+          recommendation: "unknown",
+          reason: validation.errors[0] ?? "knowledge structure is incomplete",
+          content_revision: validation.content_revision,
+          baseline_content_revision: null,
+        };
+      }
+      const baseline = readBaselineRevision(path.resolve(cwd), resolution.repositoryId);
+      if (baseline === null) {
+        return {
+          repository_id: resolution.repositoryId,
+          recommendation: "recommended",
+          reason: "no prior refresh has been recorded",
+          content_revision: validation.content_revision,
+          baseline_content_revision: null,
+        };
+      }
+      const upToDate = baseline === validation.content_revision;
+      return {
+        repository_id: resolution.repositoryId,
+        recommendation: upToDate ? "not-recommended" : "recommended",
+        reason: upToDate ? "content revision matches the last refresh baseline" : "content revision differs from the last refresh baseline",
+        content_revision: validation.content_revision,
+        baseline_content_revision: baseline,
+      };
+    });
+    result = { repositories };
+  } catch (error) {
+    result = {
+      repositories: [{
+        repository_id: options.repositoryId ?? "unknown",
+        recommendation: "unavailable",
+        reason: error instanceof Error ? error.message : String(error),
+        content_revision: null,
+        baseline_content_revision: null,
+      }],
+    };
+  }
+
+  if (options.json) {
+    deps.out(JSON.stringify(result, null, 2));
+  } else {
+    for (const repo of result.repositories) {
+      deps.out(`${repo.repository_id}: ${repo.recommendation} — ${repo.reason}`);
+    }
+  }
+  return 0;
+}
+
+function readBaselineRevision(controlRoot: string, repositoryId: string): string | null {
+  const discovery = discoverNamespace(controlRoot);
+  if (discovery.status !== "configured") return null;
+  const file = path.join(controlRoot, localPath(discovery.ns, `knowledge-refresh/${repositoryId}.json`));
+  if (!fs.existsSync(file)) return null;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+    return typeof parsed?.content_revision === "string" ? parsed.content_revision : null;
+  } catch {
+    return null;
+  }
+}

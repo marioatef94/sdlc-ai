@@ -237,6 +237,38 @@ Rules:
   reference); artifact and manifest must agree.
 - Schema: `{{paths.runtime}}/schemas/task-manifest.schema.json`.
 
+## Terminal task closure (`lifecycle.disposition`)
+
+`approvals.human_review.status: approved` records only that the human-review **gate**
+passed — it is not, by itself, final task closure. Final closure is a separate, optional
+`lifecycle.disposition` block, written exactly once by the human-only `approve` workflow
+(`{{paths.runtime}}/workflows/approve.md`):
+
+```yaml
+lifecycle:
+  current_phase: done       # terminal value; disposition is set at the same time
+  disposition:
+    state: none              # none | approved | abandoned
+    decided_by: null          # closing human — never an AI identity
+    decided_at: null
+    source_reference: null
+    reason: ""
+    history: []               # append-only, most recent first, never deleted
+```
+
+`disposition` is additive and optional in `task-manifest.schema.json`; manifests written
+before this field carry no `disposition` and are treated as `state: none` ("no
+disposition yet"), never as a validation error. `approve` (never automatic execution, PG-
+001) is the only writer: **approve** sets `disposition.state: approved` and simultaneously
+persists the final `approvals.human_review` decision; **abandon** sets
+`disposition.state: abandoned` and leaves `approvals.human_review` exactly as it was
+(never forced to `approved` or `rejected` — abandonment passes no verdict on the work) and
+never deletes any artifact, branch, or worktree. A subsequent Requirements invocation may
+proceed only once the active task is terminal (`disposition.state` is `approved` or
+`abandoned`, or `current_phase == "done"`); see `workflows/requirements.md`'s
+active-task-block section and `src/lifecycle/task-closure.ts` (`isTaskTerminal`), the
+single implementation both `approve.md` and `requirements.md` share.
+
 ## Phase-transition recommendation (required at the end of every phase)
 
 ```yaml

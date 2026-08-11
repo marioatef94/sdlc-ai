@@ -53,7 +53,40 @@ selection; never guess or defer branch discovery to Analysis.
 ## Preconditions
 
 Configured and initialized, otherwise BLOCKED. Draft knowledge warns and continues. One
-current task only. Accept zero or one `--mode`; omitted means `manual`; accepted values
+current task only.
+
+### Active-task block
+
+If an existing task's `manifest.yaml` is not terminal (`isTaskTerminal` in
+`src/lifecycle/task-closure.ts` returns false — no `lifecycle.disposition.state` of
+`approved`/`abandoned` and `lifecycle.current_phase != "done"`), do not emit a flat block
+message. Instead present the same four-way disposition menu that `approve.md` defines,
+built by `buildFourWayMenu` (`src/lifecycle/task-closure.ts`) — the single source of
+truth; this section never re-implements eligibility, approval, or abandonment logic:
+
+1. **Stop and wait** — no mutation; this new Requirements invocation stops here.
+2. **Approve `<active-task-id>`** — shown enabled only when `checkApproveEligibility`
+   passes; otherwise disabled with the exact unmet reason(s) shown, never hidden or
+   silently skipped.
+3. **Abandon `<active-task-id>`** — shown enabled whenever the active task has no
+   existing disposition yet.
+4. **Other** — free-form note only; does not close the active task and does not start
+   the new one.
+
+No choice is default-selected, for the same irreversible-consequence reason documented in
+`approve.md`.
+
+If **Approve** or **Abandon** is selected, apply it through the identical
+`applyApprove`/`applyAbandon` logic `approve.md` uses (never duplicated here), then stop
+this Requirements invocation and report the closure. Do not auto-continue into creating
+the new task in the same invocation, even if the blocker is now resolved — the safe,
+simplified behavior is to instruct the human to re-invoke Requirements for the new
+request. (Decision: no strong existing precedent in this contract for continuing past a
+resolved blocker within the same invocation was found; see the decision log entry for
+this workflow.) If **Stop and wait** or **Other** is selected, no task state changes and
+Requirements does not proceed.
+
+Accept zero or one `--mode`; omitted means `manual`; accepted values
 are exactly `manual | auto`. Unknown, missing-value, or duplicate mode values are
 BLOCKED before writes. Preserve exactly one request source; `--file` accepts one path;
 duplicate repo IDs are invalid. Every selected repo must have an enabled registry entry,

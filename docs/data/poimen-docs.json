@@ -1650,6 +1650,48 @@
       "source": "framework/workflows/knowledge-approve.md"
     },
     {
+      "id": "refresh-knowledge",
+      "title": "Refresh Knowledge",
+      "kind": "adoption",
+      "phase": null,
+      "invocations": {
+        "claude-code": "/poimen-refresh-knowledge",
+        "codex": "$poimen-refresh-knowledge"
+      },
+      "purpose": "Re-validate the persisted knowledge for one or more configured repositories, detect whether their content has changed since the last refresh, demote any previously approved item whose content changed back to draft, and report an honest per-repository result — then stop. Refresh never approves knowledge; knowledge-approve remains the separate, required, human-invoked step for any resulting draft.",
+      "inputs": "Exactly one target form is required: repo --id <registered-repo-id> or --all. repo --id uses the same control-workspace registration and machine-local binding as knowledge-approve and knowledge validate --repository-id. --all enumerates every enabled registered repository in workspace mode, or means the single configured repository in standalone mode. Providing both forms is a usage error and blocks.",
+      "role": "Not declared.",
+      "workers": "None declared.",
+      "reads": "Read the smallest refresh-relevant context for each selected repository: registration, binding, root knowledge index, referenced knowledge metadata, and deterministic content revision/hashes. Do not read sibling repository knowledge beyond the minimum needed to enumerate --all targets.",
+      "writes": "For each resolved repository: persist the machine-local refresh baseline (content_revision and per-file hashes) only in .poimen-local/; and, only when a file's own content changed since the last recorded baseline while its persisted status was approved, flip that file's status/trust frontmatter fields to draft in place, preserving the file's substantive content unchanged. Never write when the computed content_revision matches the persisted baseline exactly (idempotent no-op). Never modify a repository that was not resolved as an explicit target. Never touch task-manifest, lifecycle, or approval-metadata records — approval remains knowledge-approve's exclusive write.",
+      "prohibited": "Approve or re-approve any knowledge item; overwrite a demoted item's substantive content; scan or analyze source semantics; touch a disabled or unresolved repository; touch a repository not explicitly targeted; start a lifecycle task or invoke requirements, init, knowledge-approve, or any other workflow; store credentials; or report a repository as refreshed when it was actually unavailable or failed.",
+      "approval": "No explicit gate declared.",
+      "output": "The selected repository owns its detailed knowledge where placement permits. Refresh baseline bookkeeping is machine-local (.poimen-local/) and owned by the control repository; it is never treated as approval evidence.",
+      "stop": "Stop after the full per-repository report (whether OK, PARTIAL, or FAILED). Do not begin knowledge-approve, requirements, or any other workflow — a human must invoke knowledge-approve separately for any resulting draft.",
+      "source": "framework/workflows/refresh-knowledge.md"
+    },
+    {
+      "id": "approve",
+      "title": "Approve",
+      "kind": "outcome",
+      "phase": null,
+      "invocations": {
+        "claude-code": "/poimen-approve",
+        "codex": "$poimen-approve"
+      },
+      "purpose": "Give a human the single explicit place to close a task in human-review: approve it, abandon it, or defer, without conflating this final closure with the approvals.human_review gate recorded earlier in the lifecycle. approvals.human_review.status: approved means the human-review gate itself passed; it does not by itself mean the task is closed. Closure requires the task's own lifecycle.disposition record, which this workflow is the only writer of.",
+      "inputs": "--task <task-id> is required. No other requester input is accepted as an implicit approval, abandonment, or free-form mutation — every disposition requires the explicit four-way choice below.",
+      "role": "Not declared.",
+      "workers": "None declared.",
+      "reads": "The named task's manifest.yaml, review.md, testing.md, and implementation.md — read-only, to compute eligibility and display the summary.",
+      "writes": "manifest.yaml only, and only the lifecycle.disposition block and (approve only) approvals.human_review. No other task artifact is written. No file is deleted. No branch, worktree, stash, reset, or clean operation is ever performed — the abandon code path in src/lifecycle/task-closure.ts (applyAbandon) contains no git or destructive fs call, and tests/lifecycle/task-closure.test.ts asserts this directly.",
+      "prohibited": "Deploy, merge, push, delete a branch or worktree, delete any evidence or artifact, auto-select a disposition, default-select any of the four choices, accept an AI identity as decided_by, mark approvals.human_review as anything but its existing gate outcome when abandoning, or treat \"Other\" as closing the task.",
+      "approval": "No explicit gate declared.",
+      "output": "Owns the lifecycle.disposition block and, on approve only, the final approvals.human_review decision, in the named task's manifest.yaml. It creates no new artifact file.",
+      "stop": "Stop immediately after Stop and wait, after Other's note capture, or after a persisted Approve/Abandon. Never begin another workflow.",
+      "source": "framework/workflows/approve.md"
+    },
+    {
       "id": "goal",
       "title": "Goal",
       "kind": "outcome",
@@ -2468,6 +2510,8 @@
         "config": "/poimen-config",
         "init": "/poimen-init",
         "knowledge-approve": "/poimen-knowledge-approve",
+        "refresh-knowledge": "/poimen-refresh-knowledge",
+        "approve": "/poimen-approve",
         "goal": "/poimen-goal",
         "requirements": "/poimen-requirements",
         "analysis": "/poimen-analysis",
@@ -2499,6 +2543,8 @@
         "config": "/poimen-config",
         "init": "/poimen-init",
         "knowledge-approve": "/poimen-knowledge-approve",
+        "refresh-knowledge": "/poimen-refresh-knowledge",
+        "approve": "/poimen-approve",
         "goal": "/poimen-goal",
         "requirements": "/poimen-requirements",
         "analysis": "/poimen-analysis",
@@ -2530,6 +2576,8 @@
         "config": "/poimen-config",
         "init": "/poimen-init",
         "knowledge-approve": "/poimen-knowledge-approve",
+        "refresh-knowledge": "/poimen-refresh-knowledge",
+        "approve": "/poimen-approve",
         "goal": "/poimen-goal",
         "requirements": "/poimen-requirements",
         "analysis": "/poimen-analysis",
@@ -2561,6 +2609,8 @@
         "config": "/poimen-config",
         "init": "/poimen-init",
         "knowledge-approve": "/poimen-knowledge-approve",
+        "refresh-knowledge": "/poimen-refresh-knowledge",
+        "approve": "/poimen-approve",
         "goal": "/poimen-goal",
         "requirements": "/poimen-requirements",
         "analysis": "/poimen-analysis",
@@ -2592,6 +2642,8 @@
         "config": "$poimen-config",
         "init": "$poimen-init",
         "knowledge-approve": "$poimen-knowledge-approve",
+        "refresh-knowledge": "$poimen-refresh-knowledge",
+        "approve": "$poimen-approve",
         "goal": "$poimen-goal",
         "requirements": "$poimen-requirements",
         "analysis": "$poimen-analysis",
@@ -4530,6 +4582,20 @@
       "title": "Knowledge Approve",
       "summary": "Review and, only with explicit human approval, approve the exact validated knowledge revision for exactly one configured repository, then stop.",
       "location": "#workflow-knowledge-approve"
+    },
+    {
+      "id": "Workflow:refresh-knowledge",
+      "type": "Workflow",
+      "title": "Refresh Knowledge",
+      "summary": "Re-validate the persisted knowledge for one or more configured repositories, detect whether their content has changed since the last refresh, demote any previously approved item whose content changed back to draft, and report an honest per-",
+      "location": "#workflow-refresh-knowledge"
+    },
+    {
+      "id": "Workflow:approve",
+      "type": "Workflow",
+      "title": "Approve",
+      "summary": "Give a human the single explicit place to close a task in human-review: approve it, abandon it, or defer, without conflating this final closure with the approvals.human_review gate recorded earlier in the lifecycle. approvals.human_review.s",
+      "location": "#workflow-approve"
     },
     {
       "id": "Workflow:goal",

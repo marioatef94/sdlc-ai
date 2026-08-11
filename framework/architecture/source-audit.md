@@ -1065,3 +1065,168 @@ more than one affected registered repo per task, and closed the gap found.
 - No workspace routing/catalog/status metadata reconciliation was added; `src/workspace/`
   is unchanged.
 - Adapter runtime/materialization behavior was not touched or re-verified in this audit.
+
+---
+
+## Audit 2026-08-11 - refresh-knowledge workflow and mechanical draft demotion (D-053)
+
+Follow-up named explicitly in the 2026-08-10 audit above and in D-052's consequences.
+Added the deferred manual `refresh-knowledge` workflow and its adapter materialization.
+
+### Files changed
+
+- `framework/workflows/refresh-knowledge.md` (new contract, modeled on `knowledge-approve.md`)
+- `framework/workflows/catalog.yaml` (new `refresh-knowledge` adoption entry)
+- `src/rendering/claude-workflow-renderer.ts` (`argument-hint` case for `refresh-knowledge`)
+- `src/rendering/gemini-command-renderer.ts` (added `refresh-knowledge` to the args-usage-guard
+  workflow-ID list, matching the existing `knowledge-approve` special case)
+- `src/knowledge/refresh-targets.ts` (new — `resolveRefreshTargets`, `--repo`/`--all` enumeration)
+- `src/knowledge/refresh.ts` (new — `refreshRepositoryKnowledge`: baseline comparison,
+  demotion, aggregate-status recompute)
+- `src/commands/knowledge-refresh-command.ts` (new — `poimen knowledge refresh` CLI handler)
+- `src/commands/knowledge-status-command.ts` (new — `poimen knowledge status` CLI handler)
+- `src/cli.ts` (registered `knowledge refresh` and `knowledge status` as subcommands of the
+  existing `knowledge` command group, mirroring `knowledge validate`)
+- `tests/knowledge/refresh.test.ts` (new — 15 cases: standalone/workspace, `--all`,
+  disabled-repo exclusion, unbound/missing binding, partial refresh, demotion-preserves-content,
+  idempotency, usage-error rejection, unknown-repo-ID, no-lifecycle-task-creation, namespace
+  customization, `knowledge status` recommendation)
+- `tests/workflows/refresh-knowledge-rendering.test.ts` (new — 5 cases: catalog membership,
+  never-auto-approves contract language, Claude/Codex/Gemini rendering, cross-adapter
+  materialization, namespace-token rendering)
+
+### Findings before this change
+
+| Question | Status | Evidence |
+|---|---|---|
+| `refresh-knowledge` catalog/contract exists | MISSING | D-052 named it as explicitly deferred. |
+| Reusable "changed" scan / deterministic revision infra exists | IMPLEMENTED (available to reuse) | `src/knowledge/scan-modes.ts` `ScanMode: "changed"`; `validateKnowledgeRoot`'s `content_revision` in `src/knowledge/validator.ts`. |
+| Adapter materialization is generic per catalog entry | IMPLEMENTED | `portableWorkflowContracts()` (`src/rendering/portable-skill-renderer.ts`) iterates `ctx.workflowCatalog` with no per-workflow adapter branching for Codex/Gemini/Antigravity/Copilot; confirmed by reading `src/materialization/adapter-materializer.ts`. |
+
+### Change made
+
+| Surface | Status | Evidence |
+|---|---|---|
+| Workflow contract + catalog entry | IMPLEMENTED | `framework/workflows/refresh-knowledge.md`, `framework/workflows/catalog.yaml` (`kind: adoption`). |
+| Claude argument-hint | IMPLEMENTED | `src/rendering/claude-workflow-renderer.ts` — `workflowId === "refresh-knowledge"` case, `argument-hint: "[repo --id <repo-id> | --all]"`. |
+| Codex/Gemini/Antigravity/Copilot materialization | IMPLEMENTED — no new mechanism | Confirmed via `tests/workflows/refresh-knowledge-rendering.test.ts` (`materializes refresh-knowledge for every enabled adapter through the same generic catalog mechanism`); only `gemini-command-renderer.ts`'s existing args-usage-guard list needed a one-line addition (it already special-cased `knowledge-approve` the same way). |
+| Target resolution for `--repo` | IMPLEMENTED — reused unchanged | `resolveKnowledgeValidationTarget` (`src/knowledge/target-resolver.ts`) is called directly by `resolveRefreshTargets`; no duplicate resolution logic. |
+| Target resolution for `--all` | IMPLEMENTED | `src/knowledge/refresh-targets.ts` (`resolveRefreshTargets`) — enumerates `enabled` `workspace.repos[]` in workspace-root mode, or the single configured repository in standalone mode; each repository resolved independently so one binding failure never aborts the rest. |
+| Change detection / idempotency | IMPLEMENTED | `src/knowledge/refresh.ts` compares `validateKnowledgeRoot`'s `content_revision` against a machine-local baseline (`.poimen-local/knowledge-refresh/<repo-id>.json`); unchanged content writes zero files (verified by `tests/knowledge/refresh.test.ts` "is idempotent" case, which asserts the baseline file's mtime is unchanged on a second run). |
+| Demotion on change, never auto-approve | IMPLEMENTED | `src/knowledge/refresh.ts` (`demoteChangedApprovedFiles`) flips only `status`/`trust` frontmatter fields to `draft` for files whose own artifact hash changed while previously `approved`; substantive body content is left untouched (verified by the "demotes a changed approved item ... preserving unrelated files" test, which asserts the changed text is preserved and an unrelated `approved` file is untouched). `knowledge-approve` remains the only path back to `approved` — refresh contains no approval write path. |
+| Aggregate-status consistency after demotion | IMPLEMENTED (best-effort) | `src/knowledge/refresh.ts` (`recomputeAggregateStatuses`) recomputes root/service index `status` to the worst child status after a demotion, mirroring `validateAggregateStatuses` in `validator.ts`. Not covered by a dedicated new test in this change; existing demotion tests pass without asserting the recomputed aggregate value directly. |
+| `poimen knowledge status` | IMPLEMENTED | `src/commands/knowledge-status-command.ts` — deterministic reporter (`recommended`/`not-recommended`/`unknown`/`unavailable`); reuses `validateKnowledgeRoot` and the persisted baseline file, performs no source scanning. Verified by `tests/knowledge/refresh.test.ts`'s "knowledge status" describe block (recommends before a baseline exists, not-recommended once current, never writes any files). |
+| CLI wiring | IMPLEMENTED | `src/cli.ts` — `knowledge refresh [--repo <id> | --all] [--json]` and `knowledge status [--repo <id> | --all] [--json]`, both subcommands of the existing `knowledge` command group (mirrors `knowledge validate`, not a separate top-level command). |
+
+### Executed validation
+
+| Check | Result | Evidence |
+|---|---|---|
+| `npm run build` (`tsc -p tsconfig.json`) | EXECUTED-PASS | No diagnostics. |
+| `npx vitest run` (full suite) | EXECUTED-PASS | 49/49 test files, 547/547 tests, 160.80s. Includes the 15 new cases in `tests/knowledge/refresh.test.ts` and the 5 new cases in `tests/workflows/refresh-knowledge-rendering.test.ts`. |
+| `npm run test:package` | EXECUTED-PASS | "Package smoke passed: poimen-cli-local-0.1.0.tgz installed offline; workspace-member validation and isolated dry-run succeeded." |
+| `npm run docs:build` (`docs:generate` + `docs:validate`) | EXECUTED-PASS | "Generated Poimen documentation: 37 commands, 17 workflows, 5 adapters, 14 providers." then "Documentation validation passed: deterministic generation, ordered sections, namespace behavior, shared icons, themes, lifecycle accessibility, and public-path safety." |
+
+### Explicit exclusions / deferred
+
+- `docs/04-09_DECISION_LOG.md` and `docs/10-07_SOURCE_AUDIT.md` were not hand-edited; both
+  are `npm run docs:generate` output and were left for the next docs build to reconcile
+  (consistent with the exclusion noted in the 2026-08-04 audit above).
+- The aggregate-status recompute after demotion (root/service index `status`) is a direct
+  port of `validateAggregateStatuses`'s worst-status rule but has no dedicated new test
+  asserting the recomputed parent value; only leaf-level demotion and content preservation
+  are directly asserted.
+- No change to the current `draft`/`approved`/`stale`/`conflicted` knowledge model and no
+  movement toward the deferred Raw Evidence → Candidate → Approved Knowledge Engine
+  (D-007..D-010).
+- `framework/conformance/` was checked; `knowledge-approve` has no dedicated conformance-doc
+  counterpart there, so none was added for `refresh-knowledge` either, for consistency.
+
+---
+
+## Audit 2026-08-11 - human-only `approve` terminal task closure (D-054)
+
+Verified pre-existing state before writing anything: `approvals.human_review` already
+existed in `task-manifest.yaml`/`task-manifest.schema.json`; `phases.ai_review` was
+confirmed as a phase result, never an approval; `lifecycle.current_phase` enum's terminal
+value is `done` (not `closed`); BLOCKED vocabulary lives in
+`schemas/worker-result.schema.json` (`PASS | WARN | BLOCKED`) and is used throughout
+`workflows/review.md`; no AI-identity sentinel list existed anywhere in code, only prose
+in `automatic-execution.md` for `authorized_by`/`resumed_by`; no `lifecycle.disposition`
+or equivalent closure field existed; no `poimen requirements` (or any other lifecycle
+phase) CLI command exists in `src/` — phases are agent-executed markdown contracts, not
+executed code.
+
+### Files changed
+
+- `framework/workflows/approve.md` (new contract, modeled on `knowledge-approve.md`)
+- `framework/workflows/catalog.yaml` (new `approve` — `kind: outcome` — entry)
+- `framework/workflows/requirements.md` (active-task-block now builds the four-way menu
+  via `task-closure.ts` instead of a flat block message)
+- `framework/governance/lifecycle.md` (new "Terminal task closure" section)
+- `framework/governance/automatic-execution.md` (disposition/auto_run/AI-identity note)
+- `framework/schemas/task-manifest.schema.json` (optional `lifecycle.disposition` block,
+  not in `lifecycle`'s `required` array)
+- `framework/templates/task-manifest.yaml` (documented optional `disposition` example,
+  following the existing commented-out `guardrails:` pattern)
+- `src/lifecycle/task-closure.ts` (new — single source of truth: `checkApproveEligibility`,
+  `checkAbandonEligibility`, `applyApprove`, `applyAbandon`, `isTaskTerminal`,
+  `buildFourWayMenu`, `isAiIdentity`/`AI_IDENTITY_SENTINELS`; imports no `fs` or
+  `child_process`)
+- `src/commands/approve-command.ts` (new — `poimen approve` CLI handler; the only
+  fs/CLI boundary, delegates all logic to `task-closure.ts`)
+- `src/cli.ts` (registered `approve --task <id> (--approve|--abandon) --decided-by <name>
+  --source-reference <ref> [--reason <text>] [--json]` as a top-level command)
+- `src/rendering/claude-workflow-renderer.ts` (`argument-hint` case for `approve`)
+- `src/rendering/gemini-command-renderer.ts` — verified no change needed: `approve`'s
+  `kind: outcome` is already covered by the existing generic
+  `catalogEntry.kind === "outcome"` branch (same as `goal`)
+
+### Claims checked
+
+| Claim | Status | Evidence |
+|---|---|---|
+| `lifecycle.disposition` is additive/optional | IMPLEMENTED | Not present in `lifecycle`'s `required` array in the schema; `tests/lifecycle/task-closure.test.ts` "an old manifest fixture without disposition still validates" asserts the unmodified `templates/task-manifest.yaml` (which carries no `disposition`) validates against the updated schema. |
+| Approve eligibility matches the five stated conditions | IMPLEMENTED | `checkApproveEligibility` in `src/lifecycle/task-closure.ts` checks `current_phase == "human-review"`, `approvals.human_review.status == "pending"`, `phases.testing`/`phases.ai_review` in `{passed, conditionally-passed, waived-by-human}`, no `BLOCKED` review finding, and no pre-existing disposition; each condition has a dedicated passing and failing test. |
+| Abandon never deletes files, branches, or worktrees, never calls git | IMPLEMENTED | `task-closure.ts` contains zero `fs`/`child_process` imports or git-mutating strings, verified directly by a source-text regex assertion in `tests/lifecycle/task-closure.test.ts` ("the task-closure.ts source contains no fs, child_process, or git-mutating call"), not merely by behavioral inference. |
+| `approvals.human_review` is left untouched on abandonment | IMPLEMENTED | `applyAbandon` returns a manifest whose `approvals.human_review` is structurally `toEqual` the input's — asserted directly. |
+| AI-identity `decided_by` is rejected for both approve and abandon | IMPLEMENTED | `isAiIdentity` checked against `AI_IDENTITY_SENTINELS` before eligibility is even evaluated; `applyApprove`/`applyAbandon` both throw `CliError`; tested with `"Claude"`, `"gpt-5-agent"`, `"poimen-agent"`, `"codex"`. |
+| Auto-mode and manual-mode closure semantics are identical | IMPLEMENTED | `checkApproveEligibility` never reads `execution_mode`/`auto_run` at all; a dedicated test asserts an otherwise-identical manual-mode and auto-mode manifest produce the same eligibility result. |
+| Cross-adapter rendering (Claude/Codex/Gemini/GitHub Copilot/Antigravity) | IMPLEMENTED | `tests/workflows/approve-rendering.test.ts` "materializes approve for every enabled adapter through the same generic catalog mechanism" iterates all five adapters via `planAdapterFiles`, asserting each produces a generated `<namespace>-approve` entry with action `CREATE`, mirroring `refresh-knowledge`'s equivalent test. |
+| Customized namespace (`konovo`) works | IMPLEMENTED | Same rendering test builds `buildNamespaceContext("konovo")` and asserts `Codex: $konovo-approve`, `name = "konovo-approve"`, and the neutral contract renders with no unresolved `{{` tokens. |
+| Requirements unblocked after approval and after abandonment; still blocked for an active task | IMPLEMENTED | `isTaskTerminal` tested directly on the manifests returned by `applyApprove`/`applyAbandon` (both `true`) and on a genuinely active manifest (`false`), including the case where `disposition` is entirely absent from the manifest (treated as non-terminal, not an error). |
+
+### Executed validation
+
+| Check | Result | Evidence |
+|---|---|---|
+| `npm run build` (`tsc -p tsconfig.json`) | EXECUTED-PASS | No diagnostics. |
+| `npx vitest run tests/lifecycle/task-closure.test.ts tests/workflows/approve-rendering.test.ts` | EXECUTED-PASS | 2/2 test files, 33/33 tests. |
+| `npx vitest run` (full suite) | EXECUTED-PASS | 51/51 test files, 580/580 tests, 144.82s. |
+| `npm run test:package` | EXECUTED-PASS | "Package smoke passed: poimen-cli-local-0.1.0.tgz installed offline; workspace-member validation and isolated dry-run succeeded." |
+| `npm run docs:build` (`docs:generate` + `docs:validate`) | EXECUTED-PASS | "Generated Poimen documentation: 37 commands, 18 workflows, 5 adapters, 14 providers." then "Documentation validation passed: deterministic generation, ordered sections, namespace behavior, shared icons, themes, lifecycle accessibility, and public-path safety." |
+
+### Explicit exclusions / deferred
+
+- The "mandatory HUMAN_ONLY acknowledgement item" named in the originating task request
+  does not exist anywhere in the current schema/templates. No new schema field was
+  invented for it; `approve.md` documents it as an explicit no-op/deferred concept.
+- Requirements' active-task-block update is prose-only (a markdown workflow contract
+  update), matching the rest of `requirements.md`. There is no `poimen requirements` (or
+  any other numbered-phase) CLI command anywhere in this codebase to wire runtime
+  enforcement into — every lifecycle phase in this repo is an agent-executed contract,
+  not executed code. `task-closure.ts`/`approve-command.ts` are real, tested code; the
+  `requirements.md` cross-reference is documentation-level, consistent with how every
+  other phase contract in this repo is written.
+- No `framework/conformance/approve.md` was added, for the same reason
+  `refresh-knowledge` added none: `knowledge-approve` has no conformance-doc counterpart
+  there either.
+- This audit found pre-existing, unrelated, uncommitted work already present in the
+  working tree before this task began (a `refresh-knowledge` feature — see the audit
+  section immediately above this one) with file modification times earlier than this
+  session's start. It was not created, edited, or staged as part of this change; it is
+  called out here only because `npm run docs:build`'s regenerated `docs/data/poimen-docs.json`
+  and `docs/index.html` necessarily reflect the full current source tree, mixing both
+  changes in those two generated files. `git status --short` at the end of this task
+  shows it as separate untracked files, distinguishable from this change's own files by
+  path.

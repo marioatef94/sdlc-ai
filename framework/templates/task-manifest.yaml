@@ -72,6 +72,20 @@ lifecycle:
     resumed_by: null                 # resuming human; never an AI identity
     resumed_at: null                 # ISO-8601 timestamp with timezone
 
+# disposition: (OPTIONAL block — terminal task closure; see workflows/approve.md
+# and governance/lifecycle.md "Human approval records". Absent on manifests
+# created before this field; absence means "no disposition yet", never an
+# error. Distinct from approvals.human_review below, which only records the
+# human-review gate outcome — NOT final task closure.)
+#
+# disposition:
+#   state: none                     # none | approved | abandoned
+#   decided_by: null                # closing human; never an AI identity
+#   decided_at: null                # ISO-8601 timestamp with timezone
+#   source_reference: null          # conversation/PR/ticket reference
+#   reason: ""
+#   history: []                     # append-only, most recent first, never deleted
+
 phases:
   # Phase status: pending | passed | failed | conditionally-passed | waived-by-human | skipped
   requirements: pending

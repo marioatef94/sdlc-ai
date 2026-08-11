@@ -35,7 +35,10 @@ import {
   runRepoStateCommand,
 } from "./commands/resource-commands.js";
 import { runKnowledgeValidateCommand } from "./commands/knowledge-command.js";
+import { runKnowledgeRefreshCommand } from "./commands/knowledge-refresh-command.js";
+import { runKnowledgeStatusCommand } from "./commands/knowledge-status-command.js";
 import { runContextResolveCommand } from "./commands/context-command.js";
+import { runApproveCommand } from "./commands/approve-command.js";
 
 // A closed pipe (e.g. `poimen config --dry-run | head`) is a normal way to
 // consume long output, not a CLI failure.
@@ -241,6 +244,28 @@ The member keeps its knowledge/ directory and does not require its own project c
     process.exitCode = runKnowledgeValidateCommand(process.cwd(), opts, deps);
   });
 
+knowledge.command("refresh")
+  .description("Re-validate persisted repository knowledge, demoting changed approved items back to draft")
+  .option("--repo <registered-repository-id>", "select a single registered repository by stable ID")
+  .option("--all", "refresh every enabled registered repository (or the single configured repository in standalone mode)", false)
+  .option("--json", "emit a stable machine-readable refresh result", false)
+  .addHelpText("after", `
+Refresh never approves knowledge: any previously approved item whose content changed
+is demoted to draft and requires a subsequent knowledge-approve run. Unchanged knowledge
+causes zero writes. Never provide both --repo and --all.`)
+  .action((opts: { repo?: string; all: boolean; json: boolean }) => {
+    process.exitCode = runKnowledgeRefreshCommand(process.cwd(), { repositoryId: opts.repo, all: opts.all, json: opts.json }, deps);
+  });
+
+knowledge.command("status")
+  .description("Report, without scanning source, whether a knowledge refresh is recommended")
+  .option("--repo <registered-repository-id>", "select a single registered repository by stable ID")
+  .option("--all", "report on every enabled registered repository (or the single configured repository in standalone mode)", false)
+  .option("--json", "emit a stable machine-readable status result", false)
+  .action((opts: { repo?: string; all: boolean; json: boolean }) => {
+    process.exitCode = runKnowledgeStatusCommand(process.cwd(), { repositoryId: opts.repo, all: opts.all, json: opts.json }, deps);
+  });
+
 const context = program.command("context").description("Resolve deterministic task context without executing a lifecycle phase");
 context.command("resolve")
   .description("Resolve and persist index-selected context for one active task phase")
@@ -257,6 +282,34 @@ context.command("resolve")
   .option("--write <path>", "allowed worker write path; repeatable", (value: string, previous: string[]) => [...previous, value], [])
   .option("--json", "emit stable machine-readable output", false)
   .action((opts) => { process.exitCode = runContextResolveCommand(process.cwd(), opts, deps); });
+
+program
+  .command("approve")
+  .description("Human-only terminal task closure: approve or abandon a task awaiting human review")
+  .requiredOption("--task <task-id>", "task ID to close")
+  .option("--approve", "record disposition.state: approved (requires human_review.status: pending and passed testing/ai_review, no BLOCKED findings)", false)
+  .option("--abandon", "record disposition.state: abandoned (never deletes artifacts, branches, or worktrees)", false)
+  .requiredOption("--decided-by <name>", "the human identity making the decision; never an AI identity")
+  .requiredOption("--source-reference <ref>", "where the decision was recorded (conversation, PR, ticket)")
+  .option("--reason <text>", "free-form justification")
+  .option("--json", "emit stable machine-readable output", false)
+  .action(async (opts: { task: string; approve: boolean; abandon: boolean; decidedBy: string; sourceReference: string; reason?: string; json: boolean }) => {
+    if (opts.approve === opts.abandon) {
+      throw new CliError("Specify exactly one of --approve or --abandon.");
+    }
+    process.exitCode = await runApproveCommand(
+      process.cwd(),
+      {
+        taskId: opts.task,
+        disposition: opts.approve ? "approve" : "abandon",
+        decidedBy: opts.decidedBy,
+        sourceReference: opts.sourceReference,
+        reason: opts.reason,
+        json: opts.json,
+      },
+      deps,
+    );
+  });
 
 function renderFirstRun(): void {
   const wordmark = renderWordmark();

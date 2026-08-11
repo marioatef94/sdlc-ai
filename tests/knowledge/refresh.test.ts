@@ -1,0 +1,291 @@
+import { afterEach, describe, expect, it } from "vitest";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { spawnSync } from "node:child_process";
+import { runKnowledgeRefreshCommand } from "../../src/commands/knowledge-refresh-command.js";
+import { runKnowledgeStatusCommand } from "../../src/commands/knowledge-status-command.js";
+
+const roots: string[] = [];
+const categories = ["architecture", "business", "contracts", "data", "testing", "operations"];
+
+afterEach(() => {
+  while (roots.length) fs.rmSync(roots.pop()!, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+});
+
+function write(root: string, relative: string, content: string): void {
+  const file = path.join(root, relative);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, content);
+}
+
+function gitInit(root: string): void {
+  fs.mkdirSync(root, { recursive: true });
+  const result = spawnSync("git", ["init", "--quiet"], { cwd: root, encoding: "utf8", shell: false });
+  if (result.status !== 0) throw new Error(result.stderr);
+}
+
+function metadata(status: "draft" | "approved", extra = ""): string {
+  const trust = status === "approved" ? "approved" : "draft";
+  return `---\n${extra}status: ${status}\ntrust: ${trust}\nowner: team\ntopic_triggers: []\npath_triggers: []\nlast_validated: 2026-08-06\nevidence: [source]\n---\n`;
+}
+
+function installKnowledge(root: string, relativeRoot: string, repoId: string, featureStatus: "draft" | "approved" = "draft"): void {
+  const knowledgeRoot = path.join(root, relativeRoot);
+  const coverage = categories.map((category) => `  - category: ${category}\n    status: covered`).join("\n");
+  const links = categories.map((category) => `- [${category}](${category}/main.md)`).join("\n");
+  write(knowledgeRoot, "index.md", metadata(featureStatus,
+    `layout: repo-feature-oriented\nrepo_id: ${repoId}\nscan_mode: full\ncoverage: complete\ncategory_coverage:\n${coverage}\n`,
+  ) + `# Knowledge\n${links}\n`);
+  write(knowledgeRoot, "system/overview.md", metadata(featureStatus) + "# Overview\n");
+  write(knowledgeRoot, "system/architecture.md", metadata(featureStatus) + "# Architecture\n");
+  for (const category of categories) {
+    write(knowledgeRoot, `${category}/main.md`, metadata(featureStatus, `feature: main-${category}\ncategory: ${category}\n`) + `# ${category}\n`);
+  }
+}
+
+function manifest(repoId: string, mode: "standalone" | "workspace", workspaceId = "iris", role = "root"): string {
+  const workspace = mode === "workspace" ? `\n  workspace: { id: ${workspaceId}, role: ${role} }` : "";
+  const tasks = mode === "workspace" && role === "root" ? ".konovo-local/tasks" : ".konovo-project/tasks";
+  return `schema_version: 1
+engine: { id: poimen, cli_package: poimen-cli-local, cli_version: 0.1.0, framework_version: 0.1.0 }
+namespace: { id: konovo, display_name: Konovo, locked: true }
+paths: { runtime: .konovo, project: .konovo-project, local: .konovo-local, tasks: ${tasks} }
+commands: { skill_prefix: konovo }
+identity:
+  mode: ${mode}
+  repo: { id: ${repoId} }${workspace}
+`;
+}
+
+function standaloneFixture(namespace: "konovo" | "poimen" = "konovo") {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-refresh-standalone-"));
+  roots.push(root);
+  gitInit(root);
+  write(root, `.${namespace}/manifest.yaml`, manifest("standalone-api", "standalone").replaceAll("konovo", namespace));
+  installKnowledge(root, `.${namespace}-project/knowledge`, "standalone-api");
+  return root;
+}
+
+function workspaceFixture(options: { extraRepos?: Array<{ id: string; enabled: boolean; hasMember: boolean; binding?: string | null }> } = {}) {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-refresh-workspace-"));
+  roots.push(parent);
+  const control = path.join(parent, "control");
+  gitInit(control);
+  write(control, ".konovo/manifest.yaml", manifest("konovo-sdlc", "workspace"));
+  installKnowledge(control, ".konovo-project/knowledge", "konovo-sdlc");
+
+  const repos = options.extraRepos ?? [{ id: "member-a", enabled: true, hasMember: true }];
+  const repoYaml = repos.map((repo) =>
+    `    - id: ${repo.id}\n      enabled: ${repo.enabled}\n      knowledge: { initialization_status: knowledge-drafted, placement_policy: target-repo }`,
+  ).join("\n");
+  write(control, ".konovo-project/project.yaml", `mode: workspace
+repo: { id: konovo-sdlc }
+workspace:
+  id: iris
+  role: root
+  repos:
+${repoYaml}
+`);
+
+  const bindings: string[] = [];
+  for (const repo of repos) {
+    if (!repo.hasMember) continue;
+    const memberPath = path.join(parent, repo.id);
+    gitInit(memberPath);
+    installKnowledge(memberPath, "knowledge", repo.id);
+    const binding = repo.binding === undefined ? memberPath : repo.binding;
+    if (binding !== null) bindings.push(`  ${repo.id}: { path: ${JSON.stringify(binding)} }`);
+  }
+  write(control, ".konovo-local/config.yaml", `repo_connections:\n${bindings.join("\n")}\n`);
+  return { parent, control };
+}
+
+function run(root: string, opts: { repositoryId?: string; all?: boolean }) {
+  const output: string[] = [];
+  const exitCode = runKnowledgeRefreshCommand(root, { repositoryId: opts.repositoryId, all: !!opts.all, json: true }, { out: (line) => output.push(line) });
+  return { exitCode, result: JSON.parse(output.join("\n")) };
+}
+
+function status(root: string, opts: { repositoryId?: string; all?: boolean }) {
+  const output: string[] = [];
+  const exitCode = runKnowledgeStatusCommand(root, { repositoryId: opts.repositoryId, all: !!opts.all, json: true }, { out: (line) => output.push(line) });
+  return { exitCode, result: JSON.parse(output.join("\n")) };
+}
+
+describe("knowledge refresh — standalone", () => {
+  it("refreshes the implicit current repository and captures a baseline on first run", () => {
+    const root = standaloneFixture();
+    const first = run(root, {});
+    expect(first.exitCode).toBe(0);
+    expect(first.result.overall_status).toBe("OK");
+    expect(first.result.repositories[0]).toMatchObject({ repository_id: "standalone-api", status: "refreshed" });
+  });
+
+  it("--all in standalone mode refreshes the single configured repository", () => {
+    const root = standaloneFixture();
+    const result = run(root, { all: true }).result;
+    expect(result.overall_status).toBe("OK");
+    expect(result.repositories).toHaveLength(1);
+    expect(result.repositories[0].repository_id).toBe("standalone-api");
+  });
+
+  it("is idempotent: unchanged knowledge causes zero writes on the second run", () => {
+    const root = standaloneFixture();
+    run(root, {});
+    const baselineFile = path.join(root, ".konovo-local", "knowledge-refresh", "standalone-api.json");
+    const mtimeAfterFirst = fs.statSync(baselineFile).mtimeMs;
+    const second = run(root, {}).result;
+    expect(second.repositories[0].status).toBe("already-current");
+    expect(second.repositories[0].wrote_files).toEqual([]);
+    expect(fs.statSync(baselineFile).mtimeMs).toBe(mtimeAfterFirst);
+  });
+
+  it("demotes a changed approved item to draft, preserving unrelated files, and never re-approves", () => {
+    const root = standaloneFixture();
+    // First install approved content and capture a baseline.
+    installKnowledge(root, ".konovo-project/knowledge", "standalone-api", "approved");
+    run(root, {});
+
+    // Now change one approved feature document's substantive content.
+    const changed = path.join(root, ".konovo-project", "knowledge", "business", "main.md");
+    const original = fs.readFileSync(changed, "utf8");
+    fs.writeFileSync(changed, original.replace("# business", "# business (updated)"));
+
+    const refreshed = run(root, {}).result;
+    expect(refreshed.repositories[0].status).toBe("refreshed");
+    const demotion = refreshed.repositories[0].demoted.find((d: any) => d.relative_path === "business/main.md");
+    expect(demotion).toMatchObject({ from_status: "approved", to_status: "draft" });
+
+    const updatedText = fs.readFileSync(changed, "utf8");
+    expect(updatedText).toContain("status: draft");
+    expect(updatedText).toContain("# business (updated)"); // content preserved, not overwritten
+
+    // Unrelated approved files were not touched.
+    const architectureText = fs.readFileSync(path.join(root, ".konovo-project", "knowledge", "system", "architecture.md"), "utf8");
+    expect(architectureText).toContain("status: approved");
+  });
+
+  it("works under a non-'poimen' namespace ('konovo')", () => {
+    const root = standaloneFixture("konovo");
+    const result = run(root, {}).result;
+    expect(result.overall_status).toBe("OK");
+  });
+
+  it("never creates a lifecycle task or touches task-manifest/runtime files", () => {
+    const root = standaloneFixture();
+    run(root, {});
+    const localDir = path.join(root, ".konovo-local");
+    const before = fs.existsSync(localDir) ? walk(localDir) : [];
+    run(root, {});
+    const after = walk(localDir);
+    const nonBaselineChanged = after.filter((f) => !f.includes("knowledge-refresh"));
+    expect(nonBaselineChanged.filter((f) => !before.includes(f))).toEqual([]);
+    expect(fs.existsSync(path.join(root, ".konovo-project", "tasks"))).toBe(false);
+  });
+});
+
+describe("knowledge refresh — workspace", () => {
+  it("refreshes a single repo via --repo <id>", () => {
+    const fixture = workspaceFixture();
+    const result = run(fixture.control, { repositoryId: "member-a" }).result;
+    expect(result.overall_status).toBe("OK");
+    expect(result.repositories).toEqual([expect.objectContaining({ repository_id: "member-a", status: "refreshed" })]);
+  });
+
+  it("rejects --repo and --all together as a usage error", () => {
+    const fixture = workspaceFixture();
+    const result = run(fixture.control, { repositoryId: "member-a", all: true }).result;
+    expect(result.overall_status).toBe("FAILED");
+    expect(result.repositories[0].reason).toMatch(/either --repo|not both/i);
+  });
+
+  it("reports an unknown repo ID clearly, without crashing", () => {
+    const fixture = workspaceFixture();
+    const { exitCode, result } = run(fixture.control, { repositoryId: "does-not-exist" });
+    expect(exitCode).toBe(1);
+    expect(result.overall_status).toBe("FAILED");
+    expect(result.repositories[0].status).toBe("unavailable");
+  });
+
+  it("--all refreshes every enabled registered repo (members only) and excludes a disabled repo entirely", () => {
+    const fixture = workspaceFixture({
+      extraRepos: [
+        { id: "member-a", enabled: true, hasMember: true },
+        { id: "member-b", enabled: true, hasMember: true },
+        { id: "member-disabled", enabled: false, hasMember: true },
+      ],
+    });
+    const result = run(fixture.control, { all: true }).result;
+    expect(result.overall_status).toBe("OK");
+    const ids = result.repositories.map((r: any) => r.repository_id).sort();
+    expect(ids).toEqual(["member-a", "member-b"]);
+    expect(ids).not.toContain("member-disabled");
+  });
+
+  it("reports a missing/unbound member binding as unavailable without dropping it, and does not mark the run fully refreshed", () => {
+    const fixture = workspaceFixture({
+      extraRepos: [
+        { id: "member-a", enabled: true, hasMember: true },
+        { id: "member-unbound", enabled: true, hasMember: true, binding: null },
+      ],
+    });
+    const result = run(fixture.control, { all: true }).result;
+    expect(result.overall_status).toBe("PARTIAL");
+    const unbound = result.repositories.find((r: any) => r.repository_id === "member-unbound");
+    expect(unbound.status).toBe("unavailable");
+    expect(unbound.reason).toBeTruthy();
+    const ok = result.repositories.find((r: any) => r.repository_id === "member-a");
+    expect(ok.status).toBe("refreshed");
+  });
+
+  it("partial workspace refresh: 2 available + 1 unavailable -> PARTIAL, unavailable named with reason", () => {
+    const fixture = workspaceFixture({
+      extraRepos: [
+        { id: "member-a", enabled: true, hasMember: true },
+        { id: "member-b", enabled: true, hasMember: true },
+        { id: "member-missing", enabled: true, hasMember: false },
+      ],
+    });
+    const result = run(fixture.control, { all: true }).result;
+    expect(result.overall_status).toBe("PARTIAL");
+    const missing = result.repositories.find((r: any) => r.repository_id === "member-missing");
+    expect(missing.status).toBe("unavailable");
+    expect(missing.reason).toBeTruthy();
+    expect(result.repositories.filter((r: any) => r.status === "refreshed" || r.status === "already-current")).toHaveLength(2);
+  });
+
+  it("produces JSON with no backslashes leaking from Windows-native paths", () => {
+    const fixture = workspaceFixture();
+    const result = run(fixture.control, { repositoryId: "member-a" }).result;
+    expect(JSON.stringify(result)).not.toContain("\\\\");
+  });
+});
+
+describe("knowledge status", () => {
+  it("recommends a refresh before any baseline exists, then not-recommended once current", () => {
+    const root = standaloneFixture();
+    const before = status(root, {}).result.repositories[0];
+    expect(before.recommendation).toBe("recommended");
+    run(root, {});
+    const after = status(root, {}).result.repositories[0];
+    expect(after.recommendation).toBe("not-recommended");
+  });
+
+  it("never writes any files", () => {
+    const root = standaloneFixture();
+    const localDir = path.join(root, ".konovo-local");
+    status(root, {});
+    expect(fs.existsSync(localDir)).toBe(false);
+  });
+});
+
+function walk(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walk(full));
+    else out.push(full.replaceAll("\\", "/"));
+  }
+  return out;
+}

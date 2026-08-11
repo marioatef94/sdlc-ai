@@ -155,6 +155,36 @@
             "resumed_by": { "type": ["string", "null"] },
             "resumed_at": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/iso8601Timestamp" }] }
           }
+        },
+        "disposition": {
+          "type": "object",
+          "description": "OPTIONAL terminal-closure record (see governance/lifecycle.md \"Human approval records\" and D-0xx in the decision log). Distinct from approvals.human_review, which only records the human-review gate outcome. Absent on manifests created before this field; absence means 'no disposition yet', never an error. state: none (default, not yet closed) | approved | abandoned. decided_by is the closing human — never an AI identity. history is append-only, most recent first, never deleted.",
+          "additionalProperties": false,
+          "required": ["state", "decided_by", "decided_at", "source_reference", "reason", "history"],
+          "properties": {
+            "state": { "enum": ["none", "approved", "abandoned"] },
+            "decided_by": { "type": ["string", "null"] },
+            "decided_at": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/iso8601Timestamp" }] },
+            "source_reference": { "type": ["string", "null"] },
+            "reason": { "type": "string" },
+            "history": { "type": "array" }
+          },
+          "allOf": [
+            {
+              "if": { "properties": { "state": { "const": "none" } }, "required": ["state"] },
+              "then": { "properties": { "decided_by": { "type": "null" }, "decided_at": { "type": "null" }, "source_reference": { "type": "null" } } }
+            },
+            {
+              "if": { "properties": { "state": { "enum": ["approved", "abandoned"] } }, "required": ["state"] },
+              "then": {
+                "properties": {
+                  "decided_by": { "type": "string", "minLength": 1 },
+                  "decided_at": { "$ref": "#/$defs/iso8601Timestamp" },
+                  "source_reference": { "type": "string", "minLength": 1 }
+                }
+              }
+            }
+          ]
         }
       },
       "allOf": [
