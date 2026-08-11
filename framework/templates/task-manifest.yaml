@@ -126,6 +126,15 @@ repository_knowledge_impact:
   required: false
   affected_documents: []
   reason: ""
+  # Workspace mode only: replace the flat fields above with one decision per affected
+  # registered repo. When repos[] is present and non-empty, it is authoritative over
+  # required/affected_documents/reason. Each entry:
+  # repos:
+  #   - repo_id: ""                    # stable registered repo ID; must be unique within repos[]
+  #     required: false
+  #     affected_documents: []
+  #     reason: ""
+  #     status: pending                # pending | reconciled | failed | unavailable
 
 # Populated by Implementation after source changes, compared against the Plan decision
 # above. Incremental and scoped to the current change — never a full repository scan.
@@ -136,6 +145,17 @@ knowledge_reconciliation:
   unchanged_documents: []
   deviations: []
   validation: not-required            # passed | failed | not-required
+  # Workspace mode only: one reconciliation record per affected repo named in
+  # repository_knowledge_impact.repos. Only required repos need an entry; unaffected
+  # repos must not be scanned. Each repo_id must be unique within repos[]. Each entry:
+  # repos:
+  #   - repo_id: ""                    # must match a repo_id in repository_knowledge_impact.repos
+  #     required: false
+  #     planned_documents: []
+  #     updated_documents: []
+  #     unchanged_documents: []
+  #     deviations: []
+  #     validation: not-required        # passed | failed | not-required | unavailable
 
 # Populated by Implementation before code writes. When tasks.md is absent, mode is
 # complete-plan and task IDs remain empty; plan.md remains sufficient for direct execution.

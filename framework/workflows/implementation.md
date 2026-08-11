@@ -79,7 +79,10 @@ full repository scan:
 4. Update the knowledge index/metadata only when the existing knowledge contract
    requires it for the updated documents.
 5. Record `knowledge_reconciliation` in `implementation.md` and the manifest: planned
-   vs. updated vs. unchanged documents, deviations, and a `validation` result.
+   vs. updated vs. unchanged documents, deviations, and a `validation` result. In
+   workspace mode with multiple affected registered repos, reconcile per repo under
+   `knowledge_reconciliation.repos[]`, matching the repo IDs named in the Plan's
+   `repository_knowledge_impact.repos[]`; unaffected repos must not be scanned.
 
 If the diff changes a stable fact the Plan's decision did not identify: do not ignore
 it. Record it under `deviations`, apply the smallest safe correction the lifecycle

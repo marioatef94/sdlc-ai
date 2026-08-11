@@ -56,8 +56,35 @@ describe("runtime knowledge reconciliation validation", () => {
     const missing = validateKnowledgeReconciliation(value, "implementation");
     expect(missing.status).toBe("invalid");
     expect(missing.findings.join(" ")).toMatch(/requires a reconciliation deviation/i);
-    value.knowledge_reconciliation.deviations = ["Actual diff changed payment ownership; return to Plan if material."];
-    expect(validateKnowledgeReconciliation(value, "implementation").status).toBe("valid");
+  });
+
+  it("never treats an unexpected stable knowledge impact as resolvable at Implementation, even fully documented", () => {
+    const value = task({
+      repository_knowledge_impact: { required: false, affected_documents: [], reason: "Expected code-only change." },
+      knowledge_reconciliation: {
+        required: true,
+        planned_documents: [],
+        updated_documents: [architectureDocument],
+        unchanged_documents: [],
+        deviations: ["Actual diff changed payment ownership; return to Plan if material."],
+        validation: "passed",
+      },
+    });
+    const check = validateKnowledgeReconciliation(value, "implementation");
+    expect(check.status).toBe("invalid");
+    expect(check.findings.join(" ")).toMatch(/material planning deviation.*return to Plan/i);
+  });
+
+  it("rejects reconciliation documents outside the Plan's planned set", () => {
+    const value = task({
+      knowledge_reconciliation: {
+        ...task().knowledge_reconciliation,
+        updated_documents: [architectureDocument, "extra-doc.md"],
+      },
+    });
+    const check = validateKnowledgeReconciliation(value, "implementation");
+    expect(check.status).toBe("invalid");
+    expect(check.findings.join(" ")).toMatch(/outside the planned set/i);
   });
 
   it("prevents Testing and Review from treating failed reconciliation as successful", () => {
@@ -147,6 +174,25 @@ describe("workspace multi-repo knowledge reconciliation", () => {
     value.knowledge_reconciliation.repos[0].validation = "unavailable";
     const check = validateKnowledgeReconciliation(value, "review");
     expect(check.status).toBe("invalid");
+  });
+
+  it("rejects a duplicate repo_id within knowledge_reconciliation.repos deterministically, not last-write-wins", () => {
+    const value = multiRepoTask();
+    value.knowledge_reconciliation.repos.push({
+      repo_id: "api", required: true, planned_documents: [], updated_documents: [],
+      unchanged_documents: [], deviations: [], validation: "not-required",
+    });
+    const check = validateKnowledgeReconciliation(value, "review");
+    expect(check.status).toBe("invalid");
+    expect(check.findings.join(" ")).toMatch(/knowledge_reconciliation\.repos contains a duplicate repo_id: api/i);
+  });
+
+  it("rejects a duplicate repo_id within repository_knowledge_impact.repos deterministically, not last-write-wins", () => {
+    const value = multiRepoTask();
+    value.repository_knowledge_impact.repos.push({ repo_id: "api", required: true, affected_documents: [apiDocument], reason: "duplicate" });
+    const check = validateKnowledgeReconciliation(value, "plan");
+    expect(check.status).toBe("invalid");
+    expect(check.findings.join(" ")).toMatch(/repository_knowledge_impact\.repos contains a duplicate repo_id: api/i);
   });
 
   it("rejects a reconciliation entry for a repo never named in the Plan's impact", () => {

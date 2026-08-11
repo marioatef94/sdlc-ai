@@ -1629,3 +1629,78 @@ rest of the framework's documentation and code already did.
   conditions or new enforcement code.
 
 **Affected sources:** `framework/guardrails/core.yaml`, `tests/guardrails/catalog.test.ts`.
+
+## D-056 — Knowledge-reconciliation runtime hardening: strict dedup, exact document-set equality, unexpected impact always blocks
+
+```yaml
+id: D-056
+category: knowledge-governance
+type: correctness-fix
+status: accepted
+date: 2026-08-11
+implementation_status: implemented-and-tested
+```
+
+**Context:** A source audit ahead of the public beta found four correctness gaps in
+`src/lifecycle/knowledge-reconciliation.ts` relative to the framework's own stated intent
+(`workflows/implementation.md`'s existing "return-to-Plan rule (PG-016)" language, and the
+`repos[]` multi-repo shape already present in `schemas/task-manifest.schema.json`):
+
+1. `knowledge_reconciliation.repos[]` had no duplicate-`repo_id` check; a duplicate would
+   silently overwrite the earlier entry (last-write-wins) via `Map.set`, rather than
+   failing deterministically the way `repository_knowledge_impact.repos[]` already did.
+2. The planned-vs-reconciled document check only detected *missing* documents (planned
+   documents absent from `updated_documents`/`unchanged_documents`); it never rejected
+   *extra* documents present in the reconciliation but absent from the plan, so
+   `Plan: A` / `Implementation: A + B` incorrectly validated.
+3. When Implementation discovered a stable-fact change the Plan had marked
+   `required: false`, the runtime treated it as resolvable at Implementation once a
+   `deviations` entry was recorded — contradicting `implementation.md`'s own prose, which
+   already said this must "follow the existing return-to-Plan rule (PG-016) rather than
+   silently absorbing it here." The code never actually enforced that; a fully-documented
+   deviation still returned `status: valid`.
+4. `framework/templates/task-manifest.yaml` never mentioned the `repos[]` shape at all for
+   either `repository_knowledge_impact` or `knowledge_reconciliation`, even though the
+   schema, the runtime validator, and the existing multi-repo test suite all supported it —
+   a template-only omission relative to schema/runtime parity. `workflows/plan.md` and
+   `workflows/implementation.md` had the same gap.
+
+**Decision:** Fix all four in `knowledge-reconciliation.ts`: add duplicate-`repo_id`
+detection to `knowledge_reconciliation.repos[]` (mirroring the existing check on
+`repository_knowledge_impact.repos[]`); change the planned-document check to compare the
+full normalized union of `updated_documents`/`unchanged_documents` against
+`planned_documents` for both missing and extra entries; and change the unexpected-impact
+branch to always append a blocking finding naming the required return-to-Plan flow,
+regardless of whether `deviations` is populated — documentation no longer substitutes for
+the pause. Add the missing `repos[]` documentation to `task-manifest.yaml`,
+`workflows/plan.md`, and `workflows/implementation.md`, matching the schema's existing
+field-level descriptions verbatim in shape. The existing test that asserted the old
+"documented deviation becomes valid" behavior was rewritten to assert the new blocking
+behavior instead; new tests cover the duplicate-ID and extra-document cases.
+
+**Reasoning:** The prompt authorizing this work called out these exact four
+correctness rules explicitly and instructed implementing them even where they changed
+previously-tested behavior (unlike the two named exceptions — manual knowledge refresh
+and approve/abandon — which were preserved as-is). The unexpected-impact fix in
+particular resolves a real contradiction between the framework's own documented intent
+(PG-016, stated in `implementation.md` before this change) and what the runtime code
+actually enforced; the doc was already correct, only the validator was not honoring it.
+
+**Consequences:**
++ A duplicate `repo_id` in either `repository_knowledge_impact.repos[]` or
+  `knowledge_reconciliation.repos[]` now fails deterministically with a message naming the
+  duplicate ID, instead of silently keeping only the last entry.
++ `Plan: A` / `Implementation: A + B` (or any reconciliation naming documents outside the
+  planned set) now fails; only an exact normalized-set match passes.
++ An unexpected stable-knowledge impact can no longer be resolved by documenting a
+  deviation at Implementation; it always reports `status: invalid` with a message
+  directing the task back to Plan. `automatic-execution.md`'s existing mandatory pause
+  policy (condition 6, "Implementation requires a material plan deviation") already
+  covers the Auto Mode side of this; no change was needed there.
+- This is a stricter runtime than before: any task manifest that previously relied on the
+  "document the deviation and proceed" escape hatch at Implementation will now correctly
+  fail validation and must return to Plan instead.
+
+**Affected sources:** `src/lifecycle/knowledge-reconciliation.ts`,
+`tests/lifecycle/knowledge-reconciliation.test.ts`, `framework/templates/task-manifest.yaml`,
+`framework/workflows/plan.md`, `framework/workflows/implementation.md`.

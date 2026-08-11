@@ -104,12 +104,18 @@ function validateMultiRepo(task: any, impactRepos: unknown[], stage: KnowledgeRe
   }
 
   const reconByRepo = new Map<string, any>();
+  const seenReconciliationRepoIds = new Set<string>();
   for (const [index, entry] of reconciliationRepos.entries()) {
     const repoId = (entry as any)?.repo_id;
     if (typeof repoId !== "string" || !repoId.trim()) {
       findings.push(`knowledge_reconciliation.repos[${index}].repo_id must be a non-empty string.`);
       continue;
     }
+    if (seenReconciliationRepoIds.has(repoId)) {
+      findings.push(`knowledge_reconciliation.repos contains a duplicate repo_id: ${repoId}.`);
+      continue;
+    }
+    seenReconciliationRepoIds.add(repoId);
     if (!impactByRepo.has(repoId)) {
       findings.push(`knowledge_reconciliation.repos contains repo_id "${repoId}" not present in repository_knowledge_impact.repos; unaffected repos must not be scanned.`);
       continue;
@@ -151,10 +157,18 @@ function checkReconciliationAgainstImpact(
     if (!reconciliation.required) findings.push(`${prefix}Implementation marked reconciliation not required although Plan requires it.`);
     if (!sameSet(impact.affected, planned)) findings.push(`${prefix}knowledge_reconciliation.planned_documents must match Plan affected_documents.`);
     if (reconciliation.validation === "passed") {
-      const missing = impact.affected.filter((document) => !updated.includes(document) && !unchanged.includes(document));
+      const reconciled = new Set([...updated, ...unchanged]);
+      const missing = planned.filter((document) => !reconciled.has(document));
       if (missing.length) findings.push(`${prefix}Planned knowledge documents are not reconciled: ${missing.join(", ")}.`);
+      const extra = [...reconciled].filter((document) => !planned.includes(document));
+      if (extra.length) findings.push(`${prefix}Reconciliation names documents outside the planned set: ${extra.join(", ")}.`);
     }
   } else if (reconciliation.required) {
+    findings.push(
+      `${prefix}Implementation discovered a stable knowledge impact that Plan marked not required. This is a ` +
+      "material planning deviation, not a documentable exception: the task must pause, return to Plan to update " +
+      "repository_knowledge_impact, and re-evaluate scope, risk, and knowledge reconciliation before resuming.",
+    );
     if (deviations.length === 0) findings.push(`${prefix}An unplanned stable-fact change requires a reconciliation deviation.`);
     if (updated.length === 0) findings.push(`${prefix}An unplanned stable-fact reconciliation must name an updated document.`);
     if (planned.length > 0) findings.push(`${prefix}Unplanned reconciliation cannot silently rewrite the Plan's empty planned document set.`);

@@ -58,7 +58,10 @@ triggers · cross-repo findings via workers.
 ## Allowed writes
 
 `{{paths.tasks}}/<task-id>/plan.md`; manifest updates (risk,
-`repository_knowledge_impact`, plan-approval record) only.
+`repository_knowledge_impact`, plan-approval record) only. In workspace mode with
+multiple affected registered repos, record the decision per repo under
+`repository_knowledge_impact.repos[]` (schema: `schemas/task-manifest.schema.json`)
+instead of the flat fields.
 
 ## Prohibited actions
 
