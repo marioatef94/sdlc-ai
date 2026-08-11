@@ -47,26 +47,26 @@ describe("approve catalog and rendering", () => {
     const ctx = loadFramework();
     const source = ".poimen/workflows/approve.md";
     const poimen = buildNamespaceContext("poimen");
-    const konovo = buildNamespaceContext("konovo");
+    const acme = buildNamespaceContext("acme");
     const claude = renderClaudeSkill(ctx, poimen, source);
     expect(claude).toContain("# /poimen-approve");
     expect(claude).toContain('argument-hint: "--task <task-id>"');
 
-    const codex = renderPortableSkill(ctx, konovo, source);
-    expect(codex).toContain("Codex: $konovo-approve");
+    const codex = renderPortableSkill(ctx, acme, source);
+    expect(codex).toContain("Codex: $acme-approve");
 
-    const gemini = renderGeminiCommand(ctx, konovo, source);
-    expect(gemini).toContain('name = "konovo-approve"');
+    const gemini = renderGeminiCommand(ctx, acme, source);
+    expect(gemini).toContain('name = "acme-approve"');
   });
 
   it("materializes approve for every enabled adapter through the same generic catalog mechanism", () => {
     const root = makeRepo();
     materializationDirs.push(root);
     const ctx = loadFramework();
-    const ns = buildNamespaceContext("konovo");
+    const ns = buildNamespaceContext("acme");
     for (const adapter of ["claude-code", "codex", "gemini-cli", "github-copilot", "antigravity-cli"]) {
       const entries = planAdapterFiles(ctx, { root }, ns, loadAdapterDescriptor(ctx, adapter));
-      const generated = entries.filter((entry) => entry.path.includes("konovo-approve"));
+      const generated = entries.filter((entry) => entry.path.includes("acme-approve"));
       expect(generated.length, adapter).toBeGreaterThan(0);
       expect(generated.every((entry) => entry.action === "CREATE"), adapter).toBe(true);
       expect(generated.map((entry) => entry.path).join("\n"), adapter).not.toContain("poimen-approve-");
@@ -75,8 +75,8 @@ describe("approve catalog and rendering", () => {
 
   it("renders the neutral contract without namespace substitution errors, including for a customized namespace", () => {
     const ctx = loadFramework();
-    const konovo = buildNamespaceContext("konovo");
-    const contract = renderTokens(ctx.readText("workflows/approve.md"), konovo, "workflows/approve.md");
+    const acme = buildNamespaceContext("acme");
+    const contract = renderTokens(ctx.readText("workflows/approve.md"), acme, "workflows/approve.md");
     expect(contract).toContain("Workflow contract: approve");
     expect(contract).not.toContain("{{");
   });

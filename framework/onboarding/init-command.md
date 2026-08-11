@@ -82,11 +82,11 @@ or duplicates detailed knowledge in the control repo.
 ## Workspace-member validation example
 
 ```text
-cd D:/InCrowd/Panelist/Konovo-SDLC
-poimen knowledge validate --repository-id survey-satisfaction-cdk --json
+cd path/to/example-workspace
+poimen knowledge validate --repository-id api-service --json
 ```
 
-The control repository resolves `survey-satisfaction-cdk` through its stable registered ID
+The control repository resolves `api-service` through its stable registered ID
 and machine-local binding. Detailed knowledge remains in the member's `knowledge/`
-directory, while `.konovo-project` remains owned by the control repository. The member does
-not require its own `.konovo-project`.
+directory, while `.poimen-project` remains owned by the control repository. The member does
+not require its own `.poimen-project`.

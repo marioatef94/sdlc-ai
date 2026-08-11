@@ -85,8 +85,8 @@ analysis in manual mode; eligible auto mode persists authorization and continues
 after exit criteria and pause-policy evaluation.
 
 Requirements provisions a local task branch before writing task artifacts. A ticket such
-as `IGNITE-739` keeps that exact branch name; document and free-text requests use a short
-namespace-prefixed name such as `konovo-fix-search-icons`. In workspaces, repeat
+as `EXAMPLE-123` keeps that exact branch name; document and free-text requests use a short
+namespace-prefixed name such as `poimen-fix-search-icons`. In workspaces, repeat
 `--repo <repo-id>` when the changing-repo set is explicit. Every target must be clean and
 have its configured base locally or under `origin/`; Poimen never fetches or pushes.
 
@@ -194,13 +194,13 @@ Workspace-member validation runs from the configured control repository and sele
 member by its stable registered ID and machine-local binding:
 
 ```text
-cd D:/InCrowd/Panelist/Konovo-SDLC
-poimen knowledge validate --repository-id survey-satisfaction-cdk --json
+cd path/to/example-workspace
+poimen knowledge validate --repository-id api-service --json
 ```
 
-Detailed member knowledge remains in `survey-satisfaction-cdk/knowledge/`; control
-configuration remains in `Konovo-SDLC/.konovo-project/`. The member does not need its own
-`.konovo-project`. Without `--repository-id`, validation retains the current configured
+Detailed member knowledge remains in `api-service/knowledge/`; control
+configuration remains in `example-workspace/.poimen-project/`. The member does not need its own
+`.poimen-project`. Without `--repository-id`, validation retains the current configured
 repository behavior.
 
 The configured repository is already the service/project knowledge boundary. Init creates

@@ -102,7 +102,7 @@ export function validateNamespaceId(id: string): void {
 /**
  * Deterministic display-name derivation for this phase (no separate
  * display-name option yet): each hyphen-separated segment is capitalized
- * and joined with spaces — "konovo" -> "Konovo", "acme-corp" -> "Acme Corp".
+ * and joined with spaces — "acme" -> "Acme", "acme-corp" -> "Acme Corp".
  */
 export function deriveDisplayName(id: string): string {
   return id

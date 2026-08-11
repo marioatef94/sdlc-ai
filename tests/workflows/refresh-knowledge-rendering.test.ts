@@ -37,16 +37,16 @@ describe("refresh-knowledge catalog and rendering", () => {
     const ctx = loadFramework();
     const source = ".poimen/workflows/refresh-knowledge.md";
     const poimen = buildNamespaceContext("poimen");
-    const konovo = buildNamespaceContext("konovo");
+    const acme = buildNamespaceContext("acme");
     const claude = renderClaudeSkill(ctx, poimen, source);
     expect(claude).toContain("# /poimen-refresh-knowledge");
     expect(claude).toContain('argument-hint: "[repo --id <repo-id> | --all]"');
 
-    const codex = renderPortableSkill(ctx, konovo, source);
-    expect(codex).toContain("Codex: $konovo-refresh-knowledge");
+    const codex = renderPortableSkill(ctx, acme, source);
+    expect(codex).toContain("Codex: $acme-refresh-knowledge");
 
-    const gemini = renderGeminiCommand(ctx, konovo, source);
-    expect(gemini).toContain('name = "konovo-refresh-knowledge"');
+    const gemini = renderGeminiCommand(ctx, acme, source);
+    expect(gemini).toContain('name = "acme-refresh-knowledge"');
     expect(gemini).toContain("Treat {{args}} as the human-supplied arguments");
   });
 
@@ -54,10 +54,10 @@ describe("refresh-knowledge catalog and rendering", () => {
     const root = makeRepo();
     materializationDirs.push(root);
     const ctx = loadFramework();
-    const ns = buildNamespaceContext("konovo");
+    const ns = buildNamespaceContext("acme");
     for (const adapter of ["claude-code", "codex", "gemini-cli", "github-copilot", "antigravity-cli"]) {
       const entries = planAdapterFiles(ctx, { root }, ns, loadAdapterDescriptor(ctx, adapter));
-      const generated = entries.filter((entry) => entry.path.includes("konovo-refresh-knowledge"));
+      const generated = entries.filter((entry) => entry.path.includes("acme-refresh-knowledge"));
       expect(generated.length, adapter).toBeGreaterThan(0);
       expect(generated.every((entry) => entry.action === "CREATE"), adapter).toBe(true);
       expect(generated.map((entry) => entry.path).join("\n"), adapter).not.toContain("poimen-refresh-knowledge");
@@ -66,8 +66,8 @@ describe("refresh-knowledge catalog and rendering", () => {
 
   it("renders the neutral contract without namespace substitution errors", () => {
     const ctx = loadFramework();
-    const konovo = buildNamespaceContext("konovo");
-    const contract = renderTokens(ctx.readText("workflows/refresh-knowledge.md"), konovo, "workflows/refresh-knowledge.md");
+    const acme = buildNamespaceContext("acme");
+    const contract = renderTokens(ctx.readText("workflows/refresh-knowledge.md"), acme, "workflows/refresh-knowledge.md");
     expect(contract).toContain("Workflow contract: refresh-knowledge");
   });
 });

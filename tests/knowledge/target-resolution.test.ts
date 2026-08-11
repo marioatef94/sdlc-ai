@@ -46,12 +46,12 @@ function installKnowledge(root: string, relativeRoot: string, repoId: string): s
 
 function manifest(repoId: string, mode: "standalone" | "workspace", workspaceId = "iris", role = "root"): string {
   const workspace = mode === "workspace" ? `\n  workspace: { id: ${workspaceId}, role: ${role} }` : "";
-  const tasks = mode === "workspace" && role === "root" ? ".konovo-local/tasks" : ".konovo-project/tasks";
+  const tasks = mode === "workspace" && role === "root" ? ".acme-local/tasks" : ".acme-project/tasks";
   return `schema_version: 1
 engine: { id: poimen, cli_package: poimen-cli-local, cli_version: 0.1.0, framework_version: 0.1.0 }
-namespace: { id: konovo, display_name: Konovo, locked: true }
-paths: { runtime: .konovo, project: .konovo-project, local: .konovo-local, tasks: ${tasks} }
-commands: { skill_prefix: konovo }
+namespace: { id: acme, display_name: Acme, locked: true }
+paths: { runtime: .acme, project: .acme-project, local: .acme-local, tasks: ${tasks} }
+commands: { skill_prefix: acme }
 identity:
   mode: ${mode}
   repo: { id: ${repoId} }${workspace}
@@ -61,13 +61,13 @@ identity:
 function workspaceFixture(options: { binding?: string | null; memberKnowledge?: boolean; spaces?: boolean } = {}) {
   const parent = fs.mkdtempSync(path.join(os.tmpdir(), options.spaces ? "poimen workspace with spaces " : "poimen-workspace-"));
   roots.push(parent);
-  const control = path.join(parent, "Konovo-SDLC");
+  const control = path.join(parent, "Acme-SDLC");
   const member = path.join(parent, options.spaces ? "survey satisfaction cdk" : "survey-satisfaction-cdk");
   gitInit(control);
   gitInit(member);
-  write(control, ".konovo/manifest.yaml", manifest("konovo-sdlc", "workspace"));
-  write(control, ".konovo-project/project.yaml", `mode: workspace
-repo: { id: konovo-sdlc }
+  write(control, ".acme/manifest.yaml", manifest("acme-sdlc", "workspace"));
+  write(control, ".acme-project/project.yaml", `mode: workspace
+repo: { id: acme-sdlc }
 workspace:
   id: iris
   role: root
@@ -77,8 +77,8 @@ workspace:
       knowledge: { initialization_status: knowledge-drafted, placement_policy: target-repo }
 `);
   const binding = options.binding === undefined ? member : options.binding;
-  write(control, ".konovo-local/config.yaml", `repo_connections:${binding === null ? " {}" : `\n  survey-satisfaction-cdk: { path: ${JSON.stringify(binding)} }`}\n`);
-  const controlKnowledge = installKnowledge(control, ".konovo-project/knowledge", "konovo-sdlc");
+  write(control, ".acme-local/config.yaml", `repo_connections:${binding === null ? " {}" : `\n  survey-satisfaction-cdk: { path: ${JSON.stringify(binding)} }`}\n`);
+  const controlKnowledge = installKnowledge(control, ".acme-project/knowledge", "acme-sdlc");
   const memberKnowledge = options.memberKnowledge === false ? path.join(member, "knowledge") : installKnowledge(member, "knowledge", "survey-satisfaction-cdk");
   return { parent, control, member, controlKnowledge, memberKnowledge };
 }
@@ -87,9 +87,9 @@ function standaloneFixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-standalone-"));
   roots.push(root);
   gitInit(root);
-  write(root, ".konovo/manifest.yaml", manifest("standalone-api", "standalone"));
-  fs.mkdirSync(path.join(root, ".konovo-project"), { recursive: true });
-  installKnowledge(root, ".konovo-project/knowledge", "standalone-api");
+  write(root, ".acme/manifest.yaml", manifest("standalone-api", "standalone"));
+  fs.mkdirSync(path.join(root, ".acme-project"), { recursive: true });
+  installKnowledge(root, ".acme-project/knowledge", "standalone-api");
   return root;
 }
 
@@ -111,8 +111,8 @@ describe("knowledge validation target resolution", () => {
     const fixture = workspaceFixture();
     const current = execute(fixture.control);
     expect(current.exitCode).toBe(0);
-    expect(current.result).toMatchObject({ status: "valid", target_repository_id: "konovo-sdlc" });
-    expect(current.result.target_knowledge_root).toContain("Konovo-SDLC/.konovo-project/knowledge");
+    expect(current.result).toMatchObject({ status: "valid", target_repository_id: "acme-sdlc" });
+    expect(current.result.target_knowledge_root).toContain("Acme-SDLC/.acme-project/knowledge");
   });
 
   it("resolves a member and the control repository by stable registered ID", () => {
@@ -120,17 +120,17 @@ describe("knowledge validation target resolution", () => {
     const member = resolveKnowledgeValidationTarget(fixture.control, "survey-satisfaction-cdk");
     expect(member.targetRepositoryPath).toBe(fs.realpathSync.native(fixture.member));
     expect(member.targetKnowledgeRoot).toBe(path.join(fs.realpathSync.native(fixture.member), "knowledge"));
-    expect(fs.existsSync(path.join(fixture.member, ".konovo-project"))).toBe(false);
+    expect(fs.existsSync(path.join(fixture.member, ".acme-project"))).toBe(false);
 
-    const control = resolveKnowledgeValidationTarget(fixture.control, "konovo-sdlc");
+    const control = resolveKnowledgeValidationTarget(fixture.control, "acme-sdlc");
     expect(control.targetRepositoryPath).toBe(fs.realpathSync.native(fixture.control));
-    expect(control.targetKnowledgeRoot).toBe(path.join(fs.realpathSync.native(fixture.control), ".konovo-project", "knowledge"));
+    expect(control.targetKnowledgeRoot).toBe(path.join(fs.realpathSync.native(fixture.control), ".acme-project", "knowledge"));
   });
 
   it("supports normalized bindings and repository paths containing spaces", () => {
     const fixture = workspaceFixture({ spaces: true });
     const relative = path.relative(fixture.control, fixture.member).replaceAll("\\", "/");
-    write(fixture.control, ".konovo-local/config.yaml", `repo_connections:\n  survey-satisfaction-cdk: { path: ${JSON.stringify(relative)} }\n`);
+    write(fixture.control, ".acme-local/config.yaml", `repo_connections:\n  survey-satisfaction-cdk: { path: ${JSON.stringify(relative)} }\n`);
     const resolved = resolveKnowledgeValidationTarget(fixture.control, "survey-satisfaction-cdk");
     expect(resolved.targetRepositoryPath).toBe(fs.realpathSync.native(fixture.member));
     expect(execute(fixture.control, "survey-satisfaction-cdk").result.target_repository_path).not.toContain("\\");
@@ -165,7 +165,7 @@ describe("knowledge validation target resolution", () => {
 
   it("fails workspace identity conflicts before target validation", () => {
     const fixture = workspaceFixture();
-    const project = path.join(fixture.control, ".konovo-project", "project.yaml");
+    const project = path.join(fixture.control, ".acme-project", "project.yaml");
     fs.writeFileSync(project, fs.readFileSync(project, "utf8").replace("id: iris", "id: another-workspace"));
     const result = execute(fixture.control, "survey-satisfaction-cdk");
     expect(result.exitCode).toBe(1);
@@ -192,13 +192,13 @@ describe("knowledge validation target resolution", () => {
     expect(valid.stderr).toBe("");
     expect(JSON.parse(valid.stdout)).toMatchObject({
       workspace_id: "iris",
-      control_repository_id: "konovo-sdlc",
+      control_repository_id: "acme-sdlc",
       target_repository_id: "survey-satisfaction-cdk",
       status: "valid",
       validation_ran: true,
     });
     expect(JSON.parse(valid.stdout).target_knowledge_root).toContain("survey-satisfaction-cdk/knowledge");
-    expect(JSON.parse(valid.stdout).target_knowledge_root).not.toContain("Konovo-SDLC/.konovo-project/knowledge");
+    expect(JSON.parse(valid.stdout).target_knowledge_root).not.toContain("Acme-SDLC/.acme-project/knowledge");
 
     fs.rmSync(path.join(fixture.memberKnowledge, "contracts", "main.md"));
     const invalid = spawnSync(process.execPath, [cli, "knowledge", "validate", "--repository-id", "survey-satisfaction-cdk", "--json"], {

@@ -38,7 +38,7 @@ describe("context-engineering conformance", () => {
   });
 
   it("renders every workflow skill as a thin launcher to one authoritative contract", () => {
-    for (const namespace of ["poimen", "konovo"]) {
+    for (const namespace of ["poimen", "acme"]) {
       const ns = buildNamespaceContext(namespace);
       for (const entry of Object.values(ctx.workflowCatalog)) {
         const source = entry.contract;
@@ -118,7 +118,7 @@ describe("context-engineering conformance", () => {
   });
 
   it("resolves namespace tokens in Gemini commands and Codex worker descriptions", () => {
-    const ns = buildNamespaceContext("konovo");
+    const ns = buildNamespaceContext("acme");
     for (const entry of Object.values(ctx.workflowCatalog)) {
       const command = renderGeminiCommand(ctx, ns, entry.contract).replaceAll("{{args}}", "");
       expect(command, entry.contract).not.toMatch(/{{[^}]+}}/);

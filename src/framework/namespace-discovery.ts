@@ -23,7 +23,7 @@ export type NamespaceDiscoveryResult =
   | NamespaceDiscoveryConflict;
 
 interface ManifestCandidate {
-  candidateDir: string; // e.g. ".konovo"
+  candidateDir: string; // e.g. ".acme"
   manifestPath: string;
   manifest: RuntimeManifest;
 }

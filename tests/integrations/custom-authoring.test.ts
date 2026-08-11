@@ -55,10 +55,10 @@ describe("custom integration authoring", () => {
 
   it("uses the active custom namespace for every generated path", () => {
     const root = makeRepo(); roots.push(root);
-    const plan = composeCustomProvider(loadFramework(), { root }, buildNamespaceContext("konovo"), {
+    const plan = composeCustomProvider(loadFramework(), { root }, buildNamespaceContext("acme"), {
       capability: "source-control", id: "gitea", supportedTransports: ["mcp"],
     });
-    expect(plan.entries.every((entry) => entry.path.startsWith(".konovo-project/integrations/"))).toBe(true);
+    expect(plan.entries.every((entry) => entry.path.startsWith(".acme-project/integrations/"))).toBe(true);
   });
 
   it("authors and reloads a complete custom capability", async () => {

@@ -11,7 +11,7 @@ describe("visual documentation contract", () => {
   it("ships and materializes one neutral governance contract", () => {
     const ctx = loadFramework();
     expect(ctx.exists("governance/visual-documentation.md")).toBe(true);
-    const ns = buildNamespaceContext("konovo");
+    const ns = buildNamespaceContext("acme");
     const entries = planRuntimeSnapshot(
       ctx,
       { root: process.cwd() },
@@ -23,13 +23,13 @@ describe("visual documentation contract", () => {
     const visual = entries.filter((entry) => entry.path === runtimePath(ns, "governance/visual-documentation.md"));
     expect(visual).toHaveLength(1);
     expect(visual[0]?.owner).toBe("core");
-    expect(visual[0]?.desiredContent).toContain("konovo");
+    expect(visual[0]?.desiredContent).toContain("acme");
     expect(visual[0]?.desiredContent).not.toContain(".poimen/");
   });
 
   it("materializes every canonical knowledge template in the adapter-neutral runtime", () => {
     const ctx = loadFramework();
-    const ns = buildNamespaceContext("konovo");
+    const ns = buildNamespaceContext("acme");
     const entries = planRuntimeSnapshot(
       ctx, { root: process.cwd() }, ns, runtimePath(ns, "manifest.yaml"), "manifest\n", [],
     );

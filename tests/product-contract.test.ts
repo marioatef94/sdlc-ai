@@ -143,15 +143,15 @@ describe("approved product-contract enhancements", () => {
     const ctx = loadFramework();
     const source = ".poimen/workflows/knowledge-approve.md";
     const poimen = buildNamespaceContext("poimen");
-    const konovo = buildNamespaceContext("konovo");
+    const acme = buildNamespaceContext("acme");
     const claude = renderClaudeSkill(ctx, poimen, source);
-    const codex = renderPortableSkill(ctx, konovo, source);
-    const gemini = renderGeminiCommand(ctx, konovo, source);
+    const codex = renderPortableSkill(ctx, acme, source);
+    const gemini = renderGeminiCommand(ctx, acme, source);
 
     expect(claude).toContain("# /poimen-knowledge-approve");
-    expect(codex).toContain("Codex: $konovo-knowledge-approve");
-    expect(gemini).toContain('name = "konovo-knowledge-approve"');
-    const contract = renderTokens(ctx.readText("workflows/knowledge-approve.md"), konovo, source);
+    expect(codex).toContain("Codex: $acme-knowledge-approve");
+    expect(gemini).toContain('name = "acme-knowledge-approve"');
+    const contract = renderTokens(ctx.readText("workflows/knowledge-approve.md"), acme, source);
     for (const output of [claude, codex]) {
       expect(output).toContain("repo --id <repo-id>");
       expect(output).toContain("--here");
@@ -166,17 +166,17 @@ describe("approved product-contract enhancements", () => {
     expect(contract).toContain("Do not add a validation-gap decision menu");
     expect(contract).toContain("never changes the automated validation result");
     expect(gemini).toContain("Treat {{args}} as the human-supplied arguments");
-    expect(gemini).toContain(".agents/skills/konovo-knowledge-approve/SKILL.md");
+    expect(gemini).toContain(".agents/skills/acme-knowledge-approve/SKILL.md");
   });
 
   it("materializes knowledge-approve for every enabled adapter through catalog behavior", () => {
     const root = makeRepo();
     materializationDirs.push(root);
     const ctx = loadFramework();
-    const ns = buildNamespaceContext("konovo");
+    const ns = buildNamespaceContext("acme");
     for (const adapter of ["claude-code", "codex", "gemini-cli", "github-copilot", "antigravity-cli"]) {
       const entries = planAdapterFiles(ctx, { root }, ns, loadAdapterDescriptor(ctx, adapter));
-      const approvals = entries.filter((entry) => entry.path.includes("konovo-knowledge-approve"));
+      const approvals = entries.filter((entry) => entry.path.includes("acme-knowledge-approve"));
       expect(approvals.length, adapter).toBeGreaterThan(0);
       expect(approvals.every((entry) => entry.action === "CREATE"), adapter).toBe(true);
       expect(approvals.map((entry) => entry.desiredContent).join("\n"), adapter)
@@ -189,12 +189,12 @@ describe("approved product-contract enhancements", () => {
     const root = makeRepo();
     materializationDirs.push(root);
     const ctx = loadFramework();
-    const ns = buildNamespaceContext("konovo");
+    const ns = buildNamespaceContext("acme");
     expect(ctx.workflowCatalog.goal.kind).toBe("outcome");
     expect(Object.values(ctx.workflowCatalog).filter((entry) => entry.kind === "delivery").some((entry) => entry === ctx.workflowCatalog.goal)).toBe(false);
     for (const adapter of ["claude-code", "codex", "gemini-cli", "github-copilot", "antigravity-cli"]) {
       const entries = planAdapterFiles(ctx, { root }, ns, loadAdapterDescriptor(ctx, adapter));
-      const generated = entries.filter((entry) => entry.path.includes("konovo-goal"));
+      const generated = entries.filter((entry) => entry.path.includes("acme-goal"));
       expect(generated.length, adapter).toBeGreaterThan(0);
       expect(generated.every((entry) => entry.action === "CREATE"), adapter).toBe(true);
       expect(generated.map((entry) => entry.path).join("\n"), adapter).not.toContain("poimen-goal");

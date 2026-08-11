@@ -19,13 +19,13 @@ describe("interactive journey navigation", () => {
       try {
         const namespace = await journey.ask("namespace", async (previous) => {
           restored = previous;
-          return pass === 1 ? "poimen" : "konovo";
+          return pass === 1 ? "poimen" : "acme";
         }, false);
         await journey.ask("mode", async () => {
           if (pass === 1) requestBack();
           return "workspace";
         }, false);
-        expect(namespace).toBe("konovo");
+        expect(namespace).toBe("acme");
         break;
       } catch (error) {
         expect(error).toBeInstanceOf(JourneyRestartError);

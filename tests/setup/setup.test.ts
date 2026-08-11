@@ -115,11 +115,11 @@ describe("poimen setup", () => {
   });
 
   it("supports workspace-root setup, a valid custom namespace, and multiple agents", async () => {
-    const root = repo("konovo-sdlc"); const t = makeDeps();
-    const p = prompts({ agents: async () => ["claude-code", "codex"], namespace: async () => "konovo", mode: async () => "workspace", workspaceRole: async () => "root", workspaceId: async () => "third-party-vendors" });
+    const root = repo("acme-sdlc"); const t = makeDeps();
+    const p = prompts({ agents: async () => ["claude-code", "codex"], namespace: async () => "acme", mode: async () => "workspace", workspaceRole: async () => "root", workspaceId: async () => "third-party-vendors" });
     expect(await runSetupCommand(root, { dryRun: false }, t.deps, p, undefined, undefined, registrationPrompts())).toBe(0);
-    const project = parseYaml(fs.readFileSync(path.join(root, ".konovo-project/project.yaml"), "utf8"));
-    expect(project).toMatchObject({ namespace: { id: "konovo" }, mode: "workspace", repo: { id: "konovo-sdlc" }, workspace: { id: "third-party-vendors", role: "root" } });
+    const project = parseYaml(fs.readFileSync(path.join(root, ".acme-project/project.yaml"), "utf8"));
+    expect(project).toMatchObject({ namespace: { id: "acme" }, mode: "workspace", repo: { id: "acme-sdlc" }, workspace: { id: "third-party-vendors", role: "root" } });
     expect(Object.keys(project.ai_agents)).toEqual(expect.arrayContaining(["claude-code", "codex"]));
   });
 
@@ -141,7 +141,7 @@ describe("poimen setup", () => {
     const p = prompts({
       namespace: async (initial: string) => {
         namespaceDefaults.push(initial);
-        return namespaceDefaults.length === 1 ? "poimen" : "konovo";
+        return namespaceDefaults.length === 1 ? "poimen" : "acme";
       },
       mode: async () => {
         modeCalls += 1;
@@ -187,16 +187,16 @@ describe("poimen setup", () => {
     const setupParent = makeRepo(); const configParent = makeRepo(); dirs.push(setupParent, configParent);
     const setupRoot = path.join(setupParent, "target"); const configRoot = path.join(configParent, "target");
     fs.mkdirSync(setupRoot); fs.mkdirSync(configRoot);
-    fs.writeFileSync(path.join(setupRoot, "package.json"), JSON.stringify({ name: "konovo-sdlc" }));
-    fs.writeFileSync(path.join(configRoot, "package.json"), JSON.stringify({ name: "konovo-sdlc" }));
-    const p = prompts({ namespace: async () => "konovo", mode: async () => "workspace", workspaceRole: async () => "root", workspaceId: async () => "third-party-vendors" });
+    fs.writeFileSync(path.join(setupRoot, "package.json"), JSON.stringify({ name: "acme-sdlc" }));
+    fs.writeFileSync(path.join(configRoot, "package.json"), JSON.stringify({ name: "acme-sdlc" }));
+    const p = prompts({ namespace: async () => "acme", mode: async () => "workspace", workspaceRole: async () => "root", workspaceId: async () => "third-party-vendors" });
     expect(await runSetupCommand(setupRoot, { dryRun: false }, makeDeps().deps, p, undefined, undefined, registrationPrompts())).toBe(0);
-    expect(await runConfigCommand(configRoot, { agent: ["claude-code"], namespace: "konovo", mode: "workspace", workspaceRole: "root", repoId: "konovo-sdlc", workspaceId: "third-party-vendors", dryRun: false, yes: false }, makeDeps().deps)).toBe(0);
+    expect(await runConfigCommand(configRoot, { agent: ["claude-code"], namespace: "acme", mode: "workspace", workspaceRole: "root", repoId: "acme-sdlc", workspaceId: "third-party-vendors", dryRun: false, yes: false }, makeDeps().deps)).toBe(0);
     expect(snapshot(setupRoot)).toEqual(snapshot(configRoot));
   });
 
   it("preselects existing enabled agents and preserves the locked namespace", async () => {
-    const root = repo(); await runConfigCommand(root, { agent: ["codex"], namespace: "konovo", dryRun: false, yes: false }, makeDeps().deps);
+    const root = repo(); await runConfigCommand(root, { agent: ["codex"], namespace: "acme", dryRun: false, yes: false }, makeDeps().deps);
     let choices: any[] = [];
     const p = prompts({ agents: async (received: any[]) => { choices = received; return ["codex"]; }, namespace: async () => { throw new Error("locked namespace must not prompt"); } });
     expect(await runSetupCommand(root, { dryRun: false }, makeDeps().deps, p, undefined, undefined, registrationPrompts())).toBe(0);
@@ -206,7 +206,7 @@ describe("poimen setup", () => {
 
   it("preserves existing stable workspace identity over new repo evidence", async () => {
     const root = repo("original-package");
-    await runConfigCommand(root, { agent: ["claude-code"], namespace: "konovo", mode: "workspace", workspaceRole: "root", repoId: "stable-repo", workspaceId: "stable-workspace", dryRun: false, yes: false }, makeDeps().deps);
+    await runConfigCommand(root, { agent: ["claude-code"], namespace: "acme", mode: "workspace", workspaceRole: "root", repoId: "stable-repo", workspaceId: "stable-workspace", dryRun: false, yes: false }, makeDeps().deps);
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "conflicting-new-name" }));
     const before = snapshot(root);
     const p = prompts({ agents: async () => ["claude-code"], namespace: async () => { throw new Error("namespace migration is outside setup"); }, mode: async () => { throw new Error("existing mode must be preserved"); }, workspaceRole: async () => { throw new Error("existing role must be preserved"); }, repoId: async () => { throw new Error("existing repo ID must win"); }, workspaceId: async () => { throw new Error("existing workspace ID must win"); } });

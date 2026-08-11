@@ -28,28 +28,28 @@ describe("namespace validation", () => {
   it("resolves one canonical task root from namespace and operating identity", () => {
     const standalone = buildNamespaceContext("poimen");
     expect(taskPath(standalone)).toBe(".poimen-project/tasks");
-    expect(taskPath(standalone, "IGNITE-739/manifest.yaml")).toBe(".poimen-project/tasks/IGNITE-739/manifest.yaml");
+    expect(taskPath(standalone, "EXAMPLE-123/manifest.yaml")).toBe(".poimen-project/tasks/EXAMPLE-123/manifest.yaml");
     expect(withTaskStorage(standalone, { mode: "workspace", workspaceRole: "root" }).tasksDir).toBe(".poimen-local/tasks");
-    expect(withTaskStorage(buildNamespaceContext("konovo"), { mode: "workspace", workspaceRole: "root" }).tasksDir).toBe(".konovo-local/tasks");
+    expect(withTaskStorage(buildNamespaceContext("acme"), { mode: "workspace", workspaceRole: "root" }).tasksDir).toBe(".acme-local/tasks");
   });
 
   it("accepts lower-case kebab-case", () => {
-    expect(() => validateNamespaceId("konovo")).not.toThrow();
+    expect(() => validateNamespaceId("acme")).not.toThrow();
     expect(() => validateNamespaceId("acme-corp")).not.toThrow();
     expect(() => validateNamespaceId("poimen")).not.toThrow();
   });
 
   it("rejects uppercase, spaces, dots, slashes, and traversal", () => {
-    expect(() => validateNamespaceId("Konovo")).toThrow();
+    expect(() => validateNamespaceId("Acme")).toThrow();
     expect(() => validateNamespaceId("kon ovo")).toThrow();
-    expect(() => validateNamespaceId("konovo.io")).toThrow();
-    expect(() => validateNamespaceId("konovo/x")).toThrow();
-    expect(() => validateNamespaceId("../konovo")).toThrow();
+    expect(() => validateNamespaceId("acme.io")).toThrow();
+    expect(() => validateNamespaceId("acme/x")).toThrow();
+    expect(() => validateNamespaceId("../acme")).toThrow();
   });
 
   it("rejects leading/trailing hyphens and consecutive hyphens", () => {
-    expect(() => validateNamespaceId("-konovo")).toThrow();
-    expect(() => validateNamespaceId("konovo-")).toThrow();
+    expect(() => validateNamespaceId("-acme")).toThrow();
+    expect(() => validateNamespaceId("acme-")).toThrow();
     expect(() => validateNamespaceId("kon--ovo")).toThrow();
   });
 
@@ -66,7 +66,7 @@ describe("namespace validation", () => {
   });
 
   it("derives a deterministic display name from the slug", () => {
-    expect(deriveDisplayName("konovo")).toBe("Konovo");
+    expect(deriveDisplayName("acme")).toBe("Acme");
     expect(deriveDisplayName("acme-corp")).toBe("Acme Corp");
   });
 });
@@ -97,16 +97,16 @@ describe("default namespace", () => {
 });
 
 describe("custom namespace", () => {
-  it("poimen config --agent claude-code --namespace konovo produces .konovo/ .konovo-project/ .konovo-local/ and konovo-* skills", async () => {
+  it("poimen config --agent claude-code --namespace acme produces .acme/ .acme-project/ .acme-local/ and acme-* skills", async () => {
     const r = repo();
-    const { code } = await applyConfig(r, {}, "konovo");
+    const { code } = await applyConfig(r, {}, "acme");
     expect(code).toBe(0);
-    expect(fs.existsSync(path.join(r, ".konovo", "manifest.yaml"))).toBe(true);
-    expect(fs.existsSync(path.join(r, ".konovo-project", "project.yaml"))).toBe(true);
-    expect(fs.existsSync(path.join(r, ".konovo-local", "config.yaml"))).toBe(true);
-    expect(fs.existsSync(path.join(r, ".claude", "skills", "konovo-plan", "SKILL.md"))).toBe(true);
-    expect(fs.existsSync(path.join(r, ".claude", "skills", "konovo-tasks", "SKILL.md"))).toBe(true);
-    expect(fs.existsSync(path.join(r, ".claude", "skills", "konovo-config", "SKILL.md"))).toBe(true);
+    expect(fs.existsSync(path.join(r, ".acme", "manifest.yaml"))).toBe(true);
+    expect(fs.existsSync(path.join(r, ".acme-project", "project.yaml"))).toBe(true);
+    expect(fs.existsSync(path.join(r, ".acme-local", "config.yaml"))).toBe(true);
+    expect(fs.existsSync(path.join(r, ".claude", "skills", "acme-plan", "SKILL.md"))).toBe(true);
+    expect(fs.existsSync(path.join(r, ".claude", "skills", "acme-tasks", "SKILL.md"))).toBe(true);
+    expect(fs.existsSync(path.join(r, ".claude", "skills", "acme-config", "SKILL.md"))).toBe(true);
     // Old-style default paths must not exist alongside a custom namespace.
     expect(fs.existsSync(path.join(r, ".poimen"))).toBe(false);
     expect(fs.existsSync(path.join(r, ".poimen-project"))).toBe(false);
@@ -114,23 +114,23 @@ describe("custom namespace", () => {
     expect(fs.existsSync(path.join(r, ".claude", "skills", "poimen-plan"))).toBe(false);
     expect(fs.existsSync(path.join(r, ".claude", "skills", "poimen-tasks"))).toBe(false);
 
-    const manifest = parseYaml(fs.readFileSync(path.join(r, ".konovo", "manifest.yaml"), "utf8"));
+    const manifest = parseYaml(fs.readFileSync(path.join(r, ".acme", "manifest.yaml"), "utf8"));
     expect(manifest.engine.id).toBe("poimen"); // engine identity stays machine-readable regardless of namespace
-    expect(manifest.namespace).toEqual({ id: "konovo", display_name: "Konovo", locked: true });
-    expect(manifest.paths).toEqual({ runtime: ".konovo", project: ".konovo-project", local: ".konovo-local", tasks: ".konovo-project/tasks" });
-    expect(manifest.commands.skill_prefix).toBe("konovo");
+    expect(manifest.namespace).toEqual({ id: "acme", display_name: "Acme", locked: true });
+    expect(manifest.paths).toEqual({ runtime: ".acme", project: ".acme-project", local: ".acme-local", tasks: ".acme-project/tasks" });
+    expect(manifest.commands.skill_prefix).toBe("acme");
   });
 });
 
 describe("namespace locking", () => {
   it("config with a different namespace after first configuration fails with zero writes", async () => {
     const r = repo();
-    await applyConfig(r, {}, "konovo");
+    await applyConfig(r, {}, "acme");
     const before = snapshot(r);
-    const { code, errors } = await applyConfig(r, {}, "acme");
+    const { code, errors } = await applyConfig(r, {}, "widget");
     expect(code).toBe(1);
     const text = errors.join("\n");
-    expect(text).toContain('This repo is configured with namespace "konovo"');
+    expect(text).toContain('This repo is configured with namespace "acme"');
     expect(text).toContain("Changing the namespace after first configuration is not supported");
     expect(text).toContain("a dedicated namespace migration workflow is required.");
     expect(text).toContain("No files were changed.");
@@ -139,9 +139,9 @@ describe("namespace locking", () => {
 
   it("config with the same namespace again is an idempotent assertion", async () => {
     const r = repo();
-    await applyConfig(r, {}, "konovo");
+    await applyConfig(r, {}, "acme");
     const after = snapshot(r);
-    const { code, output } = await applyConfig(r, {}, "konovo");
+    const { code, output } = await applyConfig(r, {}, "acme");
     expect(code).toBe(0);
     expect(output.join("\n")).toContain("already match. No changes required.");
     expect(snapshotsEqual(after, snapshot(r))).toBe(true);
@@ -149,37 +149,37 @@ describe("namespace locking", () => {
 
   it("config with no --namespace after first configuration uses the locked value", async () => {
     const r = repo();
-    await applyConfig(r, {}, "konovo");
+    await applyConfig(r, {}, "acme");
     const after = snapshot(r);
     const { code, output } = await applyConfig(r); // no --namespace
     expect(code).toBe(0);
-    expect(output.join("\n")).toContain('namespace "konovo"');
+    expect(output.join("\n")).toContain('namespace "acme"');
     expect(snapshotsEqual(after, snapshot(r))).toBe(true);
   });
 
   it("reads a legacy manifest without paths.tasks and reconciles the canonical task root", async () => {
     const r = repo();
-    await applyConfig(r, {}, "konovo");
-    const manifestPath = path.join(r, ".konovo/manifest.yaml");
+    await applyConfig(r, {}, "acme");
+    const manifestPath = path.join(r, ".acme/manifest.yaml");
     const legacy = fs.readFileSync(manifestPath, "utf8").replace(/^\s+tasks: .*\r?\n/m, "");
     fs.writeFileSync(manifestPath, legacy);
 
     const { code } = await applyConfig(r);
     expect(code).toBe(0);
     const reconciled = parseYaml(fs.readFileSync(manifestPath, "utf8"));
-    expect(reconciled.paths.tasks).toBe(".konovo-project/tasks");
+    expect(reconciled.paths.tasks).toBe(".acme-project/tasks");
   });
 
   it("a manifest/path mismatch is treated as a conflict", async () => {
     const r = repo();
-    await applyConfig(r, {}, "konovo");
-    // Manually corrupt: manifest still says "konovo" but the runtime dir moved.
-    fs.renameSync(path.join(r, ".konovo"), path.join(r, ".konovo-moved"));
-    fs.mkdirSync(path.join(r, ".konovo"));
-    fs.cpSync(path.join(r, ".konovo-moved", "manifest.yaml"), path.join(r, ".konovo", "manifest.yaml"));
+    await applyConfig(r, {}, "acme");
+    // Manually corrupt: manifest still says "acme" but the runtime dir moved.
+    fs.renameSync(path.join(r, ".acme"), path.join(r, ".acme-moved"));
+    fs.mkdirSync(path.join(r, ".acme"));
+    fs.cpSync(path.join(r, ".acme-moved", "manifest.yaml"), path.join(r, ".acme", "manifest.yaml"));
     // Now edit the manifest in place to declare a namespace id that doesn't match its own directory.
-    const manifestPath = path.join(r, ".konovo", "manifest.yaml");
-    const text = fs.readFileSync(manifestPath, "utf8").replace(/id: konovo/, "id: mismatched");
+    const manifestPath = path.join(r, ".acme", "manifest.yaml");
+    const text = fs.readFileSync(manifestPath, "utf8").replace(/id: acme/, "id: mismatched");
     fs.writeFileSync(manifestPath, text);
     const { code, errors } = await applyConfig(r);
     expect(code).toBe(1);
@@ -188,10 +188,10 @@ describe("namespace locking", () => {
 
   it("multiple valid runtime manifests are rejected as a conflict", async () => {
     const r = repo();
-    await applyConfig(r, {}, "konovo");
-    fs.cpSync(path.join(r, ".konovo"), path.join(r, ".acme"), { recursive: true });
-    const manifestPath = path.join(r, ".acme", "manifest.yaml");
-    fs.writeFileSync(manifestPath, fs.readFileSync(manifestPath, "utf8").replace(/konovo/g, "acme"));
+    await applyConfig(r, {}, "acme");
+    fs.cpSync(path.join(r, ".acme"), path.join(r, ".poimen"), { recursive: true });
+    const manifestPath = path.join(r, ".poimen", "manifest.yaml");
+    fs.writeFileSync(manifestPath, fs.readFileSync(manifestPath, "utf8").replace(/acme/g, "poimen"));
     const { code, errors } = await applyConfig(r);
     expect(code).toBe(1);
     expect(errors.join("\n")).toContain("Namespace conflict");
@@ -212,16 +212,16 @@ describe("namespace locking", () => {
 describe("namespace rendering", () => {
   it("no .poimen-project or /poimen-* user-facing references remain for a custom namespace, and no unresolved tokens remain", async () => {
     const r = repo();
-    await applyConfig(r, {}, "konovo");
+    await applyConfig(r, {}, "acme");
     const files = [
       "AGENTS.md",
       "CLAUDE.md",
       ".gitignore",
-      ".konovo-project/project.yaml",
-      ".konovo-project/guardrails.md",
-      ".konovo-local/config.yaml",
-      ".konovo/manifest.yaml",
-      ".claude/skills/konovo-plan/SKILL.md",
+      ".acme-project/project.yaml",
+      ".acme-project/guardrails.md",
+      ".acme-local/config.yaml",
+      ".acme/manifest.yaml",
+      ".claude/skills/acme-plan/SKILL.md",
       ".claude/agents/integrations/integration-agent.md",
     ];
     for (const f of files) {
@@ -234,57 +234,57 @@ describe("namespace rendering", () => {
 
   it("AGENTS.md and CLAUDE.md use the custom display name", async () => {
     const r = repo();
-    await applyConfig(r, {}, "konovo");
+    await applyConfig(r, {}, "acme");
     const agents = fs.readFileSync(path.join(r, "AGENTS.md"), "utf8");
-    expect(agents).toContain("Konovo");
-    expect(agents).toContain("<!-- konovo:managed:start -->");
+    expect(agents).toContain("Acme");
+    expect(agents).toContain("<!-- acme:managed:start -->");
     const claude = fs.readFileSync(path.join(r, "CLAUDE.md"), "utf8");
-    expect(claude).toContain("<!-- konovo:managed:start -->");
+    expect(claude).toContain("<!-- acme:managed:start -->");
   });
 
   it(".claude stays unchanged as the native Claude directory", async () => {
     const r = repo();
-    await applyConfig(r, {}, "konovo");
+    await applyConfig(r, {}, "acme");
     expect(fs.existsSync(path.join(r, ".claude"))).toBe(true);
     expect(fs.existsSync(path.join(r, ".claude", "settings.json"))).toBe(true);
   });
 
   it("engine provenance remains machine-readable regardless of namespace", async () => {
     const r = repo();
-    await applyConfig(r, {}, "konovo");
-    const skill = fs.readFileSync(path.join(r, ".claude/skills/konovo-plan/SKILL.md"), "utf8");
+    await applyConfig(r, {}, "acme");
+    const skill = fs.readFileSync(path.join(r, ".claude/skills/acme-plan/SKILL.md"), "utf8");
     expect(skill).toContain("poimen:generated");
-    const proj = parseYaml(fs.readFileSync(path.join(r, ".konovo-project/project.yaml"), "utf8"));
+    const proj = parseYaml(fs.readFileSync(path.join(r, ".acme-project/project.yaml"), "utf8"));
     expect(proj.poimen.framework_version).toBeTruthy();
   });
 
   it("the gitignore managed section ignores the dynamic local directory", async () => {
     const r = repo();
-    await applyConfig(r, {}, "konovo");
+    await applyConfig(r, {}, "acme");
     const gitignore = fs.readFileSync(path.join(r, ".gitignore"), "utf8");
-    expect(gitignore).toContain(".konovo-local/");
+    expect(gitignore).toContain(".acme-local/");
     expect(gitignore).not.toContain(".poimen-local");
   });
 
   it("repeated config produces no diff", async () => {
     const r = repo();
-    await applyConfig(r, {}, "konovo");
+    await applyConfig(r, {}, "acme");
     const after = snapshot(r);
-    const cfg2 = await applyConfig(r, {}, "konovo");
+    const cfg2 = await applyConfig(r, {}, "acme");
     expect(cfg2.code).toBe(0);
     expect(snapshotsEqual(after, snapshot(r))).toBe(true);
   });
 
   it("the runtime snapshot carries governance/guardrails/roles content used by generated skills", async () => {
     const r = repo();
-    await applyConfig(r, {}, "konovo");
-    expect(fs.existsSync(path.join(r, ".konovo", "governance", "lifecycle.md"))).toBe(true);
-    expect(fs.existsSync(path.join(r, ".konovo", "guardrails", "catalog.yaml"))).toBe(true);
-    expect(fs.existsSync(path.join(r, ".konovo", "roles", "senior-engineer.md"))).toBe(true);
-    expect(fs.existsSync(path.join(r, ".konovo", "roles", "ui-ux-designer.md"))).toBe(true);
+    await applyConfig(r, {}, "acme");
+    expect(fs.existsSync(path.join(r, ".acme", "governance", "lifecycle.md"))).toBe(true);
+    expect(fs.existsSync(path.join(r, ".acme", "guardrails", "catalog.yaml"))).toBe(true);
+    expect(fs.existsSync(path.join(r, ".acme", "roles", "senior-engineer.md"))).toBe(true);
+    expect(fs.existsSync(path.join(r, ".acme", "roles", "ui-ux-designer.md"))).toBe(true);
     // Never copies CLI-only or unselected-adapter/integration material.
-    expect(fs.existsSync(path.join(r, ".konovo", "adapters"))).toBe(false);
-    expect(fs.existsSync(path.join(r, ".konovo", "integrations"))).toBe(false);
-    expect(fs.existsSync(path.join(r, ".konovo", "conformance"))).toBe(false);
+    expect(fs.existsSync(path.join(r, ".acme", "adapters"))).toBe(false);
+    expect(fs.existsSync(path.join(r, ".acme", "integrations"))).toBe(false);
+    expect(fs.existsSync(path.join(r, ".acme", "conformance"))).toBe(false);
   });
 });

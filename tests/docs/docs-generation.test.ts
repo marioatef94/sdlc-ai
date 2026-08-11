@@ -290,7 +290,7 @@ describe("generated documentation", () => {
     expect(content).toContain("EXAMPLE-42");
     expect(content).toContain('data-namespace-branch="fix-search-icons"');
     expect(content).toContain("poimen-fix-search-icons");
-    expect(content).not.toContain("konovo-fix-search-icons");
+    expect(content).not.toContain("acme-fix-search-icons");
     expect(fs.readFileSync(path.join(root, "docs/assets/docs.js"), "utf8")).toContain("data-namespace-branch");
     expect(content).toContain("Uncommitted changes need your decision");
     expect(content).toContain("Pressing Enter never selects a default");

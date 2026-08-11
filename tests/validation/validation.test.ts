@@ -262,10 +262,10 @@ describe("task lifecycle execution state", () => {
     const schemas = new SchemaValidator(loadFramework());
     const current = manifest();
     current.source_control = {
-      branch: "IGNITE-739",
+      branch: "EXAMPLE-123",
       repositories: [{
         repo_id: "api-service",
-        branch: "IGNITE-739",
+        branch: "EXAMPLE-123",
         base_branch: "master",
         base_revision: "a".repeat(40),
         outcome: "created",

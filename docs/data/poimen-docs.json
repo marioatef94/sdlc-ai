@@ -3,9 +3,9 @@
   "generatedNotice": "Generated from repository sources. Do not edit docs/data/poimen-docs.json manually.",
   "product": {
     "name": "Poimen",
-    "version": "0.1.0",
+    "version": "0.1.0-beta.1",
     "description": "Poimen is an open-source governance framework for running explicit, evidence-driven engineering workflows across AI coding agents.",
-    "repository": "https://github.com/marioatef94/sdlc-ai",
+    "repository": "",
     "executable": "poimen",
     "defaultNamespace": "poimen",
     "namespacePattern": "^[a-z][a-z0-9-]{0,31}$",

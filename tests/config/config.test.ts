@@ -282,12 +282,12 @@ describe("poimen config", () => {
   it("Gemini CLI root guidance honors a custom namespace display name", async () => {
     const r = repo();
     const t = makeDeps({ probeVersion: () => ({ ok: false, output: "not installed in test" }) });
-    const code = await runConfigCommand(r, { agent: ["gemini-cli"], namespace: "konovo", dryRun: false, yes: false }, t.deps);
+    const code = await runConfigCommand(r, { agent: ["gemini-cli"], namespace: "acme", dryRun: false, yes: false }, t.deps);
     expect(code).toBe(0);
     const root = fs.readFileSync(path.join(r, "GEMINI.md"), "utf8");
-    expect(root).toContain("Execute Konovo lifecycle phases");
+    expect(root).toContain("Execute Acme lifecycle phases");
     expect(root).not.toContain("Execute Poimen lifecycle phases");
-    expect(root).toContain(".konovo-project/");
+    expect(root).toContain(".acme-project/");
     expect(root).not.toContain(".poimen-project/");
   });
 
@@ -576,13 +576,13 @@ describe("poimen config", () => {
     }
     expect(fs.readFileSync(path.join(r, ".agents/skills/poimen-requirements/SKILL.md"), "utf8")).toContain("workspace member");
 
-    const taskRoot = path.join(r, ".poimen-local/tasks/IGNITE-739");
+    const taskRoot = path.join(r, ".poimen-local/tasks/EXAMPLE-123");
     fs.mkdirSync(path.join(taskRoot, "evidence/raw"), { recursive: true });
     for (const file of ["manifest.yaml", "requirements.md", "analysis.md", "clarification.md", "plan.md", "tasks.md", "implementation.md", "testing.md", "review.md", "runtime.yaml", "evidence/raw/test.log"]) {
       fs.writeFileSync(path.join(taskRoot, file), "test evidence\n");
     }
     spawnSync("git", ["init", "-q", r], { shell: false });
-    const ignored = spawnSync("git", ["-C", r, "check-ignore", ".poimen-local/tasks/IGNITE-739/manifest.yaml"], { encoding: "utf8", shell: false });
+    const ignored = spawnSync("git", ["-C", r, "check-ignore", ".poimen-local/tasks/EXAMPLE-123/manifest.yaml"], { encoding: "utf8", shell: false });
     expect(ignored.status).toBe(0);
     expect(fs.existsSync(path.join(r, ".poimen-project/tasks"))).toBe(false);
   });

@@ -7,6 +7,9 @@ import { spawnSync } from "node:child_process";
 const repoRoot = path.resolve(import.meta.dirname, "..");
 const npmCli = process.env.npm_execpath;
 if (!npmCli) throw new Error("npm_execpath is unavailable; run this script through npm run test:package");
+const manifest = JSON.parse(fs.readFileSync(path.join(repoRoot, "package.json"), "utf8"));
+const packageName = manifest.name;
+const packageVersion = manifest.version;
 const temporaryRoots = [];
 let tarballPath;
 
@@ -75,9 +78,9 @@ try {
 
   const binary = path.join(installRoot, "node_modules", ".bin", process.platform === "win32" ? "poimen.cmd" : "poimen");
   if (!fs.existsSync(binary)) throw new Error("npm did not create the installed poimen binary");
-  const binaryEntrypoint = path.join(installRoot, "node_modules", "poimen-cli-local", "dist", "cli.js");
+  const binaryEntrypoint = path.join(installRoot, "node_modules", packageName, "dist", "cli.js");
   const version = runInstalledBinary(binary, ["--version"], { cwd: installRoot }).trim();
-  if (version !== "0.1.0") throw new Error(`Installed poimen --version returned ${JSON.stringify(version)}`);
+  if (version !== packageVersion) throw new Error(`Installed poimen --version returned ${JSON.stringify(version)}, expected ${JSON.stringify(packageVersion)}`);
   const help = runInstalledBinary(binary, ["--help"], { cwd: installRoot });
   for (const required of ["setup", "config", "repo", "integration"]) {
     if (!help.includes(required)) throw new Error(`Installed poimen --help is missing ${required}`);
@@ -94,7 +97,7 @@ try {
   const dryRun = run(process.execPath, [binaryEntrypoint, "config", "--agent", "claude-code", "--dry-run"], { cwd: targetRoot });
   const after = snapshot(targetRoot);
   if (JSON.stringify(after) !== JSON.stringify(before)) throw new Error("config --dry-run modified the target repo");
-  const installedFramework = path.join(installRoot, "node_modules", "poimen-cli-local", "framework");
+  const installedFramework = path.join(installRoot, "node_modules", packageName, "framework");
   if (!fs.existsSync(installedFramework)) throw new Error("Installed package has no framework directory");
   const installedInit = fs.readFileSync(path.join(installedFramework, "workflows", "init.md"), "utf8");
   if (!installedInit.includes("knowledge validate --repository-id <target-repository-id> --json")) {
@@ -103,38 +106,38 @@ try {
 
   const workspaceRoot = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-package-workspace-"));
   temporaryRoots.push(workspaceRoot);
-  const controlRoot = path.join(workspaceRoot, "Konovo-SDLC");
+  const controlRoot = path.join(workspaceRoot, "example-workspace");
   const memberRoot = path.join(workspaceRoot, "survey-satisfaction-cdk");
   fs.mkdirSync(controlRoot, { recursive: true });
   fs.mkdirSync(memberRoot, { recursive: true });
   run("git", ["init", "--quiet"], { cwd: controlRoot });
   run("git", ["init", "--quiet"], { cwd: memberRoot });
-  fs.mkdirSync(path.join(controlRoot, ".konovo"), { recursive: true });
-  fs.mkdirSync(path.join(controlRoot, ".konovo-project"), { recursive: true });
-  fs.mkdirSync(path.join(controlRoot, ".konovo-local"), { recursive: true });
+  fs.mkdirSync(path.join(controlRoot, ".acme"), { recursive: true });
+  fs.mkdirSync(path.join(controlRoot, ".acme-project"), { recursive: true });
+  fs.mkdirSync(path.join(controlRoot, ".acme-local"), { recursive: true });
   fs.mkdirSync(path.join(memberRoot, "knowledge"), { recursive: true });
-  fs.writeFileSync(path.join(controlRoot, ".konovo", "manifest.yaml"), `schema_version: 1
-engine: { id: poimen, cli_package: poimen-cli-local, cli_version: 0.1.0, framework_version: 0.1.0 }
-namespace: { id: konovo, display_name: Konovo, locked: true }
-paths: { runtime: .konovo, project: .konovo-project, local: .konovo-local, tasks: .konovo-local/tasks }
-commands: { skill_prefix: konovo }
-identity: { mode: workspace, repo: { id: konovo-sdlc }, workspace: { id: iris, role: root } }
+  fs.writeFileSync(path.join(controlRoot, ".acme", "manifest.yaml"), `schema_version: 1
+engine: { id: poimen, cli_package: ${packageName}, cli_version: ${packageVersion}, framework_version: ${packageVersion} }
+namespace: { id: acme, display_name: Acme, locked: true }
+paths: { runtime: .acme, project: .acme-project, local: .acme-local, tasks: .acme-local/tasks }
+commands: { skill_prefix: acme }
+identity: { mode: workspace, repo: { id: example-workspace }, workspace: { id: example-workspace-group, role: root } }
 `);
-  fs.writeFileSync(path.join(controlRoot, ".konovo-project", "project.yaml"), `mode: workspace
-repo: { id: konovo-sdlc }
+  fs.writeFileSync(path.join(controlRoot, ".acme-project", "project.yaml"), `mode: workspace
+repo: { id: example-workspace }
 workspace:
-  id: iris
+  id: example-workspace-group
   role: root
   repos:
     - id: survey-satisfaction-cdk
       enabled: true
       knowledge: { initialization_status: knowledge-drafted, placement_policy: target-repo }
 `);
-  fs.writeFileSync(path.join(controlRoot, ".konovo-local", "config.yaml"), `repo_connections:
+  fs.writeFileSync(path.join(controlRoot, ".acme-local", "config.yaml"), `repo_connections:
   survey-satisfaction-cdk: { path: ${JSON.stringify(memberRoot)} }
 `);
   fs.writeFileSync(path.join(memberRoot, "knowledge", "index.md"), "# Survey satisfaction knowledge\n");
-  if (fs.existsSync(path.join(memberRoot, ".konovo-project"))) throw new Error("Package fixture incorrectly configured the member repository");
+  if (fs.existsSync(path.join(memberRoot, ".acme-project"))) throw new Error("Package fixture incorrectly configured the member repository");
 
   const installedValidation = JSON.parse(runInstalledBinary(binary, [
     "knowledge", "validate", "--repository-id", "survey-satisfaction-cdk", "--json",

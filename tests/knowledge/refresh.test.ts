@@ -46,23 +46,23 @@ function installKnowledge(root: string, relativeRoot: string, repoId: string, fe
 
 function manifest(repoId: string, mode: "standalone" | "workspace", workspaceId = "iris", role = "root"): string {
   const workspace = mode === "workspace" ? `\n  workspace: { id: ${workspaceId}, role: ${role} }` : "";
-  const tasks = mode === "workspace" && role === "root" ? ".konovo-local/tasks" : ".konovo-project/tasks";
+  const tasks = mode === "workspace" && role === "root" ? ".acme-local/tasks" : ".acme-project/tasks";
   return `schema_version: 1
 engine: { id: poimen, cli_package: poimen-cli-local, cli_version: 0.1.0, framework_version: 0.1.0 }
-namespace: { id: konovo, display_name: Konovo, locked: true }
-paths: { runtime: .konovo, project: .konovo-project, local: .konovo-local, tasks: ${tasks} }
-commands: { skill_prefix: konovo }
+namespace: { id: acme, display_name: Acme, locked: true }
+paths: { runtime: .acme, project: .acme-project, local: .acme-local, tasks: ${tasks} }
+commands: { skill_prefix: acme }
 identity:
   mode: ${mode}
   repo: { id: ${repoId} }${workspace}
 `;
 }
 
-function standaloneFixture(namespace: "konovo" | "poimen" = "konovo") {
+function standaloneFixture(namespace: "acme" | "poimen" = "acme") {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-refresh-standalone-"));
   roots.push(root);
   gitInit(root);
-  write(root, `.${namespace}/manifest.yaml`, manifest("standalone-api", "standalone").replaceAll("konovo", namespace));
+  write(root, `.${namespace}/manifest.yaml`, manifest("standalone-api", "standalone").replaceAll("acme", namespace));
   installKnowledge(root, `.${namespace}-project/knowledge`, "standalone-api");
   return root;
 }
@@ -72,15 +72,15 @@ function workspaceFixture(options: { extraRepos?: Array<{ id: string; enabled: b
   roots.push(parent);
   const control = path.join(parent, "control");
   gitInit(control);
-  write(control, ".konovo/manifest.yaml", manifest("konovo-sdlc", "workspace"));
-  installKnowledge(control, ".konovo-project/knowledge", "konovo-sdlc");
+  write(control, ".acme/manifest.yaml", manifest("acme-sdlc", "workspace"));
+  installKnowledge(control, ".acme-project/knowledge", "acme-sdlc");
 
   const repos = options.extraRepos ?? [{ id: "member-a", enabled: true, hasMember: true }];
   const repoYaml = repos.map((repo) =>
     `    - id: ${repo.id}\n      enabled: ${repo.enabled}\n      knowledge: { initialization_status: knowledge-drafted, placement_policy: target-repo }`,
   ).join("\n");
-  write(control, ".konovo-project/project.yaml", `mode: workspace
-repo: { id: konovo-sdlc }
+  write(control, ".acme-project/project.yaml", `mode: workspace
+repo: { id: acme-sdlc }
 workspace:
   id: iris
   role: root
@@ -97,7 +97,7 @@ ${repoYaml}
     const binding = repo.binding === undefined ? memberPath : repo.binding;
     if (binding !== null) bindings.push(`  ${repo.id}: { path: ${JSON.stringify(binding)} }`);
   }
-  write(control, ".konovo-local/config.yaml", `repo_connections:\n${bindings.join("\n")}\n`);
+  write(control, ".acme-local/config.yaml", `repo_connections:\n${bindings.join("\n")}\n`);
   return { parent, control };
 }
 
@@ -133,7 +133,7 @@ describe("knowledge refresh — standalone", () => {
   it("is idempotent: unchanged knowledge causes zero writes on the second run", () => {
     const root = standaloneFixture();
     run(root, {});
-    const baselineFile = path.join(root, ".konovo-local", "knowledge-refresh", "standalone-api.json");
+    const baselineFile = path.join(root, ".acme-local", "knowledge-refresh", "standalone-api.json");
     const mtimeAfterFirst = fs.statSync(baselineFile).mtimeMs;
     const second = run(root, {}).result;
     expect(second.repositories[0].status).toBe("already-current");
@@ -144,11 +144,11 @@ describe("knowledge refresh — standalone", () => {
   it("demotes a changed approved item to draft, preserving unrelated files, and never re-approves", () => {
     const root = standaloneFixture();
     // First install approved content and capture a baseline.
-    installKnowledge(root, ".konovo-project/knowledge", "standalone-api", "approved");
+    installKnowledge(root, ".acme-project/knowledge", "standalone-api", "approved");
     run(root, {});
 
     // Now change one approved feature document's substantive content.
-    const changed = path.join(root, ".konovo-project", "knowledge", "business", "main.md");
+    const changed = path.join(root, ".acme-project", "knowledge", "business", "main.md");
     const original = fs.readFileSync(changed, "utf8");
     fs.writeFileSync(changed, original.replace("# business", "# business (updated)"));
 
@@ -162,12 +162,12 @@ describe("knowledge refresh — standalone", () => {
     expect(updatedText).toContain("# business (updated)"); // content preserved, not overwritten
 
     // Unrelated approved files were not touched.
-    const architectureText = fs.readFileSync(path.join(root, ".konovo-project", "knowledge", "system", "architecture.md"), "utf8");
+    const architectureText = fs.readFileSync(path.join(root, ".acme-project", "knowledge", "system", "architecture.md"), "utf8");
     expect(architectureText).toContain("status: approved");
   });
 
-  it("works under a non-'poimen' namespace ('konovo')", () => {
-    const root = standaloneFixture("konovo");
+  it("works under a non-'poimen' namespace ('acme')", () => {
+    const root = standaloneFixture("acme");
     const result = run(root, {}).result;
     expect(result.overall_status).toBe("OK");
   });
@@ -175,13 +175,13 @@ describe("knowledge refresh — standalone", () => {
   it("never creates a lifecycle task or touches task-manifest/runtime files", () => {
     const root = standaloneFixture();
     run(root, {});
-    const localDir = path.join(root, ".konovo-local");
+    const localDir = path.join(root, ".acme-local");
     const before = fs.existsSync(localDir) ? walk(localDir) : [];
     run(root, {});
     const after = walk(localDir);
     const nonBaselineChanged = after.filter((f) => !f.includes("knowledge-refresh"));
     expect(nonBaselineChanged.filter((f) => !before.includes(f))).toEqual([]);
-    expect(fs.existsSync(path.join(root, ".konovo-project", "tasks"))).toBe(false);
+    expect(fs.existsSync(path.join(root, ".acme-project", "tasks"))).toBe(false);
   });
 });
 
@@ -274,7 +274,7 @@ describe("knowledge status", () => {
 
   it("never writes any files", () => {
     const root = standaloneFixture();
-    const localDir = path.join(root, ".konovo-local");
+    const localDir = path.join(root, ".acme-local");
     status(root, {});
     expect(fs.existsSync(localDir)).toBe(false);
   });

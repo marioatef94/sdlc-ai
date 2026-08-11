@@ -14,10 +14,10 @@ describe("lifecycle execution arguments", () => {
   });
 
   it("accepts unique repeatable changing-repo selections", () => {
-    expect(parseRequirementsInvocation(["--repo", "api-service", "--repo", "web-app", "IGNITE-739"]))
+    expect(parseRequirementsInvocation(["--repo", "api-service", "--repo", "web-app", "EXAMPLE-123"]))
       .toEqual({
         mode: "manual",
-        source: { kind: "request", value: "IGNITE-739" },
+        source: { kind: "request", value: "EXAMPLE-123" },
         repos: ["api-service", "web-app"],
       });
   });

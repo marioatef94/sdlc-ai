@@ -25,7 +25,7 @@ describe("adaptive Poimen wordmark", () => {
     expect(renderWordmark(BASE)).toBe([
       "╷╭───╮",
       "├╯   ●  poimen",
-      "●        v0.1.0",
+      "●        v0.1.0-beta.1",
       "         AI-assisted engineering delivery",
     ].join("\n"));
   });
@@ -33,7 +33,7 @@ describe("adaptive Poimen wordmark", () => {
   it.each([51, 32])("renders the exact compact lockup at %i columns when it fits", (columns) => {
     const options = { ...BASE, columns };
     expect(selectWordmarkVariant(options)).toBe("compact");
-    expect(renderWordmark(options)).toBe("●  poimen v0.1.0");
+    expect(renderWordmark(options)).toBe("●  poimen v0.1.0-beta.1");
     expect(renderWordmark(options)).not.toContain("AI-assisted engineering delivery");
   });
 
@@ -44,7 +44,7 @@ describe("adaptive Poimen wordmark", () => {
   it("renders exact ASCII-only plain output for an unsafe legacy Windows terminal", () => {
     const options = { ...BASE, platform: "win32" as const, unicode: false };
     expect(selectWordmarkVariant(options)).toBe("plain");
-    expect(renderWordmark(options)).toBe("poimen v0.1.0\nAI-assisted engineering delivery");
+    expect(renderWordmark(options)).toBe("poimen v0.1.0-beta.1\nAI-assisted engineering delivery");
     expect([...renderWordmark(options)].every((character) => character.charCodeAt(0) < 128)).toBe(true);
   });
 
@@ -55,7 +55,7 @@ describe("adaptive Poimen wordmark", () => {
   ])("selects plain output for %s", (_name, env) => {
     const options = { ...BASE, env, color: true, unicode: true };
     expect(selectWordmarkVariant(options)).toBe("plain");
-    expect(renderWordmark(options)).toBe("poimen v0.1.0\nAI-assisted engineering delivery");
+    expect(renderWordmark(options)).toBe("poimen v0.1.0-beta.1\nAI-assisted engineering delivery");
     expect(renderWordmark(options)).not.toContain("\u001b[");
   });
 
