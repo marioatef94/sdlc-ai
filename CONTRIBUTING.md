@@ -1,6 +1,12 @@
 # Contributing to Poimen
 
-Poimen is a pre-release safety-focused pilot. Use the `dev` branch unless maintainers specify otherwise, keep changes focused, and do not silently expand an approved scope.
+Poimen is a public beta (`0.1.0-beta.1`), safety-focused by design. Use the `dev` branch unless maintainers specify otherwise, keep changes focused, and do not silently expand an approved scope.
+
+## Commit messages
+
+Prefer conventional, meaningful commit prefixes so history stays scannable:
+`feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`, `security:`. This is a
+convention, not enforced tooling — no commit linter is required to contribute.
 
 Before proposing a change, run:
 

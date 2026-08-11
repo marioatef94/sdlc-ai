@@ -1,24 +1,21 @@
 {
-  "name": "poimen-cli-local",
-  "version": "0.1.0",
-  "private": true,
+  "name": "poimen",
+  "version": "0.1.0-beta.1",
   "description": "Agent-agnostic CLI for configuring Poimen workspaces, AI coding agents, and repos.",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/marioatef94/sdlc-ai.git"
-  },
-  "bugs": {
-    "url": "https://github.com/marioatef94/sdlc-ai/issues"
-  },
-  "homepage": "https://github.com/marioatef94/sdlc-ai#readme",
+  "license": "MIT",
   "type": "module",
   "bin": {
     "poimen": "dist/cli.js"
   },
   "files": [
     "dist",
-    "framework"
+    "framework",
+    "README.md",
+    "LICENSE"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "engines": {
     "node": ">=22"
   },
