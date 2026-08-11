@@ -88,7 +88,7 @@ describe("default namespace", () => {
     expect(manifest.namespace.id).toBe("poimen");
     expect(manifest.namespace.display_name).toBe("Poimen");
     expect(manifest.namespace.locked).toBe(true);
-    expect(manifest.paths).toEqual({ runtime: ".poimen", project: ".poimen-project", local: ".poimen-local", tasks: ".poimen-project/tasks" });
+    expect(manifest.paths).toEqual({ runtime: ".poimen", project: ".poimen-project", local: ".poimen-local", tasks: ".poimen-local/tasks" });
     expect(manifest.commands.skill_prefix).toBe("poimen");
 
     const proj = parseYaml(fs.readFileSync(path.join(r, ".poimen-project", "project.yaml"), "utf8"));
@@ -117,8 +117,67 @@ describe("custom namespace", () => {
     const manifest = parseYaml(fs.readFileSync(path.join(r, ".acme", "manifest.yaml"), "utf8"));
     expect(manifest.engine.id).toBe("poimen"); // engine identity stays machine-readable regardless of namespace
     expect(manifest.namespace).toEqual({ id: "acme", display_name: "Acme", locked: true });
-    expect(manifest.paths).toEqual({ runtime: ".acme", project: ".acme-project", local: ".acme-local", tasks: ".acme-project/tasks" });
+    expect(manifest.paths).toEqual({ runtime: ".acme", project: ".acme-project", local: ".acme-local", tasks: ".acme-local/tasks" });
     expect(manifest.commands.skill_prefix).toBe("acme");
+  });
+});
+
+describe("task history storage", () => {
+  it("defaults to local for standalone mode", async () => {
+    const r = repo();
+    const { code } = await applyConfig(r, {}, "acme");
+    expect(code).toBe(0);
+    const manifest = parseYaml(fs.readFileSync(path.join(r, ".acme", "manifest.yaml"), "utf8"));
+    expect(manifest.paths.tasks).toBe(".acme-local/tasks");
+    expect(fs.existsSync(path.join(r, ".acme-local"))).toBe(true);
+  });
+
+  it("--task-history tracked opts a standalone repo into the tracked project directory", async () => {
+    const r = repo();
+    const t = makeDeps();
+    const code = await runConfigCommand(r, { agent: ["claude-code"], dryRun: false, yes: false, namespace: "acme", taskHistory: "tracked" }, t.deps);
+    expect(code).toBe(0);
+    const manifest = parseYaml(fs.readFileSync(path.join(r, ".acme", "manifest.yaml"), "utf8"));
+    expect(manifest.paths.tasks).toBe(".acme-project/tasks");
+  });
+
+  it("rejects an invalid --task-history value", async () => {
+    const r = repo();
+    const t = makeDeps();
+    await expect(runConfigCommand(r, { agent: ["claude-code"], dryRun: false, yes: false, namespace: "acme", taskHistory: "cloud" }, t.deps))
+      .rejects.toThrow(/Invalid task history storage "cloud"/);
+  });
+
+  it("changing task history storage after first configuration fails with zero writes", async () => {
+    const r = repo();
+    await applyConfig(r, {}, "acme"); // defaults to local
+    const before = snapshot(r);
+    const t = makeDeps();
+    await expect(runConfigCommand(r, { agent: ["claude-code"], dryRun: false, yes: false, namespace: "acme", taskHistory: "tracked" }, t.deps))
+      .rejects.toThrow(/task history storage is already set to "local"/);
+    expect(snapshotsEqual(before, snapshot(r))).toBe(true);
+  });
+
+  it("re-running configuration without --task-history preserves the locked local choice", async () => {
+    const r = repo();
+    await applyConfig(r, {}, "acme");
+    const { code } = await applyConfig(r, {}, "acme");
+    expect(code).toBe(0);
+    const manifest = parseYaml(fs.readFileSync(path.join(r, ".acme", "manifest.yaml"), "utf8"));
+    expect(manifest.paths.tasks).toBe(".acme-local/tasks");
+  });
+
+  it("ignores --task-history for workspace mode, which is always local", async () => {
+    const r = repo();
+    const t = makeDeps();
+    const code = await runConfigCommand(r, {
+      agent: ["claude-code"], dryRun: false, yes: false, namespace: "acme",
+      mode: "workspace", workspaceRole: "root", repoId: "control", workspaceId: "example-workspace-group",
+      taskHistory: "tracked",
+    }, t.deps);
+    expect(code).toBe(0);
+    const manifest = parseYaml(fs.readFileSync(path.join(r, ".acme", "manifest.yaml"), "utf8"));
+    expect(manifest.paths.tasks).toBe(".acme-local/tasks");
   });
 });
 
@@ -159,7 +218,10 @@ describe("namespace locking", () => {
 
   it("reads a legacy manifest without paths.tasks and reconciles the canonical task root", async () => {
     const r = repo();
-    await applyConfig(r, {}, "acme");
+    // First apply as "tracked" so every rendered file already agrees with the storage this
+    // manifest predates; only the tasks: field itself is stripped to simulate an older CLI.
+    const t = makeDeps();
+    await runConfigCommand(r, { agent: ["claude-code"], dryRun: false, yes: false, namespace: "acme", taskHistory: "tracked" }, t.deps);
     const manifestPath = path.join(r, ".acme/manifest.yaml");
     const legacy = fs.readFileSync(manifestPath, "utf8").replace(/^\s+tasks: .*\r?\n/m, "");
     fs.writeFileSync(manifestPath, legacy);

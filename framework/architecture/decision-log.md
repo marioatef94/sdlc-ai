@@ -1704,3 +1704,69 @@ actually enforced; the doc was already correct, only the validator was not honor
 **Affected sources:** `src/lifecycle/knowledge-reconciliation.ts`,
 `tests/lifecycle/knowledge-reconciliation.test.ts`, `framework/templates/task-manifest.yaml`,
 `framework/workflows/plan.md`, `framework/workflows/implementation.md`.
+
+## D-057 — Task history is local by default in standalone mode; tracked is an explicit, locked opt-in
+
+```yaml
+id: D-057
+category: task-history
+type: governance
+status: accepted
+date: 2026-08-11
+implementation_status: implemented-and-tested
+```
+
+**Context:** Ahead of the public beta, standalone-mode task history (`{{paths.tasks}}`,
+resolved through `withTaskStorage` in `src/framework/namespace.ts`) defaulted to
+`{{paths.project}}/tasks` — tracked and committed. Workspace mode was already local-only
+(`{{paths.local}}/tasks`, Git-ignored). A public beta user should not accidentally commit
+Poimen task history (raw evidence, in-progress phase artifacts, per-task manifests) into a
+public or shared repository merely by running `poimen config` with no flags; local-only
+should be the default users get without having to know to ask for it, consistent with how
+workspace mode already behaved.
+
+**Decision:** Flip the standalone default to local (`{{paths.local}}/tasks`), matching
+workspace mode. Add `poimen config --task-history <local|tracked>` for explicit opt-in to
+the old tracked behavior; omitted, it defaults to `local`. The choice is locked at first
+configuration, the same way the namespace and operating identity already are — changing
+it later is rejected with a clear error, since `paths.tasks` is baked into every
+already-written task directory path and a silent flip would strand or duplicate task
+history rather than migrate it. `src/framework/namespace-discovery.ts`'s manifest-mismatch
+check was changed from recomputing a single fixed default to trusting the persisted
+`paths.tasks` value (validated against the two values that were ever legitimate to write),
+so a repo already configured under the old tracked-by-default behavior keeps working
+unchanged after this default flips — no migration, silent or otherwise, is performed on
+existing repos. A manifest with `paths.tasks` entirely absent (predating task-storage
+resolution altogether, before that field existed) still reconciles to the original tracked
+default, not the new local one, preserving continuity for repos configured before either
+feature existed.
+
+**Reasoning:** Locking the choice at first configuration (rather than making it freely
+mutable, as the originating prompt's phrasing about "local ↔ tracked" migration safety
+could be read either way) was chosen deliberately: `paths.tasks` is a filesystem path
+baked into every task directory already created under it, unlike, say, a display
+preference. Allowing free mutation without an actual migration step would either silently
+orphan existing task directories at the old path or require building real migration
+tooling — out of scope for this pass. This matches the existing precedent already set for
+namespace and operating-identity changes in the same file (`resolveIdentity`), which use
+the identical "rejected after first configuration; a dedicated migration workflow is
+required" phrasing.
+
+**Consequences:**
++ A fresh `poimen config` run in standalone mode now creates a Git-ignored, machine-local
+  task history by default — no accidental commits of task evidence into a public repo.
++ Existing standalone repos configured before this change keep their tracked task history
+  exactly where it is; discovery trusts the persisted path rather than recomputing a
+  now-different default.
++ `--task-history tracked` remains available for users who want the previous committed,
+  reviewable task-history behavior.
+- Changing task history storage after first configuration requires a dedicated migration
+  workflow that does not exist yet; today it is simply rejected. This is the same
+  limitation the namespace and operating-identity locks already have.
+- This pass did not build the interactive "Local only (recommended)" setup-wizard prompt
+  UI described in the originating request; `--task-history` is a CLI flag with a
+  local-by-default fallback instead. Interactive setup UI polish is deferred.
+
+**Affected sources:** `src/framework/namespace.ts`, `src/framework/namespace-discovery.ts`,
+`src/commands/config-command.ts`, `src/cli.ts`, `framework/governance/lifecycle.md`,
+`tests/namespace/namespace.test.ts`.

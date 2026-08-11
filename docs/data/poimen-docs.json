@@ -156,6 +156,11 @@
           "repeatable": false
         },
         {
+          "flags": "--task-history <storage>",
+          "description": "standalone-mode task history storage, locked at first configuration: local (default) or tracked",
+          "repeatable": false
+        },
+        {
           "flags": "--manage-repos",
           "description": "interactively register workspace repos",
           "default": false,

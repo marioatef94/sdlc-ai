@@ -63,9 +63,19 @@ reconstruct a task path from `paths.project` or `paths.local`.
 
 | Operating identity | `paths.tasks` | Lifecycle ownership |
 |---|---|---|
-| Standalone repo | `{{paths.project}}/tasks` | Curated lifecycle artifacts are tracked; runtime and raw evidence remain local. |
+| Standalone repo, local (default) | `{{paths.local}}/tasks` | The complete task directory is machine-local and Git-ignored, matching every other operating identity. |
+| Standalone repo, tracked (opt-in) | `{{paths.project}}/tasks` | Curated lifecycle artifacts are tracked; runtime and raw evidence remain local. Selected explicitly with `--task-history tracked` at first configuration. |
 | Workspace control repo | `{{paths.local}}/tasks` | The complete task directory is machine-local and Git-ignored. |
 | Workspace member | `{{paths.local}}/tasks` (reserved) | Lifecycle task creation is prohibited; run Requirements from the control repo. |
+
+Task history storage is locked at first configuration, the same as the namespace itself:
+`paths.tasks` is baked into every task directory path written from that point on, so
+changing local vs. tracked afterward would strand already-written task directories at
+their original location. Changing `--task-history` after first configuration is rejected;
+a dedicated migration workflow would be required to move existing task history. Choosing
+`tracked` never retroactively publishes tasks already written under local storage, and
+choosing `local` never deletes tasks already committed under tracked storage — the choice
+applies to the current and future tasks only.
 
 In a workspace control repo, `manifest.yaml`, every phase artifact, approvals and phase
 status, `runtime.yaml`, raw evidence, expanded guardrails, and worker envelopes are

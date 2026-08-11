@@ -194,6 +194,10 @@ const config = program
     "--context-strategy <strategy>",
     "how lifecycle phases load existing project knowledge: knowledge-aware (default) or cost-optimized",
   )
+  .option(
+    "--task-history <storage>",
+    "standalone-mode task history storage, locked at first configuration: local (default) or tracked",
+  )
   .option("--manage-repos", "interactively register workspace repos", false)
   .option("--integration", "open interactive integration management", false)
   .option("--manage-models", "interactively configure machine-local model mappings", false)
@@ -208,6 +212,7 @@ const config = program
     workspaceId?: string;
     baseBranch?: string;
     contextStrategy?: string;
+    taskHistory?: string;
     manageRepos: boolean;
     integration: boolean;
     manageModels: boolean;

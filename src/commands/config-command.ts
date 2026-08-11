@@ -25,7 +25,7 @@ import { renderModelsTable } from "../ui/views/models.js";
 import { renderNextStep } from "../ui/views/next-step.js";
 import { renderRepoTable } from "../ui/views/repos.js";
 import { AgentDetection } from "../config/local-config.js";
-import { DEFAULT_NAMESPACE_ID, NamespaceContext, buildNamespaceContext, validateNamespaceId, withTaskStorage } from "../framework/namespace.js";
+import { DEFAULT_NAMESPACE_ID, NamespaceContext, TaskHistoryStorage, buildNamespaceContext, validateNamespaceId, withTaskStorage } from "../framework/namespace.js";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
 import { localPath, projectPath, runtimePath } from "../framework/paths.js";
 import { buildRuntimeManifest, serializeRuntimeManifest } from "../config/manifest.js";
@@ -88,6 +88,13 @@ export interface ConfigOptions {
    * the Init knowledge-scan scope and not the manual/auto execution mode.
    */
   contextStrategy?: string;
+  /**
+   * Standalone mode only, locked at first configuration; ignored for
+   * workspace mode, which is always local. Defaults to "local". Changing
+   * it after first configuration requires a dedicated migration workflow,
+   * since already-written task directories stay where they were created.
+   */
+  taskHistory?: string;
   /** Open the interactive workspace repo-registration journey. */
   manageRepos?: boolean;
   /** Open the interactive integration configuration journey. */
@@ -134,7 +141,7 @@ export async function runConfigCommand(
   }
   const mutating = opts.agent.length > 0 || opts.namespace !== undefined || opts.mode !== undefined ||
     opts.workspaceRole !== undefined || opts.repoId !== undefined || opts.workspaceId !== undefined || opts.baseBranch !== undefined ||
-    opts.contextStrategy !== undefined ||
+    opts.contextStrategy !== undefined || opts.taskHistory !== undefined ||
     opts.dryRun || opts.yes;
   if (!mutating) return showConfiguration(cwd, deps, ctxOverride);
   let agents = opts.agent;
@@ -655,7 +662,8 @@ export function prepareConfigurationCommand(
   ctx = withProjectIntegrationCatalog(ctx, target.root, baseNs);
   if (blockLegacyConfiguration(target, baseNs, deps)) return undefined;
   const scope = resolveIdentity(target, baseNs, opts, deps);
-  const ns = scope ? withTaskStorage(baseNs, scope) : baseNs;
+  const taskHistoryStorage = resolveTaskHistoryStorage(target, baseNs, scope, opts);
+  const ns = scope ? withTaskStorage(baseNs, { ...scope, taskHistoryStorage }) : baseNs;
 
   const descriptors = agents.map((agent) => loadAdapterDescriptor(ctx, agent));
   const descriptor = descriptors[0]!;
@@ -909,6 +917,40 @@ function resolveIdentity(target: TargetRepoContext, ns: NamespaceContext, opts: 
     deps.out(`  Workspace role: ${role === "root" ? "Control repo" : "Workspace member"}`);
   }
   return desired;
+}
+
+const TASK_HISTORY_STORAGES = ["local", "tracked"] as const;
+
+/**
+ * Resolve task-history storage for standalone mode: "local" by default,
+ * "tracked" only when explicitly requested. Locked at first configuration —
+ * changing it afterward is rejected, since already-written task directories
+ * stay at their original path and a silent flip would strand or duplicate
+ * them. Workspace mode ignores this option entirely; it is always local.
+ */
+function resolveTaskHistoryStorage(
+  target: TargetRepoContext,
+  ns: NamespaceContext,
+  scope: ScopeIdentity,
+  opts: Pick<ConfigurationOptions, "taskHistory">,
+): TaskHistoryStorage | undefined {
+  if (scope.mode !== "standalone") return undefined;
+  if (opts.taskHistory !== undefined && !(TASK_HISTORY_STORAGES as readonly string[]).includes(opts.taskHistory)) {
+    throw new CliError(`Invalid task history storage "${opts.taskHistory}". Use local or tracked.`);
+  }
+  const manifestText = readTextIfExists(path.join(target.root, runtimePath(ns, "manifest.yaml")));
+  if (manifestText === undefined) return (opts.taskHistory as TaskHistoryStorage | undefined) ?? "local";
+  const existingTasksPath: string | undefined = (parseYaml(manifestText) as any)?.paths?.tasks;
+  // Absent entirely predates task-storage resolution; reconcile to the original tracked default.
+  const current: TaskHistoryStorage =
+    existingTasksPath === undefined || existingTasksPath === `${ns.projectDir}/tasks` ? "tracked" : "local";
+  if (opts.taskHistory !== undefined && opts.taskHistory !== current) {
+    throw new CliError(
+      `This repo's task history storage is already set to "${current}". Changing task history storage ` +
+      "after first configuration is not supported; a dedicated migration workflow is required.",
+    );
+  }
+  return current;
 }
 
 function blockLegacyConfiguration(target: TargetRepoContext, ns: NamespaceContext, deps: Deps): boolean {

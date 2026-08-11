@@ -17,9 +17,19 @@ export interface NamespaceContext {
   managedMarkerPrefix: string;
 }
 
+export type TaskHistoryStorage = "local" | "tracked";
+
 export interface TaskStorageIdentity {
   mode: "standalone" | "workspace";
   workspaceRole?: "root" | "member";
+  /**
+   * Standalone mode only; ignored for workspace mode, which is always local.
+   * Defaults to "local". Locked at first configuration alongside the
+   * namespace itself — changing it later requires a dedicated migration
+   * workflow, since paths.tasks is baked into every already-written task
+   * directory path.
+   */
+  taskHistoryStorage?: TaskHistoryStorage;
 }
 
 export const DEFAULT_NAMESPACE_ID = "poimen";
@@ -128,7 +138,14 @@ export function buildNamespaceContext(id: string, taskTier: "project" | "local" 
   };
 }
 
-/** Workspace task history is machine-local; standalone task artifacts remain tracked. */
+/**
+ * Task history storage: local by default in every mode. Workspace mode is
+ * always machine-local (never shared across machines via Git). Standalone
+ * mode is local by default too, unless "tracked" is explicitly chosen at
+ * first configuration, in which case curated task artifacts are committed
+ * under the tracked project directory instead.
+ */
 export function withTaskStorage(ns: NamespaceContext, identity: TaskStorageIdentity): NamespaceContext {
-  return { ...ns, tasksDir: `${identity.mode === "workspace" ? ns.localDir : ns.projectDir}/tasks` };
+  const tracked = identity.mode === "standalone" && identity.taskHistoryStorage === "tracked";
+  return { ...ns, tasksDir: `${tracked ? ns.projectDir : ns.localDir}/tasks` };
 }
