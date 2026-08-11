@@ -1574,3 +1574,58 @@ merits when `approvals.human_review` was left untouched).
 `framework/schemas/task-manifest.schema.json`, `src/lifecycle/task-closure.ts`,
 `src/commands/approve-command.ts`, `src/cli.ts`, `src/rendering/claude-workflow-renderer.ts`,
 `tests/lifecycle/task-closure.test.ts`, `tests/workflows/approve-rendering.test.ts`.
+
+## D-055 — PG-005 wording reconciled with Auto Mode's eligible `not-required` gates
+
+```yaml
+id: D-055
+category: lifecycle-governance
+type: governance
+status: accepted
+date: 2026-08-11
+implementation_status: implemented-and-tested
+```
+
+**Context:** In preparation for a public beta release, this decision resolves a wording
+conflict discovered during a source audit: `framework/guardrails/core.yaml`'s PG-005 rule
+text read "A human reviewer holds final approval authority at requirements, scope, plan,
+and review gates. AI approval never substitutes," stated with no conditional. Taken
+literally, this contradicts the already-accepted and already-implemented Auto Mode
+behavior in `governance/automatic-execution.md` ("Eligibility and risk"), where an
+eligible requirements, scope, or plan gate may legitimately record `not-required` once a
+human has explicitly authorized Auto Mode for the task — a behavior `framework/guardrails/
+core.md`'s "Human authority" section already described correctly. Only the machine-
+readable `core.yaml` rule text (the source `tests/guardrails/catalog.test.ts` asserted
+verbatim) still carried the older, unconditional wording.
+
+**Decision:** Reword PG-005's `rule` field in `core.yaml` to match `core.md`'s existing,
+accepted "Human authority" language: manual mode keeps human approval at requirements,
+scope, plan, and review gates; eligible Auto Mode may record those three intermediate
+gates as auditable `not-required` because the human's explicit Auto Mode authorization
+satisfies them; every mandatory-pause condition (`automatic-execution.md` "Mandatory
+pause policy") and final human review remain human-only in both modes; AI approval,
+including a clean independent review, never substitutes for human approval. This is a
+wording correction, not a behavior change — `automatic-execution.md`, `lifecycle.md`, and
+the shipped `not-required`/pause-policy code paths already implemented the reconciled
+semantics; only the guardrail's own rule text was stale. The verbatim assertion in
+`tests/guardrails/catalog.test.ts` (`PG-005`'s exact `rule` string) was updated to match.
+
+**Reasoning:** The prompt instructed correcting contradictory PG-005-equivalent wording
+"instead of simply weakening the guardrail" — i.e., express both the human-gated default
+and the Auto Mode carve-out explicitly, rather than deleting the unconditional-sounding
+clause and leaving ambiguity about whether Auto Mode weakens human review generally. The
+final text keeps every current safety property (mandatory pauses, final human review, AI
+never approving) and only clarifies that the eligible intermediate gates were always
+meant to read as conditional on explicit human Auto Mode authorization, matching what the
+rest of the framework's documentation and code already did.
+
+**Consequences:**
++ `core.yaml` (machine-readable rule registry) and `core.md` (human-readable guardrail
+  doc) now state the identical reconciled rule; no second, silently-diverging copy of
+  PG-005's semantics remains.
++ No runtime behavior changed: `automatic-execution.md`'s not-required gate handling and
+  mandatory pause policy were already implemented this way before this decision.
+- This is a documentation/rule-text-only decision; it does not itself add new pause
+  conditions or new enforcement code.
+
+**Affected sources:** `framework/guardrails/core.yaml`, `tests/guardrails/catalog.test.ts`.

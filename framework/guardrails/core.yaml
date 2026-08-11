@@ -98,8 +98,13 @@ rules:
     risk: critical
 
     rule: >
-      A human reviewer holds final approval authority at requirements, scope,
-      plan, and review gates. AI approval never substitutes.
+      Manual mode keeps human approval at requirements, scope, plan, and review
+      gates. Eligible Auto Mode may record requirements, scope, and plan as
+      auditable not-required decisions under governance/automatic-execution.md,
+      because the human's explicit Auto Mode authorization satisfies those
+      routine intermediate gates; every mandatory-pause condition and final
+      human review remain human-only in both modes. AI approval, including a
+      clean independent review, never substitutes for human approval.
 
     minimum_enforcement:
       - HUMAN_GATED
