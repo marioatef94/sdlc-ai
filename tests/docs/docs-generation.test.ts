@@ -415,6 +415,11 @@ describe("generated documentation", () => {
     expect(content).toContain('data-namespace-command="add-guardrail"');
     expect(content).toContain("/poimen-add-guardrail --scope project");
     expect(content).not.toContain("/poimen-add-guard ");
+    expect(content).toContain("poimen skill add");
+    expect(content).toContain("poimen skill list");
+    expect(content).toContain("poimen skill remove");
+    expect(content).toContain("neither is a silent default");
+    expect(content).toContain("POIMEN_HOME");
     for (const item of data.searchIndex.filter((entry: any) => entry.type === "Guardrail" || ["add-skill", "add-guardrail"].includes(entry.title.replace(/^Workflow contract:\s*/i, "")))) {
       expect(item.location).toBe("#skills-guardrails");
     }

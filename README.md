@@ -15,7 +15,15 @@ poimen repo list|add|update|enable|disable|remove
 poimen integration list|add|enable|disable|status|remove
 poimen model list|set|remove
 poimen profile list|recommend|enable|disable
+poimen skill add|list|remove
 ```
+
+`poimen skill` manages custom skills. Scope is always explicit — `global` (a
+per-user, cross-project skill under `POIMEN_HOME`, default `~/.poimen`) or
+`project` (owned by the active configured repository) — with no default choice.
+Poimen materializes each canonical skill internally into every currently
+configured coding agent's native surface; see the generated documentation's
+"Skills and guardrails" section for the full contract.
 
 `setup` detects the installed adapter catalog and offers only locally available AI coding
 agents, with one or more required. It collects the framework identity, workspace and

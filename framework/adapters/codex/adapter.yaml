@@ -44,6 +44,22 @@ mcp_discovery:
     - The official command lists configured servers but does not guarantee connectivity.
     - Text output is parsed conservatively; unrecognized rows are omitted.
 
+session:
+  rename_current_session: unsupported
+  mechanism: null
+  documentation_review:
+    official_sources:
+      - url: https://developers.openai.com/codex/codex-manual.md
+        date_reviewed: "2026-08-12"
+    verified_claims:
+      - No documented API or CLI flag lets a running Codex CLI skill/workflow rename its
+        own active session from within an executing invocation.
+    known_limitations:
+      - Undocumented internal state (for example ~/.codex/session_index.jsonl or local
+        sqlite files) is explicitly out of bounds as a workaround for this gap.
+      - No documented mechanism exists to read whether the current session already
+        carries a human-chosen name, so Poimen never attempts to detect or preserve one.
+
 skills:
   path: .agents/skills/<skill-name>/SKILL.md
   invocation: "$<skill-name>"

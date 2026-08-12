@@ -1,0 +1,151 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { parse as parseYaml } from "yaml";
+import { CliError, Plan, PlanEntry, TargetRepoContext } from "../types/index.js";
+import { NamespaceContext } from "../framework/namespace.js";
+import { projectPath } from "../framework/paths.js";
+import { readTextIfExists } from "../utils/filesystem.js";
+import { applyPlanWithValidation } from "../materialization/executor.js";
+import { CanonicalSkill } from "./types.js";
+import { listSkillIds, readSkill } from "./store.js";
+
+/** The set of adapters this materializer knows how to target. */
+const SUPPORTED_ADAPTERS = ["claude-code", "codex", "gemini-cli", "antigravity-cli", "github-copilot"] as const;
+export type SupportedSkillAdapter = (typeof SUPPORTED_ADAPTERS)[number];
+
+const PORTABLE_ADAPTERS = new Set<SupportedSkillAdapter>(["codex", "gemini-cli", "antigravity-cli", "github-copilot"]);
+
+const MARKER_PREFIX = "<!-- poimen:skill";
+
+/** Enabled coding agents recorded in the tracked project configuration, if any. */
+export function configuredAdapterIds(root: string, ns: NamespaceContext): string[] {
+  const rel = projectPath(ns, "project.yaml");
+  const text = readTextIfExists(path.join(root, rel));
+  if (!text) return [];
+  let doc: any;
+  try {
+    doc = parseYaml(text);
+  } catch {
+    return [];
+  }
+  return Object.entries<any>(doc?.ai_agents ?? {})
+    .filter(([, policy]) => policy?.enabled)
+    .map(([id]) => id)
+    .filter((id): id is SupportedSkillAdapter => (SUPPORTED_ADAPTERS as readonly string[]).includes(id));
+}
+
+function nativeSkillPath(adapter: SupportedSkillAdapter, id: string): string {
+  return PORTABLE_ADAPTERS.has(adapter) ? `.agents/skills/${id}/SKILL.md` : `.claude/skills/${id}/SKILL.md`;
+}
+
+function renderNativeSkillMd(skill: CanonicalSkill): string {
+  const { meta } = skill;
+  const lines = [
+    "---",
+    `name: ${meta.id}`,
+    `description: ${JSON.stringify(meta.description)}`,
+    ...(meta.invocation.explicit_only ? ["disable-model-invocation: true"] : []),
+    "---",
+    `${MARKER_PREFIX} id=${meta.id} scope=${meta.scope} -->`,
+    "",
+    `# ${meta.name}`,
+    "",
+    skill.instructions.trim(),
+    "",
+  ];
+  return lines.join("\n");
+}
+
+/**
+ * Build the native-materialization plan for one canonical skill, targeting
+ * every currently configured (enabled) coding agent in `root`. Reuses the
+ * existing PlanEntry/applyPlanWithValidation infrastructure rather than a
+ * bespoke writer. A pre-existing native skill file that lacks the Poimen
+ * skill marker is a foreign file and is reported as a CONFLICT rather than
+ * silently overwritten.
+ */
+export function planSkillMaterialization(root: string, ns: NamespaceContext, skill: CanonicalSkill, adapterIds: readonly string[]): PlanEntry[] {
+  const rendered = renderNativeSkillMd(skill);
+  return adapterIds
+    .filter((id): id is SupportedSkillAdapter => (SUPPORTED_ADAPTERS as readonly string[]).includes(id))
+    .map((adapter): PlanEntry => {
+      const relPath = nativeSkillPath(adapter, skill.meta.id);
+      const existing = readTextIfExists(path.join(root, relPath));
+      if (existing === undefined) {
+        return { path: relPath, owner: adapter, action: "CREATE", reason: `materialize skill ${skill.meta.id} to ${adapter}`, desiredContent: rendered };
+      }
+      if (existing === rendered) return { path: relPath, owner: adapter, action: "NO_CHANGE", reason: "already materialized" };
+      if (existing.startsWith("---") && existing.includes(`${MARKER_PREFIX} id=${skill.meta.id}`)) {
+        return { path: relPath, owner: adapter, action: "UPDATE", reason: `update Poimen-managed materialization for ${adapter}`, desiredContent: rendered };
+      }
+      return { path: relPath, owner: adapter, action: "CONFLICT", reason: `existing ${relPath} was not written by Poimen (or drifted); refusing to overwrite` };
+    });
+}
+
+/**
+ * Apply a skill's materialization plan atomically: any CONFLICT means the
+ * whole operation fails with no writes at all, distinguishing specified
+ * (the plan), materialized (files actually written), and runtime-verified
+ * (never claimed here — writing a file is not runtime verification).
+ */
+export function applySkillMaterialization(root: string, plan: PlanEntry[]): { written: number; conflicts: PlanEntry[] } {
+  const conflicts = plan.filter((entry) => entry.action === "CONFLICT" || entry.action === "NOT_IMPLEMENTED");
+  if (conflicts.length) return { written: 0, conflicts };
+  const target: TargetRepoContext = { root };
+  const written = applyPlanWithValidation(target, { entries: plan } as Plan, () => {});
+  return { written, conflicts: [] };
+}
+
+export function planSkillRemovalMaterialization(root: string, skillId: string, adapterIds: readonly string[]): PlanEntry[] {
+  return adapterIds
+    .filter((id): id is SupportedSkillAdapter => (SUPPORTED_ADAPTERS as readonly string[]).includes(id))
+    .map((adapter): PlanEntry => {
+      const relPath = nativeSkillPath(adapter, skillId);
+      const existing = readTextIfExists(path.join(root, relPath));
+      if (existing === undefined) return { path: relPath, owner: adapter, action: "NO_CHANGE", reason: "nothing materialized" };
+      if (existing.includes(`${MARKER_PREFIX} id=${skillId}`)) {
+        return { path: relPath, owner: adapter, action: "DELETE", reason: `remove Poimen-managed materialization for ${adapter}` };
+      }
+      return { path: relPath, owner: adapter, action: "PRESERVE", reason: "file is not Poimen-managed; never deleted automatically" };
+    });
+}
+
+/**
+ * Reconciliation hook: when a coding agent becomes newly configured (e.g.
+ * during `setup`/`agent add`), materialize every existing global skill to
+ * that agent's native surface too, without requiring the skill to be
+ * re-added. Called from the smallest safe point after a configuration
+ * write succeeds (config-command.ts, right after applyPreparedConfiguration).
+ *
+ * Best-effort and non-fatal by design: this runs as a side effect of agent
+ * configuration, not of `poimen skill add`, so a materialization conflict
+ * here is reported but must never fail agent configuration itself (which
+ * has already been applied and validated). `poimen skill add` remains the
+ * only path with atomic all-or-nothing materialization semantics.
+ */
+export function reconcileGlobalSkillsForAdapters(
+  root: string,
+  ns: NamespaceContext,
+  newlyConfiguredAdapterIds: readonly string[],
+  report: (line: string) => void,
+  env: NodeJS.ProcessEnv = process.env,
+): void {
+  const ids = listSkillIds("global", root, undefined, env);
+  if (!ids.length) return;
+  for (const id of ids) {
+    const skill = readSkill("global", id, root, undefined, env);
+    if (!skill) continue;
+    const plan = planSkillMaterialization(root, ns, skill, newlyConfiguredAdapterIds);
+    const writable = plan.filter((entry) => entry.action === "CREATE" || entry.action === "UPDATE");
+    const conflicts = plan.filter((entry) => entry.action === "CONFLICT");
+    if (writable.length) {
+      applyPlanWithValidation({ root } as TargetRepoContext, { entries: writable } as Plan, () => {});
+      report(`Materialized global skill "${id}" to newly configured agent(s): ${writable.map((entry) => entry.owner).join(", ")}.`);
+    }
+    for (const entry of conflicts) {
+      report(`Could not materialize global skill "${id}" to ${entry.owner}: ${entry.reason}.`);
+    }
+  }
+}
+
+export { SUPPORTED_ADAPTERS };

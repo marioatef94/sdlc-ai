@@ -13,6 +13,7 @@ import {
 import { buildConfigPlan, planHasConflicts, planWrites, validatePlannedContent } from "../materialization/planner.js";
 import { planRuntimeSnapshot } from "../materialization/runtime-snapshot.js";
 import { applyPlan, applyPlanWithValidation } from "../materialization/executor.js";
+import { reconcileGlobalSkillsForAdapters } from "../skills/materialize.js";
 import { renderPreviewWithDisclosure } from "../ui/views/preview.js";
 import { renderCancelled } from "../ui/presenters/cancel.js";
 import { renderError, renderNotConfigured } from "../ui/presenters/error.js";
@@ -566,6 +567,7 @@ export async function runConfigurationCommand(
   }
 
   const written = applyPreparedConfiguration(prepared, deps);
+  reconcileGlobalSkillsForAdapters(target.root, ns, descriptors.map((current) => String(current.adapter.id)), deps.out);
   deps.out("");
   if (opts.presentation === "setup") renderSuccess(terminal, deps, "Poimen setup completed");
   else deps.out(`Applied ${count(written, "file change")}.`);

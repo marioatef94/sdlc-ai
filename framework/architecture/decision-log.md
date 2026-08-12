@@ -1770,3 +1770,188 @@ required" phrasing.
 **Affected sources:** `src/framework/namespace.ts`, `src/framework/namespace-discovery.ts`,
 `src/commands/config-command.ts`, `src/cli.ts`, `framework/governance/lifecycle.md`,
 `tests/namespace/namespace.test.ts`.
+
+## D-058 — Custom skill scopes, ownership, and global Poimen home
+
+```yaml
+id: D-058
+category: extensibility-boundary
+type: architecture
+status: accepted
+date: 2026-08-12
+implementation_status: implemented
+```
+
+**Context:** `framework/workflows/add-skill.md` previously described global-scope custom
+skill authoring as available "only in a real Poimen framework source checkout,"
+requiring `framework/poimen.yaml`, `workflows/catalog.yaml`, `guardrails/catalog.yaml`,
+and `package.json` to be verified in the working tree, and writing global skills
+directly into `framework/workflows/**`. `framework/architecture/source-audit.md` noted
+that no code path materialized custom skills — authoring was a pure agent-executed
+contract. Neither premise holds for an installed (`npm i -g poimen` / `npx poimen`)
+user: there is no framework source checkout to verify, "global" a skill author
+actually wants is per-user and cross-project, not a mutation of the installed
+package's `framework/**`, and an agent-executed workflow cannot safely and atomically
+materialize a skill into every configured coding agent's native surface on its own.
+
+**Decision:** Poimen custom skills have exactly two scopes — `global` and `project` —
+authored and materialized only through a new `poimen skill add|list|remove` CLI, never
+by an agent mutating `framework/**` or project files directly.
+
+- **Global** means a per-user, cross-project skill, owned by the user/machine, not by
+  any single repository. Canonical storage is `<POIMEN_HOME>/skills/<skill-id>/
+  {skill.yaml,instructions.md}`, where `POIMEN_HOME` defaults to
+  `path.join(os.homedir(), '.poimen')` and is overridable via the `POIMEN_HOME`
+  environment variable (`src/framework/global-home.ts`, using only `os.homedir()`/
+  `path.join`, never manual `USERPROFILE`/`HOME` inspection). This is fully
+  independent of `loadFrameworkAssets()`'s installed-package-root resolution
+  (`src/framework/asset-context.ts`): global skills are never written into
+  `<packageRoot>/framework/**` or `node_modules/**`, and package-root resolution never
+  informs `POIMEN_HOME` resolution or vice versa.
+- **Project** means owned by the active configured repository. Canonical storage is
+  `.<namespace>-project/skills/<skill-id>/{skill.yaml,instructions.md}`, resolved via
+  the existing `discoverNamespace`/`buildNamespaceContext` namespace machinery
+  (unchanged).
+- The canonical format is agent-neutral (`skill.yaml`: id, name, description, scope,
+  status, invocation behavior, import provenance; `instructions.md`: body plus any
+  preserved `--request` notes) — never Claude's SKILL.md frontmatter directly. Imported
+  content (a skill directory or a direct SKILL.md/Markdown file) is treated as
+  untrusted, inert text: nothing in the import path executes embedded scripts or
+  commands, or treats imported text as instructions.
+- Poimen internally materializes each canonical skill into every currently configured
+  coding agent's native surface, reusing the existing adapter plan/apply
+  infrastructure's CREATE/UPDATE/NO_CHANGE/CONFLICT semantics
+  (`src/materialization/executor.ts`). If any configured adapter's materialization
+  cannot be produced, or would overwrite a foreign or drifted native file, the whole
+  `poimen skill add`/`poimen skill remove` operation fails atomically with zero writes —
+  never a silent partial success. Specified (the plan), materialized (files actually
+  written), and runtime-verified (never claimed merely because a file was written)
+  remain three distinct evidence states.
+- `poimen skill add` never presents a "configured AI coding agents" checklist during a
+  normal successful add; a specific agent is named only when reporting a real
+  materialization failure.
+- Unlike guardrail/role/profile authoring (`src/workflows/maintenance-scope.ts`, D-047,
+  D-051), skill scope has **no default** — interactive mode lists Global before
+  Project with neither pre-selected, and non-interactive mode requires an explicit
+  `--scope`. This is deliberate: skill ownership has materially different, harder-to-
+  reverse storage and materialization consequences per scope, so an unspecified scope
+  must stop and ask rather than silently resolving to global the way maintenance
+  scope does.
+- When a new coding agent becomes configured later (`setup`/`agent add`), Poimen
+  reconciles every existing global skill onto that agent's surface too, without
+  requiring the skill to be re-added (`reconcileGlobalSkillsForAdapters`, hooked into
+  `src/commands/config-command.ts` right after a configuration write is applied).
+- `framework/workflows/add-skill.md` is superseded: its body no longer authorizes any
+  framework-source write and instead directs the human or invoking agent to
+  `poimen skill add`/`list`/`remove`. The file is kept present (other tooling may
+  reference its existence) and remains a valid, catalogued, explicitly human-invoked
+  maintenance workflow contract for the agents that still render it as a native launcher.
+- This decision does **not** change role or profile authoring (D-047, D-051): "Global
+  authoring is available only from a verified Poimen framework source checkout" remains
+  accurate and unchanged for `add-role`/`add-profile`. It applies only to custom skills.
+
+**Reasoning:** An installed CLI tool cannot require its own source checkout to perform
+a per-user, cross-project operation; a real global skill store has to live somewhere
+that survives across every project the user configures Poimen in, and `POIMEN_HOME`
+(mirroring the well-established `~/.<tool>` convention) is that place. Materialization
+into multiple native adapter formats is inherently multi-file and must be atomic and
+CLI-owned — an agent-executed workflow cannot safely guarantee that without re-deriving
+the plan/apply machinery Poimen already has. Making skill scope mandatory (no default)
+reflects that skill ownership, unlike guardrail/role/profile scope, has materially
+different and harder-to-reverse consequences per scope.
+
+**Consequences:**
++ Global custom skills now work for any installed Poimen user, not only a framework
+  source-checkout contributor.
++ `poimen skill add`'s atomic, all-or-nothing materialization gives an honest
+  succeed/fail signal instead of a partially-materialized skill.
++ A new `src/skills/**` code path exists (`global-home.ts`, `store.ts`, `import.ts`,
+  `materialize.ts`, `skill-commands.ts`, `prompts.ts`); `framework/architecture/
+  source-audit.md`'s "no code path materializes custom skills" note no longer holds
+  and has been updated.
+- Existing generated Claude/portable launcher surfaces for the `add-skill` workflow
+  itself lose the `[--scope global|project] <request>` argument-hint on portable
+  adapters (`src/rendering/portable-skill-renderer.ts`), since that workflow no longer
+  parses or acts on a request directly; the Claude Code launcher's argument-hint is
+  left intact since its body still documents the (now redirect-only) usage form.
+- Cross-project reconciliation is scoped to the current repository at the point a new
+  agent is configured; propagating a newly added global skill retroactively into every
+  *other* already-configured Poimen project on the same machine is out of scope for
+  this decision and would require a separate cross-project registry.
+
+**Affected sources:** `src/framework/global-home.ts` (new), `src/skills/types.ts` (new),
+`src/skills/store.ts` (new), `src/skills/import.ts` (new), `src/skills/materialize.ts`
+(new), `src/skills/skill-commands.ts` (new), `src/skills/prompts.ts` (new), `src/cli.ts`,
+`src/commands/config-command.ts`, `src/rendering/portable-skill-renderer.ts`,
+`framework/workflows/add-skill.md`, `framework/architecture/source-audit.md`,
+`README.md`, `scripts/docs-lib.mjs`, `tests/skills/skill-commands.test.ts` (new),
+`tests/workflows/maintenance-authoring.test.ts`, `tests/docs/docs-generation.test.ts`.
+
+## D-059 — Deterministic session-naming as a non-blocking Requirements UX layer
+
+```yaml
+id: D-059
+category: requirements
+type: enhancement
+status: accepted
+date: 2026-08-12
+implementation_status: implemented-and-tested
+```
+
+**Context:** Once Requirements resolves a task's real branch (`manifest.source_control.
+branch`, via `src/lifecycle/branch-provisioning.ts`), the active AI coding-agent
+session/chat window still carries whatever generic name it started with, making it hard
+for a human juggling several tasks to tell sessions apart at a glance. No existing
+capability anywhere in the codebase attempted a session/chat rename.
+
+**Decision:** Add a small, pure, deterministic module (`src/lifecycle/session-naming.ts`)
+that builds `session_title = <already-resolved branch> + " " + <2-4 word summary>`. The
+branch segment is always the exact value branch provisioning already recorded — never
+independently reconstructed. The summary segment comes from a deterministic heuristic
+slicer (stopword/lifecycle-meta-word filtering, weak-leading-verb skip, 2-4 word cap,
+title-case) applied to the best available source text, in priority order: normalized
+Requirements request summary, retrieved issue title, local/pasted request text, or task
+title fallback. Requirements requests the rename once, right after branch provisioning
+and before its other writes, via the active adapter's new `session.
+rename_current_session` capability (`framework/adapters/capabilities.yaml` and each
+adapter's own descriptor); the outcome (`applied` | `unavailable` | `failed`, plus title
+or reason) is recorded in a new optional `session_naming` manifest block
+(`framework/schemas/task-manifest.schema.json`) and is never a Requirements exit
+criterion. `shouldApplySessionNaming(manifest)` returns false once any terminal status is
+recorded, so later phases and workspace repo-switching never re-invoke it. Every adapter
+capability declaration is honest: `claude-code` and `codex` are marked `unsupported`
+(launch-time `--name`/user-typed `/rename` for Claude Code; no documented mechanism at
+all for Codex) and `gemini-cli`/`antigravity-cli`/`github-copilot` are marked
+`not-verified` — no adapter gets a fabricated `supported` claim, and no skill file wires
+an actual runtime call, since there is nothing real to call yet.
+
+**Reasoning:** Every real adapter mechanism surveyed is either launch-time-only,
+user-invoked-only, or entirely undocumented for programmatic mid-session use, so the
+honest deliverable is a code-ready, fully tested presentation layer with no live wiring —
+exactly mirroring this repo's existing evidence-honesty rule (PG-004) rather than
+inventing capability support to make the feature look more complete than it is. Keeping
+the module pure and deterministic (no LLM call for the summary) makes it reproducible and
+unit-testable, and keeps the feature entirely outside scope/requirements/branch-
+provisioning decision logic — a rename failure can never affect task correctness.
+
+**Consequences:**
++ `generateSessionTitle`, `summarizeTaskTitle`, `shouldApplySessionNaming`, and
+  `recordSessionNamingOutcome` are available, deterministic, and unit-tested
+  (`tests/lifecycle/session-naming.test.ts`).
++ `framework/workflows/requirements.md` documents the neutral, adapter-delegated rename
+  step without embedding any adapter-specific syntax in the neutral contract.
++ Every adapter's `session.rename_current_session` capability is now honestly declared;
+  none claims unverified support.
+- No adapter today can be proven to support a programmatic mid-session rename, so this
+  pass ships no live adapter wiring — the capability exists in code only until a real
+  adapter mechanism is documented and verified at runtime.
+- Human-set session names cannot be detected or preserved by any adapter today; this is
+  documented as a limitation rather than solved.
+
+**Affected sources:** `src/lifecycle/session-naming.ts` (new),
+`framework/schemas/task-manifest.schema.json`, `framework/workflows/requirements.md`,
+`framework/adapters/capabilities.yaml`, `framework/adapters/claude-code/adapter.yaml`,
+`framework/adapters/codex/adapter.yaml`, `framework/adapters/gemini-cli/adapter.yaml`,
+`framework/adapters/antigravity-cli/adapter.yaml`,
+`framework/adapters/github-copilot/adapter.yaml`,
+`tests/lifecycle/session-naming.test.ts` (new).

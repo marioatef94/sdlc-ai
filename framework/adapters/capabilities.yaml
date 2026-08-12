@@ -10,6 +10,15 @@ reviewed_at: "2026-08-10"
 
 adapters:
   claude-code:
+    session:
+      rename_current_session: unsupported
+      mechanism: null
+      note: >-
+        claude --name/-n sets the session name only at CLI launch time; /rename is a
+        user-typed slash command. Neither is a documented API a running skill/workflow
+        can invoke on its own running session. No documented mechanism exists to read
+        whether the current session already carries a human-chosen name, so Poimen never
+        attempts to detect or preserve one — it only records that renaming is unsupported.
     skills:
       supported: true
       path: ".claude/skills"
@@ -46,6 +55,14 @@ adapters:
       lifecycle_parity: complete
 
   codex:
+    session:
+      rename_current_session: unsupported
+      mechanism: null
+      note: >-
+        No documented API lets a running Codex CLI skill/workflow rename its own active
+        session. Undocumented internal state (e.g. ~/.codex/session_index.jsonl or local
+        sqlite files) is explicitly out of bounds as a workaround. No documented mechanism
+        exists to read an existing human-chosen session name, so none is fabricated.
     skills:
       supported: true
       path: ".agents/skills"
@@ -86,6 +103,14 @@ adapters:
       lifecycle_parity: complete
 
   gemini-cli:
+    session:
+      rename_current_session: not-verified
+      mechanism: null
+      note: >-
+        No official documentation reviewed describes a programmatic, skill-invocation-
+        time mechanism for renaming the active Gemini CLI session. Treated as unverified
+        rather than a fabricated "supported" claim; runtime confirmation is required
+        before this could be upgraded.
     skills:
       supported: true
       path: ".agents/skills"
@@ -122,6 +147,13 @@ adapters:
       lifecycle_parity: partial
 
   antigravity-cli:
+    session:
+      rename_current_session: not-verified
+      mechanism: null
+      note: >-
+        No official documentation reviewed describes a programmatic session-rename
+        mechanism reachable from a running Antigravity CLI skill. Treated as unverified;
+        no support is fabricated.
     skills:
       supported: true
       path: ".agents/skills"
@@ -158,6 +190,13 @@ adapters:
       lifecycle_parity: partial
 
   github-copilot:
+    session:
+      rename_current_session: not-verified
+      mechanism: null
+      note: >-
+        No official documentation reviewed describes a programmatic session-rename
+        mechanism reachable from a running GitHub Copilot CLI/agent skill invocation.
+        Treated as unverified; no support is fabricated.
     skills:
       supported: true
       path: ".agents/skills"

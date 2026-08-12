@@ -39,6 +39,8 @@ import { runKnowledgeRefreshCommand } from "./commands/knowledge-refresh-command
 import { runKnowledgeStatusCommand } from "./commands/knowledge-status-command.js";
 import { runContextResolveCommand } from "./commands/context-command.js";
 import { runApproveCommand } from "./commands/approve-command.js";
+import { runSkillAddCommand, runSkillListCommand, runSkillRemoveCommand } from "./skills/skill-commands.js";
+import { interactiveSkillAddPrompts } from "./skills/prompts.js";
 
 // A closed pipe (e.g. `poimen config --dry-run | head`) is a normal way to
 // consume long output, not a CLI failure.
@@ -233,6 +235,31 @@ profile.command("list").description("List catalog profiles and activation state"
 profile.command("recommend").description("Read-only evidence-based profile recommendation").action(() => { process.exitCode = runProfileRecommendCommand(process.cwd(), deps); });
 profile.command("enable").description("Enable tracked profile activation").argument("<profile-id>").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed change", false).action(async (id, opts) => { process.exitCode = await runProfileStateCommand(process.cwd(), id, true, opts, deps); });
 profile.command("disable").description("Disable tracked profile activation").argument("<profile-id>").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed change", false).action(async (id, opts) => { process.exitCode = await runProfileStateCommand(process.cwd(), id, false, opts, deps); });
+
+const skill = program.command("skill").description("Manage custom Poimen skills (global or project scope)");
+skill.command("add")
+  .description("Import a skill and materialize it to every configured coding agent")
+  .option("--scope <global|project>", "skill scope; must be explicit in non-interactive mode")
+  .option("--path <path>", "path to a skill directory or SKILL.md/Markdown file")
+  .option("--name <name>", "skill name")
+  .option("--request <notes>", "optional notes to preserve alongside the skill")
+  .option("--dry-run", "preview changes without writing", false)
+  .option("--yes", "approve the reviewed change", false)
+  .action(async (opts: { scope?: string; path?: string; name?: string; request?: string; dryRun: boolean; yes: boolean }) => {
+    process.exitCode = await runSkillAddCommand(process.cwd(), opts, deps, interactiveSkillAddPrompts);
+  });
+skill.command("list").description("List global and project custom skills").action(() => {
+  process.exitCode = runSkillListCommand(process.cwd(), deps);
+});
+skill.command("remove")
+  .description("Remove a custom skill and its native materializations")
+  .argument("<skill-id>")
+  .option("--scope <global|project>", "required when the id exists in both scopes")
+  .option("--dry-run", "preview changes without writing", false)
+  .option("--yes", "approve the reviewed removal", false)
+  .action(async (id: string, opts: { scope?: string; dryRun: boolean; yes: boolean }) => {
+    process.exitCode = await runSkillRemoveCommand(process.cwd(), id, opts, deps);
+  });
 
 const knowledge = program.command("knowledge").description("Inspect and validate project knowledge");
 knowledge.command("validate")

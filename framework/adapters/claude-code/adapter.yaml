@@ -143,6 +143,23 @@ mcp:
       - Concrete model mappings stay machine-local ({{paths.local}}/config.yaml) — never
         recorded here.
 
+session:
+  rename_current_session: unsupported
+  mechanism: null
+  documentation_review:
+    official_sources:
+      - url: https://code.claude.com/docs/en/overview
+        date_reviewed: "2026-08-12"
+    verified_claims:
+      - "claude --name/-n sets the session name only at CLI launch time; it is not
+         callable from within an already-running session."
+      - "/rename is a user-typed slash command, not a documented API a running
+         skill/workflow can invoke on its own running session."
+    known_limitations:
+      - No documented mechanism exists to read whether the current session already
+        carries a human-chosen name; Poimen never fabricates such a detection and never
+        edits Claude transcript/session files directly as a workaround.
+
 hooks:
   supported: true
   location: .claude/settings.json

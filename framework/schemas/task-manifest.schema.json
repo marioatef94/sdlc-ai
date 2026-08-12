@@ -493,6 +493,28 @@
         }
       }
     },
+    "session_naming": {
+      "type": "object",
+      "description": "OPTIONAL, presentation-only record of a Requirements-time attempt to give the active AI coding-agent session a task-oriented name (resolved branch + a short deterministic summary; see src/lifecycle/session-naming.ts). Never consumed by scope/requirements/branch-provisioning logic. Absent on manifests created before this field, or when Requirements has not yet run; absence means 'not attempted yet', never an error. Applied exactly once per task — later phases and workspace repo-switching must never re-invoke the rename (see shouldApplySessionNaming).",
+      "additionalProperties": false,
+      "required": ["status", "applied_at_phase"],
+      "properties": {
+        "status": { "enum": ["applied", "unavailable", "failed"] },
+        "title": { "type": "string", "minLength": 1, "description": "The full generated session title (resolved branch + summary). Present only when status is 'applied'." },
+        "reason": { "type": "string", "description": "Human-readable explanation. Required when status is 'unavailable' or 'failed'." },
+        "applied_at_phase": { "type": "string", "minLength": 1, "description": "The lifecycle phase that attempted the rename (always 'requirements' today)." }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "applied" } }, "required": ["status"] },
+          "then": { "required": ["title"] }
+        },
+        {
+          "if": { "properties": { "status": { "enum": ["unavailable", "failed"] } }, "required": ["status"] },
+          "then": { "required": ["reason"] }
+        }
+      ]
+    },
     "roles": {
       "type": "object",
       "description": "Recorded role selection (optional block; see framework/roles/catalog.yaml, framework/context/trigger-matcher.js). Core roles are always selected for their bound phase; specialist roles are recorded only when an activation condition matched or the human explicitly selected them — never every role for every phase.",

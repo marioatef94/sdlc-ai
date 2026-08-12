@@ -67,20 +67,16 @@ describe("scope-aware maintenance authoring", () => {
     }
   });
 
-  it("routes global and project skills to non-overlapping owners", () => {
+  it("routes global and project skills to non-overlapping owners via the poimen skill CLI", () => {
     const text = contract("add-skill");
-    expect(text).toContain("`framework/workflows/<skill-id>.md`");
-    expect(text).toContain("`.<namespace>-project/skills/catalog.yaml`");
-    expect(text).toContain("`.<namespace>-project/skills/<skill-id>.md`");
+    expect(text).toContain("`<POIMEN_HOME>/skills/<skill-id>/skill.yaml`");
+    expect(text).toContain("`.<namespace>-project/skills/<skill-id>/`");
     expect(text).toContain("collisions with built-in workflow IDs");
     expect(text).toContain("Registered external repositories are read-only references");
     expect(text).toContain("Global scope never writes local");
-    expect(ctx.readText("templates/project-skills-catalog.yaml")).toContain("scope: project");
-    expect(ctx.readText("templates/project-skill.md")).toContain("Generated native wrappers remain thin launchers");
-    expect(ctx.readText("templates/project-skill.md")).toContain("selected by default");
-    const inventory = ctx.readText("materialization/runtime-inventory.yaml");
-    expect(inventory).toContain("templates/project-skills-catalog.yaml");
-    expect(inventory).toContain("templates/project-skill.md");
+    expect(text).toContain("poimen skill add");
+    expect(text).toContain("POIMEN_HOME");
+    expect(text).not.toContain("framework source checkout");
   });
 
   it("routes global and project guardrails with distinct IDs and restrictive precedence", () => {
@@ -105,10 +101,20 @@ describe("scope-aware maintenance authoring", () => {
 
     for (const adapter of ["codex", "gemini-cli", "antigravity-cli", "github-copilot"]) {
       const plan = planned(adapter, namespace);
+      // add-guardrail keeps the shared "[--scope global|project] <request>" invocation hint.
+      const guardrailPortable = plan.find((item) => item.path === `.agents/skills/${prefix}-add-guardrail/SKILL.md`);
+      expect(guardrailPortable?.desiredContent).toContain(`$${prefix}-add-guardrail [--scope global|project] <request>`);
+      expect(guardrailPortable?.desiredContent).toContain("Omitted `--scope` resolves to `global`");
+      // add-skill is superseded by the `poimen skill` CLI: its portable launcher is now a bare
+      // invocation (no --scope argument hint), since the contract itself performs no write and
+      // instead redirects to `poimen skill add`/`poimen skill remove`.
+      const skillPortable = plan.find((item) => item.path === `.agents/skills/${prefix}-add-skill/SKILL.md`);
+      expect(skillPortable?.desiredContent).toContain(`$${prefix}-add-skill`);
+      expect(skillPortable?.desiredContent).not.toContain(`$${prefix}-add-skill [--scope global|project] <request>`);
+      expect(skillPortable?.desiredContent).toContain("Omitted `--scope` resolves to `global`");
+      expect(skillPortable?.desiredContent).toContain("poimen skill add");
+
       for (const id of ["add-skill", "add-guardrail"]) {
-        const portable = plan.find((item) => item.path === `.agents/skills/${prefix}-${id}/SKILL.md`);
-        expect(portable?.desiredContent).toContain(`$${prefix}-${id} [--scope global|project] <request>`);
-        expect(portable?.desiredContent).toContain("Omitted `--scope` resolves to `global`");
         const policy = plan.find((item) => item.path === `.agents/skills/${prefix}-${id}/agents/openai.yaml`);
         if (adapter === "codex") expect(policy?.desiredContent).toContain("allow_implicit_invocation: false");
         else expect(policy).toBeUndefined();

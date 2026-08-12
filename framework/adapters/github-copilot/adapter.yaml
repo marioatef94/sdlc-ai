@@ -37,6 +37,21 @@ mcp_discovery:
   known_limitations:
     - No reliable non-mutating output parser is implemented; discovery is reported unsupported.
 
+session:
+  rename_current_session: not-verified
+  mechanism: null
+  documentation_review:
+    official_sources:
+      - url: https://docs.github.com/en/copilot/concepts/agents/copilot-cli/about-copilot-cli
+        date_reviewed: "2026-08-12"
+    verified_claims: []
+    known_limitations:
+      - No official documentation reviewed describes a programmatic session-rename
+        mechanism reachable from a running GitHub Copilot CLI/agent skill invocation;
+        treated as unverified rather than a fabricated "supported" claim.
+      - No documented mechanism exists to read whether the current session already
+        carries a human-chosen name.
+
 skills:
   path: .agents/skills/<skill-name>/SKILL.md
   invocation: "/<skill-name>"
