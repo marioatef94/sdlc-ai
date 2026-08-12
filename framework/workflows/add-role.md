@@ -6,8 +6,8 @@ Deprecated as a promoted extension mechanism (decision D-051, "Governed core wit
 coding-agent delegation"). This workflow, its catalog entry, and any already-generated
 native launchers remain fully functional — nothing here is removed, and no existing
 project-owned role content is deleted. New adoptions should not be steered toward custom
-specialist roles: for ordinary specialist expertise, prefer `add-skill` (contextual by
-default) or the active coding agent's own reasoning/native subagents. Built-in lifecycle
+specialist roles: for ordinary specialist expertise, prefer `poimen skill add` (contextual
+by default) or the active coding agent's own reasoning/native subagents. Built-in lifecycle
 roles (`framework/roles/catalog.yaml`, `type: core`) are unaffected and remain mandatory.
 
 ## Purpose

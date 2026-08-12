@@ -1955,3 +1955,90 @@ provisioning decision logic — a rename failure can never affect task correctne
 `framework/adapters/antigravity-cli/adapter.yaml`,
 `framework/adapters/github-copilot/adapter.yaml`,
 `tests/lifecycle/session-naming.test.ts` (new).
+
+## D-060 — Custom skill management uses the Poimen CLI only
+
+```yaml
+id: D-060
+category: skills
+type: correction
+status: accepted
+date: 2026-08-12
+implementation_status: implemented
+```
+
+**Context:** D-058 established `poimen skill add|list|remove` as the sole authoritative
+implementation of custom-skill authoring, canonical storage, and native materialization,
+but explicitly retained the legacy `add-skill` maintenance workflow as "a valid,
+catalogued, explicitly human-invoked maintenance workflow contract for the agents that
+still render it as a native launcher" — i.e. `/poimen-add-skill` and `$poimen-add-skill`
+kept being catalogued and materialized as a redirect-only agent-native launcher
+alongside the real CLI. That left two promoted entry points for the same capability: a
+deterministic CLI and an agent-native hop whose only job was to tell the agent to run
+the CLI, with no independent value.
+
+**Decision:** `poimen skill add|list|remove` is the sole promoted custom-skill
+management surface. The legacy agent-native `add-skill` maintenance workflow is no
+longer materialized for new configurations and is no longer presented in public
+documentation.
+
+The normal skill-management path is:
+
+    human
+      -> poimen skill add
+      -> canonical Poimen skill
+      -> adapter-native custom skill materialization
+
+The installed custom skill itself may still be invoked through the active coding
+agent's native mechanism (e.g. `/jira-engineering-handoff`, `$jira-engineering-handoff`).
+
+This decision supersedes only the part of D-058 that retained `add-skill` as a
+catalogued native launcher. The following D-058 decisions remain unchanged:
+exactly two scopes (global/project); `POIMEN_HOME`; global canonical storage; project
+canonical storage; agent-neutral canonical format; all-or-nothing materialization; no
+coding-agent checklist in normal add UX; scope has no implicit default; global skill
+reconciliation.
+
+Existing legacy add-skill launcher files must never be deleted unless they are provably
+Poimen-managed (via `src/skills/materialize.ts`'s `<!-- poimen:skill id=... -->` marker
+or the generic `src/materialization/managed-sections.ts` markers) and their deletion is
+included in an approved reconciliation plan. No such files exist in this repository's
+own tree, so none were removed here.
+
+**Reasoning:** The agent-native `add-skill` launcher performed no independent work — its
+entire body directed the invoking human or agent to `poimen skill add`/`list`/`remove`.
+Keeping it catalogued added a second promoted surface, a second thing to document and
+test, and a redirect hop with no functional benefit over documenting the CLI directly.
+Removing it from the catalog and adapter materialization lists is the source-of-truth
+fix; the previously observed `/poimen-add-skill` generation was a direct, mechanical
+consequence of the catalog entry and per-adapter materialization declarations, not a
+separate bug.
+
+**Consequences:**
++ `framework/workflows/catalog.yaml` no longer declares an `add-skill` entry; adapter
+  materialization lists (Claude Code, Codex, Gemini CLI) no longer declare an
+  `add-skill` native launcher; renderer allow-lists no longer reference `add-skill`.
++ Generated public documentation (`docs/index.html`, `docs/data/poimen-docs.json`, after
+  running the docs pipeline) documents only `poimen skill add|list|remove` for
+  custom-skill management and no longer advertises `/poimen-add-skill`,
+  `$poimen-add-skill`, or `poimen add-skill` as supported.
++ `framework/workflows/add-skill.md` is retained (not deleted) as a `status: deprecated`
+  historical/reference contract, explicitly marked as no longer catalogued or
+  materialized, per the "don't delete historical evidence" rule.
++ `add-guardrail`, `add-role`, and `add-profile` are untouched: still catalogued, still
+  materialized, still documented as native launchers.
+- No CLI alias `poimen add-skill` existed before this change and none is introduced; the
+  correction is scoped entirely to the catalog/materialization/docs layer, not the CLI.
+- Any already-materialized `/poimen-add-skill` or `$poimen-add-skill` launcher files on a
+  user's machine from a prior Poimen version are not touched by this decision; they are
+  legacy residue that new setups will not regenerate, but which this decision does not
+  claim to have removed from any machine it did not inspect.
+
+**Affected sources:** `framework/workflows/catalog.yaml`,
+`framework/workflows/add-skill.md`, `framework/adapters/claude-code/adapter.yaml`,
+`framework/adapters/codex/adapter.yaml`, `framework/adapters/gemini-cli/adapter.yaml`,
+`src/rendering/claude-workflow-renderer.ts`, `scripts/docs-lib.mjs`,
+`scripts/validate-docs.mjs`, `framework/onboarding/terminology.md`,
+`framework/workflows/add-role.md`, `framework/templates/project-skills-catalog.yaml`,
+`framework/architecture/source-audit.md`, `tests/config/config.test.ts`,
+`tests/workflows/maintenance-authoring.test.ts`, `tests/docs/docs-generation.test.ts`.

@@ -46,7 +46,7 @@ export function renderClaudeSkill(ctx: FrameworkContext, ns: NamespaceContext, s
         ? ['argument-hint: "[<request> | --from-file <path> | --resume <goal-id>] [--dry-run] [--risk low|medium|high|critical]"']
       : workflowId === "approve"
         ? ['argument-hint: "--task <task-id>"']
-      : ["add-skill", "add-guardrail", "add-role", "add-profile"].includes(workflowId)
+      : ["add-guardrail", "add-role", "add-profile"].includes(workflowId)
         ? [`argument-hint: "${MAINTENANCE_ARGUMENT_HINT}"`]
       : catalogEntry.kind === "delivery"
         ? ['argument-hint: "[--resume | --cancel]"']

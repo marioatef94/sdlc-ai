@@ -235,17 +235,6 @@ generated_files:
     verification:
       - 'frontmatter: disable-model-invocation: true'
       - semantics match the neutral workflow contract
-  - path: .claude/skills/{{commands.skill_prefix}}-add-skill/SKILL.md
-    owner: adapter
-    renderer: .poimen/adapters/claude-code/rendering/workflow-rendering.md
-    source_contract: .poimen/workflows/add-skill.md
-    create_strategy: create
-    reconcile_strategy: replace-managed-content
-    conflict_strategy: report-conflict
-    removal_strategy: remove-owned-file
-    verification:
-      - 'frontmatter: disable-model-invocation: true'
-      - preserves manual-only project-maintenance semantics
   - path: .claude/skills/{{commands.skill_prefix}}-add-guardrail/SKILL.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/workflow-rendering.md

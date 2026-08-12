@@ -94,7 +94,7 @@ if (!overview.includes('class="supported-agents-link" href="#supported-agents">V
 if ((html.match(/id="why-poimen"/g) ?? []).length !== 1 || (whyPoimen.match(/class="why-poimen-card"/g) ?? []).length !== 6) throw new Error("Why Poimen must contain exactly six technical cards.");
 if (!whyPoimen.includes("always-loaded context small") || !whyPoimen.includes("loads phase, path, topic, task, integration, or worker context only when required")) throw new Error("Why Poimen context-loading language is incomplete.");
 if (overview.includes("Explore commands") || overview.includes("Create skills and guardrails") || overview.includes("Generated directories") || html.includes('class="feature-cta"')) throw new Error("Removed Overview promotion remains rendered.");
-if (current.searchIndex.some((entry) => (entry.type === "Guardrail" || ["add-skill", "add-guardrail"].includes(entry.title?.replace(/^Workflow contract:\s*/i, ""))) && entry.location !== "#skills-guardrails")) throw new Error("Skill/guardrail search destinations are stale.");
+if (current.searchIndex.some((entry) => (entry.type === "Guardrail" || entry.title?.replace(/^Workflow contract:\s*/i, "") === "add-guardrail") && entry.location !== "#skills-guardrails")) throw new Error("Skill/guardrail search destinations are stale.");
 if (/\$ poimen repo list|id="knowledge-review"|id="adapters"|id="status-vocabulary"|id="glossary"/i.test(html)) throw new Error("Removed documentation UI remains rendered.");
 if (current.searchIndex.some((entry) => entry.type === "Provider")) throw new Error("Provider cards remain in the search index.");
 if ([...html.matchAll(/<(?:button|a)[^>]*class="[^"]*icon-only[^"]*"[^>]*>/gi)].some((match) => !/aria-label="[^"]+"/i.test(match[0]))) {

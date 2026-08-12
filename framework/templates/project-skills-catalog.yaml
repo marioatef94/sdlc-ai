@@ -1,6 +1,6 @@
-# Tracked project-skill catalog template. The add-skill maintenance workflow
-# materializes this under {{paths.project}}/skills/catalog.yaml on first approved
-# project-scope skill authoring. Contract paths are relative to this directory.
+# Tracked project-skill catalog template. `poimen skill add` materializes this
+# under {{paths.project}}/skills/catalog.yaml on first approved project-scope
+# skill authoring. Contract paths are relative to this directory.
 catalog_version: 1
 
 skills: {}

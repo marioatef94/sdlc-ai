@@ -155,9 +155,7 @@ describe("poimen config", () => {
     expect(worker).not.toContain("mcp__");
     const readonlyWorker = fs.readFileSync(path.join(r, ".claude/agents/core/readiness-validator.md"), "utf8");
     expect(readonlyWorker).toContain("tools: Read, Grep, Glob\n");
-    const addSkill = fs.readFileSync(path.join(r, ".claude/skills/poimen-add-skill/SKILL.md"), "utf8");
-    expect(addSkill).toContain("Poimen project maintenance (add-skill)");
-    expect(addSkill).toContain("disable-model-invocation: true");
+    expect(fs.existsSync(path.join(r, ".claude/skills/poimen-add-skill/SKILL.md"))).toBe(false);
     const addGuardrail = fs.readFileSync(path.join(r, ".claude/skills/poimen-add-guardrail/SKILL.md"), "utf8");
     expect(addGuardrail).toContain("Poimen project maintenance (add-guardrail)");
     expect(addGuardrail).toContain("workflows/add-guardrail.md");
@@ -196,14 +194,14 @@ describe("poimen config", () => {
       ".agents/skills/poimen-plan/agents/openai.yaml",
       ".agents/skills/poimen-tasks/SKILL.md",
       ".agents/skills/poimen-tasks/agents/openai.yaml",
-      ".agents/skills/poimen-add-skill/SKILL.md",
-      ".agents/skills/poimen-add-skill/agents/openai.yaml",
       ".agents/skills/poimen-add-guardrail/SKILL.md",
       ".agents/skills/poimen-add-guardrail/agents/openai.yaml",
       ".codex/agents/context-validator.toml",
     ]) {
       expect(fs.existsSync(path.join(r, p)), p).toBe(true);
     }
+    expect(fs.existsSync(path.join(r, ".agents/skills/poimen-add-skill/SKILL.md"))).toBe(false);
+    expect(fs.existsSync(path.join(r, ".agents/skills/poimen-add-skill/agents/openai.yaml"))).toBe(false);
     expect(fs.existsSync(path.join(r, ".claude"))).toBe(false);
     expect(fs.existsSync(path.join(r, "CLAUDE.md"))).toBe(false);
     expect(fs.existsSync(path.join(r, ".gemini"))).toBe(false);
@@ -228,9 +226,6 @@ describe("poimen config", () => {
     expect(init).toContain("<poimen-init> --help");
     const policy = parseYaml(fs.readFileSync(path.join(r, ".agents/skills/poimen-plan/agents/openai.yaml"), "utf8"));
     expect(policy.policy.allow_implicit_invocation).toBe(false);
-    const maintenance = fs.readFileSync(path.join(r, ".agents/skills/poimen-add-skill/SKILL.md"), "utf8");
-    expect(maintenance).toContain("Poimen project maintenance (add-skill)");
-    expect(maintenance).toContain("Do not infer or begin another workflow automatically.");
     const maintenancePolicy = parseYaml(fs.readFileSync(path.join(r, ".agents/skills/poimen-add-guardrail/agents/openai.yaml"), "utf8"));
     expect(maintenancePolicy.policy.allow_implicit_invocation).toBe(false);
     const worker = fs.readFileSync(path.join(r, ".codex/agents/context-validator.toml"), "utf8");
@@ -249,13 +244,13 @@ describe("poimen config", () => {
       "GEMINI.md",
       ".gemini/settings.json",
       ".gemini/commands/poimen-plan.toml",
-      ".gemini/commands/poimen-add-skill.toml",
       ".gemini/commands/poimen-add-guardrail.toml",
       ".gemini/agents/context-validator.md",
       ".agents/skills/poimen-plan/SKILL.md",
     ]) {
       expect(fs.existsSync(path.join(r, p)), p).toBe(true);
     }
+    expect(fs.existsSync(path.join(r, ".gemini/commands/poimen-add-skill.toml"))).toBe(false);
     expect(fs.existsSync(path.join(r, ".claude"))).toBe(false);
     expect(fs.existsSync(path.join(r, "CLAUDE.md"))).toBe(false);
     expect(fs.existsSync(path.join(r, ".codex"))).toBe(false);
@@ -269,9 +264,6 @@ describe("poimen config", () => {
     const initCommand = fs.readFileSync(path.join(r, ".gemini/commands/poimen-init.toml"), "utf8");
     expect(initCommand).toContain("{{args}}");
     expect(initCommand).toContain("show the skill usage and stop before analysis");
-    const addSkillCmd = fs.readFileSync(path.join(r, ".gemini/commands/poimen-add-skill.toml"), "utf8");
-    expect(addSkillCmd).toContain(".agents/skills/poimen-add-skill/SKILL.md");
-    expect(addSkillCmd).toContain(".poimen/workflows/add-skill.md");
     const root = fs.readFileSync(path.join(r, "GEMINI.md"), "utf8");
     expect(root).toContain("@AGENTS.md");
     const settings = JSON.parse(fs.readFileSync(path.join(r, ".gemini/settings.json"), "utf8"));
@@ -331,17 +323,17 @@ describe("poimen config", () => {
       ".codex/config.toml",
       "GEMINI.md",
       ".gemini/commands/poimen-plan.toml",
-      ".gemini/commands/poimen-add-skill.toml",
       ".agents/mcp_config.json",
       ".github/copilot-instructions.md",
       ".agents/skills/poimen-plan/SKILL.md",
-      ".agents/skills/poimen-add-skill/SKILL.md",
       ".agents/skills/poimen-add-guardrail/SKILL.md",
     ]) {
       expect(fs.existsSync(path.join(r, p)), p).toBe(true);
     }
 
     expect(fs.existsSync(path.join(r, ".gemini/skills"))).toBe(false);
+    expect(fs.existsSync(path.join(r, ".gemini/commands/poimen-add-skill.toml"))).toBe(false);
+    expect(fs.existsSync(path.join(r, ".agents/skills/poimen-add-skill/SKILL.md"))).toBe(false);
     const sharedSkills = fs.readdirSync(path.join(r, ".agents/skills")).filter((name) => name === "poimen-plan");
     expect(sharedSkills).toEqual(["poimen-plan"]);
     const project = parseYaml(fs.readFileSync(path.join(r, ".poimen-project/project.yaml"), "utf8"));

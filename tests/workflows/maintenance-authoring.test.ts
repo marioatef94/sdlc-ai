@@ -8,7 +8,7 @@ import { parseMaintenanceArguments } from "../../src/workflows/maintenance-scope
 
 const ctx = loadFramework();
 const dirs: string[] = [];
-const contract = (id: "add-skill" | "add-guardrail") => ctx.readText(`workflows/${id}.md`);
+const contract = (id: "add-guardrail") => ctx.readText(`workflows/${id}.md`);
 
 afterEach(() => {
   while (dirs.length) cleanup(dirs.pop()!);
@@ -23,15 +23,27 @@ function planned(adapter: string, namespace = "poimen") {
 describe("scope-aware maintenance authoring", () => {
   it("keeps canonical human-invoked maintenance workflows without an add-guard alias", () => {
     const catalog = parseYaml(ctx.readText("workflows/catalog.yaml")) as any;
-    for (const id of ["add-skill", "add-guardrail"]) {
+    for (const id of ["add-guardrail"] as const) {
       expect(catalog.workflows[id].kind).toBe("maintenance");
       expect(catalog.workflows[id].contract).toBe(`.poimen/workflows/${id}.md`);
-      expect(contract(id as "add-skill" | "add-guardrail")).toContain("Explicitly human-invoked only");
-      expect(contract(id as "add-skill" | "add-guardrail")).toContain("never starts another workflow");
-      expect(contract(id as "add-skill" | "add-guardrail")).toContain("Core Guardrail Kernel");
+      expect(contract(id)).toContain("Explicitly human-invoked only");
+      expect(contract(id)).toContain("never starts another workflow");
+      expect(contract(id)).toContain("Core Guardrail Kernel");
     }
     expect(catalog.workflows["add-guard"]).toBeUndefined();
     expect(ctx.readText("workflows/catalog.yaml")).not.toMatch(/\badd-guard:\s*$/m);
+  });
+
+  it("no longer catalogues add-skill as an active maintenance workflow (D-060)", () => {
+    const catalog = parseYaml(ctx.readText("workflows/catalog.yaml")) as any;
+    expect(catalog.workflows["add-skill"]).toBeUndefined();
+  });
+
+  it("retains framework/workflows/add-skill.md only as a deprecated historical contract", () => {
+    const text = ctx.readText("workflows/add-skill.md");
+    expect(text).toContain("status: deprecated");
+    expect(text).toContain("Superseded by decision D-059");
+    expect(text).toContain("poimen skill add|list|remove");
   });
 
   it("parses omitted, explicit global, and explicit project scope deterministically", () => {
@@ -51,7 +63,7 @@ describe("scope-aware maintenance authoring", () => {
   });
 
   it("defines exact mutation-plan ordering, selectable default-Yes approval, and honest evidence", () => {
-    for (const id of ["add-skill", "add-guardrail"] as const) {
+    for (const id of ["add-guardrail"] as const) {
       const text = contract(id);
       const ordered = [
         "Parse the human request", "Parse and validate `--scope`", "Resolve an omitted scope to `global`",
@@ -65,18 +77,6 @@ describe("scope-aware maintenance authoring", () => {
       expect(text).toContain("never require a free-text yes/no response");
       expect(text).toContain("Never silently fall back");
     }
-  });
-
-  it("routes global and project skills to non-overlapping owners via the poimen skill CLI", () => {
-    const text = contract("add-skill");
-    expect(text).toContain("`<POIMEN_HOME>/skills/<skill-id>/skill.yaml`");
-    expect(text).toContain("`.<namespace>-project/skills/<skill-id>/`");
-    expect(text).toContain("collisions with built-in workflow IDs");
-    expect(text).toContain("Registered external repositories are read-only references");
-    expect(text).toContain("Global scope never writes local");
-    expect(text).toContain("poimen skill add");
-    expect(text).toContain("POIMEN_HOME");
-    expect(text).not.toContain("framework source checkout");
   });
 
   it("routes global and project guardrails with distinct IDs and restrictive precedence", () => {
@@ -93,11 +93,12 @@ describe("scope-aware maintenance authoring", () => {
   it.each(["poimen", "acme"])("materializes protected namespace-aware maintenance surfaces for %s", (namespace) => {
     const prefix = namespace;
     const claude = planned("claude-code", namespace);
-    for (const id of ["add-skill", "add-guardrail"]) {
+    for (const id of ["add-guardrail"]) {
       const entry = claude.find((item) => item.path === `.claude/skills/${prefix}-${id}/SKILL.md`);
       expect(entry?.desiredContent).toContain('argument-hint: "[--scope global|project] <request>"');
       expect(entry?.desiredContent).toContain("disable-model-invocation: true");
     }
+    expect(claude.some((item) => item.path === `.claude/skills/${prefix}-add-skill/SKILL.md`)).toBe(false);
 
     for (const adapter of ["codex", "gemini-cli", "antigravity-cli", "github-copilot"]) {
       const plan = planned(adapter, namespace);
@@ -105,24 +106,19 @@ describe("scope-aware maintenance authoring", () => {
       const guardrailPortable = plan.find((item) => item.path === `.agents/skills/${prefix}-add-guardrail/SKILL.md`);
       expect(guardrailPortable?.desiredContent).toContain(`$${prefix}-add-guardrail [--scope global|project] <request>`);
       expect(guardrailPortable?.desiredContent).toContain("Omitted `--scope` resolves to `global`");
-      // add-skill is superseded by the `poimen skill` CLI: its portable launcher is now a bare
-      // invocation (no --scope argument hint), since the contract itself performs no write and
-      // instead redirects to `poimen skill add`/`poimen skill remove`.
-      const skillPortable = plan.find((item) => item.path === `.agents/skills/${prefix}-add-skill/SKILL.md`);
-      expect(skillPortable?.desiredContent).toContain(`$${prefix}-add-skill`);
-      expect(skillPortable?.desiredContent).not.toContain(`$${prefix}-add-skill [--scope global|project] <request>`);
-      expect(skillPortable?.desiredContent).toContain("Omitted `--scope` resolves to `global`");
-      expect(skillPortable?.desiredContent).toContain("poimen skill add");
+      // add-skill is retired (D-060): the CLI (`poimen skill add|list|remove`) is the sole
+      // custom-skill management surface, so no native launcher is materialized for it.
+      expect(plan.some((item) => item.path === `.agents/skills/${prefix}-add-skill/SKILL.md`)).toBe(false);
 
-      for (const id of ["add-skill", "add-guardrail"]) {
-        const policy = plan.find((item) => item.path === `.agents/skills/${prefix}-${id}/agents/openai.yaml`);
-        if (adapter === "codex") expect(policy?.desiredContent).toContain("allow_implicit_invocation: false");
-        else expect(policy).toBeUndefined();
-      }
+      const guardrailPolicy = plan.find((item) => item.path === `.agents/skills/${prefix}-add-guardrail/agents/openai.yaml`);
+      if (adapter === "codex") expect(guardrailPolicy?.desiredContent).toContain("allow_implicit_invocation: false");
+      else expect(guardrailPolicy).toBeUndefined();
+      expect(plan.some((item) => item.path === `.agents/skills/${prefix}-add-skill/agents/openai.yaml`)).toBe(false);
+
       if (adapter === "gemini-cli") {
-        const command = plan.find((item) => item.path === `.gemini/commands/${prefix}-add-skill.toml`);
-        expect(command?.desiredContent).toContain("Treat {{args}} as the human-supplied arguments");
-        expect(command?.desiredContent).toContain(`.agents/skills/${prefix}-add-skill/SKILL.md`);
+        expect(plan.some((item) => item.path === `.gemini/commands/${prefix}-add-skill.toml`)).toBe(false);
+        const guardrailCommand = plan.find((item) => item.path === `.gemini/commands/${prefix}-add-guardrail.toml`);
+        expect(guardrailCommand?.desiredContent).toContain(`.agents/skills/${prefix}-add-guardrail/SKILL.md`);
       } else {
         expect(plan.some((item) => item.path.startsWith(".gemini/commands/"))).toBe(false);
       }
@@ -130,7 +126,7 @@ describe("scope-aware maintenance authoring", () => {
   });
 
   it("keeps generated project paths out of runtime/local ownership and preserves the executable name", () => {
-    for (const id of ["add-skill", "add-guardrail"] as const) {
+    for (const id of ["add-guardrail"] as const) {
       const text = contract(id);
       expect(text).toContain("user-home");
       expect(text).toContain("dependency cache");

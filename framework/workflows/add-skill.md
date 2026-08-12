@@ -2,13 +2,27 @@
 scope: framework
 workflow: add-skill
 kind: maintenance
-status: draft
+status: deprecated
 owner_role: engineering-governance-owner
-version: 0.3.0
+version: 0.4.0
 load: skill
 ---
 
-# Workflow contract: add-skill
+# Workflow contract: add-skill (superseded)
+
+Superseded by decision D-059: custom-skill management is CLI-only. This workflow is
+no longer present in `framework/workflows/catalog.yaml`, is no longer catalogued for
+any adapter, and is no longer materialized into any native launcher
+(`/poimen-add-skill`, `$poimen-add-skill`, or equivalent) for newly configured
+projects. It is retained only as a historical/reference contract; do not reintroduce
+it into the catalog or any adapter's materialization list.
+
+The authoritative custom-skill management surface is the `poimen skill` CLI command
+group (`poimen skill add|list|remove`), documented in `README.md` and the generated
+public documentation. Everything below describes the retired agent-native redirect
+contract and is preserved for historical reference only.
+
+---
 
 Neutral source contract for human-reviewed, scope-aware custom-skill authoring. It
 never performs a filesystem write itself: it directs the invoking human or agent to

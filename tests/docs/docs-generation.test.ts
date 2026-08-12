@@ -411,7 +411,6 @@ describe("generated documentation", () => {
     expect(content).toContain("Catalog declarations document intent; they do not prove technical enforcement");
     expect(content).toContain('data-namespace-path="-project/skills"');
     expect(content).toContain('data-namespace-path="-project/guardrails.md"');
-    expect(content).toContain('data-namespace-command="add-skill"');
     expect(content).toContain('data-namespace-command="add-guardrail"');
     expect(content).toContain("/poimen-add-guardrail --scope project");
     expect(content).not.toContain("/poimen-add-guard ");
@@ -420,9 +419,19 @@ describe("generated documentation", () => {
     expect(content).toContain("poimen skill remove");
     expect(content).toContain("neither is a silent default");
     expect(content).toContain("POIMEN_HOME");
-    for (const item of data.searchIndex.filter((entry: any) => entry.type === "Guardrail" || ["add-skill", "add-guardrail"].includes(entry.title.replace(/^Workflow contract:\s*/i, "")))) {
+    for (const item of data.searchIndex.filter((entry: any) => entry.type === "Guardrail" || entry.title.replace(/^Workflow contract:\s*/i, "") === "add-guardrail")) {
       expect(item.location).toBe("#skills-guardrails");
     }
+  });
+
+  it("does not advertise the retired /poimen-add-skill agent workflow as supported (D-060)", () => {
+    const data = buildDocsData(root);
+    const html = renderDocsHtml(data);
+    expect(html).not.toContain("/poimen-add-skill");
+    expect(html).not.toContain("$poimen-add-skill");
+    expect(html).not.toContain('data-namespace-command="add-skill"');
+    expect(data.workflows.some((w: any) => w.id === "add-skill")).toBe(false);
+    expect(data.searchIndex.some((entry: any) => entry.id === "Workflow:add-skill")).toBe(false);
   });
 
   it("ships exact clipboard, state-boundary, agent-table, responsive, and contrast contracts", () => {

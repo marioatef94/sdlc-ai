@@ -65,14 +65,14 @@ Per-change delivery lifecycle (repeatable per software change):
   poimen implement - poimen test - poimen review
 
 Project maintenance (human-invoked framework upkeep):
-  poimen add-skill - poimen add-guardrail
+  poimen skill add - poimen add-guardrail
 ```
 
 | Neutral operation | Claude | OpenAI Codex | Gemini CLI | Antigravity CLI | GitHub Copilot |
 |---|---|---|---|---|---|
 | `poimen config` | `/{{commands.skill_prefix}}-config` | `${{commands.skill_prefix}}-config` | `/{{commands.skill_prefix}}-config` | shared skill guidance | shared skill guidance |
 | Native init | `/{{commands.skill_prefix}}-init` | `${{commands.skill_prefix}}-init` | `/{{commands.skill_prefix}}-init` | shared skill guidance | shared skill guidance |
-| `poimen add-skill` | `/{{commands.skill_prefix}}-add-skill` | `${{commands.skill_prefix}}-add-skill` | `/{{commands.skill_prefix}}-add-skill` | shared skill guidance | shared skill guidance |
+| `poimen skill add` | `poimen skill add` (CLI, no native launcher) | `poimen skill add` (CLI, no native launcher) | `poimen skill add` (CLI, no native launcher) | `poimen skill add` (CLI, no native launcher) | `poimen skill add` (CLI, no native launcher) |
 | `poimen add-guardrail` | `/{{commands.skill_prefix}}-add-guardrail` | `${{commands.skill_prefix}}-add-guardrail` | `/{{commands.skill_prefix}}-add-guardrail` | shared skill guidance | shared skill guidance |
 | `poimen requirements` | `/{{commands.skill_prefix}}-requirements` | `${{commands.skill_prefix}}-requirements` | `/{{commands.skill_prefix}}-requirements` | shared skill guidance | shared skill guidance |
 | `poimen analysis` | `/{{commands.skill_prefix}}-analysis` | `${{commands.skill_prefix}}-analysis` | `/{{commands.skill_prefix}}-analysis` | shared skill guidance | shared skill guidance |

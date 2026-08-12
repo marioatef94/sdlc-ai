@@ -121,13 +121,6 @@ workflows:
     claude_invocation: "/{{commands.skill_prefix}}-approve"
     codex_invocation: "${{commands.skill_prefix}}-approve"
 
-  add-skill:
-    kind: maintenance
-    contract: .poimen/workflows/add-skill.md
-    neutral_command: "poimen add-skill"
-    claude_invocation: "/{{commands.skill_prefix}}-add-skill"
-    codex_invocation: "${{commands.skill_prefix}}-add-skill"
-
   add-guardrail:
     kind: maintenance
     contract: .poimen/workflows/add-guardrail.md
