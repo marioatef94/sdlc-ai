@@ -18,4 +18,4 @@ This directory contains the minimal raster asset set used by the generated docum
 
 ## Source and licensing
 
-These files are curated exports supplied by the project owner. Editable vector source files are not included. The repository currently has no root `LICENSE` file, so a software license and any separate trademark policy should be added before public distribution. Inclusion of a brand mark does not by itself grant trademark rights.
+These files are curated exports supplied by the project owner. Editable vector source files are not included. The repository's root `LICENSE` file (MIT) covers the software; it does not by itself grant trademark rights, and a separate trademark policy should be added before public distribution if one is needed.

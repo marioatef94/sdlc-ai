@@ -303,7 +303,7 @@ Successful setup output:
 ✓ Poimen setup completed
 
 Workspace     third-party-vendors
-Control repo  konovo-sdlc
+Control repo  example-control-repo
 AI agents     Claude Code, OpenAI Codex
 Repos         2 registered, 2 locally available
 
@@ -333,8 +333,8 @@ With no arguments, show current state as a dashboard, not an edit wizard:
 ```text
 Poimen configuration
 
-WORKSPACE ID           ROLE           CONTROL REPO     STATUS
-third-party-vendors    Control        konovo-sdlc      Valid
+WORKSPACE ID           ROLE           CONTROL REPO          STATUS
+third-party-vendors    Control        example-control-repo  Valid
 
 AI CODING AGENT    ENABLED    AVAILABILITY    VERIFICATION
 Claude Code        Yes        Available       Verified
@@ -408,13 +408,13 @@ File-level detail groups by ownership boundary:
 Tracked changes
 
 ACTION    SCOPE       PATH                                  REASON
-CREATE    Workspace   .konovo-project/workspace.yaml        Workspace configuration
-UPDATE    Framework   .konovo/adapters/catalog.yaml         Enable selected adapters
+CREATE    Workspace   .example-project/workspace.yaml       Workspace configuration
+UPDATE    Framework   .example/adapters/catalog.yaml        Enable selected adapters
 
 Local-only changes
 
 ACTION    SCOPE       PATH                                  REASON
-CREATE    Local       .konovo-local/config.yaml             Local bindings
+CREATE    Local       .example-local/config.yaml            Local bindings
 ```
 
 Allowed actions: `CREATE`, `UPDATE`, `REMOVE`, `UNCHANGED`, `BLOCKED`

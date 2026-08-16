@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vitest";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { execFileSync } from "node:child_process";
+import { loadFramework } from "../src/config/framework-loader.js";
+
+const repoRoot = path.resolve(import.meta.dirname, "..");
+
+describe("open-source readiness", () => {
+  it("keeps package metadata publish-ready", () => {
+    const manifest = JSON.parse(fs.readFileSync(path.join(repoRoot, "package.json"), "utf8"));
+    expect(manifest.name).toBe("poimen");
+    expect(manifest.license).toBe("MIT");
+    expect(manifest.engines.node).toBe(">=22");
+  });
+
+  it("contains no residual client-specific naming outside build output", () => {
+    let matches: string[] = [];
+    try {
+      const output = execFileSync("git", ["grep", "-il", "konovo"], {
+        cwd: repoRoot,
+        encoding: "utf8",
+      });
+      matches = output.split("\n").filter(Boolean);
+    } catch (error: any) {
+      if (error.status !== 1) throw error;
+    }
+    expect(matches).toEqual([]);
+  });
+
+  it("README documents every catalogued adapter ID", () => {
+    const readme = fs.readFileSync(path.join(repoRoot, "README.md"), "utf8");
+    const adapterIds = Object.keys(loadFramework().adapterCatalog);
+    expect(adapterIds).toHaveLength(5);
+    for (const id of adapterIds) {
+      expect(readme).toContain(id);
+    }
+  });
+});

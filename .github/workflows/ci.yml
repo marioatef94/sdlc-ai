@@ -36,5 +36,8 @@ jobs:
       - name: Test packed package
         run: npm run test:package
 
+      - name: Docs build
+        run: npm run docs:build
+
       - name: Check diff whitespace
         run: git diff --check

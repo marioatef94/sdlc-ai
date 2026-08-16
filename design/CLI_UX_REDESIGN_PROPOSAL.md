@@ -80,7 +80,7 @@ FACT (from `docs/03-08_PRODUCT_POSITIONING.md`, `docs/04-09_DECISION_LOG.md`, `R
 - Three state boundaries (D-005, materialized as namespace-derived dirs): framework
   runtime contracts (`.{ns}/`), committed project state (`.{ns}-project/`), gitignored
   machine-local state (`.{ns}-local/`). Credentials are never stored (PG-007, D-012).
-- `Konovo` is the legacy internal codename (D-002); `poimen` is the engine identity. The
+- `poimen` is the engine identity and the default namespace (D-002). The
   **namespace** is the user-selected framework brand: it renames generated directories,
   skill prefixes (`/acme-init`), and managed markers, while the executable stays `poimen`
   (FACT, `src/framework/namespace.ts`).

@@ -194,7 +194,7 @@ scope tests; D-013; this append-only audit entry.
 | Post-implementation tests | EXECUTED-PASS | `npm test`, 11 files and 131 tests passed; 0 failed/skipped. |
 | Post-implementation package smoke | EXECUTED-PASS | Offline installed-package smoke passed; dry-run made zero writes. |
 | Diff whitespace check | EXECUTED-PASS | `git diff --check`, exit 0. |
-| Disposable multi-repo pilot | EXECUTED-PASS | Configured namespace `konovo`; registered two Git sources; list/inspect/init/repeat/unavailable/remove exercised. Source README SHA-256 values and Git status were unchanged; zero Poimen-owned entries appeared in either source; knowledge existed only in the control repo. |
+| Disposable multi-repo pilot | EXECUTED-PASS | Configured namespace `acme`; registered two Git sources; list/inspect/init/repeat/unavailable/remove exercised. Source README SHA-256 values and Git status were unchanged; zero Poimen-owned entries appeared in either source; knowledge existed only in the control repo. |
 
 ### Evidence limits and remaining limitations
 
@@ -900,7 +900,7 @@ the policy-defined member `knowledge/` root.
 |---|---|
 | Existing knowledge-validation coverage | `tests/knowledge/validator.test.ts` covered the deterministic layout, metadata, reference, conflict, revision, human output, JSON output, and unconfigured-repository rules. |
 | Target-resolution coverage | The knowledge tests exercised current-directory discovery only. `tests/context/resolver.test.ts` covered shared workspace routing, but not the knowledge CLI target-selection path. |
-| Fixture topology | Knowledge CLI fixtures colocated `.konovo/manifest.yaml`, `.konovo-project/`, and knowledge in one repository. The context fixture used sibling Git repositories but incorrectly put member knowledge under `.atlas-project/knowledge/`. |
+| Fixture topology | Knowledge CLI fixtures colocated `.acme/manifest.yaml`, `.acme-project/`, and knowledge in one repository. The context fixture used sibling Git repositories but incorrectly put member knowledge under `.atlas-project/knowledge/`. |
 | Registry and binding lookup | The knowledge CLI tests bypassed registry/binding lookup entirely. Context tests exercised it only through the context resolver. |
 | End-to-end sibling workspace | No real CLI fixture had a configured control repository beside a member containing only `knowledge/`. |
 | Packaged CLI | Package smoke checked version, help, framework presence, and config dry-run, but never ran `knowledge validate`. |
@@ -1193,7 +1193,7 @@ executed code.
 | AI-identity `decided_by` is rejected for both approve and abandon | IMPLEMENTED | `isAiIdentity` checked against `AI_IDENTITY_SENTINELS` before eligibility is even evaluated; `applyApprove`/`applyAbandon` both throw `CliError`; tested with `"Claude"`, `"gpt-5-agent"`, `"poimen-agent"`, `"codex"`. |
 | Auto-mode and manual-mode closure semantics are identical | IMPLEMENTED | `checkApproveEligibility` never reads `execution_mode`/`auto_run` at all; a dedicated test asserts an otherwise-identical manual-mode and auto-mode manifest produce the same eligibility result. |
 | Cross-adapter rendering (Claude/Codex/Gemini/GitHub Copilot/Antigravity) | IMPLEMENTED | `tests/workflows/approve-rendering.test.ts` "materializes approve for every enabled adapter through the same generic catalog mechanism" iterates all five adapters via `planAdapterFiles`, asserting each produces a generated `<namespace>-approve` entry with action `CREATE`, mirroring `refresh-knowledge`'s equivalent test. |
-| Customized namespace (`konovo`) works | IMPLEMENTED | Same rendering test builds `buildNamespaceContext("konovo")` and asserts `Codex: $konovo-approve`, `name = "konovo-approve"`, and the neutral contract renders with no unresolved `{{` tokens. |
+| Customized namespace (`acme`) works | IMPLEMENTED | Same rendering test builds `buildNamespaceContext("acme")` and asserts `Codex: $acme-approve`, `name = "acme-approve"`, and the neutral contract renders with no unresolved `{{` tokens. |
 | Requirements unblocked after approval and after abandonment; still blocked for an active task | IMPLEMENTED | `isTaskTerminal` tested directly on the manifests returned by `applyApprove`/`applyAbandon` (both `true`) and on a genuinely active manifest (`false`), including the case where `disposition` is entirely absent from the manifest (treated as non-terminal, not an error). |
 
 ### Executed validation
