@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "../test-api.js";
 import { parse as parseYaml } from "yaml";
 import { cleanup, makeRepo } from "../helpers.js";
 import { loadAdapterDescriptor, loadFramework } from "../../src/config/framework-loader.js";

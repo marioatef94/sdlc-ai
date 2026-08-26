@@ -1,6 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { describe, it, expect, afterAll } from "vitest";
+import { describe, it, expect, afterAll } from "../test-api.js";
 import { parse as parseYaml } from "yaml";
 import { makeFrameworkFixture, cleanup, FRAMEWORK_SRC } from "../helpers.js";
 import { createFrameworkAssetContext } from "../../src/framework/asset-context.js";

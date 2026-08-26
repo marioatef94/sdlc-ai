@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, mock } from "../test-api.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -23,7 +23,7 @@ function makeDeps(overrides: Parameters<typeof baseMakeDeps>[0] = {}) {
   return baseMakeDeps({ probeVersion: (command) => ({ ok: true, output: `${command} 1.2.3` }), ...overrides });
 }
 afterEach(() => {
-  vi.restoreAllMocks();
+  mock.restoreAll();
   while (dirs.length) cleanup(dirs.pop()!);
 });
 
@@ -252,7 +252,7 @@ describe("workspace-aware setup registration", () => {
 
     const beforeProject = project(root);
     const beforeLocal = local(root);
-    const confirm = vi.fn(async () => true);
+    const confirm = mock.fn(async () => true);
     const config = makeDeps({ confirm });
     const input: RepoRegistrationInput = {
       path: source,
@@ -342,7 +342,7 @@ describe("workspace-aware setup registration", () => {
     );
     const selections = ["reference-only", "target-repo"] as const;
     let selection = 0;
-    const confirmRoutingOnly = vi.fn(async () => false);
+    const confirmRoutingOnly = mock.fn(async () => false);
     const config = makeDeps({ confirm: async () => true });
     const input: RepoRegistrationInput = {
       path: source, id: "placement-source", displayName: "Placement Source",
@@ -507,7 +507,7 @@ describe("workspace-aware setup registration", () => {
 
   it("apply failure is not reported as completion and skips post-validation", async () => {
     const root = controlRepo(); const t = makeDeps();
-    const postValidate = vi.fn<SetupServices["postValidateConfiguration"]>();
+    const postValidate = mock.fn<SetupServices["postValidateConfiguration"]>();
     const implementationError = new Error("staged apply failed");
 
     await expect(runSetupCommand(

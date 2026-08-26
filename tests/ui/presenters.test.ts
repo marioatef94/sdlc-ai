@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "../test-api.js";
 import { renderCancelled } from "../../src/ui/presenters/cancel.js";
 import { renderError, renderNotConfigured } from "../../src/ui/presenters/error.js";
 import { checkboxInstructions, count } from "../../src/ui/prompt-theme.js";

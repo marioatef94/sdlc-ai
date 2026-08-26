@@ -1,4 +1,4 @@
-import { describe, expect, it, afterEach } from "vitest";
+import { describe, expect, it, afterEach } from "./test-api.js";
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -87,6 +87,23 @@ describe("cli surface", () => {
     const res = runCli(["--version"], os.tmpdir());
     expect(res.status).toBe(0);
     expect(res.stdout.trim()).toBe(PACKAGE_VERSION);
+  });
+
+  it("preserves equals-form, repeated options, positional validation, and paths containing spaces", () => {
+    const empty = fs.mkdtempSync(path.join(os.tmpdir(), "poimen cli space "));
+    dirs.push(empty);
+    const repeated = runCli(["config", "--agent=claude-code", "--agent", "codex", "--dry-run"], empty);
+    expect(repeated.status).toBe(0);
+    expect(repeated.stdout).toContain("Poimen configuration plan for");
+
+    const missing = runCli(["agent", "add"], empty);
+    expect(missing.status).toBe(1);
+    expect(missing.stderr).toContain("missing required argument 'agent-id'");
+
+    const spacedPath = runCli(["repo", "update", "service-a", "--path", path.join(empty, "repo with spaces"), "--dry-run"], empty);
+    expect(spacedPath.status).toBe(1);
+    expect(spacedPath.stderr).not.toContain("too many arguments");
+    expect(spacedPath.stderr).not.toContain("unknown option");
   });
 
   it("keeps help, version, and non-TTY bare output wordmark-free", () => {

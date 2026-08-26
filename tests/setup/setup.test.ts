@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, mock } from "../test-api.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse as parseYaml } from "yaml";
@@ -270,7 +270,7 @@ describe("poimen setup", () => {
     const projectFile = path.join(root, ".poimen-project/project.yaml");
     fs.writeFileSync(projectFile, fs.readFileSync(projectFile, "utf8").replace("\n  role: root\n", "\n"));
     const before = snapshot(root); const t = makeDeps();
-    const prepareConfiguration = vi.fn<SetupServices["prepareConfiguration"]>();
+    const prepareConfiguration = mock.fn<SetupServices["prepareConfiguration"]>();
     const setupServices: SetupServices = {
       prepareConfiguration,
       validateConfiguration: validatePreparedConfiguration,

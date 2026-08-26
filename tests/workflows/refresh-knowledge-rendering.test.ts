@@ -1,4 +1,4 @@
-import { describe, expect, it, afterEach } from "vitest";
+import { describe, expect, it, afterEach } from "../test-api.js";
 import { parse as parseYaml } from "yaml";
 import { loadFramework, loadAdapterDescriptor } from "../../src/config/framework-loader.js";
 import { buildNamespaceContext } from "../../src/framework/namespace.js";

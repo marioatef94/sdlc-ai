@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { Command } from "commander";
+import { PoimenCommand } from "./cli-routing.js";
 import { runConfigCommand } from "./commands/config-command.js";
 import { runSetupCommand } from "./commands/setup-command.js";
 import { CliError, type Deps } from "./types/index.js";
@@ -72,7 +72,7 @@ const deps: Deps = {
   },
 };
 
-const program = new Command();
+const program = new PoimenCommand();
 program
   .name("poimen")
   .description("Configure Poimen workspaces, AI coding agents, and repos.")

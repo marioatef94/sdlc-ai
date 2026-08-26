@@ -1,12 +1,22 @@
-import { Ajv2020, type ValidateFunction } from "ajv/dist/2020.js";
-import * as formatsModule from "ajv-formats";
+import { createRequire } from "node:module";
 import { FrameworkContext, ValidationFailure } from "../types/index.js";
 
-// ajv-formats ships CJS (exports.default = plugin); unwrap for NodeNext ESM interop.
-type FormatsPlugin = (ajv: Ajv2020) => unknown;
-const formatsNs = formatsModule as unknown as { default: FormatsPlugin | { default: FormatsPlugin } };
-const addFormats: FormatsPlugin =
-  typeof formatsNs.default === "function" ? formatsNs.default : formatsNs.default.default;
+interface StandaloneError {
+  instancePath?: string;
+  message?: string;
+}
+
+interface StandaloneValidator {
+  (doc: unknown): boolean;
+  errors?: StandaloneError[] | null;
+}
+
+const require = createRequire(import.meta.url);
+const compiledValidators = require("./standalone-validators.cjs") as Record<string, StandaloneValidator>;
+
+function validatorExportName(schemaName: string): string {
+  return schemaName.replace(/[^A-Za-z0-9_$]/g, "_");
+}
 
 /**
  * Layer 2 (JSON Schema, Draft 2020-12) of .poimen/validation/README.md.
@@ -14,19 +24,20 @@ const addFormats: FormatsPlugin =
  * semantic-validator.ts.
  */
 export class SchemaValidator {
-  private readonly ajv: Ajv2020;
+  private readonly availableSchemas: Set<string>;
 
   constructor(ctx: FrameworkContext) {
-    this.ajv = new Ajv2020({ allErrors: true, strict: false });
-    addFormats(this.ajv);
-    for (const [name, schema] of Object.entries(ctx.schemas)) {
-      this.ajv.addSchema(schema, name);
-    }
+    this.availableSchemas = new Set(Object.keys(ctx.schemas));
+  }
+
+  private getValidator(schemaName: string): StandaloneValidator | undefined {
+    if (!this.availableSchemas.has(schemaName)) return undefined;
+    return compiledValidators[validatorExportName(schemaName)];
   }
 
   /** Validate a document against a framework schema; throws ValidationFailure. */
   assertValid(schemaName: string, doc: unknown, context: string): void {
-    const validate: ValidateFunction | undefined = this.ajv.getSchema(schemaName);
+    const validate = this.getValidator(schemaName);
     if (!validate) throw new ValidationFailure([`schema not found: ${schemaName}`], context);
     if (!validate(doc)) {
       const problems = (validate.errors ?? []).map((e) => `${e.instancePath || "/"} ${e.message ?? "invalid"}`);
@@ -35,7 +46,7 @@ export class SchemaValidator {
   }
 
   isValid(schemaName: string, doc: unknown): boolean {
-    const validate = this.ajv.getSchema(schemaName);
+    const validate = this.getValidator(schemaName);
     return !!validate && !!validate(doc);
   }
 }

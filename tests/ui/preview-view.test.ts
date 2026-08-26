@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "../test-api.js";
 import type { Plan, PlanEntry } from "../../src/types/index.js";
 import { buildNamespaceContext } from "../../src/framework/namespace.js";
 import { previewTotals, renderPreviewWithDisclosure } from "../../src/ui/views/preview.js";

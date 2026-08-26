@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "../test-api.js";
 import { presentAgentStatus } from "../../src/ui/agent-status.js";
 
 describe("setup agent status", () => {

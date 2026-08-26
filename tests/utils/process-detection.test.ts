@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "../test-api.js";
 import type { spawnSync } from "node:child_process";
 import {
   createVersionProbe,

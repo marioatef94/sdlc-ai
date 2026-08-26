@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "../test-api.js";
 import * as fs from "node:fs"; import * as path from "node:path"; import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { cleanup, makeDeps, makeRepo, snapshot, snapshotsEqual } from "../helpers.js";
 import { runConfigCommand } from "../../src/commands/config-command.js";

@@ -13,13 +13,17 @@ const packageVersion = manifest.version;
 const temporaryRoots = [];
 let tarballPath;
 
-function run(command, args, options = {}) {
-  const result = spawnSync(command, args, {
+function execute(command, args, options = {}) {
+  return spawnSync(command, args, {
     cwd: options.cwd ?? repoRoot,
     encoding: "utf8",
     shell: false,
     env: { ...process.env, ...options.env },
   });
+}
+
+function run(command, args, options = {}) {
+  const result = execute(command, args, options);
   if (result.status !== 0) {
     throw new Error(
       `${command} ${args.join(" ")} failed (${result.status})\n${result.stdout ?? ""}${result.stderr ?? ""}`,
@@ -32,6 +36,12 @@ function runInstalledBinary(binary, args, options = {}) {
   if (process.platform !== "win32") return run(binary, args, options);
   const commandInterpreter = process.env.ComSpec ?? "cmd.exe";
   return run(commandInterpreter, ["/d", "/s", "/c", "call", binary, ...args], options);
+}
+
+function executeInstalledBinary(binary, args, options = {}) {
+  if (process.platform !== "win32") return execute(binary, args, options);
+  const commandInterpreter = process.env.ComSpec ?? "cmd.exe";
+  return execute(commandInterpreter, ["/d", "/s", "/c", "call", binary, ...args], options);
 }
 
 function snapshot(root) {
@@ -92,11 +102,20 @@ try {
   if (!knowledgeHelp.includes("--repository-id <registered-repository-id>")) {
     throw new Error("Installed knowledge validate help is missing --repository-id");
   }
+  for (const invalid of [["unknown-command"], ["config", "--unknown-option"]]) {
+    const result = executeInstalledBinary(binary, invalid, { cwd: installRoot });
+    if (result.status === 0) throw new Error(`Installed CLI unexpectedly accepted: ${invalid.join(" ")}`);
+  }
 
   const before = snapshot(targetRoot);
   const dryRun = run(process.execPath, [binaryEntrypoint, "config", "--agent", "claude-code", "--dry-run"], { cwd: targetRoot });
   const after = snapshot(targetRoot);
   if (JSON.stringify(after) !== JSON.stringify(before)) throw new Error("config --dry-run modified the target repo");
+  runInstalledBinary(binary, ["config", "--agent=claude-code", "--repo-id", "package-smoke", "--yes"], { cwd: targetRoot });
+  const configValidation = JSON.parse(runInstalledBinary(binary, ["config", "validate", "--json"], { cwd: targetRoot }));
+  if (configValidation.status !== "valid") {
+    throw new Error(`Installed package schema validation failed: ${JSON.stringify(configValidation)}`);
+  }
   const installedFramework = path.join(installRoot, "node_modules", packageName, "framework");
   if (!fs.existsSync(installedFramework)) throw new Error("Installed package has no framework directory");
   const installedInit = fs.readFileSync(path.join(installedFramework, "workflows", "init.md"), "utf8");

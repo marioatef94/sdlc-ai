@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "../test-api.js";
 import { loadFramework } from "../../src/config/framework-loader.js";
 import { SchemaValidator } from "../../src/validation/schema-validator.js";
 import {

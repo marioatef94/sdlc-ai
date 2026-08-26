@@ -6,13 +6,17 @@ import { poimenPromptTheme, question } from "./prompt-theme.js";
  * Callers must check Deps.isInteractive() first and fail safely when no
  * terminal is attached — approval is never assumed outside an active prompt.
  */
-export function yesNoPrompt(message: string): Promise<boolean> {
-  return confirm({
+type ConfirmPrompt = typeof confirm;
+
+export function createYesNoPrompt(confirmPrompt: ConfirmPrompt = confirm): (message: string) => Promise<boolean> {
+  return (message) => confirmPrompt({
     message: question(message.replace(/\s*\[[yY]\/[nN]\]\s*$/, "")),
     default: false,
     theme: poimenPromptTheme,
   });
 }
+
+export const yesNoPrompt = createYesNoPrompt();
 
 async function confirmInteractive(message: string): Promise<boolean> {
   return yesNoPrompt(message);

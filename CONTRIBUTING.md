@@ -58,7 +58,8 @@ node dist/cli.js --help
 - `docs/` — generated static documentation site (`index.html`, `data/`, `assets/`) —
   edit the authoritative sources under `framework/`/`scripts/`, then regenerate
 - `scripts/` — build/docs generation and validation, packaging smoke test
-- `tests/` — Vitest suites, organized to mirror `src/`
+- `tests/` — `node:test` suites, organized to mirror `src/`; TypeScript test
+  sources are compiled into the ignored `.test-dist/` directory before execution
 - `design/` — historical design/UX proposals; append-only, not a live spec
 
 ## Branch Naming
@@ -107,7 +108,22 @@ check — that is the actual current CI enforcement, no more.
 
 CLI behavior is covered under `tests/cli.test.ts` and the command-specific suites under
 `tests/config/`, `tests/setup/`, `tests/knowledge/`, etc. Run `npm test` for the full
-suite, or target a file with `npx vitest run <path>`.
+suite, or target one or more files with `npm test -- <path>`.
+
+## Dependency Policy
+
+Runtime dependencies require a clear justification. Prefer stable Node.js built-ins
+when they satisfy the requirement without materially reducing correctness,
+portability, security, maintainability, or user experience. Third-party packages
+remain appropriate when implementing a standard internally would increase those
+risks; Poimen does not pursue zero dependencies as a goal.
+
+Evaluate runtime and development dependencies separately. Before adding either,
+check its license, maintenance activity, security history, transitive dependency
+footprint, Node compatibility, package size, and whether Node core already solves the
+problem. Consider transitive dependency count and security posture as part of every
+direct-dependency decision. Dependency overrides are an exceptional containment tool,
+not the default way to hide a vulnerable dependency chain.
 
 ## Testing Adapter Changes
 

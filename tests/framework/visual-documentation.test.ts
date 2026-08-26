@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "../test-api.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { loadFramework } from "../../src/config/framework-loader.js";

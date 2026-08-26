@@ -2098,3 +2098,54 @@ codename returns no hits outside build output after this pass (enforced going fo
 `.github/workflows/ci.yml`, `design/CLI_DESIGN_SYSTEM.md`,
 `design/CLI_UX_REDESIGN_PROPOSAL.md`, `framework/architecture/source-audit.md`,
 `docs/assets/brand/README.md`, `package-lock.json`.
+
+## D-062 — Minimize third-party runtime dependencies
+
+```yaml
+id: D-062
+category: dependencies
+type: foundational
+status: accepted
+date: 2026-08-26
+implementation_status: implemented
+```
+
+**Context:** Poimen's runtime and test toolchain included packages whose transitive
+trees contained known vulnerabilities. Pinning or overriding those transitive packages
+would not address whether their direct parents were still necessary.
+
+**Decision:** Poimen prefers stable Node.js standard-library functionality when it
+satisfies requirements without materially reducing correctness, portability, security,
+maintainability, or user experience. Poimen does not pursue zero dependencies as a goal
+by itself.
+
+Current direction:
+
+- Replace Commander with Node built-in argument parsing.
+- Replace Vitest with `node:test` where behavioral parity is achievable.
+- Keep YAML as a justified runtime dependency.
+- Move Ajv to build-time through standalone validators where equivalence is proven.
+- Remove `ajv-formats` if current schemas do not need it; otherwise keep it build-time.
+- Keep `@inquirer/prompts` until replacing it can preserve Poimen's terminal UX.
+
+**Reasoning:** This reduces supply-chain risk, transitive vulnerabilities, install
+footprint, and maintenance burden without replacing mature standards with custom
+implementations. The current schemas use `date`, `date-time`, and `uri`, so
+`ajv-formats` remains a development dependency and its official validation functions
+are embedded into deterministic standalone output at build time.
+
+**Consequences:**
+
++ Runtime installation requires only `@inquirer/prompts` and `yaml`.
++ CLI routing uses `node:util.parseArgs`; tests execute with `node:test` and
+  `node:assert/strict`; JSON Schema Draft 2020-12 validation uses generated standalone
+  validators at runtime.
++ Ajv and `ajv-formats` remain available during development to reproducibly generate
+  validators and prove compiled/runtime equivalence.
+- Poimen owns a deliberately limited command router and a small native-test assertion
+  adapter, which must stay scoped to Poimen's actual grammar and assertion needs.
+
+**Affected sources:** `package.json`, `package-lock.json`, `src/cli.ts`,
+`src/cli-routing.ts`, `src/validation/schema-validator.ts`,
+`scripts/generate-validators.mjs`, `scripts/prepare-build.mjs`,
+`scripts/build-tests.mjs`, `scripts/run-tests.mjs`, `tests/`, `CONTRIBUTING.md`.

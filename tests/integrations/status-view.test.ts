@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "../test-api.js";
 import { deriveIntegrationStatus } from "../../src/integrations/status-view.js";
 import { computeBindingFingerprint } from "../../src/integrations/binding-resolver.js";
 import type { FrameworkContext } from "../../src/types/index.js";

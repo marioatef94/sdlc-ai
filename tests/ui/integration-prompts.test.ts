@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "../test-api.js";
 import {
   CATALOG_PAGE_SIZE,
   OTHER_CHOICE_VALUE,

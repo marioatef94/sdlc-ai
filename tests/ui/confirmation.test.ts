@@ -1,18 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, mock } from "../test-api.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const { confirmMock } = vi.hoisted(() => ({
-  confirmMock: vi.fn(async () => true),
-}));
+import { createYesNoPrompt } from "../../src/ui/confirmation.js";
 
-vi.mock("@inquirer/prompts", () => ({ confirm: confirmMock }));
-
-import { interactiveConfirm, yesNoPrompt } from "../../src/ui/confirmation.js";
+const confirmMock = mock.fn(async () => true);
+const yesNoPrompt = createYesNoPrompt(confirmMock);
 
 describe("CLI yes/no confirmations", () => {
-  beforeEach(() => confirmMock.mockClear());
+  beforeEach(() => confirmMock.mock.resetCalls());
 
   it("uses No as the default for explicit mutation approval", async () => {
     await yesNoPrompt("Apply these changes");
@@ -24,8 +21,8 @@ describe("CLI yes/no confirmations", () => {
   });
 
   it("normalizes legacy and current inline hints through the shared prompt", async () => {
-    await interactiveConfirm("Apply this setup? [y/N]");
-    await interactiveConfirm("Save these changes? [Y/n]");
+    await yesNoPrompt("Apply this setup? [y/N]");
+    await yesNoPrompt("Save these changes? [Y/n]");
 
     expect(confirmMock).toHaveBeenNthCalledWith(1, expect.objectContaining({ message: "Apply this setup?" }));
     expect(confirmMock).toHaveBeenNthCalledWith(2, expect.objectContaining({ message: "Save these changes?" }));

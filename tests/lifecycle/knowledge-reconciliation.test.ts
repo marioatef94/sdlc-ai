@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "../test-api.js";
 import { validateKnowledgeReconciliation } from "../../src/lifecycle/knowledge-reconciliation.js";
 
 const architectureDocument = ".poimen-project/knowledge/architecture/payments.md";
