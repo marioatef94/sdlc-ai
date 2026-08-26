@@ -55,11 +55,30 @@ capabilities:
         capabilities: [source-control, issue-tracker]
         provider_contract: .poimen/integrations/issue-tracker/providers/gitlab.md
         supported_transports: [cli, mcp, api]
+        supported_bindings:
+          claude-code: [mcp]
+          codex: [mcp]
+          gemini-cli: [mcp]
+        provenance:
+          publisher: GitLab
+          type: first-party
+          official_source: https://docs.gitlab.com/user/model_context_protocol/mcp_server/
+          last_verified_at: "2026-08-26"
+        maturity: Beta
       - id: azure-devops
         display_name: Azure Boards
         capabilities: [issue-tracker]
         provider_contract: .poimen/integrations/issue-tracker/providers/azure-devops.md
         supported_transports: [cli, mcp, api]
+        supported_bindings:
+          claude-code: [mcp]
+          codex: [mcp]
+        provenance:
+          publisher: Microsoft
+          type: first-party
+          official_source: https://learn.microsoft.com/en-us/azure/devops/mcp-server/mcp-server-overview
+          last_verified_at: "2026-08-26"
+        maturity: GA
 
   source-control:
     id: source-control
@@ -100,6 +119,16 @@ capabilities:
         capabilities: [source-control, issue-tracker]
         provider_contract: .poimen/integrations/source-control/providers/gitlab.md
         supported_transports: [cli, mcp, api]
+        supported_bindings:
+          claude-code: [mcp]
+          codex: [mcp]
+          gemini-cli: [mcp]
+        provenance:
+          publisher: GitLab
+          type: first-party
+          official_source: https://docs.gitlab.com/user/model_context_protocol/mcp_server/
+          last_verified_at: "2026-08-26"
+        maturity: Beta
 
   cloud:
     id: cloud

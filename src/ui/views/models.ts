@@ -38,7 +38,8 @@ export function renderModelsTable(ctx: FrameworkContext, project: any, local: an
   const rows = modelRows(ctx, project, local);
   if (rows.every((row) => row.status === "Not configured")) {
     out("No model mappings configured.");
-    out("Map models:  poimen model set <agent-id> <capability> <model>");
+    out("Optional: map capability profiles to models with:  poimen model set");
+    out("Coding agent = execution/tool environment; model = reasoning engine used by that agent.");
     return;
   }
   emitDataTable(rows, [

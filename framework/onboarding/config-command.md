@@ -18,13 +18,17 @@ without writing and supports deterministic `--json` output. Focused top-level `a
 `repo`, `integration`, `model`, and `profile` groups own post-setup changes. Existing beta
 flags remain compatibility aliases routed through the same underlying services.
 
+`poimen status` is the read-only orientation command. Setup completion and the config
+dashboard reuse its state-derived readiness summary instead of maintaining separate
+next-step rules.
+
 Edits use the same safe journey and normal binary confirmation defaults to Yes:
 
 ```text
 collect -> validate -> review -> confirm -> apply -> validate
 ```
 
-From a workspace control repo, `poimen config --manage-repos` opens the interactive
+From a workspace control repo, `poimen repo add` opens the focused interactive
 repo-registration journey. It collects repo ID, display name, local Git path, repo type,
 knowledge-placement policy, and enabled state. It rejects duplicate IDs, duplicate or
 inaccessible paths, and unsupported values before showing the standard repo and
@@ -34,14 +38,14 @@ registry or machine-local binding is written.
 Repo management appends to the existing configuration. It does not replace existing
 registrations. The focused repository group is the primary public surface.
 
-`poimen config --integration` remains a backward-compatible route to intent-first
+`poimen config --integration` remains a backward-compatible, unpromoted route to intent-first
 integration management. `poimen integration list|add|enable|disable|remove|status` is the preferred
 surface. Catalog listing and status read stored declarative intent/readiness only and
 never execute native MCP discovery. Native configuration, authentication, discovery,
 verification, and diagnostics belong to the invoked AI coding agent.
 
 `poimen repo list` is a read-only workspace-control command. `poimen repo add` and
-`poimen config --manage-repos` invoke the same registration implementation.
+The unpromoted compatibility alias `poimen config --manage-repos` invokes the same registration implementation.
 
 Integration actions are deliberately separate:
 
@@ -67,6 +71,11 @@ write nothing. Success is printed only after persisted validation passes.
 
 Multiple agents may be enabled. Availability and verification are machine facts. No
 agent-selection precedence exists.
+
+An AI coding agent is the installed tool that hosts Poimen workflows. A model is an
+optional machine-local capability mapping used by that agent. `poimen model set` with no
+arguments opens the focused interactive mapping journey; fully specified arguments remain
+available for scripting. Missing mappings do not block native workflow execution.
 
 Config never scans source, generates semantic knowledge, starts a lifecycle phase, stores
 credentials, or invokes an AI coding agent. On successful changes it renders only

@@ -23,6 +23,7 @@ invoked through Poimen's generated native workflows.
 - [✅ Prerequisites](#-prerequisites)
 - [📦 Installation](#-installation)
 - [⚙️ Setup](#️-setup)
+- [🧭 After Setup](#-after-setup)
 - [🤖 Supported AI Coding Agents](#-supported-ai-coding-agents)
 - [🔄 Engineering Lifecycle](#-engineering-lifecycle)
 - [🧠 Project Knowledge & Context](#-project-knowledge--context)
@@ -172,13 +173,21 @@ and confirms one consolidated mutation plan before writing anything.
 - store credentials, or authenticate/install/configure native MCP servers
 - start a lifecycle phase automatically
 
-Setup completion immediately shows the native init command for each selected agent. Run
-that command **inside the named AI coding agent**, not in the operating-system shell.
+Setup completion uses the same readiness model as `poimen status` and shows native Init
+choices for usable selected agents. Choose one command and run it **inside the named AI
+coding agent**, not in the operating-system shell.
 
 ### Configure Poimen deeply
 
-These are **terminal commands**. `config` is the read-only dashboard; `config validate`
-checks persisted state without changing it.
+These are **terminal commands**. The command hierarchy is deliberately simple:
+
+```text
+poimen setup             First-time configuration
+poimen status            Readiness, blockers, current task, and exactly what to do next
+poimen config            Read-only whole-system configuration dashboard
+poimen config validate   Deterministic persisted-configuration validation
+poimen <resource> ...    Focused management for one resource
+```
 
 ```bash
 poimen repo list
@@ -189,6 +198,61 @@ poimen integration status [integration-id]
 poimen model list|set|remove
 poimen profile list|recommend|enable|disable
 poimen skill add|list|remove
+poimen knowledge status|validate|refresh
+```
+
+If you are unsure what to do next, run `poimen status`. Optional model mappings,
+profiles, skills, context-strategy changes, and integrations that the next workflow does
+not require stay outside the critical path.
+
+## 🧭 After Setup
+
+Run this read-only orientation command from the configured repository or workspace control
+repo:
+
+```text
+TERMINAL
+poimen status
+```
+
+It separates required blockers from optional customization, reports repository knowledge
+and any persisted active task, and derives the next action without starting it.
+
+An **AI coding agent** is the local execution/tool environment—Claude Code, Codex, or
+Gemini CLI—in which native Poimen workflows run. A **model** is the reasoning engine used
+by that environment. Poimen remains model-agnostic: optional machine-local mappings connect
+capability profiles such as `deep-reasoning` to concrete model IDs. One agent may have
+several mappings, and no mapping is required for Init.
+
+Repository Init runs **once per repository**, not once per enabled agent. If status shows
+several native Init commands, choose one agent and run one command—not all of them.
+Integration behavior is different: tracked project intent is shared, while native MCP
+configuration, authentication, and readiness are machine-local and per agent. A built-in
+catalog definition is not a selected, installed, authenticated, connected, or verified
+integration. Integrations are optional before Init unless its actual scope needs one.
+
+From a workspace control repo, status lists every real repository ID, local binding, and
+knowledge state. With no repos it recommends `poimen repo add`; with a missing binding it
+recommends `poimen repo update <repo-id> --path <path>`. Init is shown only for a concrete
+repo whose binding is ready.
+
+Knowledge may be absent, bounded/partial, draft, approved, stale, conflicted, or invalid.
+Draft and partial knowledge remain visibly unapproved but do not automatically block
+Requirements. Approved knowledge is ready; other states receive a specific review or
+repair recommendation.
+
+Execution mode belongs only to a delivery task created at Requirements. Manual is
+recommended for a first task and stops after each phase. Auto is explicitly selected at
+Requirements, continues only eligible phases under the existing pause policy, and always
+stops for final human review:
+
+```text
+CLAUDE CODE   /poimen-requirements "<request>"
+              /poimen-requirements --mode auto "<request>"
+CODEX         $poimen-requirements "<request>"
+              $poimen-requirements --mode auto "<request>"
+GEMINI CLI    /poimen-requirements "<request>"
+              /poimen-requirements --mode auto "<request>"
 ```
 
 ## 🤖 Supported AI Coding Agents

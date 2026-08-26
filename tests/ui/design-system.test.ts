@@ -121,6 +121,7 @@ describe("CLI design system", () => {
     expect(output).toContain("OpenAI Codex");
     expect(output).toContain("Manage");
     expect(output).toContain("poimen model ...");
-    expect(output).toContain("Poimen does not start this step automatically.");
+    expect(output).toContain("Readiness and next action");
+    expect(output).toContain("Unsure later? Run: poimen status");
   });
 });

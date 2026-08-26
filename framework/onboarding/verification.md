@@ -156,6 +156,10 @@ needs (`required-by-current-phase`).
 
 ## Agent adapter verification
 
+`poimen agent verify` checks the local adapter-defined CLI command and version contract.
+It does not prove that a generated native workflow was invoked successfully. A native
+pilot is separate executed evidence and must be reported separately.
+
 | Check | PASS condition |
 |---|---|
 | Descriptor | `.poimen/adapters/<id>/adapter.yaml` exists and lists generated files |
@@ -200,6 +204,12 @@ workflow owns native configuration, authentication, discovery, verification, and
 diagnostics, and may write only sanitized non-secret readiness. `verified` requires
 evidence from an executed agent-native check; unsupported checks remain pending or
 unsupported with accurate instructions.
+
+Native integration readiness is per agent. With multiple enabled agents, configuration,
+authentication, discovery, and verification are completed independently in each agent
+that is allowed to use the integration. An integration definition in the catalog proves
+only that Poimen knows its declarative contract; it never proves installation,
+connection, authentication, availability, or verification.
 
 ## Lifecycle preflight (lightweight)
 

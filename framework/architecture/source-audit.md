@@ -1285,3 +1285,77 @@ executed code.
 - A fully interactive native init approval/write/decision cycle remains unverified because
   `codex exec` cannot collect the mandatory human choice and the other installed runtime
   was unauthenticated. No native runtime was labeled fully verified.
+
+---
+
+## Audit 2026-08-26 - post-setup readiness and orientation (D-064)
+
+### Facts discovered
+
+- Setup completion, the config dashboard, and `renderNextStep` maintained overlapping
+  next-action logic. Workspace handoff could render a generic `<repo-id>`, while missing
+  optional model mappings and agent-native integration readiness appeared alongside
+  required configuration without a universal orientation command.
+- Persisted knowledge uses `draft`, `approved`, `stale`, and `conflicted`; absence,
+  bounded/partial coverage, invalidity, and unavailability are derived runtime states.
+  Task mode, phase, auto pause reason, and disposition already live in the task manifest.
+- The catalog contained nine draft capability definitions and fourteen unique providers.
+  It already stated that definition does not imply selection, connection, authentication,
+  availability, or verification.
+- Current first-party documentation identifies GitLab MCP as Beta with explicit Claude
+  Code, Codex, and Gemini CLI paths. Microsoft documents Azure DevOps remote MCP as GA,
+  while Claude Code and Codex currently require its local route because they cannot use
+  the remote Entra authentication flow.
+
+### Implemented and inspected
+
+- `poimen status` is read-only and uses one resolver shared with setup completion and the
+  config dashboard. It separates blockers from optional items and reports per-agent native
+  integrations, repository knowledge, active task state, and one next action.
+- Workspace readiness handles zero/disabled repos, missing or unavailable bindings,
+  reference-only placement, and multiple repos. Init uses real registered IDs; standalone
+  uses `--here`; enabled agents are alternatives and Init runs once per repository.
+- Knowledge routing distinguishes absent, partial, draft, approved, stale, conflicted,
+  invalid, and unavailable states without changing persisted schemas. Draft/partial state
+  exposes approval and Requirements-with-warning; approved state offers Manual before Auto.
+- `poimen model set` with no positionals opens the focused interactive journey. Fully
+  specified scripting records pending evidence; explicit local attestation records passed
+  evidence without claiming automation.
+- CLI help, README, generated docs, runtime onboarding, and D-064 now share the
+  setup/status/config/resource hierarchy and agent/model/integration terminology.
+- GitLab records now carry first-party provenance, Beta maturity, and MCP bindings for the
+  three beta agents. Azure DevOps carries first-party provenance, GA maturity, and local MCP
+  bindings for Claude Code and Codex. Other entries stayed unchanged without precise new
+  behavior evidence.
+
+### Executed validation
+
+| Check | Result | Evidence |
+|---|---|---|
+| `npm ci` | EXECUTED-PASS | 42 packages installed; zero vulnerabilities. |
+| `npm run build` | EXECUTED-PASS | TypeScript emitted without diagnostics. |
+| Focused readiness/setup/docs/integration tests | EXECUTED-PASS | Readiness, workspace completion, CLI design, docs, provider merging, and integration compatibility passed. |
+| `npm test` | EXECUTED-PASS | 649/649 tests passed across 96 suites after catalog updates. |
+| `npm run test:package` | EXECUTED-PASS | Offline install, workspace-member validation, and isolated dry-run passed. |
+| `npm run docs:build` | EXECUTED-PASS | Generated 38 commands, 17 workflows, 5 adapters, and 14 providers; validation passed. |
+| Built CLI inspection | EXECUTED-PASS | Root help, unconfigured/configured status, and model-set help were inspected. |
+| Native Codex post-setup pilot | EXECUTED-PARTIAL | Codex CLI 0.145.0 loaded `$poimen-init --here --scan full`, resolved target and optional readiness, and stopped at the first human gate with no semantic analysis or knowledge writes. Raw final output is in `C:\\Users\\Work\\AppData\\Local\\Temp\\poimen-d064-391daf87a9ea4c2eb999c90c40fbe035\\native-last-message.txt`. |
+| Claude/Gemini probes | INSPECTED / UNAVAILABLE | Claude Code 2.1.210 was installed; a second native pilot was unnecessary. Gemini CLI was not installed. |
+
+### External source review
+
+| Area | Result | Evidence |
+|---|---|---|
+| GitLab MCP | INSPECTED | First-party GitLab docs: Beta, HTTP/stdio, and explicit Claude Code, Codex, and Gemini CLI guidance. |
+| Azure DevOps MCP | INSPECTED | Microsoft Learn: GA remote status and current local-server requirement for Claude Code and Codex. |
+| GitHub, Atlassian, AWS, Figma | INSPECTED | Current first-party MCP docs confirmed the general support model; no extra binding claim was added without a precise contract change. |
+| Remaining providers | INSPECTED | Local catalog structure, contracts, transports, bindings, provenance, and maturity were reviewed. `unverified` remained unchanged without native evidence. |
+
+### Unavailable / deferred
+
+- The non-interactive Codex pilot could not render its structured-choice UI and used the
+  documented numbered fallback. Git metadata was unavailable because Git rejected the
+  disposable repository's sandbox ownership; no global `safe.directory` was changed.
+- No provider account was authenticated and no MCP transport was marked connected,
+  available, or verified. Catalog metadata remains separate from per-agent readiness.
+- No commit, push, publish, merge, deployment, or credential write was performed.

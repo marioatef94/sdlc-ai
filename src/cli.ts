@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { PoimenCommand } from "./cli-routing.js";
-import { runConfigCommand } from "./commands/config-command.js";
+import { runConfigCommand, runFocusedModelManagement } from "./commands/config-command.js";
 import { runSetupCommand } from "./commands/setup-command.js";
 import { CliError, type Deps } from "./types/index.js";
 import { discoverNamespace } from "./framework/namespace-discovery.js";
@@ -37,6 +37,7 @@ import {
 import { runKnowledgeValidateCommand } from "./commands/knowledge-command.js";
 import { runKnowledgeRefreshCommand } from "./commands/knowledge-refresh-command.js";
 import { runKnowledgeStatusCommand } from "./commands/knowledge-status-command.js";
+import { runStatusCommand } from "./commands/status-command.js";
 import { runContextResolveCommand } from "./commands/context-command.js";
 import { runApproveCommand } from "./commands/approve-command.js";
 import { runSkillAddCommand, runSkillListCommand, runSkillRemoveCommand } from "./skills/skill-commands.js";
@@ -75,13 +76,21 @@ const deps: Deps = {
 const program = new PoimenCommand();
 program
   .name("poimen")
-  .description("Configure Poimen workspaces, AI coding agents, and repos.")
+  .description("Configure Poimen, check readiness, and manage focused resources.")
   .version(POIMEN_VERSION)
   .showHelpAfterError();
 
 program.addHelpText("after", `
+Command model:
+  poimen setup             First-time configuration
+  poimen status            Readiness and recommended next action
+  poimen config            Complete read-only configuration dashboard
+  poimen config validate   Deterministic persisted-state validation
+  poimen <resource> ...    Focused repo, agent, integration, model, profile, skill, or knowledge management
+
 Examples:
   poimen setup
+  poimen status
   poimen config
   poimen config validate
   poimen agent add claude-code
@@ -89,7 +98,7 @@ Examples:
 
 program
   .command("setup")
-  .description("Configure Poimen, a workspace, AI coding agents, and repos")
+  .description("First-time Poimen configuration for the current repository")
   .option("--dry-run", "preview the complete setup without writing", false)
   .action(async (opts: { dryRun: boolean }) => {
     process.exitCode = await runSetupCommand(
@@ -97,7 +106,11 @@ program
     );
   });
 
-const repo = program.command("repo").description("Manage workspace repo registrations");
+program.command("status")
+  .description("Show readiness, blockers, optional items, current task, and the next action without writing")
+  .action(() => { process.exitCode = runStatusCommand(process.cwd(), deps); });
+
+const repo = program.command("repo").description("Manage workspace repository registrations and local bindings");
 repo.command("list")
   .description("List every registered workspace repo")
   .action(() => { process.exitCode = runRepoListCommand(process.cwd(), deps); });
@@ -133,9 +146,9 @@ agent.command("list").description("List catalog and enabled coding agents").acti
 agent.command("add").description("Enable and materialize a coding agent").argument("<agent-id>").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed change", false).action(async (id, opts) => { process.exitCode = await runConfigCommand(process.cwd(), { agent: [id], manageRepos: false, integration: false, manageModels: false, dryRun: opts.dryRun, yes: opts.yes }, deps); });
 agent.command("remove").description("Remove Poimen's agent selection; preserve native user configuration").argument("<agent-id>").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed removal", false).action(async (id, opts) => { process.exitCode = await runAgentRemoveCommand(process.cwd(), id, opts, deps); });
 agent.command("status").description("Show specification, materialization, availability, and verification state").argument("[agent-id]").action((id) => { process.exitCode = runAgentStatusCommand(process.cwd(), id, deps); });
-agent.command("verify").description("Run adapter-defined local runtime verification").argument("[agent-id]").option("--dry-run", "preview the readiness write", false).option("--yes", "approve the reviewed readiness write", false).action(async (id, opts) => { process.exitCode = await runAgentVerifyCommand(process.cwd(), id, opts, deps); });
+agent.command("verify").description("Run an adapter-defined local CLI availability check (not an end-to-end product pilot)").argument("[agent-id]").option("--dry-run", "preview the readiness write", false).option("--yes", "approve the reviewed readiness write", false).action(async (id, opts) => { process.exitCode = await runAgentVerifyCommand(process.cwd(), id, opts, deps); });
 
-const integration = program.command("integration").description("Manage project integration intent");
+const integration = program.command("integration").description("Manage shared integration intent and agent-specific native readiness");
 integration.command("list")
   .description("List declarative catalog integrations and project selection")
   .option("--filter <query>", "filter by ID, name, purpose, or capability")
@@ -225,9 +238,20 @@ const config = program
   });
 config.command("validate").description("Validate persisted tracked and machine-local configuration without writing").option("--json", "emit deterministic machine-readable output", false).action((opts: { json: boolean }) => { process.exitCode = runConfigValidateCommand(process.cwd(), opts.json, deps); });
 
-const model = program.command("model").description("Manage machine-local model mappings");
+const model = program.command("model").description("Manage optional machine-local capability-to-model mappings (models are not coding agents)");
 model.command("list").description("List mappings and evidence state").action(() => { process.exitCode = runModelListCommand(process.cwd(), deps); });
-model.command("set").description("Set a machine-local capability mapping").argument("<agent-id>").argument("<capability>").argument("<model>").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed change", false).action(async (agentId, capability, modelId, opts) => { process.exitCode = await runModelSetCommand(process.cwd(), agentId, capability, modelId, opts, deps); });
+model.command("set").description("Interactively map a capability to a model, or set a pending mapping with all arguments").argument("[agent-id]").argument("[capability]").argument("[model]").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed change", false).addHelpText("after", `
+With no arguments, opens the focused interactive model-mapping journey and asks whether
+the exact mapping was locally verified. With all three arguments, records pending evidence;
+it never infers that a model is available.
+
+Coding agent = the native execution/tool environment. Model = its reasoning engine.
+Mappings are optional for Init; the coding agent may use native model selection.`).action(async (agentId: string | undefined, capability: string | undefined, modelId: string | undefined, opts) => {
+  const supplied = [agentId, capability, modelId].filter((value) => value !== undefined).length;
+  if (supplied === 0) { process.exitCode = await runFocusedModelManagement(process.cwd(), opts, deps); return; }
+  if (supplied !== 3) throw new CliError("Provide all three values—<agent-id> <capability> <model>—or omit all values for the interactive journey.");
+  process.exitCode = await runModelSetCommand(process.cwd(), agentId!, capability!, modelId!, opts, deps);
+});
 model.command("remove").description("Remove one or all machine-local mappings for an agent").argument("<agent-id>").argument("[capability]").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed removal", false).action(async (agentId, capability, opts) => { process.exitCode = await runModelRemoveCommand(process.cwd(), agentId, capability, opts, deps); });
 
 const profile = program.command("profile").description("Inspect and activate technology profiles");

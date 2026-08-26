@@ -2199,3 +2199,50 @@ release/beta-support scope.
 **Trade-offs:** The beta surface is narrower and native validation is more demanding.
 Deferred adapters remain a maintenance surface. Newcomer onboarding is simpler without
 removing advanced namespace, workspace, or adapter capabilities.
+
+## D-064 — Post-setup readiness and state-derived next actions
+
+```yaml
+id: D-064
+category: onboarding
+type: behavioral
+status: accepted
+date: 2026-08-26
+implementation_status: implemented
+```
+
+**Context:** Setup completion mixed Init, integrations, models, and management surfaces.
+Users could not reliably distinguish blockers from optional configuration; the read-only
+`poimen config` dashboard overlapped conceptually with focused resource commands;
+workspace next actions used generic targets; and coding-agent/model terminology was
+insufficiently clear.
+
+**Decision:**
+
+- Add read-only `poimen status` as the universal readiness and orientation command.
+- One deterministic resolver derives blockers, optional items, per-repository knowledge,
+  active task state, and the next action from persisted configuration and filesystem facts.
+  Setup completion and the config dashboard consume that same resolver.
+- `poimen config` owns the whole-system read-only view; `config validate` owns persisted
+  integrity checking; focused resource groups own resource mutation. Existing config
+  mutation flags remain compatibility aliases but are not promoted.
+- Init runs once per repository through any one usable enabled coding agent. Integrations
+  are separate: tracked intent is shared, while native setup and readiness are per agent
+  and machine-local. Optional integrations never block Init without a real workflow need.
+- Coding agents are execution/tool environments. Models are their reasoning engines.
+  Capability-to-model mappings are optional machine-local evidence and never auto-verified.
+- Workspace orientation is registration-, binding-, and per-repository-knowledge-aware and
+  renders real repository IDs whenever known.
+- Knowledge presentation distinguishes absent, bounded/partial, draft, approved, stale,
+  conflicted, invalid, and unavailable state without inventing new persisted vocabulary.
+- Active-task orientation derives mode, phase, disposition, pause state, and resume action
+  from the task manifest. Execution mode is introduced only when Requirements is available.
+- README, CLI help, runtime output, and generated docs use this product model.
+
+**Supersession:** This implements the post-setup redesign explicitly deferred by D-063.
+It does not supersede lifecycle order, Auto Mode governance, task closure, workspace
+ownership, human-review authority, integration trust, or credential policy.
+
+**Trade-offs:** A broader derived-state test matrix and additional presentation code are
+required. In return, next-action logic is centralized and newcomer guidance no longer
+depends on generic placeholders or optional configuration being mistaken for blockers.

@@ -111,6 +111,9 @@ describe("poimen setup", () => {
     expect(t.output.join("\n")).not.toContain("Poimen CLI v0.1.0");
     expect(t.output.join("\n")).not.toContain("████");
     expect(t.output.join("\n")).toContain("Poimen setup completed");
+    expect(t.output.join("\n")).toContain("Readiness and next action");
+    expect(t.output.join("\n")).toContain("Optional —");
+    expect(t.output.join("\n")).toContain("poimen status");
     expect(t.output.join("\n")).toContain(`Target repository\n  ${path.resolve(root)}`);
     expect(t.output.join("\n")).toContain("TRACKED / PORTABLE");
     expect(t.output.join("\n")).toContain("MACHINE-LOCAL");

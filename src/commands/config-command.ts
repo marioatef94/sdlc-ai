@@ -21,9 +21,10 @@ import { renderNoOp, renderSuccess } from "../ui/presenters/result.js";
 import { count, promptNavigationInstructions } from "../ui/prompt-theme.js";
 import { createTerminalPresentation } from "../ui/terminal.js";
 import { renderDashboard } from "../ui/views/dashboard.js";
+import { resolvePoimenReadiness } from "../readiness/resolver.js";
+import { renderReadinessSummary } from "../ui/views/status.js";
 import { renderIntegrationsTable } from "../ui/views/integrations.js";
 import { renderModelsTable } from "../ui/views/models.js";
-import { renderNextStep } from "../ui/views/next-step.js";
 import { renderRepoTable } from "../ui/views/repos.js";
 import { AgentDetection } from "../config/local-config.js";
 import { DEFAULT_NAMESPACE_ID, NamespaceContext, TaskHistoryStorage, buildNamespaceContext, validateNamespaceId, withTaskStorage } from "../framework/namespace.js";
@@ -137,8 +138,7 @@ export async function runConfigCommand(
       (promptSet, journeyDeps) => runIntegrationManagement(cwd, opts, journeyDeps, ctxOverride, promptSet));
   }
   if (opts.manageModels) {
-    return runNavigableConfig(deps, "models", modelPrompts,
-      (promptSet, journeyDeps) => runModelManagement(cwd, opts, journeyDeps, ctxOverride, promptSet));
+    return runFocusedModelManagement(cwd, opts, deps, ctxOverride, modelPrompts);
   }
   const mutating = opts.agent.length > 0 || opts.namespace !== undefined || opts.mode !== undefined ||
     opts.workspaceRole !== undefined || opts.repoId !== undefined || opts.workspaceId !== undefined || opts.baseBranch !== undefined ||
@@ -153,6 +153,19 @@ export async function runConfigCommand(
     }
   }
   return runConfigurationCommand(cwd, { ...opts, agents, presentation: "config" }, deps, ctxOverride);
+}
+
+export function runFocusedModelManagement(
+  cwd: string,
+  opts: Pick<ConfigOptions, "dryRun" | "yes">,
+  deps: Deps,
+  ctxOverride?: FrameworkContext,
+  modelPrompts: ModelMappingPrompts = interactiveModelMappingPrompts,
+): Promise<number> {
+  return runNavigableConfig(deps, "models", modelPrompts,
+    (promptSet, journeyDeps) => runModelManagement(cwd, {
+      agent: [], manageRepos: false, integration: false, manageModels: true, ...opts,
+    }, journeyDeps, ctxOverride, promptSet));
 }
 
 async function runNavigableConfig<T extends object>(
@@ -603,6 +616,7 @@ function showConfiguration(cwd: string, deps: Deps, ctxOverride?: FrameworkConte
     project,
     local,
     knowledgeInitialized: fs.existsSync(path.join(cwd, projectPath(discovery.ns, "knowledge"))),
+    readiness: resolvePoimenReadiness(cwd),
   }, deps.out);
   return 0;
 }
@@ -619,17 +633,8 @@ function readEnabledAgents(cwd: string): string[] {
 }
 
 function renderCompletionHandoff(prepared: PreparedConfiguration, deps: Pick<Deps, "out">): void {
-  const projectText = readTextIfExists(path.join(prepared.target.root, projectPath(prepared.ns, "project.yaml")));
-  const localText = readTextIfExists(path.join(prepared.target.root, localPath(prepared.ns, "config.yaml")));
   deps.out("");
-  renderNextStep(
-    prepared.ctx,
-    prepared.ns,
-    projectText ? parseYaml(projectText) : {},
-    localText ? parseYaml(localText) : {},
-    deps.out,
-    { target: prepared.scope.mode === "workspace" && prepared.scope.workspaceRole === "root" ? "registered" : "here" },
-  );
+  renderReadinessSummary(resolvePoimenReadiness(prepared.target.root), deps.out);
 }
 
 export function prepareConfigurationCommand(

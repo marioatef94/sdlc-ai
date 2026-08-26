@@ -4,7 +4,8 @@ import type { ScopeIdentity } from "../../config/scope.js";
 import { renderAgentsTable, type AgentViewRow } from "./agents.js";
 import { renderIntegrationsTable } from "./integrations.js";
 import { renderModelsTable } from "./models.js";
-import { renderNextStep } from "./next-step.js";
+import type { PoimenReadiness } from "../../readiness/resolver.js";
+import { renderReadinessSummary } from "./status.js";
 import { renderReposSection } from "./repos.js";
 import { createTerminalPresentation } from "../terminal.js";
 
@@ -16,6 +17,7 @@ export interface DashboardModel {
   local: any;
   /** Whether the committed knowledge tree exists — a filesystem fact, checked by the caller. */
   knowledgeInitialized: boolean;
+  readiness?: PoimenReadiness;
 }
 
 function keyValues(pairs: Array<[string, string]>, out: (line: string) => void): void {
@@ -76,12 +78,7 @@ export function renderDashboard(model: DashboardModel, out: (line: string) => vo
   if (enabledProfiles.length) for (const profile of enabledProfiles) out(`  ${profile}   Active (advisory)`);
   else out("No technology profiles active.");
 
-  if (!model.knowledgeInitialized) {
-    out("");
-    renderNextStep(ctx, ns, project, local, out, {
-      target: identity?.mode === "workspace" && identity.workspaceRole === "root" ? "registered" : "here",
-    });
-  }
+  if (model.readiness) { out(""); renderReadinessSummary(model.readiness, out); }
 
   out("");
   out("Configuration health");

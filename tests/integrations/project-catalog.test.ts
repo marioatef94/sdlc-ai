@@ -41,6 +41,16 @@ describe("project-scoped custom integration catalogs", () => {
     expect(ctx.integrationProviders.datadog.capabilities).toEqual(["observability"]);
     expect(ctx.integrationProviders.notion.capabilities).toEqual(["documentation-knowledge"]);
     expect(ctx.integrationProviders.context7.capabilities).toEqual(["documentation-knowledge"]);
+    expect(ctx.integrationProviders.gitlab).toMatchObject({
+      maturity: "Beta",
+      supported_bindings: { "claude-code": ["mcp"], codex: ["mcp"], "gemini-cli": ["mcp"] },
+      provenance: { publisher: "GitLab", type: "first-party", last_verified_at: "2026-08-26" },
+    });
+    expect(ctx.integrationProviders["azure-devops"]).toMatchObject({
+      maturity: "GA",
+      supported_bindings: { "claude-code": ["mcp"], codex: ["mcp"] },
+      provenance: { publisher: "Microsoft", type: "first-party", last_verified_at: "2026-08-26" },
+    });
     // Older providers are untouched — no backfilled provenance/maturity fields.
     expect(ctx.integrationProviders.aws.provenance).toBeUndefined();
     expect(ctx.integrationProviders.aws.maturity).toBeUndefined();

@@ -47,7 +47,6 @@ import { renderNoOp, renderSuccess } from "../ui/presenters/result.js";
 import { count, promptNavigationInstructions } from "../ui/prompt-theme.js";
 import { renderAgentsTable } from "../ui/views/agents.js";
 import { renderIntegrationsTable } from "../ui/views/integrations.js";
-import { renderNextStep } from "../ui/views/next-step.js";
 import {
   JourneyRestartError,
   NavigationJourney,
@@ -64,8 +63,8 @@ import {
   composeProviderIntentSelection,
 } from "../integrations/configuration.js";
 import { withProjectIntegrationCatalog } from "../integrations/project-catalog.js";
-import { emitDataTable } from "../ui/data-table.js";
-import { nativeConfigCommand } from "../ui/native-handoff.js";
+import { resolvePoimenReadiness } from "../readiness/resolver.js";
+import { renderReadinessSummary } from "../ui/views/status.js";
 
 export interface SetupOptions { dryRun: boolean; }
 
@@ -323,7 +322,7 @@ async function runSetupWizard(
       }
     } else {
       deps.out("No source repos will be registered during setup.");
-      deps.out("Add repos later:  poimen config --manage-repos");
+      deps.out("Add repos later:  poimen repo add");
     }
   } else {
     deps.out("Repo registration is managed by a workspace control repo.");
@@ -578,85 +577,20 @@ function renderSetupReview(
 function renderCompletion(
   mode: "standalone" | "workspace",
   workspaceRole: "root" | "member" | undefined,
-  project: any,
-  local: any,
-  newlyRegistered: number,
+  _project: any,
+  _local: any,
+  _newlyRegistered: number,
   deps: Pick<Deps, "out">,
   prepared: PreparedConfiguration,
 ): void {
   const terminal = createTerminalPresentation();
-  const products = prepared.descriptors.map((descriptor) => String(descriptor.adapter.product));
-  const selectedIntegrations = Object.keys(project?.integrations?.connections ?? {})
-    .filter((id) => project.integrations.connections[id]?.enabled);
-  const renderIntegrationHandoff = () => {
-    if (!selectedIntegrations.length) return;
-    deps.out("Integrations prepared.");
-    deps.out("");
-    deps.out("Poimen recorded the workspace intent and governance policy.");
-    deps.out("No MCP was installed, authenticated, discovered, or verified.");
-    deps.out("");
-    deps.out("Configure pending integrations through an enabled AI coding agent using its");
-    deps.out("native Poimen integration workflow.");
-    deps.out("");
-    emitDataTable(prepared.descriptors.map((descriptor) => ({
-      agent: String(descriptor.adapter.product),
-      command: nativeConfigCommand(prepared.ctx, prepared.ns, descriptor.adapter.id) ?? "Unavailable",
-      pending: `${selectedIntegrations.length} integration${selectedIntegrations.length === 1 ? "" : "s"}`,
-    })), [
-      { header: "AI CODING AGENT", value: (row) => row.agent },
-      { header: "COMMAND", value: (row) => row.command },
-      { header: "PENDING ITEMS", value: (row) => row.pending },
-    ], deps.out, { width: Math.max(process.stdout.columns ?? 0, 120) });
-    if (prepared.descriptors.length > 1) {
-      deps.out("Native MCP configuration is agent-specific; complete it independently in each enabled agent.");
-    }
-    deps.out("");
-  };
-  const summarize = () => {
-    const pairs: Array<[string, string]> = [
-      ["Namespace", prepared.ns.id],
-      ["Mode", mode === "workspace"
-        ? `Workspace ${workspaceRole === "member" ? "member" : "control repo"} (${prepared.scope.repoId})`
-        : `Standalone repo (${prepared.scope.repoId})`],
-      ["AI agents", products.join(", ")],
-    ];
-    const width = Math.max(...pairs.map(([label]) => label.length));
-    deps.out("");
-    for (const [label, value] of pairs) deps.out(`  ${label.padEnd(width)}   ${value}`);
-    deps.out("");
-  };
-  if (mode === "standalone") {
-    renderSuccess(terminal, deps, "Poimen setup completed");
-    summarize();
-    renderIntegrationHandoff();
-    renderNextStep(prepared.ctx, prepared.ns, project, local, deps.out);
-    return;
-  }
-  if (workspaceRole === "member") {
-    renderSuccess(terminal, deps, "Poimen workspace member setup completed");
-    summarize();
-    renderIntegrationHandoff();
-    deps.out("This repo does not control the workspace registry.");
-    deps.out("Use the workspace control repo to register and initialize source repos.");
-    deps.out("");
-    renderNextStep(prepared.ctx, prepared.ns, project, local, deps.out);
-    return;
-  }
-  const total = project?.workspace?.repos?.length ?? 0;
-  renderSuccess(terminal, deps, "Poimen workspace setup completed");
-  summarize();
-  renderIntegrationHandoff();
-  if (total === 0) {
-    deps.out("No source repos are registered yet.");
-    deps.out("Add repos later:  poimen config --manage-repos");
-    deps.out("");
-    renderNextStep(prepared.ctx, prepared.ns, project, local, deps.out, { target: "registered" });
-    return;
-  }
-  const reportedCount = newlyRegistered || total;
-  deps.out(`${count(reportedCount, "source repo")} ${newlyRegistered ? "registered" : "available"}`);
+  renderSuccess(terminal, deps, mode === "workspace" ? "Poimen workspace setup completed" : "Poimen setup completed");
   deps.out("");
-  renderNextStep(prepared.ctx, prepared.ns, project, local, deps.out, { target: "registered" });
+  if (workspaceRole === "member") {
+    deps.out("This workspace member does not control the workspace registry; manage registrations in the control repository.");
+    deps.out("");
+  }
+  renderReadinessSummary(resolvePoimenReadiness(prepared.target.root), deps.out);
 }
 
 function readYaml(file: string): any | undefined {

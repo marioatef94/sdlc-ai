@@ -21,11 +21,13 @@ afterEach(() => {
 });
 
 describe("cli surface", () => {
-  it("poimen --help lists setup, config, repo, and integration commands", () => {
+  it("poimen --help lists setup, status, config, and focused resource commands", () => {
     const res = runCli(["--help"], os.tmpdir());
     expect(res.status).toBe(0);
     expect(res.stdout).toContain("config");
     expect(res.stdout).toContain("setup");
+    expect(res.stdout).toMatch(/^\s+status\b/m);
+    expect(res.stdout).toContain("poimen status            Readiness and recommended next action");
     expect(res.stdout).not.toMatch(/^\s+init\b/m);
     expect(res.stdout).toMatch(/^\s+repo\b/m);
     expect(res.stdout).toMatch(/^\s+integration\b/m);

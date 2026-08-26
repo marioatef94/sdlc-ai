@@ -28,7 +28,7 @@ export function renderRepoTable(repos: any[], local: any, out: (line: string) =>
 export function renderReposSection(repos: any[], local: any, out: (line: string) => void): void {
   if (repos.length === 0) {
     out("No repos registered.");
-    out("Add repos:  poimen config --manage-repos");
+    out("Add repos:  poimen repo add");
     return;
   }
   renderRepoTable(repos, local, out);

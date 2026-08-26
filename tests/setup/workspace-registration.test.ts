@@ -230,8 +230,8 @@ describe("workspace-aware setup registration", () => {
 
     expect(project(root).workspace.repos).toEqual([]);
     expect(local(root).repo_connections).toEqual({});
-    expect(t.output.join("\n")).toContain("No source repos are registered yet.");
-    expect(t.output.join("\n")).toContain("poimen config");
+    expect(t.output.join("\n")).toContain("This workspace has no source repositories yet.");
+    expect(t.output.join("\n")).toContain("poimen repo add");
     expect(t.output.join("\n")).not.toContain("poimen workspace");
   });
 
@@ -403,7 +403,7 @@ describe("workspace-aware setup registration", () => {
     expect(local(root).repo_connections["external-api"].path).toBe(fs.realpathSync.native(source));
     expect(snapshot(source)).toEqual(sourceBefore);
     expect(t.output.join("\n")).toContain("REPO ID");
-    expect(t.output.join("\n")).toContain("/poimen-init repo --id <repo-id>");
+    expect(t.output.join("\n")).toContain("/poimen-init repo --id external-api --scan full");
     expect(t.output.join("\n")).not.toContain("poimen workspace");
   });
 
@@ -420,7 +420,8 @@ describe("workspace-aware setup registration", () => {
     expect(project(root).workspace.repos.map((entry: any) => entry.id)).toEqual(["external-api", "partner-web"]);
     expect(Object.keys(local(root).repo_connections)).toEqual(["external-api", "partner-web"]);
     expect(t.output.join("\n")).toContain("2 repos prepared for registration");
-    expect(t.output.join("\n")).toContain("2 source repos registered");
+    expect(t.output.join("\n")).toContain("external-api");
+    expect(t.output.join("\n")).toContain("Run one Init command, not all of them.");
   });
 
   it("preserves existing registrations and lets a safe rerun add another repo", async () => {

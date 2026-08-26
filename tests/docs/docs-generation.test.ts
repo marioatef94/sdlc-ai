@@ -44,7 +44,7 @@ describe("generated documentation", () => {
     expect(renderDocsHtml(first)).toBe(renderDocsHtml(second));
     expect(validateDocsData(root, first)).toBe(true);
     expect(first.commands.map((entry: any) => entry.id)).toEqual([
-      "poimen", "poimen setup", "poimen config", "poimen config validate",
+      "poimen", "poimen setup", "poimen status", "poimen config", "poimen config validate",
       "poimen agent", "poimen agent list", "poimen agent add", "poimen agent remove", "poimen agent status", "poimen agent verify",
       "poimen knowledge", "poimen knowledge validate",
       "poimen context", "poimen context resolve",
@@ -371,9 +371,12 @@ describe("generated documentation", () => {
     for (const command of [
       "poimen repo add", "poimen repo update &lt;repo-id&gt;", "poimen repo remove &lt;repo-id&gt;",
       "poimen agent verify [agent-id]", "poimen integration add [integration-id]",
-      "poimen model set &lt;agent-id&gt; &lt;capability&gt; &lt;model&gt;",
+      "poimen model set [agent-id] [capability] [model]",
       "poimen profile enable &lt;profile-id&gt;", "poimen config validate --json",
     ]) expect(html).toContain(command);
+    expect(html).toContain("Check readiness");
+    expect(html).toContain("Initialize repository knowledge once");
+    expect(html).toContain("Start the first task");
     expect(html).not.toContain("Task command cards");
     expect((html.match(/class="table-region management-command-table"/g) ?? []).length).toBe(7);
     expect((html.match(/aria-label="Copy poimen repo add to clipboard"/g) ?? []).length).toBe(1);

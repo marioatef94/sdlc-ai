@@ -65,7 +65,7 @@
       "command": "poimen setup",
       "declaration": "setup",
       "syntax": "poimen setup",
-      "description": "Configure Poimen, a workspace, AI coding agents, and repos",
+      "description": "First-time Poimen configuration for the current repository",
       "options": [
         {
           "flags": "--dry-run",
@@ -106,6 +106,35 @@
       ],
       "nextAction": "Invoke the generated init workflow in an enabled AI coding agent.",
       "exampleOutput": "Example output — no command was executed.\nHuman-readable review, mutation preview, validation, and native next actions."
+    },
+    {
+      "id": "poimen status",
+      "command": "poimen status",
+      "declaration": "status",
+      "syntax": "poimen status",
+      "description": "Show readiness, blockers, optional items, current task, and the next action without writing",
+      "options": [],
+      "source": "src/cli.ts",
+      "purpose": "Read persisted Poimen readiness and derive the next action without changing state.",
+      "preconditions": [
+        "None; an unconfigured repository is reported with setup guidance."
+      ],
+      "writes": [
+        "None."
+      ],
+      "nonActions": [
+        "Does not scan source, invoke agents, contact integrations, or advance a lifecycle phase."
+      ],
+      "confirmation": "None.",
+      "output": "Required blockers, optional enhancements, agent-local readiness, repository knowledge, active task state, and one next action.",
+      "examples": [
+        "poimen status"
+      ],
+      "errors": [
+        "Conflicting or unreadable persisted configuration is reported with a repair action."
+      ],
+      "nextAction": "Run the single state-derived terminal or agent-native action shown.",
+      "exampleOutput": "Example output — no command was executed.\nRequired blockers, optional enhancements, agent-local readiness, repository knowledge, active task state, and one next action."
     },
     {
       "id": "poimen config",
@@ -435,7 +464,7 @@
       "command": "poimen agent verify",
       "declaration": "verify",
       "syntax": "poimen agent verify [agent-id]",
-      "description": "Run adapter-defined local runtime verification",
+      "description": "Run an adapter-defined local CLI availability check (not an end-to-end product pilot)",
       "options": [
         {
           "flags": "--dry-run",
@@ -451,7 +480,7 @@
         }
       ],
       "source": "src/cli.ts",
-      "purpose": "Run adapter-defined local runtime verification",
+      "purpose": "Run an adapter-defined local CLI availability check (not an end-to-end product pilot)",
       "preconditions": [
         "Poimen must be configured unless this is a command-group help request."
       ],
@@ -690,7 +719,7 @@
       "command": "poimen repo",
       "declaration": "repo",
       "syntax": "poimen repo",
-      "description": "Manage workspace repo registrations",
+      "description": "Manage workspace repository registrations and local bindings",
       "options": [],
       "source": "src/cli.ts",
       "purpose": "Group commands that manage workspace repo registrations.",
@@ -999,7 +1028,7 @@
       "command": "poimen integration",
       "declaration": "integration",
       "syntax": "poimen integration",
-      "description": "Manage project integration intent",
+      "description": "Manage shared integration intent and agent-specific native readiness",
       "options": [],
       "source": "src/cli.ts",
       "purpose": "Group commands for project integration intent and stored readiness.",
@@ -1281,10 +1310,10 @@
       "command": "poimen model",
       "declaration": "model",
       "syntax": "poimen model",
-      "description": "Manage machine-local model mappings",
+      "description": "Manage optional machine-local capability-to-model mappings (models are not coding agents)",
       "options": [],
       "source": "src/cli.ts",
-      "purpose": "Manage machine-local model mappings",
+      "purpose": "Manage optional machine-local capability-to-model mappings (models are not coding agents)",
       "preconditions": [
         "Poimen must be configured unless this is a command-group help request."
       ],
@@ -1338,8 +1367,8 @@
       "id": "poimen model set",
       "command": "poimen model set",
       "declaration": "set",
-      "syntax": "poimen model set <agent-id> <capability> <model>",
-      "description": "Set a machine-local capability mapping",
+      "syntax": "poimen model set [agent-id] [capability] [model]",
+      "description": "Interactively map a capability to a model, or set a pending mapping with all arguments",
       "options": [
         {
           "flags": "--dry-run",
@@ -1355,7 +1384,7 @@
         }
       ],
       "source": "src/cli.ts",
-      "purpose": "Set a machine-local capability mapping",
+      "purpose": "Interactively map a capability to a model, or set a pending mapping with all arguments",
       "preconditions": [
         "Poimen must be configured unless this is a command-group help request."
       ],
@@ -2885,7 +2914,14 @@
         "capabilities": [
           "issue-tracker"
         ],
-        "bindings": {},
+        "bindings": {
+          "claude-code": [
+            "mcp"
+          ],
+          "codex": [
+            "mcp"
+          ]
+        },
         "transports": [
           "api",
           "cli",
@@ -3114,7 +3150,17 @@
           "issue-tracker",
           "source-control"
         ],
-        "bindings": {},
+        "bindings": {
+          "claude-code": [
+            "mcp"
+          ],
+          "codex": [
+            "mcp"
+          ],
+          "gemini-cli": [
+            "mcp"
+          ]
+        },
         "transports": [
           "api",
           "cli",
@@ -4287,8 +4333,15 @@
       "id": "Command:poimen setup",
       "type": "Command",
       "title": "poimen setup",
-      "summary": "Configure Poimen, a workspace, AI coding agents, and repos Interactively configure namespace, workspace identity, AI coding agents, repos, and optional integration intent.",
+      "summary": "First-time Poimen configuration for the current repository Interactively configure namespace, workspace identity, AI coding agents, repos, and optional integration intent.",
       "location": "#command-poimen-setup"
+    },
+    {
+      "id": "Command:poimen status",
+      "type": "Command",
+      "title": "poimen status",
+      "summary": "Show readiness, blockers, optional items, current task, and the next action without writing Read persisted Poimen readiness and derive the next action without changing state.",
+      "location": "#command-poimen-status"
     },
     {
       "id": "Command:poimen config",
@@ -4343,7 +4396,7 @@
       "id": "Command:poimen agent verify",
       "type": "Command",
       "title": "poimen agent verify [agent-id]",
-      "summary": "Run adapter-defined local runtime verification Run adapter-defined local runtime verification",
+      "summary": "Run an adapter-defined local CLI availability check (not an end-to-end product pilot) Run an adapter-defined local CLI availability check (not an end-to-end product pilot)",
       "location": "#command-poimen-agent-verify"
     },
     {
@@ -4378,7 +4431,7 @@
       "id": "Command:poimen repo",
       "type": "Command",
       "title": "poimen repo",
-      "summary": "Manage workspace repo registrations Group commands that manage workspace repo registrations.",
+      "summary": "Manage workspace repository registrations and local bindings Group commands that manage workspace repo registrations.",
       "location": "#command-poimen-repo"
     },
     {
@@ -4427,7 +4480,7 @@
       "id": "Command:poimen integration",
       "type": "Command",
       "title": "poimen integration",
-      "summary": "Manage project integration intent Group commands for project integration intent and stored readiness.",
+      "summary": "Manage shared integration intent and agent-specific native readiness Group commands for project integration intent and stored readiness.",
       "location": "#command-poimen-integration"
     },
     {
@@ -4476,7 +4529,7 @@
       "id": "Command:poimen model",
       "type": "Command",
       "title": "poimen model",
-      "summary": "Manage machine-local model mappings Manage machine-local model mappings",
+      "summary": "Manage optional machine-local capability-to-model mappings (models are not coding agents) Manage optional machine-local capability-to-model mappings (models are not coding agents)",
       "location": "#command-poimen-model"
     },
     {
@@ -4489,8 +4542,8 @@
     {
       "id": "Command:poimen model set",
       "type": "Command",
-      "title": "poimen model set <agent-id> <capability> <model>",
-      "summary": "Set a machine-local capability mapping Set a machine-local capability mapping",
+      "title": "poimen model set [agent-id] [capability] [model]",
+      "summary": "Interactively map a capability to a model, or set a pending mapping with all arguments Interactively map a capability to a model, or set a pending mapping with all arguments",
       "location": "#command-poimen-model-set"
     },
     {
