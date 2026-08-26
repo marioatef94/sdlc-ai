@@ -310,7 +310,7 @@
   let setupState;
 
   const initialSetupState = () => ({
-    step: "namespace",
+    step: "namespace-default",
     choiceIndex: 0,
     completed: false,
     answers: {
@@ -334,7 +334,7 @@
   });
 
   const setupStageIndex = (step) => {
-    if (step === "namespace") return 0;
+    if (["namespace-default", "namespace"].includes(step)) return 0;
     if (["mode", "workspace-role", "repo-id", "workspace-id"].includes(step)) return 1;
     if (step === "agents") return 2;
     if (["repos", "repo-path", "registered-repo-id", "repo-display-name", "repo-type", "knowledge-placement", "routing-confirm", "repo-enabled", "base-branch"].includes(step)) return 3;
@@ -345,7 +345,7 @@
   const setupPreviousStage = () => {
     const stage = setupStageIndex(setupState.step);
     if (stage === 0) return closeSetup();
-    if (stage === 1) setupState.step = "namespace";
+    if (stage === 1) setupState.step = "namespace-default";
     if (stage === 2) setupState.step = "mode";
     if (stage === 3) setupState.step = "agents";
     if (stage === 4) setupState.step = "repos";
@@ -357,14 +357,15 @@
 
   const setupStep = () => {
     const answers = setupState.answers;
-    const detectedAgents = setupContract.agents.filter((agent) => agent.demoStatus === "supported-detected");
+    const detectedAgents = setupContract.agents.filter((agent) => agent.demoStatus === "beta-detected");
     const definitions = {
-      namespace: { kind: "input", label: "Namespace", value: answers.namespace, validate: (value) => {
+      "namespace-default": { kind: "single", label: `Use the default namespace “${data.product.defaultNamespace}”?`, options: [{ value: "yes", label: "Yes — recommended" }, { value: "no", label: "No, customize it" }], value: "yes", next: (value) => value === "yes" ? "mode" : "namespace" },
+      namespace: { kind: "input", label: "Custom namespace", value: answers.namespace, validate: (value) => {
         if (!new RegExp(setupContract.validators.namespacePattern).test(value)) return "Use lower-case kebab-case (2–32 characters, starting with a letter).";
         if (setupContract.validators.reservedNamespaces.includes(value)) return `Namespace “${value}” is reserved.`;
         return "";
       }, next: "mode", assign: "namespace" },
-      mode: { kind: "single", label: "Select the repo mode", options: setupContract.modes, value: answers.mode, next: (value) => {
+      mode: { kind: "single", label: "How is your project organized?", options: setupContract.modes, value: answers.mode, next: (value) => {
         if (value !== answers.mode) {
           answers.workspaceRole = "root";
           answers.workspaceId = "demo-workspace";
@@ -372,7 +373,7 @@
           answers.registeredRepoId = "api-service";
         }
         answers.mode = value;
-        return value === "workspace" ? "workspace-role" : "repo-id";
+        return "repo-id";
       } },
       "workspace-role": { kind: "single", label: "Select the workspace role", options: setupContract.workspaceRoles, value: answers.workspaceRole, next: (value) => {
         answers.workspaceRole = value;
@@ -381,7 +382,7 @@
       } },
       "repo-id": { kind: "input", label: "Repo ID", value: answers.repoId, validate: validateIdentifier, next: answers.mode === "workspace" ? "workspace-id" : "agents", assign: "repoId" },
       "workspace-id": { kind: "input", label: "Workspace ID", value: answers.workspaceId, validate: validateIdentifier, next: "agents", assign: "workspaceId" },
-      agents: { kind: "multi", label: "Select the AI coding agents to configure", options: setupContract.agents.map((agent) => ({ value: agent.id, label: agent.product, disabled: agent.demoStatus !== "supported-detected", status: agent.demoStatus === "supported-detected" ? "Supported · detected in demo" : "Supported · not detected in demo" })), value: answers.agents, requireOne: true, next: "repos", assign: "agents", detectedCount: detectedAgents.length },
+      agents: { kind: "multi", label: "Select beta AI coding agents to configure", options: setupContract.agents.map((agent) => ({ value: agent.id, label: agent.product, disabled: agent.demoStatus !== "beta-detected", status: agent.demoStatus === "beta-detected" ? "Beta · detected in demo" : "Not selectable" })), value: answers.agents, requireOne: true, next: "repos", assign: "agents", detectedCount: detectedAgents.length },
       repos: answers.mode === "workspace" && answers.workspaceRole === "root"
         ? { kind: "single", label: "Add source repos to this workspace now", options: [{ value: "yes", label: "Yes — prepare one demo registration" }, { value: "no", label: "No — add repos later" }], value: answers.addRepo ? "yes" : "no", next: (value) => { answers.addRepo = value === "yes"; return answers.addRepo ? "repo-path" : "integrations"; } }
         : { kind: "single", label: "Repository registration", options: [{ value: "continue", label: answers.mode === "workspace" ? "Managed by the workspace control repo — continue" : "Not used for a standalone repo — continue" }], value: "continue", next: "integrations" },
@@ -529,9 +530,14 @@
     const complete = document.createElement("button");
     complete.type = "button";
     complete.className = "button primary";
-    complete.textContent = "Complete simulation";
+    complete.textContent = "Yes — apply simulated plan";
     complete.addEventListener("click", completeSetup);
-    summary.append(dl, preview, complete);
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "button";
+    cancel.textContent = "No — cancel";
+    cancel.addEventListener("click", closeSetup);
+    summary.append(dl, preview, complete, cancel);
     setupPrompt.append(summary);
     complete.focus();
     setupHelp.textContent = "Review the simulated plan · Esc goes back · Ctrl+C exits";

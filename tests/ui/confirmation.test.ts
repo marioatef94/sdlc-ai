@@ -11,12 +11,12 @@ const yesNoPrompt = createYesNoPrompt(confirmMock);
 describe("CLI yes/no confirmations", () => {
   beforeEach(() => confirmMock.mock.resetCalls());
 
-  it("uses No as the default for explicit mutation approval", async () => {
+  it("uses Yes as the default for normal binary approval", async () => {
     await yesNoPrompt("Apply these changes");
 
     expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({
       message: "Apply these changes?",
-      default: false,
+      default: true,
     }));
   });
 

@@ -56,7 +56,7 @@ function planFrameworkFile(ctx: FrameworkContext, target: TargetRepoContext, ns:
 /**
  * Plan the compact runtime snapshot under `.<namespace>/`: the runtime
  * manifest plus every file declared in the runtime-inventory contract, plus
- * (dynamically) every enabled technology profile's runtime files. Content is
+ * (dynamically) every enabled technology profile and selected adapter's runtime files. Content is
  * rendered through the namespace token resolver before comparison/write.
  */
 export function planRuntimeSnapshot(
@@ -66,6 +66,7 @@ export function planRuntimeSnapshot(
   manifestRelPath: string,
   manifestContent: string,
   enabledProfiles: string[],
+  enabledAdapters: string[] = [],
 ): PlanEntry[] {
   const entries: PlanEntry[] = [];
 
@@ -89,6 +90,11 @@ export function planRuntimeSnapshot(
   for (const profileId of enabledProfiles) {
     for (const relFile of listFrameworkFiles(ctx, `profiles/${profileId}`)) {
       entries.push(planFrameworkFile(ctx, target, ns, relFile, `runtime snapshot (enabled profile ${profileId}): ${relFile}`));
+    }
+  }
+  for (const adapterId of enabledAdapters) {
+    for (const relFile of listFrameworkFiles(ctx, `adapters/${adapterId}`)) {
+      entries.push(planFrameworkFile(ctx, target, ns, relFile, `runtime snapshot (enabled adapter ${adapterId}): ${relFile}`));
     }
   }
   return entries;

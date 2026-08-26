@@ -23,9 +23,11 @@ export function resolveManagedPath(root: string, relPath: string): string {
   if (path.isAbsolute(relPath) || relPath.split(/[\\/]/).includes("..")) {
     throw new CliError(`Refusing unsafe managed path: ${relPath}`);
   }
-  const abs = path.resolve(root, relPath);
+  // Resolve against the real root so a symlinked ancestor (e.g. macOS wires
+  // os.tmpdir() /var -> /private/var) does not make an in-root path look external.
   const rootReal = fs.realpathSync(root);
-  if (!abs.startsWith(path.resolve(rootReal) + path.sep) && abs !== rootReal) {
+  const abs = path.resolve(rootReal, relPath);
+  if (!abs.startsWith(rootReal + path.sep) && abs !== rootReal) {
     throw new CliError(`Managed path escapes repo root: ${relPath}`);
   }
   // Walk existing ancestors; if any resolves (via symlink) outside root, refuse.

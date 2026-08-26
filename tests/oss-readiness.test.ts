@@ -15,9 +15,11 @@ describe("open-source readiness", () => {
   });
 
   it("contains no residual client-specific naming outside build output", () => {
+    // Assemble the term at runtime so this assertion file is not itself a match.
+    const clientTerm = ["kon", "ovo"].join("");
     let matches: string[] = [];
     try {
-      const output = execFileSync("git", ["grep", "-il", "konovo"], {
+      const output = execFileSync("git", ["grep", "-il", clientTerm], {
         cwd: repoRoot,
         encoding: "utf8",
       });

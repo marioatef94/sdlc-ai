@@ -2149,3 +2149,53 @@ are embedded into deterministic standalone output at build time.
 `src/cli-routing.ts`, `src/validation/schema-validator.ts`,
 `scripts/generate-validators.mjs`, `scripts/prepare-build.mjs`,
 `scripts/build-tests.mjs`, `scripts/run-tests.mjs`, `tests/`, `CONTRIBUTING.md`.
+
+## D-063 — Beta adapter scope and newcomer-first onboarding
+
+```yaml
+id: D-063
+category: onboarding
+type: behavioral
+status: approved
+date: 2026-08-26
+supersedes: D-024 only for current beta/release-support scope
+implementation_status: implemented, subject to native runtime pilot evidence
+```
+
+**Context:** A first-time newcomer audit found ambiguity between installing Poimen and
+configuring a target repository, while adapter presence was being conflated with current
+beta support and runtime readiness. Source installation could leave a tester inside the
+Poimen checkout immediately before a current-working-directory-based setup command.
+
+**Decision:**
+
+- Claude Code, OpenAI Codex, and Gemini CLI are the current beta targets.
+- Antigravity CLI and GitHub Copilot remain declared and maintained but are deferred from
+  beta release support. No adapter order implies support.
+- Native runtime pilot evidence is required before claiming native runtime verification;
+  schema, rendering, materialization, tests, and version probes remain separate evidence.
+- Source installation/building and target-repository selection are explicit separate
+  steps. Setup prominently displays the resolved target repository before decisions.
+- The `poimen` namespace is recommended through a default-Yes progressive choice; custom
+  namespaces remain supported and never rename the executable.
+- Standalone is described for one Git repository. Workspace is described as a control
+  repository coordinating explicitly registered repos. Workspace-member mode remains
+  compatibility-readable but is not promoted in normal first-run setup.
+- Normal binary Yes/No questions present Yes first and selected by default. Explicit
+  disposition, irreversible, and multi-choice safety menus retain their deliberate
+  no-default behavior.
+- Setup shows tracked/portable, machine-local/Gitignored, and agent-native effects before
+  mutation and reiterates that Poimen never stores credentials.
+- Terminal commands and coding-agent-native commands are visibly labeled and retain native
+  syntax differences.
+- Documentation generation consumes authoritative `release_support` adapter metadata.
+- Public onboarding and positioning contain no competitor references.
+- The full post-setup process and documentation redesign is deliberately deferred.
+
+**Supersession:** D-024 remains historical and normative for the five stable adapter IDs,
+display names, and declared adapter inventory. This decision supersedes only its current
+release/beta-support scope.
+
+**Trade-offs:** The beta surface is narrower and native validation is more demanding.
+Deferred adapters remain a maintenance surface. Newcomer onboarding is simpler without
+removing advanced namespace, workspace, or adapter capabilities.

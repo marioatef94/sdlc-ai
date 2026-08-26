@@ -18,12 +18,15 @@ discards dependent downstream answers when an upstream selection changes.
 
 `poimen setup` owns first-time deterministic configuration. It collects:
 
-- Framework namespace and brand identity.
-- Workspace ID and role.
+- Framework namespace and brand identity. New users first accept the recommended
+  `poimen` default (Yes selected) or choose No before entering a custom namespace.
+- Standalone identity for one Git repository, or workspace control-repo identity for a
+  coordinated multi-repository project. Workspace-member mode remains compatibility-only
+  and is not presented by normal first-run setup.
 - Control repo ID and display name.
-- One or more locally detected and available AI coding agents. Unavailable catalog
-  adapters are summarized but never shown as checkbox choices; an empty submission is
-  rejected inline.
+- One or more locally detected and available beta-release AI coding agents. Deferred
+  catalog adapters remain declared and visible in reference/status commands but are not
+  setup choices. An empty submission is rejected inline.
 - Registered repo ID, saved display name, type, local binding, and approved knowledge
   placement policy.
 
@@ -41,6 +44,7 @@ The journey is:
 Each stage follows context → current state → required decisions → preview → confirmation
 → result → recommended next step. Setup states exactly: `No source code will be analyzed
 during setup.` Integrations are optional and may be skipped without blocking setup.
+Before the journey, setup displays the resolved current-working-directory target repository.
 Setup asks enabled adapters to report configured MCPs through their non-mutating discovery
 mechanism, reports progress per agent, and presents one flat searchable multi-select.
 Known catalog mappings may supply trusted classification and defaults; unknown MCPs remain
@@ -55,6 +59,11 @@ The review separates tracked changes from machine-local bindings and states expl
 setup will not analyze source, generate business or technical knowledge, start a lifecycle
 phase, store credentials, install integrations, authenticate, or mutate native MCP/agent
 configuration.
+
+The review also distinguishes tracked/portable framework and project policy,
+machine-local/Gitignored paths, model mappings, readiness and raw evidence, and selected
+agent-native materializations. Examples are rendered from the active namespace. Credentials
+are never stored.
 
 Integration setup is intent-first: after a provider-neutral introduction, one flat
 searchable declarative catalog is shown. Existing selections remain selected. Safe

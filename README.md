@@ -71,12 +71,6 @@ it (e.g. `/poimen-init` in Claude Code, `$poimen-init` in Codex).
   "verified."
 - **Guardrails and independent review** as first-class, auditable steps, not afterthoughts.
 
-Poimen adopts and adapts interaction principles from
-[GitHub Spec Kit](https://github.com/github/spec-kit) for onboarding, terminal
-presentation, and CLI-to-agent-native handoff. It does not copy Spec Kit's product
-architecture, and its governance, multi-repo knowledge, evidence, adapter, and review
-contracts are broader and distinct in scope.
-
 ## ✅ Prerequisites
 
 - **Node.js ≥ 22** and **npm** (see `engines` in [`package.json`](package.json))
@@ -88,76 +82,83 @@ contracts are broader and distinct in scope.
 
 ## 📦 Installation
 
-### Install from npm
+### Try Poimen from source
 
-This is the intended package UX, but **the `poimen` package is not yet published to the
-npm registry.** npm publication will be enabled once the first validated Poimen package
-release passes its readiness gates (see [Development & Testing](#-development--testing)).
-The commands below document the intended UX for when that happens:
+The public repository is the current beta installation source. The `poimen` npm package
+is intentionally not published yet.
 
-Project-local:
-
-```bash
-npm install poimen
-npx poimen setup
-```
-
-Optional global CLI:
-
-```bash
-npm install -g poimen
-poimen setup
-```
-
-### Install from source
-
-Until npm publication lands, this is the working path for contributors and current
-testers:
+First, build and link the CLI from the Poimen checkout:
 
 ```bash
 git clone https://github.com/marioatef94/sdlc-ai.git poimen
 cd poimen
 npm ci
 npm run build
-```
-
-Then invoke the built CLI directly:
-
-```bash
-node dist/cli.js --help
-node dist/cli.js setup
-```
-
-Or link it onto your `PATH` for the plain `poimen` command:
-
-```bash
 npm link
-poimen --help
+```
+
+Then leave that checkout and enter the unrelated Git repository you actually want Poimen
+to configure:
+
+```bash
+cd /path/to/your-project
+poimen setup --dry-run
+```
+
+`poimen setup` always targets the current working directory. Do not run it from the Poimen
+source checkout unless you intentionally want to configure Poimen itself.
+
+The built CLI can also be inspected without linking:
+
+```bash
+node /path/to/poimen/dist/cli.js --help
 ```
 
 ## ⚙️ Setup
 
-`poimen setup` is the primary onboarding journey. It is intentionally deterministic and
-narrow in scope:
+### Try Poimen
+
+From your target repository, preview the complete setup plan with no writes:
+
+```bash
+poimen setup --dry-run
+```
+
+Setup displays the resolved target repository before collecting choices. The review shows
+what may be written:
+
+- **Tracked / portable:** framework policy, project configuration, and managed instruction
+  sections.
+- **Machine-local / Gitignored:** local path bindings, concrete model mappings, readiness
+  state, and raw/local evidence.
+- **Agent-native:** Claude, Codex, or Gemini files declared by the selected adapters.
+- **Credentials:** never stored by Poimen.
+
+### Use Poimen
+
+Run the real setup from that same target repository:
+
+```bash
+poimen setup
+```
+
+Recommended first-run choices are the default `poimen` namespace, a standalone repository
+for one Git repo, one or more detected beta agents, and skipping optional integrations
+unless you need them now. A custom namespace remains available after choosing not to use
+the recommended default. Workspace mode is for one control repository coordinating
+multiple explicitly registered repositories; workspace-member mode remains compatibility
+behavior and is not promoted for new setup.
+
+Normal binary confirmations show **Yes first and selected by default**. Explicit safety or
+disposition menus with several choices retain no default.
 
 ```text
-Install
-  ↓
-poimen setup
-  ↓
-Choose/configure AI coding agent(s) detected as locally available
-  ↓
-Configure standalone repo or workspace (control repo + registered repos)
-  ↓
-Configure optional declarative integration intent
-  ↓
-Review one consolidated mutation plan
-  ↓
-Explicit confirmation (default No) → atomic apply → post-write validation
-  ↓
-Explicitly invoke init from an enabled agent when project knowledge should be generated
-  ↓
-Start a lifecycle phase from the enabled agent when ready
+TERMINAL: poimen setup
+  → review and approve deterministic configuration
+  → setup stops
+AI CODING AGENT: invoke the displayed native init command
+  → init stops for knowledge review
+  → Requirements does not start automatically
 ```
 
 `setup` detects the installed adapter catalog and offers only locally available AI
@@ -171,8 +172,12 @@ and confirms one consolidated mutation plan before writing anything.
 - store credentials, or authenticate/install/configure native MCP servers
 - start a lifecycle phase automatically
 
-When valid configuration already exists, `setup` stops without writing and points to the
-focused post-setup commands below. `config` is the read-only dashboard; `config validate`
+Setup completion immediately shows the native init command for each selected agent. Run
+that command **inside the named AI coding agent**, not in the operating-system shell.
+
+### Configure Poimen deeply
+
+These are **terminal commands**. `config` is the read-only dashboard; `config validate`
 checks persisted state without changing it.
 
 ```bash
@@ -188,19 +193,17 @@ poimen skill add|list|remove
 
 ## 🤖 Supported AI Coding Agents
 
-Poimen has checked-in adapters for five AI coding agents. **Adapter presence means Poimen
-can detect and materialize the agent's native files — it does not mean the agent is
-installed, authenticated, or runtime-verified on your machine.** These statuses come
-directly from [`framework/adapters/catalog.yaml`](framework/adapters/catalog.yaml); none
-are currently marked runtime-verified.
+Poimen retains five declared adapters, but the current beta support boundary is narrower.
+**Release support, adapter declaration, materialization, local availability, and native
+runtime verification are separate facts.** Normal setup offers beta adapters only.
 
-| Agent | Poimen ID | Native Invocation | Poimen Configuration | Adapter Status | Runtime Verification |
+| Agent | Poimen ID | Release support | Native invocation | Materialization | Runtime verification |
 |---|---|---|---|---|---|
-| Claude Code | `claude-code` | `/poimen-<workflow>` | `poimen config --agent claude-code` | draft spec, partial materializer | not verified |
-| OpenAI Codex | `codex` | `$poimen-<workflow>` | `poimen config --agent codex` | draft spec, partial materializer | not verified |
-| Gemini CLI | `gemini-cli` | `/poimen-<workflow>` | `poimen config --agent gemini-cli` | draft spec, partial materializer | not verified |
-| Google Antigravity CLI | `antigravity-cli` | advisory `/poimen-<workflow>` skill use | `poimen config --agent antigravity-cli` | draft spec, partial materializer | not verified |
-| GitHub Copilot | `github-copilot` | `/poimen-<workflow>` | `poimen config --agent github-copilot` | draft spec, partial materializer | not verified |
+| Claude Code | `claude-code` | beta | `/poimen-<workflow>` | partial | not verified |
+| OpenAI Codex | `codex` | beta | `$poimen-<workflow>` | partial | not verified |
+| Gemini CLI | `gemini-cli` | beta | `/poimen-<workflow>` | partial | not verified |
+| Antigravity CLI | `antigravity-cli` | deferred / experimental | advisory skill use | partial | not verified |
+| GitHub Copilot | `github-copilot` | deferred | `/poimen-<workflow>` | partial | not verified |
 
 Enabling an agent through Poimen means configuring/materializing Poimen's native
 integration for it — **Poimen does not install, download, or authenticate any
@@ -214,8 +217,8 @@ poimen agent verify [agent-id]
 poimen agent remove <agent-id>
 ```
 
-A customized framework namespace replaces `poimen` consistently, including in generated
-commands (e.g. `/acme-tasks` or `$acme-tasks`).
+A customized framework namespace replaces `poimen` consistently in generated names and
+commands (for example `/acme-tasks` or `$acme-tasks`); the CLI executable remains `poimen`.
 
 ## 🔄 Engineering Lifecycle
 
@@ -239,17 +242,28 @@ merge, push, publication, and any destructive or credential-touching action.
 ## 🧠 Project Knowledge & Context
 
 `poimen setup` materializes the enabled agents' native Poimen workflows; it does **not**
-generate project knowledge. Initialize explicitly, with a required scan mode:
+generate project knowledge. Initialize explicitly inside the named coding agent, with a
+required scan mode:
 
 ```text
-Claude Code: /poimen-init --here --scan full
-Codex:       $poimen-init --here --scan full
+CLAUDE CODE: /poimen-init --here --scan full
+CODEX:       $poimen-init --here --scan full
+GEMINI CLI:  /poimen-init --here --scan full
 ```
 
 Scan modes: `full`, `business`, `technical`, `feature`, `changed`, `paths`. Init requires
 separate confirmations before semantic analysis and before writes, validates the planned
 artifact set against actual output, and stops for human review — it never starts
 requirements automatically.
+
+You do **not** need to configure a model mapping before init. Model mappings live only in
+the Gitignored machine-local configuration. Missing or `pending` mappings mean Poimen
+cannot name and attest a concrete model/capability mapping; they do not by themselves
+prove that the agent is unusable or block native workflow execution. Manage mappings with
+the focused terminal commands `poimen model list`, `poimen model set`, and
+`poimen model remove`. Runtime and mapping verification require executed evidence;
+rendered files, passing unit tests, or a successful `--version` probe are not native
+workflow verification.
 
 Knowledge is generated only where evidence supports it; missing categories are reported
 as `No evidence found` rather than filled with placeholders. In a workspace, validate a

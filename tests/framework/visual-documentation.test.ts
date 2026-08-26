@@ -45,6 +45,19 @@ describe("visual documentation contract", () => {
     }
   });
 
+  it("materializes shared runtime catalogs and only selected adapter contracts", () => {
+    const ctx = loadFramework();
+    const ns = buildNamespaceContext("poimen");
+    const entries = planRuntimeSnapshot(
+      ctx, { root: process.cwd() }, ns, runtimePath(ns, "manifest.yaml"), "manifest\n", [], ["codex"],
+    );
+    for (const required of [
+      "adapters/catalog.yaml", "adapters/codex/adapter.yaml", "workers/catalog.yaml",
+      "integrations/catalog.yaml", "materialization/core.yaml", "materialization/merge-policy.md",
+    ]) expect(entries.some((entry) => entry.path === runtimePath(ns, required)), required).toBe(true);
+    expect(entries.some((entry) => entry.path.startsWith(runtimePath(ns, "adapters/claude-code/")))).toBe(false);
+  });
+
   it("documents explicit init outputs without redundant service nesting", () => {
     const source = fs.readFileSync(path.join(process.cwd(), "scripts", "docs-lib.mjs"), "utf8");
     expect(source).toContain('id="init-outputs"');

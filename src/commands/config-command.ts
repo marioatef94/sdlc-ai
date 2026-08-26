@@ -681,7 +681,7 @@ export function prepareConfigurationCommand(
   const plan = buildConfigPlan(ctx, target, ns, descriptors, agents, detections, now, scope);
   if (opts.baseBranch !== undefined) applyBaseBranchOption(target, ns, plan, opts.baseBranch);
   if (opts.contextStrategy !== undefined) applyContextStrategyOption(target, ns, plan, opts.contextStrategy);
-  plan.entries.push(...buildRuntimeSnapshotEntries(ctx, target, ns, scope));
+  plan.entries.push(...buildRuntimeSnapshotEntries(ctx, target, ns, scope, agents));
   const prepared = { ctx, target, ns, scope, descriptors, detections, plan };
   validatePreparedConfiguration(prepared);
   return prepared;
@@ -806,7 +806,7 @@ function assertNoNamespaceCollision(target: TargetRepoContext, ns: NamespaceCont
   }
 }
 
-function buildRuntimeSnapshotEntries(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext, scope?: ScopeIdentity) {
+function buildRuntimeSnapshotEntries(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext, scope: ScopeIdentity | undefined, enabledAdapters: string[]) {
   const cli = loadCliPackageInfo();
   const manifestRelPath = runtimePath(ns, "manifest.yaml");
   const existingManifest = readTextIfExists(path.join(target.root, manifestRelPath));
@@ -826,7 +826,7 @@ function buildRuntimeSnapshotEntries(ctx: FrameworkContext, target: TargetRepoCo
       enabledProfiles = [];
     }
   }
-  return planRuntimeSnapshot(ctx, target, ns, manifestRelPath, manifestContent, enabledProfiles);
+  return planRuntimeSnapshot(ctx, target, ns, manifestRelPath, manifestContent, enabledProfiles, enabledAdapters);
 }
 
 export function detectAdapterRuntime(descriptor: ReturnType<typeof loadAdapterDescriptor>, deps: Deps): AgentDetection {

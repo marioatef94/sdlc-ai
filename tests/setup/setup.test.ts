@@ -65,7 +65,7 @@ describe("poimen setup", () => {
     )).toBe(1);
     expect(prompted).toBe(false);
     expect(snapshot(root)).toEqual(before);
-    expect(t.errors.join("\n")).toContain("ERROR  No supported AI coding agents were detected");
+    expect(t.errors.join("\n")).toContain("ERROR  No beta-supported AI coding agents were detected");
     expect(t.errors.join("\n")).toContain("No files were changed.");
     expect(t.errors.join("\n")).toContain("poimen setup");
   });
@@ -73,7 +73,6 @@ describe("poimen setup", () => {
   it.each([
     [["codex"], "codex"],
     [["gemini-cli"], "gemini-cli"],
-    [["github-copilot"], "github-copilot"],
     [["claude-code", "codex"], "claude-code"],
   ] as const)("supports detected-agent selection %j", async (available, selected) => {
     const root = repo(); const t = makeDeps(); let choices: any[] = [];
@@ -112,6 +111,25 @@ describe("poimen setup", () => {
     expect(t.output.join("\n")).not.toContain("Poimen CLI v0.1.0");
     expect(t.output.join("\n")).not.toContain("████");
     expect(t.output.join("\n")).toContain("Poimen setup completed");
+    expect(t.output.join("\n")).toContain(`Target repository\n  ${path.resolve(root)}`);
+    expect(t.output.join("\n")).toContain("TRACKED / PORTABLE");
+    expect(t.output.join("\n")).toContain("MACHINE-LOCAL");
+    expect(t.output.join("\n")).toContain("AGENT-NATIVE");
+    expect(t.output.join("\n")).toContain("CREDENTIALS");
+  });
+
+  it("uses the recommended namespace without asking for custom text and keeps customization available", async () => {
+    const defaultRoot = repo();
+    expect(await runSetupCommand(defaultRoot, { dryRun: true }, makeDeps().deps, prompts({
+      useDefaultNamespace: async (initial) => { expect(initial).toBe("poimen"); return true; },
+      namespace: async () => { throw new Error("custom namespace must not be requested"); },
+    }))).toBe(0);
+
+    const customRoot = repo();
+    expect(await runSetupCommand(customRoot, { dryRun: true }, makeDeps().deps, prompts({
+      useDefaultNamespace: async () => false,
+      namespace: async () => "acme",
+    }))).toBe(0);
   });
 
   it("supports workspace-root setup, a valid custom namespace, and multiple agents", async () => {
@@ -366,7 +384,7 @@ describe("poimen setup", () => {
     expect(choices.find((choice) => choice.value === "github-copilot")).toBeUndefined();
     expect(t.output.join("\n")).not.toContain("Antigravity CLI not available");
     expect(t.output.join("\n")).not.toContain("GitHub Copilot not available");
-    expect(t.output.join("\n")).toContain("2 supported AI coding agents were not detected.");
+    expect(t.output.join("\n")).not.toContain("beta AI coding agents were not detected.");
     expect(t.output.join("\n")).not.toContain("\u001b[");
   });
 

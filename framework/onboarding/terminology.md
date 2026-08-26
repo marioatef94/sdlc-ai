@@ -48,6 +48,11 @@ Locked vocabulary for all Poimen documentation and configuration. Do not use the
 | `antigravity-cli` | Antigravity CLI | Google |
 | `github-copilot` | GitHub Copilot | GitHub |
 
+Current beta release support is `claude-code`, `codex`, and `gemini-cli`. The
+`antigravity-cli` and `github-copilot` adapters remain declared but are deferred. Release
+support never substitutes for specification status, materialization status, local
+availability, or executed native runtime verification.
+
 The legacy `openai` adapter ID is not accepted; OpenAI Codex uses `codex`.
 The legacy `antigravity` adapter ID is intentionally rejected because it combined two
 different Google coding agents; choose `gemini-cli` or `antigravity-cli` explicitly.

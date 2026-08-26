@@ -5,6 +5,7 @@ export interface SetupChoice { value: string; name: string; checked?: boolean; }
 export interface SetupPrompts {
   readonly navigation?: boolean;
   agents(choices: SetupChoice[]): Promise<string[]>;
+  useDefaultNamespace?(initial: string): Promise<boolean>;
   namespace(initial: string): Promise<string>;
   mode(initial: "standalone" | "workspace"): Promise<"standalone" | "workspace">;
   workspaceRole(initial: "root" | "member"): Promise<"root" | "member">;
@@ -22,19 +23,27 @@ export const interactiveSetupPrompts: SetupPrompts = {
     instructions: checkboxInstructions(),
     theme: poimenPromptTheme,
   }),
+  useDefaultNamespace: (initial) => select({
+    message: selection(`Use the default namespace "${initial}"?`),
+    default: true,
+    choices: [
+      { value: true, name: "Yes — recommended" },
+      { value: false, name: "No, customize it" },
+    ],
+    theme: poimenPromptTheme,
+  }),
   namespace: (initial) => input({
-    message: question("Namespace"),
+    message: question("Custom namespace"),
     default: initial,
     theme: poimenPromptTheme,
   }),
-  mode: (initial) => select({ message: selection("Select the repo mode"), default: initial, choices: [
-    { value: "standalone", name: "Standalone repo" },
-    { value: "workspace", name: "Workspace control repo" },
+  mode: (initial) => select({ message: selection("How is your project organized?"), default: initial, choices: [
+    { value: "standalone", name: "Standalone repository — recommended for one Git repository" },
+    { value: "workspace", name: "Workspace / multi-repository project — one control repository coordinates explicitly registered repos" },
   ], theme: poimenPromptTheme }),
-  workspaceRole: (initial) => select({ message: selection("Select the workspace role"), default: initial, choices: [
-    { value: "root", name: "Control repo" },
-    { value: "member", name: "Workspace member (compatibility mode)" },
-  ], theme: poimenPromptTheme }),
+  // New interactive setup creates workspace control repos. Existing member-mode
+  // configurations remain readable and injectable prompt adapters retain the method.
+  workspaceRole: async () => "root",
   repoId: (initial) => input({
     message: question("Repo ID"),
     default: initial,

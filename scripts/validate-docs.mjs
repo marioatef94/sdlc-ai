@@ -42,7 +42,7 @@ if (JSON.stringify([...getStarted.matchAll(/href="#([^"]+)"/g)].map((match) => m
 
 for (const required of [
   "<main id=\"main-content\"", "<nav class=\"left-nav\"", "<aside class=\"right-toc\"",
-  "Customize the documentation", "<h2>Installation</h2>", "<h2>Initialize repo knowledge</h2>",
+  "Customize the documentation", "<h2>Build the CLI, then leave its checkout</h2>", "<h2>Initialize repo knowledge</h2>",
   "Copied to clipboard", "aria-orientation=\"vertical\"", "data-namespace-path", "id=\"vocabulary\"",
   "Human review is final", "View supported AI agents", "<h2>Why Poimen</h2>", "always-loaded context small",
   "Sub-agents (workers)", "Each worker handles one clear responsibility",
@@ -68,7 +68,9 @@ if (!html.includes('class="simulation-badge">SIMULATION</span>') || !html.includ
 const simulator = current.setupSimulator;
 if (JSON.stringify(simulator?.stages?.map((item) => item.title)) !== JSON.stringify(["Namespace", "Workspace", "AI coding agents", "Repos", "Integrations", "Review and apply"])) throw new Error("Setup simulator stages drifted from the setup contract.");
 if (simulator.validators?.namespacePattern !== "^[a-z][a-z0-9-]{1,31}$" || simulator.validators?.identifierPattern !== "^[a-z][a-z0-9-]{1,31}$") throw new Error("Setup simulator validators drifted from canonical CLI validation.");
-if (JSON.stringify(simulator.agents.map((item) => item.id)) !== JSON.stringify(current.adapters.map((item) => item.id))) throw new Error("Setup simulator agents drifted from the adapter catalog.");
+const betaAdapterIds = current.adapters.filter((item) => item.releaseSupport === "beta").map((item) => item.id);
+if (JSON.stringify(simulator.agents.map((item) => item.id)) !== JSON.stringify(betaAdapterIds)) throw new Error("Setup simulator agents drifted from beta release-support metadata.");
+if (fs.readFileSync(path.join(root, "scripts/docs-lib.mjs"), "utf8").includes("index < 3")) throw new Error("Setup simulator must not infer release support from adapter order.");
 if (JSON.stringify(simulator.integrations.map((item) => item.id)) !== JSON.stringify(current.integrations.providers.map((item) => item.id))) throw new Error("Setup simulator integrations drifted from the provider catalog.");
 for (const behavior of ["setupDialog.showModal()", "setupLauncher?.focus()", "setupPreviousStage", "aria-multiselectable", "SIMULATED MUTATION PREVIEW", "Setup simulation completed", 'copy.dataset.copy = "poimen setup"']) {
   if (!js.includes(behavior)) throw new Error(`Setup simulator behavior is missing: ${behavior}`);
@@ -103,6 +105,7 @@ if ([...html.matchAll(/<(?:button|a)[^>]*class="[^"]*icon-only[^"]*"[^>]*>/gi)].
 if (!html.includes('class="docs-icon"') || !html.includes('data-theme-icon="light"') || !html.includes('aria-label="Poimen repository on GitHub"')) {
   throw new Error("Shared theme, GitHub, copy, or security icons are missing.");
 }
+if (!html.includes('href="https://github.com/marioatef94/sdlc-ai"')) throw new Error("Documentation GitHub link is missing or incorrect.");
 if (!/class="search-box"><svg class="docs-icon"/.test(html) || !/data-search-close[^>]*aria-label="Close search">\s*<svg class="docs-icon"/.test(html)) {
   throw new Error("Search input or close icons are missing.");
 }

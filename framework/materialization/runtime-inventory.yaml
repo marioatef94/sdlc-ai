@@ -44,3 +44,8 @@ include:
   - templates/worker-result.yaml
   - templates/knowledge/**
   - profiles/catalog.yaml
+  - adapters/catalog.yaml
+  - workers/catalog.yaml
+  - integrations/catalog.yaml
+  - materialization/core.yaml
+  - materialization/merge-policy.md

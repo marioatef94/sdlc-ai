@@ -145,9 +145,10 @@ describe("generated documentation", () => {
     const setup = section(html, "setup-journey");
     const initialization = section(html, "initialize-repo-knowledge");
     const goal = section(html, "goal");
-    expect(installation).toContain("<h2>Installation</h2>");
-    expect(installation).toContain("npm install --global .");
-    expect(installation).not.toContain("poimen setup</code>");
+    expect(installation).toContain("<h2>Build the CLI, then leave its checkout</h2>");
+    expect(installation).toContain("npm link");
+    expect(installation).toContain("cd /path/to/your-project");
+    expect(installation).toContain("poimen setup --dry-run");
     expect(setup.match(/<details class="setup-step">/g)).toHaveLength(6);
     expect(setup).not.toMatch(/<details class="setup-step"[^>]*open/);
     expect(initialization).toContain("<h2>Initialize repo knowledge</h2>");
@@ -228,7 +229,8 @@ describe("generated documentation", () => {
     expect(data.setupSimulator.validators.namespacePattern).toBe("^[a-z][a-z0-9-]{1,31}$");
     expect(data.setupSimulator.validators.identifierPattern).toBe("^[a-z][a-z0-9-]{1,31}$");
     expect(data.setupSimulator.validators.reservedNamespaces).toContain("codex");
-    expect(data.setupSimulator.agents.map((item: any) => item.id)).toEqual(data.adapters.map((item: any) => item.id));
+    expect(data.setupSimulator.agents.map((item: any) => item.id).sort()).toEqual(["claude-code", "codex", "gemini-cli"]);
+    expect(data.adapters.filter((item: any) => item.releaseSupport === "deferred").map((item: any) => item.id).sort()).toEqual(["antigravity-cli", "github-copilot"]);
     expect(data.setupSimulator.integrations.map((item: any) => item.id)).toEqual(data.integrations.providers.map((item: any) => item.id));
     expect(data.setupSimulator.repoTypes.map((item: any) => item.value)).toEqual([
       "service", "api-gateway", "web-application", "mobile-application", "desktop-application", "cli-tooling",
@@ -405,7 +407,7 @@ describe("generated documentation", () => {
     expect(content).toContain("Framework extension");
     expect(content).toContain("<h2>Skills and guardrails</h2>");
     expect(content).toContain("Global is the default.");
-    expect(content).toContain("not machine-wide configuration");
+    expect(content).toContain("not machine-wide config");
     expect(content).toContain("Skills define reusable agent behavior or workflows");
     expect(content).toContain("Guardrails constrain behavior and authority");
     expect(content).toContain("Catalog declarations document intent; they do not prove technical enforcement");
@@ -417,7 +419,7 @@ describe("generated documentation", () => {
     expect(content).toContain("poimen skill add");
     expect(content).toContain("poimen skill list");
     expect(content).toContain("poimen skill remove");
-    expect(content).toContain("neither is a silent default");
+    expect(content).toContain("neither Global nor Project is a silent default");
     expect(content).toContain("POIMEN_HOME");
     for (const item of data.searchIndex.filter((entry: any) => entry.type === "Guardrail" || entry.title.replace(/^Workflow contract:\s*/i, "") === "add-guardrail")) {
       expect(item.location).toBe("#skills-guardrails");
@@ -443,9 +445,9 @@ describe("generated documentation", () => {
     expect(js).toContain("Select the command text manually");
     expect(section(html, "state-boundaries")).toContain("data-namespace-path");
     const agents = section(html, "supported-agents");
-    expect(agents).toContain("<th>Agent</th><th>Native prefix</th><th>Command</th>");
-    for (const removed of ["Goal command", "Tasks command", "Lifecycle parity", "Materializer", "Runtime-validation"]) expect(agents).not.toContain(removed);
-    expect(agents).toContain("does not prove the agent is installed, authenticated, or verified");
+    expect(agents).toContain("<th>Agent</th><th>Release support</th><th>Materializer</th><th>Native prefix</th><th>AI coding-agent command</th>");
+    for (const removed of ["Goal command", "Tasks command", "Lifecycle parity", "Runtime-validation"]) expect(agents).not.toContain(removed);
+    expect(agents).toContain("does not prove local installation, authentication, availability, or native runtime verification");
     expect(css).toContain("@media (max-width: 860px)");
     expect(css).toContain("@media (max-width: 640px)");
     expect(css).toContain("prefers-reduced-motion: reduce");

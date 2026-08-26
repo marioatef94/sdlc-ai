@@ -151,6 +151,11 @@ async function runSetupWizard(
     deps.out(wordmark);
     deps.out("");
   }
+  deps.out("Poimen Setup");
+  deps.out("");
+  deps.out("Target repository");
+  deps.out(`  ${root}`);
+  deps.out("");
   deps.out("Configure namespace, workspace, agents, repos, and optional integrations.");
   deps.out("No source code will be analyzed during setup.");
   deps.out("Nothing is written until you approve the reviewed plan.");
@@ -171,14 +176,14 @@ async function runSetupWizard(
   const existingIdentity = readNormalizedOperatingIdentity(existingProject);
 
   deps.out("[1/6] Namespace");
-  deps.out(terminal.line("muted", "Used for generated directories, skills, and framework-facing names."));
+  deps.out(terminal.line("muted", "The default 'poimen' namespace is recommended. It changes generated names, never the poimen executable."));
   const namespace = discovery.status === "configured"
     ? discovery.ns.id
-    : await promptForNamespace(prompts, deps, DEFAULT_NAMESPACE_ID);
+    : await promptForFirstNamespace(prompts, deps);
 
   deps.out("");
   deps.out("[2/6] Workspace");
-  deps.out(terminal.line("muted", "Repo and workspace identity for this repo."));
+  deps.out(terminal.line("muted", "Standalone is recommended for one Git repo; workspace uses this repo as a control repo for explicitly registered repos."));
   const mode = existingIdentity?.mode ?? await prompts.mode("standalone");
   let workspaceRole: "root" | "member" | undefined;
   let workspaceId: string | undefined;
@@ -203,7 +208,10 @@ async function runSetupWizard(
   deps.out("");
   deps.out("[3/6] AI coding agents");
   deps.out(terminal.line("muted", "Select which locally detected agents Poimen should configure."));
-  const descriptors = Object.keys(ctx.adapterCatalog).map((id) => loadAdapterDescriptor(ctx, id));
+  const betaAdapterIds = Object.entries(ctx.adapterCatalog)
+    .filter(([, entry]) => entry.release_support === "beta")
+    .map(([id]) => id);
+  const descriptors = betaAdapterIds.map((id) => loadAdapterDescriptor(ctx, id));
   const detections = progress.run(
     "Detecting supported AI coding agents",
     () => descriptors.map((descriptor) => {
@@ -225,18 +233,21 @@ async function runSetupWizard(
   const enabled = Object.entries<any>(existingProject?.ai_agents ?? {})
     .filter(([, value]) => value?.enabled)
     .map(([id]) => id);
+  const preservedDeferredAgents = enabled.filter(
+    (id) => ctx.adapterCatalog[id]?.release_support !== "beta",
+  );
   const availableDetections = detections.filter(({ detection }) => detection.available);
   const unavailableCount = detections.length - availableDetections.length;
   if (unavailableCount > 0) {
     deps.out(terminal.line(
       "warning",
-      `${terminal.symbol("warning")} ${unavailableCount} supported AI coding ${unavailableCount === 1 ? "agent was" : "agents were"} not detected.`,
+      `${terminal.symbol("warning")} ${unavailableCount} beta AI coding ${unavailableCount === 1 ? "agent was" : "agents were"} not detected.`,
     ));
   }
-  if (availableDetections.length === 0) {
+  if (availableDetections.length === 0 && preservedDeferredAgents.length === 0) {
     renderError(deps, {
-      what: "No supported AI coding agents were detected",
-      why: "Poimen probes each supported agent CLI with its version command; none responded on this machine.",
+      what: "No beta-supported AI coding agents were detected",
+      why: "Poimen probes each beta-supported agent CLI with its version command; none responded on this machine.",
       next: [
         "Install at least one supported AI coding agent, then rerun:",
         "",
@@ -245,12 +256,21 @@ async function runSetupWizard(
     });
     return 1;
   }
-  const selectedAgents = await prompts.agents(availableDetections.map(({ descriptor, presentation }) => ({
-    value: descriptor.adapter.id,
-    name: presentation.text,
-    checked: enabled.includes(descriptor.adapter.id) ||
-      (enabled.length === 0 && availableDetections.length === 1),
-  })));
+  const selectedBetaAgents = availableDetections.length > 0
+    ? await prompts.agents(availableDetections.map(({ descriptor, presentation }) => ({
+      value: descriptor.adapter.id,
+      name: presentation.text,
+      checked: enabled.includes(descriptor.adapter.id) ||
+        (enabled.length === 0 && availableDetections.length === 1),
+    })))
+    : [];
+  const selectedAgents = [...new Set([...selectedBetaAgents, ...preservedDeferredAgents])];
+  if (preservedDeferredAgents.length > 0) {
+    deps.out(terminal.line(
+      "muted",
+      `Existing deferred adapters remain enabled for compatibility: ${preservedDeferredAgents.join(", ")}`,
+    ));
+  }
   if (!selectedAgents.length) {
     // Defensive for injected/non-interactive prompt implementations; the real
     // checkbox performs inline validation and never submits an empty value.
@@ -371,6 +391,12 @@ async function runSetupWizard(
     deps.out(`  ${count(composition.registrations.length, "repo")} to register, with ${count(composition.registrations.length, "local binding")}.`);
   }
   deps.out("");
+  deps.out("File and state boundaries:");
+  deps.out(`  TRACKED / PORTABLE   .${prepared.ns.id}/ and .${prepared.ns.id}-project/ policy, configuration, and managed instructions`);
+  deps.out(`  MACHINE-LOCAL        .${prepared.ns.id}-local/ paths, model mappings, readiness, and raw evidence (Gitignored)`);
+  deps.out("  AGENT-NATIVE         Selected Claude, Codex, or Gemini files declared by their adapters");
+  deps.out("  CREDENTIALS          Never stored by Poimen");
+  deps.out("");
   deps.out("Setup will not:");
   deps.out("  - Analyze source code");
   deps.out("  - Generate business or technical knowledge");
@@ -439,6 +465,16 @@ async function promptForNamespace(prompts: SetupPrompts, deps: Deps, initial: st
       deps.err("Use lower-case kebab-case. The entered value is available for correction.");
     }
   }
+}
+
+async function promptForFirstNamespace(prompts: SetupPrompts, deps: Deps): Promise<string> {
+  if (!prompts.useDefaultNamespace) {
+    return promptForNamespace(prompts, deps, DEFAULT_NAMESPACE_ID);
+  }
+  if (await prompts.useDefaultNamespace(DEFAULT_NAMESPACE_ID)) {
+    return DEFAULT_NAMESPACE_ID;
+  }
+  return promptForNamespace(prompts, deps, DEFAULT_NAMESPACE_ID);
 }
 
 async function promptForRepoId(prompts: SetupPrompts, deps: Deps, initial?: string): Promise<string> {

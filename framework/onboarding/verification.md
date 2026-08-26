@@ -182,6 +182,16 @@ For diagnosis, compare `where.exe <command>` with `<command> --version`. A pendi
 means no compatible candidate both exited successfully and produced adapter-recognized
 version output; it does not prevent optional configuration from completing.
 
+## Model mapping readiness
+
+Model mappings are machine-local and optional before init. A missing mapping means no
+concrete model is configured for that capability. `pending` means a mapping exists without
+executed or attested verification; `passed` means the exact mapping was locally attested;
+`failed` or `unavailable` records an attempted check that did not establish readiness.
+Missing or pending mappings do not themselves block native workflow execution. They prevent
+Poimen from claiming a concrete verified model/capability mapping. Newcomer guidance uses
+the focused `poimen model list|set|remove` terminal commands.
+
 ## Intent-first integration readiness
 
 CLI setup, catalog listing, and status never run native MCP discovery. Project selection

@@ -2,7 +2,7 @@ import { confirm } from "@inquirer/prompts";
 import { poimenPromptTheme, question } from "./prompt-theme.js";
 
 /**
- * Render mutation approval prompts with No as the visible default.
+ * Render normal binary confirmation prompts with Yes as the visible default.
  * Callers must check Deps.isInteractive() first and fail safely when no
  * terminal is attached — approval is never assumed outside an active prompt.
  */
@@ -11,7 +11,7 @@ type ConfirmPrompt = typeof confirm;
 export function createYesNoPrompt(confirmPrompt: ConfirmPrompt = confirm): (message: string) => Promise<boolean> {
   return (message) => confirmPrompt({
     message: question(message.replace(/\s*\[[yY]\/[nN]\]\s*$/, "")),
-    default: false,
+    default: true,
     theme: poimenPromptTheme,
   });
 }

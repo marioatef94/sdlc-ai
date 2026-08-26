@@ -18,7 +18,7 @@ without writing and supports deterministic `--json` output. Focused top-level `a
 `repo`, `integration`, `model`, and `profile` groups own post-setup changes. Existing beta
 flags remain compatibility aliases routed through the same underlying services.
 
-Edits use the same safe journey and confirmation defaults to No:
+Edits use the same safe journey and normal binary confirmation defaults to Yes:
 
 ```text
 collect -> validate -> review -> confirm -> apply -> validate

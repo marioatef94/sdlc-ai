@@ -5,7 +5,7 @@
     "name": "Poimen",
     "version": "0.1.0-beta.1",
     "description": "Poimen is an open-source governance framework for running explicit, evidence-driven engineering workflows across AI coding agents.",
-    "repository": "",
+    "repository": "https://github.com/marioatef94/sdlc-ai",
     "executable": "poimen",
     "defaultNamespace": "poimen",
     "namespacePattern": "^[a-z][a-z0-9-]{0,31}$",
@@ -212,7 +212,7 @@
         "poimen config --context-strategy knowledge-aware",
         "poimen config --context-strategy cost-optimized",
         "poimen config --agent codex --dry-run",
-        "poimen config --manage-models"
+        "poimen model list"
       ],
       "errors": [
         "Unknown agent.",
@@ -2262,21 +2262,17 @@
     "modes": [
       {
         "value": "standalone",
-        "label": "Standalone repo"
+        "label": "Standalone repository — recommended for one Git repository"
       },
       {
         "value": "workspace",
-        "label": "Workspace control repo"
+        "label": "Workspace / multi-repository project"
       }
     ],
     "workspaceRoles": [
       {
         "value": "root",
         "label": "Control repo"
-      },
-      {
-        "value": "member",
-        "label": "Workspace member (compatibility mode)"
       }
     ],
     "repoTypes": [
@@ -2341,29 +2337,22 @@
     ],
     "agents": [
       {
-        "id": "antigravity-cli",
-        "product": "Antigravity CLI",
-        "demoStatus": "supported-detected"
-      },
-      {
         "id": "claude-code",
         "product": "Claude",
-        "demoStatus": "supported-detected"
+        "releaseSupport": "beta",
+        "demoStatus": "beta-detected"
       },
       {
         "id": "gemini-cli",
         "product": "Gemini CLI",
-        "demoStatus": "supported-detected"
-      },
-      {
-        "id": "github-copilot",
-        "product": "GitHub Copilot",
-        "demoStatus": "supported-not-detected"
+        "releaseSupport": "beta",
+        "demoStatus": "beta-detected"
       },
       {
         "id": "codex",
         "product": "OpenAI Codex",
-        "demoStatus": "supported-not-detected"
+        "releaseSupport": "beta",
+        "demoStatus": "beta-detected"
       }
     ],
     "integrations": [
@@ -2486,6 +2475,7 @@
       "specificationStatus": "draft",
       "materializerStatus": "partial",
       "runtimeValidationStatus": "not-applicable-at-framework-source-stage",
+      "releaseSupport": "deferred",
       "lifecycleParity": "partial",
       "nativePrefix": "/",
       "integrationInvocation": "/poimen-config",
@@ -2518,6 +2508,7 @@
       "specificationStatus": "draft",
       "materializerStatus": "partial",
       "runtimeValidationStatus": "not-applicable-at-framework-source-stage",
+      "releaseSupport": "beta",
       "lifecycleParity": "complete",
       "nativePrefix": "/",
       "integrationInvocation": "/poimen-config",
@@ -2550,6 +2541,7 @@
       "specificationStatus": "draft",
       "materializerStatus": "partial",
       "runtimeValidationStatus": "not-applicable-at-framework-source-stage",
+      "releaseSupport": "beta",
       "lifecycleParity": "partial",
       "nativePrefix": "/",
       "integrationInvocation": "/poimen-config",
@@ -2582,6 +2574,7 @@
       "specificationStatus": "draft",
       "materializerStatus": "partial",
       "runtimeValidationStatus": "not-applicable-at-framework-source-stage",
+      "releaseSupport": "deferred",
       "lifecycleParity": "partial",
       "nativePrefix": "/",
       "integrationInvocation": "/poimen-config",
@@ -2614,6 +2607,7 @@
       "specificationStatus": "draft",
       "materializerStatus": "partial",
       "runtimeValidationStatus": "not-applicable-at-framework-source-stage",
+      "releaseSupport": "beta",
       "lifecycleParity": "complete",
       "nativePrefix": "$",
       "integrationInvocation": "$poimen-config",

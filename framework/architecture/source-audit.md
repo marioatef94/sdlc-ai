@@ -1230,3 +1230,58 @@ executed code.
   changes in those two generated files. `git status --short` at the end of this task
   shows it as separate untracked files, distinguishable from this change's own files by
   path.
+
+---
+
+## Audit 2026-08-26 - newcomer onboarding and beta-adapter readiness (D-063)
+
+### Facts discovered
+
+- Normal confirmations defaulted to No, setup asked for namespace text immediately,
+  normal setup exposed the compatibility-only workspace member role, and all five
+  declared adapters were offered without an independent release-support dimension.
+- Source installation guidance could leave a newcomer running setup in the Poimen source
+  checkout, package repository metadata was absent, the docs simulator inferred beta
+  support from adapter ordering, and model management was over-promoted as an immediate
+  next step.
+- A real Codex init attempt proved that the generated native skill referenced adapter and
+  shared catalog files that the runtime snapshot had not copied.
+
+### Implemented and inspected
+
+- D-063 records beta release support for Claude Code, OpenAI Codex, and Gemini CLI;
+  Antigravity CLI and GitHub Copilot remain declared but deferred. Existing deferred
+  selections are preserved for compatibility while normal setup offers only beta entries.
+- Setup now shows its exact target, recommends the default namespace before requesting
+  custom text, explains standalone/workspace as user scenarios, keeps workspace-member
+  compatibility out of the normal journey, uses Yes-first focused binary confirmations,
+  and previews tracked, machine-local, agent-native, and credential boundaries.
+- README and generated docs now separate install, setup, init, and lifecycle use; label
+  terminal versus agent-native commands; avoid public competitor positioning; and treat
+  model mappings as optional machine-local evidence rather than an onboarding prerequisite.
+- Runtime materialization now includes shared adapter/worker/integration/materialization
+  contracts and only the enabled adapter directories.
+- A reusable native pilot contract was added at
+  `framework/conformance/native-runtime-pilots.md`. Sanitized raw pilot evidence is stored
+  only in the disposable repo's gitignored `.poimen-local/pilot-evidence.md`.
+
+### Executed evidence
+
+| Check | Result | Evidence |
+|---|---|---|
+| `npm ci` | EXECUTED-PASS | 42 packages installed; audit reported zero vulnerabilities. |
+| `npm run build` | EXECUTED-PASS | TypeScript emitted without diagnostics. |
+| `npm test` | EXECUTED-PASS | 643/643 tests passed across 95 suites. |
+| Disposable source-build setup and reconciliation | EXECUTED-PASS | Codex-only setup completed; exact target/boundaries displayed; tracked and local config validation returned `valid`; selected adapter/shared catalogs present and unselected Claude adapter absent. |
+| Native Codex `$poimen-init --here --scan full` | EXECUTED-PARTIAL | Real native skill resolved contracts and stopped at its mandatory first human gate without source analysis or knowledge writes. Git commit metadata was unavailable under the sandbox identity's safe-directory check. |
+| Claude native probe | UNAVAILABLE | CLI installed, but OAuth session expired and could not refresh. |
+| Gemini native probe | UNAVAILABLE | CLI not installed. |
+| `npm run test:package` | EXECUTED-PASS | Offline package install, workspace-member validation, and isolated dry-run passed. |
+| `npm run docs:build` | EXECUTED-PASS | Generated 37 commands, 17 workflows, 5 adapters, 14 providers; deterministic/public-path validation passed. |
+
+### Proposed / deferred
+
+- Full post-setup process/documentation redesign remains deferred.
+- A fully interactive native init approval/write/decision cycle remains unverified because
+  `codex exec` cannot collect the mandatory human choice and the other installed runtime
+  was unauthenticated. No native runtime was labeled fully verified.

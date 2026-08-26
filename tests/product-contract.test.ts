@@ -20,14 +20,14 @@ afterEach(() => {
 });
 
 describe("approved product-contract enhancements", () => {
-  it("keeps general binary questions selectable while configuration mutations default to No", () => {
+  it("keeps general binary questions selectable with Yes as the normal default", () => {
     const rootInstructions = loadFramework().readText("templates/agents-root.md");
     expect(rootInstructions).toContain("native structured choice UI");
     expect(rootInstructions).toContain("`Yes` first and selected by default");
     expect(rootInstructions).toContain("Never require the human to type a");
     const configContract = loadFramework().readText("onboarding/config-command.md");
-    expect(configContract).toContain("confirmation defaults to No");
-    expect(fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "ui", "confirmation.ts"), "utf8")).toContain("default: false");
+    expect(configContract).toContain("confirmation defaults to Yes");
+    expect(fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "ui", "confirmation.ts"), "utf8")).toContain("default: true");
   });
 
   it("recommends only task-relevant active-agent MCPs and never disables one", () => {

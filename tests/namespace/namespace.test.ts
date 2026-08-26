@@ -344,9 +344,11 @@ describe("namespace rendering", () => {
     expect(fs.existsSync(path.join(r, ".acme", "guardrails", "catalog.yaml"))).toBe(true);
     expect(fs.existsSync(path.join(r, ".acme", "roles", "senior-engineer.md"))).toBe(true);
     expect(fs.existsSync(path.join(r, ".acme", "roles", "ui-ux-designer.md"))).toBe(true);
-    // Never copies CLI-only or unselected-adapter/integration material.
-    expect(fs.existsSync(path.join(r, ".acme", "adapters"))).toBe(false);
-    expect(fs.existsSync(path.join(r, ".acme", "integrations"))).toBe(false);
+    // Runtime contracts include shared catalogs and only the selected adapter.
+    expect(fs.existsSync(path.join(r, ".acme", "adapters", "catalog.yaml"))).toBe(true);
+    expect(fs.existsSync(path.join(r, ".acme", "adapters", "claude-code", "adapter.yaml"))).toBe(true);
+    expect(fs.existsSync(path.join(r, ".acme", "adapters", "codex"))).toBe(false);
+    expect(fs.existsSync(path.join(r, ".acme", "integrations", "catalog.yaml"))).toBe(true);
     expect(fs.existsSync(path.join(r, ".acme", "conformance"))).toBe(false);
   });
 });

@@ -65,7 +65,8 @@ export function renderNextStep(
   ], out, { width: Math.max(process.stdout.columns ?? 0, 120), maxCellWidth: 72 });
   if (rows.some((row) => row.model === "Not configured" || row.model === "Pending mapping")) {
     out("");
-    out("Map or verify models:  poimen config --manage-models");
+    out("A model mapping is not required to start init; without one Poimen cannot claim a concrete verified model mapping.");
+    out("Manage machine-local mappings when needed:  poimen model list | poimen model set");
   }
   out("");
   out("Poimen does not start this step automatically.");
