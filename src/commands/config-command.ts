@@ -215,7 +215,7 @@ async function runModelManagement(
   const localRel = localPath(ns, "config.yaml");
   const project = parseYaml(fs.readFileSync(path.join(target.root, projectRel), "utf8")) as any;
   const local = parseYaml(fs.readFileSync(path.join(target.root, localRel), "utf8")) as any;
-  const agents = Object.entries<any>(project.ai_agents ?? {}).filter(([, state]) => state?.enabled).map(([id]) => id);
+  const agents = Object.entries<any>(project.ai_agents ?? {}).filter(([id, state]) => state?.enabled && ctx.adapterCatalog[id]?.release_support === "beta").map(([id]) => id);
   deps.out("Poimen configuration — model mappings");
   deps.out(promptNavigationInstructions());
   deps.out("");
@@ -277,12 +277,12 @@ async function runIntegrationManagement(
   const project = parseYaml(fs.readFileSync(path.join(target.root, projectRel), "utf8")) as any;
   const local = parseYaml(fs.readFileSync(path.join(target.root, localRel), "utf8")) as any;
   const manifest = parseYaml(fs.readFileSync(path.join(target.root, manifestRel), "utf8")) as any;
-  const agents = Object.entries<any>(project.ai_agents ?? {}).filter(([, state]) => state?.enabled).map(([id]) => id);
+  const agents = Object.entries<any>(project.ai_agents ?? {}).filter(([id, state]) => state?.enabled && ctx.adapterCatalog[id]?.release_support === "beta").map(([id]) => id);
   deps.out("Poimen configuration — integrations");
   deps.out(promptNavigationInstructions());
   deps.out("");
   deps.out("Current state");
-  renderIntegrationsTable(project, local, deps.out);
+  renderIntegrationsTable(ctx, project, local, deps.out);
   deps.out("");
   const base: Plan = { entries: [
     { path: projectRel, action: "NO_CHANGE", owner: "core", reason: "integration capability policy" },
@@ -320,7 +320,7 @@ async function runIntegrationManagement(
   }
   let composition;
   if (action === "list") {
-    renderIntegrationsTable(project, local, deps.out);
+    renderIntegrationsTable(ctx, project, local, deps.out);
     return 0;
   } else if (action === "show") {
     if (!selectedIds.length) throw new CliError("No integrations are selected for this project.");
@@ -368,7 +368,7 @@ async function runIntegrationManagement(
 
   deps.out("");
   deps.out("Preview");
-  renderIntegrationsTable(composition.project, composition.local, deps.out);
+  renderIntegrationsTable(ctx, composition.project, composition.local, deps.out);
   deps.out("");
   await renderPreviewWithDisclosure(composition.plan, ns, deps, {
     forceDetail: opts.dryRun || opts.yes,
@@ -507,8 +507,7 @@ async function runRepoManagement(
   deps.out("Post-apply validation: workspace registry and local repo bindings match their schemas.");
   deps.out("");
   deps.out("Next");
-  deps.out("Initialize or refresh repo knowledge from an enabled AI coding agent");
-  deps.out("after model mappings are verified.");
+  deps.out("Run poimen status for repository readiness and the next action.");
   return 0;
 }
 
@@ -649,19 +648,8 @@ export function prepareConfigurationCommand(
   const agents = [...new Set(opts.agents)];
   if (agents.length === 0) throw new CliError("Select at least one AI coding agent.");
 
-  if (agents.includes("antigravity")) {
-    renderError(deps, {
-      what: 'The legacy "antigravity" adapter is ambiguous',
-      why: "It combined two different Google coding agents.",
-      next: [
-        "Select one explicitly:",
-        "",
-        "  poimen config --agent gemini-cli",
-        "  poimen config --agent antigravity-cli",
-      ],
-    });
-    return undefined;
-  }
+  const nonPublicAgents = agents.filter((agent) => ctx.adapterCatalog[agent]?.release_support !== "beta");
+  if (nonPublicAgents.length > 0) throw new CliError(`AI coding agent "${nonPublicAgents[0]}" is not supported by this public beta.`);
 
   const nsResult = resolveNamespace(target, opts, deps);
   if (nsResult === undefined) return undefined; // resolveNamespace already reported the error

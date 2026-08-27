@@ -1,0 +1,235 @@
+import { afterEach, describe, expect, it } from "../test-api.js";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { spawnSync } from "node:child_process";
+import {
+  aggregateTaskChanges,
+  completePhaseChangeReview,
+  createPhaseChangeBaseline,
+  type AuthorizedWrite,
+  type CaptureRepository,
+} from "../../src/lifecycle/phase-change-review.js";
+import { renderPhaseChangeReview, renderTaskChangeReview } from "../../src/rendering/phase-change-review.js";
+import { runPhaseChangeEndCommand, runPhaseChangeStartCommand } from "../../src/commands/phase-change-command.js";
+import { parse as parseYaml } from "yaml";
+
+const dirs: string[] = [];
+afterEach(() => { while (dirs.length) fs.rmSync(dirs.pop()!, { recursive: true, force: true }); });
+
+function git(root: string, ...args: string[]): void {
+  const result = spawnSync("git", ["-C", root, ...args], { encoding: "utf8", shell: false });
+  if (result.status !== 0) throw new Error(result.stderr);
+}
+
+function repo(id = "app"): CaptureRepository {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-phase-change-"));
+  dirs.push(root);
+  git(root, "init", "-q");
+  git(root, "config", "user.email", "tests@poimen.dev");
+  git(root, "config", "user.name", "Poimen Tests");
+  fs.writeFileSync(path.join(root, ".gitignore"), ".poimen-local/\n");
+  fs.writeFileSync(path.join(root, "modified.txt"), "before\n");
+  fs.writeFileSync(path.join(root, "deleted.txt"), "delete me\n");
+  fs.writeFileSync(path.join(root, "renamed.txt"), "rename me\n");
+  git(root, "add", "."); git(root, "commit", "-qm", "fixture");
+  return { repo_id: id, root };
+}
+
+const rules = (id = "app"): AuthorizedWrite[] => [{
+  repo_id: id, pattern: "**", responsibility: "repository", why: "Approved task scope", review_focus: "Behavior",
+}];
+
+describe("phase-scoped file-change identity", () => {
+  it("classifies add, modify, delete, and reliable exact-content rename", () => {
+    const target = repo();
+    const baseline = createPhaseChangeBaseline("implementation", [target], rules(), "2026-08-26T10:00:00Z", "run-1");
+    fs.writeFileSync(path.join(target.root, "added.txt"), "new\n");
+    fs.writeFileSync(path.join(target.root, "modified.txt"), "after\n");
+    fs.rmSync(path.join(target.root, "deleted.txt"));
+    fs.renameSync(path.join(target.root, "renamed.txt"), path.join(target.root, "moved.txt"));
+    const review = completePhaseChangeReview(baseline, [target], "passed", "2026-08-26T10:01:00Z");
+    expect(review.changes.map((change) => [change.change, change.path])).toEqual([
+      ["ADDED", "added.txt"], ["DELETED", "deleted.txt"], ["MODIFIED", "modified.txt"], ["RENAMED", "moved.txt"],
+    ]);
+    expect(review.changes.find((change) => change.change === "RENAMED")?.previous_path).toBe("renamed.txt");
+  });
+
+  it("reports the required no-change result", () => {
+    const target = repo();
+    const baseline = createPhaseChangeBaseline("analysis", [target], rules(), "2026-08-26T10:00:00Z");
+    const review = completePhaseChangeReview(baseline, [target], "passed", "2026-08-26T10:01:00Z");
+    expect(review.changes).toEqual([]);
+    expect(renderPhaseChangeReview(review)).toContain("No files were changed by this phase.");
+  });
+
+  it("falls back to ADDED plus DELETED when rename identity is ambiguous", () => {
+    const target = repo();
+    fs.writeFileSync(path.join(target.root, "copy-a.txt"), "duplicate\n");
+    fs.writeFileSync(path.join(target.root, "copy-b.txt"), "duplicate\n");
+    git(target.root, "add", "."); git(target.root, "commit", "-qm", "duplicates");
+    const baseline = createPhaseChangeBaseline("implementation", [target], rules(), "2026-08-26T10:00:00Z");
+    fs.rmSync(path.join(target.root, "copy-a.txt")); fs.rmSync(path.join(target.root, "copy-b.txt"));
+    fs.writeFileSync(path.join(target.root, "copy-c.txt"), "duplicate\n");
+    const review = completePhaseChangeReview(baseline, [target], "passed", "2026-08-26T10:01:00Z");
+    expect(review.changes.filter((change) => change.change === "RENAMED")).toHaveLength(0);
+    expect(review.changes.filter((change) => change.change === "DELETED")).toHaveLength(2);
+    expect(review.changes.filter((change) => change.change === "ADDED")).toHaveLength(1);
+  });
+});
+
+describe("dirty phase baselines", () => {
+  it("excludes untouched modified, untracked, and deleted paths but reports further edits", () => {
+    const target = repo();
+    fs.writeFileSync(path.join(target.root, "modified.txt"), "dirty before\n");
+    fs.writeFileSync(path.join(target.root, "untouched-untracked.txt"), "dirty\n");
+    fs.writeFileSync(path.join(target.root, "changed-untracked.txt"), "first\n");
+    fs.rmSync(path.join(target.root, "deleted.txt"));
+    git(target.root, "add", "modified.txt"); // staged dirt must still be baseline state
+    const baseline = createPhaseChangeBaseline("implementation", [target], rules(), "2026-08-26T10:00:00Z");
+    fs.writeFileSync(path.join(target.root, "modified.txt"), "dirty then phase edit\n");
+    fs.writeFileSync(path.join(target.root, "changed-untracked.txt"), "second\n");
+    const review = completePhaseChangeReview(baseline, [target], "failed", "2026-08-26T10:01:00Z");
+    expect(review.status).toBe("failed");
+    expect(review.changes.map((change) => change.path)).toEqual(["changed-untracked.txt", "modified.txt"]);
+    expect(review.excluded_preexisting_changes).toBe(2);
+  });
+
+  it("does not let review bookkeeping make runtime.yaml report itself", () => {
+    const target = repo();
+    const runtime = ".poimen-local/tasks/T-1/runtime.yaml";
+    fs.mkdirSync(path.dirname(path.join(target.root, runtime)), { recursive: true });
+    fs.writeFileSync(path.join(target.root, runtime), "schema_version: 1\ntask_id: T-1\nphase_executions: []\n");
+    target.include_ignored = [".poimen-local"];
+    target.normalized_runtime_paths = [runtime];
+    const baseline = createPhaseChangeBaseline("analysis", [target], [{ repo_id: "app", pattern: runtime }], "2026-08-26T10:00:00Z");
+    fs.writeFileSync(path.join(target.root, runtime), "schema_version: 1\ntask_id: T-1\nphase_executions: []\nactive_phase_change: {execution_id: x}\nphase_change_reviews: []\n");
+    const review = completePhaseChangeReview(baseline, [target], "passed", "2026-08-26T10:01:00Z");
+    expect(review.changes).toEqual([]);
+    fs.writeFileSync(path.join(target.root, runtime), "schema_version: 1\ntask_id: T-1\nphase_executions: [{phase: analysis}]\nactive_phase_change: {execution_id: x}\n");
+    expect(completePhaseChangeReview(baseline, [target], "passed", "2026-08-26T10:02:00Z").changes[0]?.path).toBe(runtime);
+  });
+});
+
+describe("governance, workspace, and presentation", () => {
+  it("classifies authorization and every responsibility without hiding unexpected changes", () => {
+    const target = repo();
+    target.include_ignored = [".poimen-local"];
+    const authorized: AuthorizedWrite[] = [
+      { repo_id: "app", pattern: "src/**", responsibility: "repository" },
+      { repo_id: "app", pattern: ".poimen-project/tasks/T-1/implementation.md", responsibility: "lifecycle-artifact" },
+      { repo_id: "app", pattern: ".poimen-project/knowledge/api.md", responsibility: "project-knowledge" },
+      { repo_id: "app", pattern: ".poimen-local/tasks/T-1/evidence/**", responsibility: "local-runtime" },
+    ];
+    const baseline = createPhaseChangeBaseline("implementation", [target], authorized, "2026-08-26T10:00:00Z");
+    for (const [file, content] of [
+      ["src/foo.ts", "code"], [".poimen-project/tasks/T-1/implementation.md", "record"],
+      [".poimen-project/knowledge/api.md", "knowledge"], [".poimen-local/tasks/T-1/evidence/test.log", "raw"],
+      ["package.json", "unexpected"],
+    ]) { fs.mkdirSync(path.dirname(path.join(target.root, file)), { recursive: true }); fs.writeFileSync(path.join(target.root, file), content); }
+    const review = completePhaseChangeReview(baseline, [target], "conditionally-passed", "2026-08-26T10:01:00Z");
+    expect(review.changes.map((change) => change.responsibility).sort()).toEqual(["lifecycle-artifact", "local-runtime", "project-knowledge", "repository", "repository"]);
+    expect(review.changes.find((change) => change.path === "package.json")?.authorization).toBe("unexpected");
+    const output = renderPhaseChangeReview(review);
+    expect(output).toContain("Human Review — File Changes");
+    expect(output).toContain("! Unexpected change");
+    expect(output).toContain("Unexpected / out-of-scope changes: 1");
+    expect(output).not.toMatch(/\x1b\[/);
+    expect(output).not.toContain(target.root);
+    expect(output).not.toContain("raw\n");
+  });
+
+  it("keeps identical relative paths distinct across repositories and isolated roots", () => {
+    const first = repo("web-app"); const second = repo("api-service");
+    const baseline = createPhaseChangeBaseline("implementation", [first, second], [...rules("web-app"), ...rules("api-service")], "2026-08-26T10:00:00Z");
+    fs.writeFileSync(path.join(first.root, "modified.txt"), "web\n");
+    fs.writeFileSync(path.join(second.root, "modified.txt"), "api\n");
+    const review = completePhaseChangeReview(baseline, [first, second], "passed", "2026-08-26T10:01:00Z");
+    expect(review.changes.map((change) => `${change.repo_id}:${change.path}`)).toEqual(["web-app:modified.txt", "api-service:modified.txt"]);
+    const output = renderPhaseChangeReview(review);
+    expect(output).toContain("web-app:modified.txt"); expect(output).toContain("api-service:modified.txt");
+  });
+
+  it("captures mutations in a real isolated linked worktree", () => {
+    const main = repo("app");
+    const linkedRoot = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-linked-parent-"));
+    fs.rmSync(linkedRoot, { recursive: true }); dirs.push(linkedRoot);
+    git(main.root, "worktree", "add", "-q", "-b", "task-phase-review", linkedRoot, "HEAD");
+    const linked: CaptureRepository = { repo_id: "app", root: linkedRoot };
+    const baseline = createPhaseChangeBaseline("implementation", [linked], rules(), "2026-08-26T10:00:00Z");
+    fs.writeFileSync(path.join(linkedRoot, "modified.txt"), "isolated change\n");
+    const review = completePhaseChangeReview(baseline, [linked], "passed", "2026-08-26T10:01:00Z");
+    expect(review.changes.map((change) => change.path)).toEqual(["modified.txt"]);
+  });
+
+  it("retains writes for a blocked/waiting exit using the existing pending phase status", () => {
+    const target = repo();
+    const baseline = createPhaseChangeBaseline("clarification", [target], rules(), "2026-08-26T10:00:00Z");
+    fs.writeFileSync(path.join(target.root, "modified.txt"), "written before waiting\n");
+    const review = completePhaseChangeReview(baseline, [target], "pending", "2026-08-26T10:01:00Z");
+    expect(review.status).toBe("pending");
+    expect(renderPhaseChangeReview(review)).toContain("modified.txt");
+  });
+
+  it("retains phase attribution on rerun/retry and derives cumulative Human Review", () => {
+    const target = repo();
+    const firstBase = createPhaseChangeBaseline("implementation", [target], rules(), "2026-08-26T10:00:00Z", "attempt-1");
+    fs.writeFileSync(path.join(target.root, "modified.txt"), "failed attempt\n");
+    const first = completePhaseChangeReview(firstBase, [target], "failed", "2026-08-26T10:01:00Z");
+    const retryBase = createPhaseChangeBaseline("implementation", [target], rules(), "2026-08-26T10:02:00Z", "attempt-2");
+    fs.writeFileSync(path.join(target.root, "modified.txt"), "successful retry\n");
+    const retry = completePhaseChangeReview(retryBase, [target], "passed", "2026-08-26T10:03:00Z");
+    expect(first.execution_id).not.toBe(retry.execution_id);
+    expect(aggregateTaskChanges([first, retry])).toHaveLength(1);
+    const output = renderTaskChangeReview([first, retry]);
+    expect(output).toContain("Human Review — Task Changes");
+    expect(output).toContain("implementation");
+  });
+
+  it("removes a task-level change when a later phase restores the first baseline identity", () => {
+    const target = repo();
+    const original = fs.readFileSync(path.join(target.root, "modified.txt"), "utf8");
+    const firstBase = createPhaseChangeBaseline("implementation", [target], rules(), "2026-08-26T10:00:00Z");
+    fs.writeFileSync(path.join(target.root, "modified.txt"), "temporary\n");
+    const first = completePhaseChangeReview(firstBase, [target], "passed", "2026-08-26T10:01:00Z");
+    const secondBase = createPhaseChangeBaseline("testing", [target], rules(), "2026-08-26T10:02:00Z");
+    fs.writeFileSync(path.join(target.root, "modified.txt"), original);
+    const second = completePhaseChangeReview(secondBase, [target], "passed", "2026-08-26T10:03:00Z");
+    expect(aggregateTaskChanges([first, second])).toEqual([]);
+  });
+});
+
+describe("machine-local phase review orchestration", () => {
+  it("persists, resumes, completes, and retries without self-attributing a new runtime file", () => {
+    const target = repo();
+    fs.mkdirSync(path.join(target.root, ".poimen"), { recursive: true });
+    fs.mkdirSync(path.join(target.root, ".poimen-project"), { recursive: true });
+    fs.writeFileSync(path.join(target.root, ".poimen", "manifest.yaml"), [
+      "schema_version: 1", "engine: {id: poimen, cli_package: poimen, cli_version: test, framework_version: test}",
+      "namespace: {id: poimen, display_name: Poimen, locked: true}",
+      "paths: {runtime: .poimen, project: .poimen-project, local: .poimen-local, tasks: .poimen-local/tasks}",
+      "commands: {skill_prefix: poimen}", "identity: {mode: standalone, repo: {id: app}}", "",
+    ].join("\n"));
+    fs.writeFileSync(path.join(target.root, ".poimen-project", "project.yaml"), "schema_version: 1\nrepo: {id: app}\n");
+    git(target.root, "add", "."); git(target.root, "commit", "-qm", "configured");
+    const output: string[] = [];
+    let tick = 0;
+    const deps = { out: (line: string) => output.push(line), now: () => `2026-08-26T10:0${tick++}:00Z` };
+    const start = { task: "T-1", phase: "requirements", repo: [`app=${target.root}`], authorizedWrite: ["app=modified.txt"], resume: false, json: true };
+    expect(runPhaseChangeStartCommand(target.root, start, deps)).toBe(0);
+    const runtimePath = path.join(target.root, ".poimen-local", "tasks", "T-1", "runtime.yaml");
+    const firstRuntime = parseYaml(fs.readFileSync(runtimePath, "utf8")) as any;
+    const firstId = firstRuntime.active_phase_change.execution_id;
+    expect(runPhaseChangeStartCommand(target.root, { ...start, resume: true }, deps)).toBe(0);
+    expect((parseYaml(fs.readFileSync(runtimePath, "utf8")) as any).active_phase_change.execution_id).toBe(firstId);
+    fs.writeFileSync(path.join(target.root, "modified.txt"), "phase write\n");
+    expect(runPhaseChangeEndCommand(target.root, { task: "T-1", phase: "requirements", status: "failed", repo: [`app=${target.root}`], json: false }, deps)).toBe(0);
+    const completed = parseYaml(fs.readFileSync(runtimePath, "utf8")) as any;
+    expect(completed.active_phase_change).toBe(undefined);
+    expect(completed.phase_change_reviews[0].changes.map((change: any) => change.path)).toEqual(["modified.txt"]);
+    expect(output.join("\n")).toContain("Human Review — File Changes");
+    expect(runPhaseChangeStartCommand(target.root, start, deps)).toBe(0);
+    const retry = parseYaml(fs.readFileSync(runtimePath, "utf8")) as any;
+    expect(retry.active_phase_change.execution_id).not.toBe(firstId);
+  });
+});

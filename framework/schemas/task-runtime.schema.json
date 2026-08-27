@@ -49,6 +49,7 @@
               "clarification",
               "plan",
               "readiness-validation",
+              "tasks",
               "implementation",
               "testing",
               "review"
@@ -84,6 +85,15 @@
           }
         }
       }
+    },
+    "active_phase_change": {
+      "description": "Optional machine-local pre-write baseline for an unfinished phase execution. Removed atomically when its review is appended. Its file identities contain hashes and sizes only, never file contents or absolute paths.",
+      "$ref": "#/$defs/phaseChangeBaseline"
+    },
+    "phase_change_reviews": {
+      "type": "array",
+      "description": "Completed phase-scoped file-change attribution. Optional for runtime records created before Phase Change Review.",
+      "items": { "$ref": "#/$defs/phaseChangeReview" }
     }
   },
   "$defs": {
@@ -94,6 +104,102 @@
         { "type": "null" },
         { "type": "string", "format": "date-time" }
       ]
+    },
+    "fileIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sha256", "size", "kind"],
+      "properties": {
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "size": { "type": "integer", "minimum": 0 },
+        "kind": { "enum": ["file", "symlink"] }
+      }
+    },
+    "snapshotFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "identity", "dirty_at_start"],
+      "properties": {
+        "path": { "$ref": "#/$defs/relativePath" },
+        "identity": { "anyOf": [{ "$ref": "#/$defs/fileIdentity" }, { "type": "null" }] },
+        "dirty_at_start": { "type": "boolean" }
+      }
+    },
+    "repositorySnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repo_id", "files"],
+      "properties": {
+        "repo_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
+        "files": { "type": "array", "items": { "$ref": "#/$defs/snapshotFile" } }
+      }
+    },
+    "authorizedWrite": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repo_id", "pattern"],
+      "properties": {
+        "repo_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
+        "pattern": { "$ref": "#/$defs/relativePath" },
+        "responsibility": { "enum": ["repository", "lifecycle-artifact", "project-knowledge", "local-runtime"] },
+        "why": { "type": "string" },
+        "review_focus": { "type": "string" }
+      }
+    },
+    "phaseChangeBaseline": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["execution_id", "phase", "started_at", "repositories", "authorized_writes"],
+      "properties": {
+        "execution_id": { "type": "string", "minLength": 1 },
+        "phase": { "$ref": "#/$defs/deliveryPhase" },
+        "started_at": { "type": "string", "format": "date-time" },
+        "repositories": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/repositorySnapshot" } },
+        "authorized_writes": { "type": "array", "items": { "$ref": "#/$defs/authorizedWrite" } }
+      }
+    },
+    "phaseFileChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repo_id", "change", "path", "authorization", "responsibility", "why", "review_focus", "before", "after"],
+      "properties": {
+        "repo_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
+        "change": { "enum": ["ADDED", "MODIFIED", "DELETED", "RENAMED"] },
+        "path": { "$ref": "#/$defs/relativePath" },
+        "previous_path": { "$ref": "#/$defs/relativePath" },
+        "authorization": { "enum": ["expected", "unexpected"] },
+        "responsibility": { "enum": ["repository", "lifecycle-artifact", "project-knowledge", "local-runtime"] },
+        "why": { "type": "string", "minLength": 1 },
+        "review_focus": { "type": "string", "minLength": 1 },
+        "before": { "anyOf": [{ "$ref": "#/$defs/fileIdentity" }, { "type": "null" }] },
+        "after": { "anyOf": [{ "$ref": "#/$defs/fileIdentity" }, { "type": "null" }] }
+      },
+      "allOf": [{
+        "if": { "properties": { "change": { "const": "RENAMED" } }, "required": ["change"] },
+        "then": { "required": ["previous_path"] }
+      }]
+    },
+    "phaseChangeReview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["execution_id", "phase", "status", "started_at", "completed_at", "changes", "excluded_preexisting_changes"],
+      "properties": {
+        "execution_id": { "type": "string", "minLength": 1 },
+        "phase": { "$ref": "#/$defs/deliveryPhase" },
+        "status": { "enum": ["pending", "passed", "failed", "conditionally-passed", "waived-by-human", "skipped"] },
+        "started_at": { "type": "string", "format": "date-time" },
+        "completed_at": { "type": "string", "format": "date-time" },
+        "changes": { "type": "array", "items": { "$ref": "#/$defs/phaseFileChange" } },
+        "excluded_preexisting_changes": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "deliveryPhase": {
+      "enum": ["requirements", "analysis", "clarification", "plan", "tasks", "implementation", "testing", "review"]
+    },
+    "relativePath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?![A-Za-z]:)(?![/\\\\])(?!.*(?:^|[/\\\\])\\.\\.(?:[/\\\\]|$))(?!\\.git(?:[/\\\\]|$)).+"
     }
   }
 }

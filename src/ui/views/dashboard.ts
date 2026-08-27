@@ -43,7 +43,7 @@ export function renderDashboard(model: DashboardModel, out: (line: string) => vo
   pairs.push(["Context strategy", project.context?.mode ?? "knowledge-aware"]);
   keyValues(pairs, out);
 
-  const agentRows: AgentViewRow[] = Object.entries<any>(project.ai_agents ?? {}).map(([id, value]) => {
+  const agentRows: AgentViewRow[] = Object.entries<any>(project.ai_agents ?? {}).filter(([id]) => ctx.adapterCatalog[id]?.release_support === "beta").map(([id, value]) => {
     const state = local.agents?.[id] ?? {};
     return {
       product: String(ctx.adapterCatalog[id]?.product ?? id),
@@ -66,7 +66,7 @@ export function renderDashboard(model: DashboardModel, out: (line: string) => vo
 
   out("");
   out(terminal.heading("integrations"));
-  renderIntegrationsTable(project, local, out);
+  renderIntegrationsTable(ctx, project, local, out);
 
   out("");
   out("Model mappings");
@@ -83,7 +83,7 @@ export function renderDashboard(model: DashboardModel, out: (line: string) => vo
   out("");
   out("Configuration health");
   const warnings: string[] = [];
-  for (const [id, policy] of Object.entries<any>(project.ai_agents ?? {})) {
+  for (const [id, policy] of Object.entries<any>(project.ai_agents ?? {}).filter(([id]) => ctx.adapterCatalog[id]?.release_support === "beta")) {
     if (policy?.enabled && !local.agents?.[id]?.available) warnings.push(`Enabled agent ${id} is unavailable on this machine.`);
   }
   for (const repo of project.workspace?.repos ?? []) {
@@ -103,6 +103,5 @@ export function renderDashboard(model: DashboardModel, out: (line: string) => vo
   commands.push(["poimen model ...", "Configure machine-local model mappings"]);
   commands.push(["poimen profile ...", "Manage technology profiles"]);
   commands.push(["poimen config validate", "Validate persisted configuration"]);
-  commands.push(["poimen config --context-strategy <value>", "Set knowledge-aware or cost-optimized"]);
   keyValues(commands, out);
 }

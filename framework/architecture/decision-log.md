@@ -2246,3 +2246,35 @@ ownership, human-review authority, integration trust, or credential policy.
 **Trade-offs:** A broader derived-state test matrix and additional presentation code are
 required. In return, next-action logic is centralized and newcomer guidance no longer
 depends on generic placeholders or optional configuration being mistaken for blockers.
+
+## D-065 — `poimen status` exit semantics and public onboarding boundaries
+
+```yaml
+id: D-065
+category: onboarding
+type: behavioral
+status: approved
+date: 2026-08-27
+supersedes: D-063 only where D-063 publicly described internal future adapters
+implementation_status: implemented by this hardening pass, subject to executed local evidence
+```
+
+`poimen status` is a read-only orientation command. Exit 0 means Poimen successfully
+inspected the current state and rendered the result, including not-configured, blocked,
+unavailable, draft, active-task, and ready states. Non-zero is reserved for a failure to
+execute the inspection/rendering contract itself. Operational readiness is not encoded in
+the status exit code; deterministic structural validation remains `poimen config validate`.
+
+The public README is limited to product identity, prerequisites, beta source installation,
+Setup, Status, one Init run, knowledge review, and the first Requirements task. Advanced
+configuration and ongoing management belong in the generated documentation.
+
+Capability-to-model mapping is optional advanced configuration. Normal Setup and first-task
+orientation do not request, require, or recommend a mapping before Init or Requirements;
+an enabled coding agent may use its native/default model behavior.
+
+Adapters reserved for future support remain valid internal catalog/adapter definitions but
+are absent from public README, generated docs/data, setup selection, status, agent
+list/status, help/examples, onboarding output, and normal configuration dashboards. Normal
+public mutation flows cannot enable them. This does not delete or rename their internal
+definitions.

@@ -30,12 +30,16 @@ describe("open-source readiness", () => {
     expect(matches).toEqual([]);
   });
 
-  it("README documents every catalogued adapter ID", () => {
+  it("public README and generated docs expose only beta-supported adapters", () => {
     const readme = fs.readFileSync(path.join(repoRoot, "README.md"), "utf8");
-    const adapterIds = Object.keys(loadFramework().adapterCatalog);
-    expect(adapterIds).toHaveLength(5);
-    for (const id of adapterIds) {
-      expect(readme).toContain(id);
+    const docsData = fs.readFileSync(path.join(repoRoot, "docs", "data", "poimen-docs.json"), "utf8");
+    const entries = Object.entries<any>(loadFramework().adapterCatalog);
+    const publicIds = entries.filter(([, value]) => value.release_support === "beta").map(([id]) => id);
+    const internalIds = entries.filter(([, value]) => value.release_support !== "beta").map(([id]) => id);
+    expect(publicIds).toHaveLength(3);
+    for (const id of internalIds) {
+      expect(readme).not.toContain(id);
+      expect(docsData).not.toContain(id);
     }
   });
 });

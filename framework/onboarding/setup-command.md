@@ -61,7 +61,7 @@ phase, store credentials, install integrations, authenticate, or mutate native M
 configuration.
 
 The review also distinguishes tracked/portable framework and project policy,
-machine-local/Gitignored paths, model mappings, readiness and raw evidence, and selected
+machine-local/Gitignored paths, readiness and raw evidence, and selected
 agent-native materializations. Examples are rendered from the active namespace. Credentials
 are never stored.
 

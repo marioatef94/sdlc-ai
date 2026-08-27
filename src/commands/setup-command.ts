@@ -267,7 +267,7 @@ async function runSetupWizard(
   if (preservedDeferredAgents.length > 0) {
     deps.out(terminal.line(
       "muted",
-      `Existing deferred adapters remain enabled for compatibility: ${preservedDeferredAgents.join(", ")}`,
+      "Existing internal adapter selections were preserved for compatibility.",
     ));
   }
   if (!selectedAgents.length) {
@@ -392,7 +392,7 @@ async function runSetupWizard(
   deps.out("");
   deps.out("File and state boundaries:");
   deps.out(`  TRACKED / PORTABLE   .${prepared.ns.id}/ and .${prepared.ns.id}-project/ policy, configuration, and managed instructions`);
-  deps.out(`  MACHINE-LOCAL        .${prepared.ns.id}-local/ paths, model mappings, readiness, and raw evidence (Gitignored)`);
+  deps.out(`  MACHINE-LOCAL        .${prepared.ns.id}-local/ paths, readiness, and raw evidence (Gitignored)`);
   deps.out("  AGENT-NATIVE         Selected Claude, Codex, or Gemini files declared by their adapters");
   deps.out("  CREDENTIALS          Never stored by Poimen");
   deps.out("");
@@ -571,7 +571,7 @@ function renderSetupReview(
   }
   deps.out("");
   deps.out(terminal.heading("integrations"));
-  renderIntegrationsTable(project, local, deps.out);
+  renderIntegrationsTable(prepared.ctx, project, local, deps.out);
 }
 
 function renderCompletion(

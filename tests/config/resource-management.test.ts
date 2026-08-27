@@ -7,6 +7,7 @@ import { cleanup, makeDeps, makeRepo, snapshot, snapshotsEqual } from "../helper
 import { runConfigCommand } from "../../src/commands/config-command.js";
 import {
   runAgentRemoveCommand,
+  runAgentListCommand,
   runConfigValidateCommand,
   runIntegrationAddCommand,
   runIntegrationRemoveCommand,
@@ -32,6 +33,17 @@ async function configured(): Promise<string> {
 }
 
 describe("post-setup resource management", () => {
+  it("keeps internal future adapters out of the public agent catalog view", async () => {
+    const root = await configured(); const t = makeDeps();
+    expect(runAgentListCommand(root, t.deps)).toBe(0);
+    const text = t.output.join("\n");
+    expect(text.length).toBeGreaterThan(0);
+    expect(text).not.toContain("antigravity-cli");
+    expect(text).not.toContain("github-copilot");
+    expect(text).not.toContain("Antigravity CLI");
+    expect(text).not.toContain("GitHub Copilot");
+  });
+
   it("validates deterministically without writing and keeps unavailable distinct from invalid", async () => {
     const root = await configured(); const before = snapshot(root); const first = validateConfigurationState(root); const second = validateConfigurationState(root);
     expect(first).toEqual(second); expect(first.status).toBe("unavailable"); expect(first.findings.some((f) => f.status === "invalid")).toBe(false);

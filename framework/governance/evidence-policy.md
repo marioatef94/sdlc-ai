@@ -46,6 +46,15 @@ reviewer — they are part of the evidence record, not an omission.
 - Never committed anywhere: secrets, environment values, tracker history dumps,
   repeated repo listings.
 
+## Phase-scoped file-change evidence
+
+File-change attribution is content-identity evidence captured against the phase-start
+working tree, not a `git diff` against HEAD. Completed normalized path metadata belongs
+in the machine-local task runtime record; raw contents and full diffs do not. A phase
+review distinguishes actual phase mutations, untouched pre-existing dirty paths, and
+unexpected/out-of-scope mutations. Capture failure is UNAVAILABLE/BLOCKED evidence, not
+permission to guess or omit the Human Review section.
+
 ## Test integrity
 
 - Never weaken, skip, delete, or restructure existing tests to make work pass.

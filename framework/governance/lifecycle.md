@@ -279,6 +279,61 @@ proceed only once the active task is terminal (`disposition.state` is `approved`
 active-task-block section and `src/lifecycle/task-closure.ts` (`isTaskTerminal`), the
 single implementation both `approve.md` and `requirements.md` share.
 
+## Phase Change Review (required for every executed delivery phase)
+
+Every delivery phase execution establishes a content-identity baseline before its first
+file write and prominently renders `Human Review — File Changes` before transition
+behavior is applied. Requirements may normalize its task/repository identity in memory,
+but captures before branch/artifact writes. Later phases capture immediately after
+preflight and write-scope resolution. The neutral deterministic entry points are:
+
+```text
+poimen context phase-start --task <task-id> --phase <phase> \
+  [--repo <repo-id=path> ...] [--authorized-write <repo-id=relative-glob> ...]
+poimen context phase-end --task <task-id> --phase <phase> --status <manifest-phase-status>
+```
+
+The start command fingerprints tracked files, untracked non-ignored files, and Poimen-
+owned ignored local runtime/evidence paths. It records repo-relative paths, hashes, sizes,
+and the pre-existing dirty marker only; it never records file contents, secrets, absolute
+paths, or `.git/**`. Existing staged, unstaged, untracked, and deleted state is therefore
+part of the phase baseline rather than attributed from a later `git diff` against HEAD.
+A pre-existing file is reported only when its content identity changes further.
+
+The active baseline and completed reviews live only in the machine-local task
+`runtime.yaml`. Review bookkeeping is removed from that file's own canonical fingerprint,
+so capture does not report itself as a phase mutation. `active_phase_change` supports a
+true resume; a retry/rerun after completion creates a new execution ID and appends a new
+review. Completed records store only changed-path identities and classification, allowing
+final review to derive cumulative state without copying whole baselines.
+
+Normalized change types are exactly `ADDED | MODIFIED | DELETED | RENAMED`. A rename is
+reported only for an unambiguous one-to-one before/after content identity; otherwise it is
+honestly rendered as `DELETED` plus `ADDED`. Multi-repo identity is `(repo_id, relative
+path)`, so equal paths in two repos remain distinct. Isolated worktrees are resolved from
+the existing machine-local task routing before capture and completion.
+
+Every actual mutation is checked against the workflow's `Allowed writes`, locked scope,
+and—during Implementation—the effective Plan/Tasks selection and approved knowledge-
+impact paths. Implementations pass those resolved source paths as `--authorized-write`;
+the helper adds phase artifact/runtime rules. Unmatched mutations are rendered as
+`unexpected / out-of-scope` with an explicit `! Unexpected change`. Existing PG-003 and
+deviation/return behavior decides warning, pause, block, or return to an earlier phase;
+Phase Change Review creates no new approval or lifecycle gate and never relabels the
+mutation as expected.
+
+The section is mandatory for zero-change, successful, failed, blocked, paused, waiting,
+or cancelled exits. Use only the existing manifest phase status in `--status`; presentation
+may separately name the lifecycle/Auto Mode pause reason. If writes occurred before an
+error or interruption, phase completion runs in failure/finalization handling and renders
+them before returning control. If capture itself cannot establish deterministic truth,
+the phase must not write.
+
+Independent Review also renders `Human Review — Task Changes`, derived from the ordered
+completed reviews: per-phase counts plus the current task-level change set grouped as
+repository changes, lifecycle artifacts, project knowledge, and local runtime/evidence.
+Per-phase attribution remains available and final Human Review remains the authority.
+
 ## Phase-transition recommendation (required at the end of every phase)
 
 ```yaml
@@ -312,7 +367,8 @@ execution:
 ```
 
 Manual phases always emit `transition: stop`. Auto phases may emit `continue` only after
-the manifest is atomically updated, exit criteria pass, and no pause condition applies.
+the manifest and phase-change review are atomically persisted, the review is rendered,
+exit criteria pass, and no pause condition applies.
 `pause` names the exact blocker and human action. Final human review and cancellation
 always emit `stop`.
 

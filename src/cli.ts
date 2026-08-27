@@ -39,6 +39,7 @@ import { runKnowledgeRefreshCommand } from "./commands/knowledge-refresh-command
 import { runKnowledgeStatusCommand } from "./commands/knowledge-status-command.js";
 import { runStatusCommand } from "./commands/status-command.js";
 import { runContextResolveCommand } from "./commands/context-command.js";
+import { runPhaseChangeEndCommand, runPhaseChangeStartCommand } from "./commands/phase-change-command.js";
 import { runApproveCommand } from "./commands/approve-command.js";
 import { runSkillAddCommand, runSkillListCommand, runSkillRemoveCommand } from "./skills/skill-commands.js";
 import { interactiveSkillAddPrompts } from "./skills/prompts.js";
@@ -108,6 +109,7 @@ program
 
 program.command("status")
   .description("Show readiness, blockers, optional items, current task, and the next action without writing")
+  .addHelpText("after", "\nA successful inspection exits 0 even when the rendered state contains blockers or is not ready.\nUse poimen config validate for deterministic persisted-configuration validation.\n")
   .action(() => { process.exitCode = runStatusCommand(process.cwd(), deps); });
 
 const repo = program.command("repo").description("Manage workspace repository registrations and local bindings");
@@ -195,29 +197,29 @@ const config = program
   .description("Read-only configuration dashboard (legacy mutation flags remain aliases)")
   .option(
     "--agent <agent-id>",
-    "enable an AI coding agent; repeat to enable several",
+    "compatibility alias: enable an AI coding agent; prefer poimen agent add",
     (value: string, previous: string[]) => [...previous, value],
     [],
   )
-  .option("--namespace <id>", "framework namespace (lower-case kebab-case)")
-  .option("--mode <mode>", "repo operating mode: standalone or workspace")
-  .option("--workspace-role <role>", "workspace role: root or member")
-  .option("--repo-id <id>", "stable repo identity")
-  .option("--workspace-id <id>", "stable workspace identity")
-  .option("--base-branch <branch>", "default local base branch for task branches")
+  .option("--namespace <id>", "compatibility alias: framework namespace; prefer poimen setup")
+  .option("--mode <mode>", "compatibility alias: standalone or workspace; prefer poimen setup")
+  .option("--workspace-role <role>", "compatibility alias: workspace role; prefer poimen setup")
+  .option("--repo-id <id>", "compatibility alias: stable repo identity; prefer poimen setup")
+  .option("--workspace-id <id>", "compatibility alias: stable workspace identity; prefer poimen setup")
+  .option("--base-branch <branch>", "compatibility alias: default task base branch; prefer poimen repo update")
   .option(
     "--context-strategy <strategy>",
-    "how lifecycle phases load existing project knowledge: knowledge-aware (default) or cost-optimized",
+    "compatibility alias for existing automation: knowledge-aware or cost-optimized",
   )
   .option(
     "--task-history <storage>",
-    "standalone-mode task history storage, locked at first configuration: local (default) or tracked",
+    "compatibility alias: standalone task history storage; prefer poimen setup",
   )
-  .option("--manage-repos", "interactively register workspace repos", false)
-  .option("--integration", "open interactive integration management", false)
-  .option("--manage-models", "interactively configure machine-local model mappings", false)
-  .option("--dry-run", "preview changes without writing", false)
-  .option("--yes", "approve the reviewed configuration changes", false)
+  .option("--manage-repos", "compatibility alias: prefer poimen repo add", false)
+  .option("--integration", "compatibility alias: prefer poimen integration add", false)
+  .option("--manage-models", "compatibility alias: prefer poimen model set", false)
+  .option("--dry-run", "compatibility mutation preview; no dashboard effect", false)
+  .option("--yes", "compatibility mutation approval; no dashboard effect", false)
   .action(async (opts: {
     agent: string[];
     namespace?: string;
@@ -338,6 +340,23 @@ context.command("resolve")
   .option("--write <path>", "allowed worker write path; repeatable", (value: string, previous: string[]) => [...previous, value], [])
   .option("--json", "emit stable machine-readable output", false)
   .action((opts) => { process.exitCode = runContextResolveCommand(process.cwd(), opts, deps); });
+context.command("phase-start")
+  .description("Capture the machine-local pre-write baseline for one lifecycle phase execution")
+  .requiredOption("--task <task-id>", "active task ID")
+  .requiredOption("--phase <phase>", "lifecycle phase")
+  .option("--repo <repo-id=path>", "repository root; repeatable and required before Requirements creates a manifest", (value: string, previous: string[]) => [...previous, value], [])
+  .option("--authorized-write <repo-id=glob>", "approved phase write path/glob; repeatable", (value: string, previous: string[]) => [...previous, value], [])
+  .option("--resume", "reuse the unfinished baseline for this phase", false)
+  .option("--json", "emit stable machine-readable output", false)
+  .action((opts) => { process.exitCode = runPhaseChangeStartCommand(process.cwd(), opts, deps); });
+context.command("phase-end")
+  .description("Compare against the phase baseline, persist attribution, and render Human Review file changes")
+  .requiredOption("--task <task-id>", "active task ID")
+  .requiredOption("--phase <phase>", "lifecycle phase")
+  .requiredOption("--status <status>", "persisted phase status")
+  .option("--repo <repo-id=path>", "repository root fallback; repeatable", (value: string, previous: string[]) => [...previous, value], [])
+  .option("--json", "emit stable machine-readable output", false)
+  .action((opts) => { process.exitCode = runPhaseChangeEndCommand(process.cwd(), opts, deps); });
 
 program
   .command("approve")

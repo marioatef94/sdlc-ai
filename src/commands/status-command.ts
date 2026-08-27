@@ -5,5 +5,5 @@ import { renderPoimenStatus } from "../ui/views/status.js";
 export function runStatusCommand(cwd: string, deps: Pick<Deps, "out">): number {
   const report = resolvePoimenReadiness(cwd);
   renderPoimenStatus(report, deps.out);
-  return report.configured && report.configuration.valid ? 0 : 1;
+  return 0;
 }

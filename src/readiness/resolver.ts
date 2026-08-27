@@ -9,6 +9,8 @@ import { localPath, projectPath, renderTokens } from "../framework/paths.js";
 import { withProjectIntegrationCatalog } from "../integrations/project-catalog.js";
 import { isTaskTerminal } from "../lifecycle/task-closure.js";
 import { validateKnowledgeRoot } from "../knowledge/validator.js";
+import { RepositoryRouteError, resolveRepositoryFile, resolveRepositoryTarget } from "../context/repository-router.js";
+import { SchemaValidator } from "../validation/schema-validator.js";
 import type { FrameworkContext } from "../types/index.js";
 import { nativeInitCommand } from "../ui/native-handoff.js";
 import { validateConfigurationState, type ConfigurationFinding } from "../commands/resource-commands.js";
@@ -109,7 +111,7 @@ export function resolvePoimenReadiness(cwd: string): PoimenReadiness {
   }
 
   const identity = readNormalizedOperatingIdentity(project);
-  const enabledAgents = Object.entries<any>(project.ai_agents ?? {}).filter(([, policy]) => policy?.enabled).map(([id]) => {
+  const enabledAgents = Object.entries<any>(project.ai_agents ?? {}).filter(([id, policy]) => policy?.enabled && ctx.adapterCatalog[id]?.release_support === "beta").map(([id]) => {
     const available = Boolean(local.agents?.[id]?.available);
     return { id, product: String(ctx.adapterCatalog[id]?.product ?? id), available, materialized: initMaterialized(root, ctx, ns, id) };
   });
@@ -118,7 +120,9 @@ export function resolvePoimenReadiness(cwd: string): PoimenReadiness {
   if (!usableAgents.length) blockers.push("No enabled coding agent is both locally available and materialized for Poimen Init.");
 
   const repositories = resolveRepositories(root, ns, project, local, identity);
-  const activeTasks = readActiveTasks(root, ns);
+  const taskState = readActiveTasks(root, ns, ctx);
+  const activeTasks = taskState.tasks;
+  blockers.push(...taskState.blockers);
   const optional = resolveOptional(project, local);
   const integrationReadiness = resolveIntegrationReadiness(ctx, project, local);
   const next = resolveNext(ctx, ns, project, identity, usableAgents, repositories, activeTasks, blockers);
@@ -130,20 +134,37 @@ export function resolvePoimenReadiness(cwd: string): PoimenReadiness {
 }
 
 function resolveRepositories(root: string, ns: NamespaceContext, project: any, local: any, identity: any): RepositoryReadiness[] {
-  if (identity?.mode !== "workspace" || identity.workspaceRole !== "root") {
-    return [knowledgeForRoot(identity?.repoId ?? project.repo?.id ?? "current-repository", path.join(root, projectPath(ns, "knowledge")), "not-applicable")];
-  }
-  return (project.workspace?.repos ?? []).map((repo: any) => {
-    const configuredPath = local.repo_connections?.[repo.id]?.path;
-    if (!configuredPath) return { id: repo.id, registration: repo.enabled === false ? "disabled" : "ready", binding: "missing", knowledge: "absent", knowledgeLabel: "Not initialized", detail: "Machine-local binding is missing." };
-    const resolved = path.resolve(root, configuredPath);
-    if (!fs.existsSync(resolved)) return { id: repo.id, registration: repo.enabled === false ? "disabled" : "ready", binding: "unavailable", bindingPath: configuredPath, knowledge: "unavailable", knowledgeLabel: "Unavailable", detail: "The configured local path is unavailable." };
-    if (repo.knowledge?.placement_policy !== "target-repo") {
-      return { id: repo.id, registration: repo.enabled === false ? "disabled" : "ready", binding: "ready", bindingPath: configuredPath, knowledge: "unavailable", knowledgeLabel: "Reference only", detail: "Persistent knowledge is not stored in this repository." };
+  const repoIds = identity?.mode === "workspace" && identity.workspaceRole === "root"
+    ? (project.workspace?.repos ?? []).map((repo: any) => String(repo.id))
+    : [String(identity?.repoId ?? project.repo?.id ?? "current-repository")];
+  return repoIds.map((repoId: string) => repositoryReadinessFromRoute(root, ns, project, local, repoId));
+}
+
+function repositoryReadinessFromRoute(root: string, ns: NamespaceContext, project: any, local: any, repoId: string): RepositoryReadiness {
+  const configuredPath = local.repo_connections?.[repoId]?.path;
+  try {
+    const route = resolveRepositoryTarget({ controlRoot: root, namespace: ns.id, project, local }, repoId);
+    if (route.placement === "reference-only") {
+      return { id: repoId, registration: "ready", binding: "ready", ...(configuredPath ? { bindingPath: configuredPath } : {}), knowledge: "unavailable", knowledgeLabel: "Reference only", detail: "Persistent knowledge is not stored in this repository." };
     }
-    const targetKnowledgeRoot = path.join(resolved, ns.projectDir, "knowledge");
-    return { ...knowledgeForRoot(repo.id, targetKnowledgeRoot, "ready"), registration: repo.enabled === false ? "disabled" : "ready", bindingPath: configuredPath };
-  });
+    const knowledgeRoot = path.dirname(resolveRepositoryFile(route.root, route.indexRelativePath));
+    return { ...knowledgeForRoot(repoId, knowledgeRoot, route.root === root ? "not-applicable" : "ready"), ...(configuredPath ? { bindingPath: configuredPath } : {}) };
+  } catch (error) {
+    if (error instanceof RepositoryRouteError) {
+      const disabled = error.code === "disabled";
+      const missing = error.code === "binding-missing";
+      return {
+        id: repoId,
+        registration: disabled ? "disabled" : "ready",
+        binding: disabled ? (configuredPath ? "ready" : "missing") : missing ? "missing" : "unavailable",
+        ...(configuredPath ? { bindingPath: configuredPath } : {}),
+        knowledge: missing || disabled ? "absent" : "unavailable",
+        knowledgeLabel: missing || disabled ? "Not initialized" : "Unavailable",
+        detail: error.message,
+      };
+    }
+    return { id: repoId, registration: "ready", binding: "unavailable", ...(configuredPath ? { bindingPath: configuredPath } : {}), knowledge: "unavailable", knowledgeLabel: "Unavailable", detail: error instanceof Error ? error.message : String(error) };
+  }
 }
 
 function knowledgeForRoot(id: string, knowledgeRoot: string, binding: RepositoryReadiness["binding"]): RepositoryReadiness {
@@ -169,15 +190,18 @@ function readKnowledgeMetadata(file: string): any {
   try { return parseYaml(match[1]!); } catch { return undefined; }
 }
 
-function readActiveTasks(root: string, ns: NamespaceContext): ActiveTaskReadiness[] {
+function readActiveTasks(root: string, ns: NamespaceContext, ctx: FrameworkContext): { tasks: ActiveTaskReadiness[]; blockers: string[] } {
   const taskRoot = path.join(root, ns.tasksDir);
-  if (!fs.existsSync(taskRoot) || !fs.statSync(taskRoot).isDirectory()) return [];
+  if (!fs.existsSync(taskRoot) || !fs.statSync(taskRoot).isDirectory()) return { tasks: [], blockers: [] };
   const tasks: ActiveTaskReadiness[] = [];
+  const blockers: string[] = [];
+  const schemas = new SchemaValidator(ctx);
   for (const entry of fs.readdirSync(taskRoot, { withFileTypes: true }).filter((item) => item.isDirectory()).sort((a, b) => a.name.localeCompare(b.name))) {
     const file = path.join(taskRoot, entry.name, "manifest.yaml");
     if (!fs.existsSync(file)) continue;
     try {
       const manifest: any = parseYaml(fs.readFileSync(file, "utf8"));
+      schemas.assertValid("task-manifest.schema.json", manifest, `${ns.tasksDir}/${entry.name}/manifest.yaml`);
       if (isTaskTerminal(manifest)) continue;
       tasks.push({
         id: String(manifest.task?.id ?? entry.name), mode: manifest.lifecycle?.execution_mode === "auto" ? "auto" : "manual",
@@ -185,12 +209,18 @@ function readActiveTasks(root: string, ns: NamespaceContext): ActiveTaskReadines
         autoStatus: String(manifest.lifecycle?.auto_run?.status ?? "not-requested"),
         ...(manifest.lifecycle?.auto_run?.pause_reason ? { pauseReason: String(manifest.lifecycle.auto_run.pause_reason) } : {}),
       });
-    } catch { /* Invalid task files remain configuration/task validation concerns; never infer state. */ }
+    } catch (error) {
+      blockers.push(`Task manifest ${entry.name} is malformed or invalid; repair it before starting or resuming lifecycle work: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
-  return tasks;
+  if (tasks.length > 1) blockers.push(`Multiple non-terminal tasks exist (${tasks.map((task) => task.id).join(", ")}); Poimen cannot select one implicitly. Close or repair task state before continuing.`);
+  return { tasks, blockers };
 }
 
 function resolveNext(ctx: FrameworkContext, ns: NamespaceContext, project: any, identity: any, agents: Array<{ id: string; product: string }>, repos: RepositoryReadiness[], tasks: ActiveTaskReadiness[], blockers: string[]): ReadinessNextAction {
+  if (blockers.some((item) => item.startsWith("Task manifest ") || item.startsWith("Multiple non-terminal tasks"))) {
+    return terminalNext("repair-config", "Repair active task state", "Poimen cannot safely determine one current task. Repair or close the reported manifests, then inspect again.", "poimen status");
+  }
   if (blockers.some((item) => !item.startsWith("No enabled coding agent"))) return terminalNext("repair-config", "Repair Poimen configuration", "Resolve configuration errors before semantic work.", "poimen config validate");
   if (!agents.length) return terminalNext("repair-agent", "Repair coding-agent readiness", "Enable, materialize, and locally check at least one coding agent.", "poimen agent status");
   if (identity?.mode === "workspace" && identity.workspaceRole === "root" && repos.length === 0) return terminalNext("add-repo", "Register a source repository", "This workspace has no source repositories yet.", "poimen repo add");
@@ -206,7 +236,7 @@ function resolveNext(ctx: FrameworkContext, ns: NamespaceContext, project: any, 
   if (!readyRepos.length) {
     const repo = enabledRepos.find((item) => item.binding !== "ready") ?? enabledRepos[0]!;
     const referenceOnly = repo.binding === "ready" && repo.knowledge === "unavailable";
-    return terminalNext("bind-repo", referenceOnly ? "Choose persistent knowledge placement" : "Repair repository binding", referenceOnly ? `Repository ${repo.id} is reference-only; select target-repo placement before persistent Init.` : `Repository ${repo.id} needs an available machine-local path before Init.`, referenceOnly ? `poimen repo update ${repo.id} --placement target-repo` : `poimen repo update ${repo.id} --path <path>`);
+    return terminalNext("bind-repo", referenceOnly ? "Choose persistent knowledge placement" : "Repair repository binding", referenceOnly ? `Repository ${repo.id} is reference-only; select target-repo placement before persistent Init.` : `Repository ${repo.id} needs an available machine-local path before Init.`, referenceOnly ? `poimen repo update ${repo.id} --knowledge-placement target-repo` : `poimen repo update ${repo.id} --path <path>`);
   }
   const target = readyRepos.find((repo) => repo.knowledge === "absent") ?? readyRepos.find((repo) => ["invalid", "conflicted"].includes(repo.knowledge)) ?? readyRepos.find((repo) => ["draft", "partial"].includes(repo.knowledge)) ?? readyRepos.find((repo) => repo.knowledge === "stale") ?? readyRepos[0]!;
   const registered = identity?.mode === "workspace" && identity.workspaceRole === "root";
@@ -264,11 +294,14 @@ function resolveIntegrationReadiness(ctx: FrameworkContext, project: any, local:
   const rows: PoimenReadiness["integrationReadiness"] = [];
   for (const [id, connection] of Object.entries<any>(project.integrations?.connections ?? {})) {
     if (!connection?.enabled) continue;
-    for (const agentId of connection.allowed_agents ?? []) rows.push({
+    for (const agentId of connection.allowed_agents ?? []) {
+      if (ctx.adapterCatalog[agentId]?.release_support !== "beta") continue;
+      rows.push({
       id,
       agent: String(ctx.adapterCatalog[agentId]?.product ?? agentId),
       status: String(local.integration_readiness?.[id]?.agents?.[agentId]?.status ?? "not-configured"),
-    });
+      });
+    }
   }
   return rows.sort((a, b) => a.id.localeCompare(b.id) || a.agent.localeCompare(b.agent));
 }

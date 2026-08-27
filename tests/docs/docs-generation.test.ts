@@ -46,12 +46,14 @@ describe("generated documentation", () => {
     expect(first.commands.map((entry: any) => entry.id)).toEqual([
       "poimen", "poimen setup", "poimen status", "poimen config", "poimen config validate",
       "poimen agent", "poimen agent list", "poimen agent add", "poimen agent remove", "poimen agent status", "poimen agent verify",
-      "poimen knowledge", "poimen knowledge validate",
-      "poimen context", "poimen context resolve",
+      "poimen knowledge", "poimen knowledge validate", "poimen knowledge status", "poimen knowledge refresh",
+      "poimen context", "poimen context resolve", "poimen context phase-start", "poimen context phase-end",
       "poimen repo", "poimen repo list", "poimen repo add", "poimen repo update", "poimen repo enable", "poimen repo disable", "poimen repo remove", "poimen integration",
       "poimen integration list", "poimen integration add", "poimen integration remove", "poimen integration status", "poimen integration enable", "poimen integration disable",
       "poimen model", "poimen model list", "poimen model set", "poimen model remove",
       "poimen profile", "poimen profile list", "poimen profile recommend", "poimen profile enable", "poimen profile disable",
+      "poimen skill", "poimen skill add", "poimen skill list", "poimen skill remove",
+      "poimen approve",
     ]);
   });
 
@@ -230,7 +232,9 @@ describe("generated documentation", () => {
     expect(data.setupSimulator.validators.identifierPattern).toBe("^[a-z][a-z0-9-]{1,31}$");
     expect(data.setupSimulator.validators.reservedNamespaces).toContain("codex");
     expect(data.setupSimulator.agents.map((item: any) => item.id).sort()).toEqual(["claude-code", "codex", "gemini-cli"]);
-    expect(data.adapters.filter((item: any) => item.releaseSupport === "deferred").map((item: any) => item.id).sort()).toEqual(["antigravity-cli", "github-copilot"]);
+    expect(data.adapters.every((item: any) => item.releaseSupport === "beta")).toBe(true);
+    expect(JSON.stringify(data)).not.toContain("antigravity-cli");
+    expect(JSON.stringify(data)).not.toContain("github-copilot");
     expect(data.setupSimulator.integrations.map((item: any) => item.id)).toEqual(data.integrations.providers.map((item: any) => item.id));
     expect(data.setupSimulator.repoTypes.map((item: any) => item.value)).toEqual([
       "service", "api-gateway", "web-application", "mobile-application", "desktop-application", "cli-tooling",

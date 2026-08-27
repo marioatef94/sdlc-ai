@@ -36,7 +36,7 @@ planner and not the implementer (PG-006). Works only on the current task.
 ## Inputs
 
 The full diff · all task artifacts (requirements → testing, including `tasks.md` when
-present) · the manifest.
+present) · the manifest · completed phase-change reviews from machine-local `runtime.yaml`.
 
 ## Required context
 
@@ -100,7 +100,8 @@ AI verdict.
 
 ## Exit criteria
 
-Full review scope covered · findings ranked with resolutions or explicit human
+Full review scope covered · cumulative `Human Review — Task Changes` rendered from the
+phase-specific runtime records without losing per-phase attribution · findings ranked with resolutions or explicit human
 questions · no unresolved BLOCKED items hidden · verdict recorded
 (STATUS/SUMMARY/DETAILS) · knowledge reconciliation verified: required documents were
 updated, updated knowledge matches the implemented behavior (checked against the diff,

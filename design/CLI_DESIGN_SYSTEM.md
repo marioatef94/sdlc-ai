@@ -422,6 +422,29 @@ Allowed actions: `CREATE`, `UPDATE`, `REMOVE`, `UNCHANGED`, `BLOCKED`
 
 If removal is possible, list every affected path and require explicit confirmation.
 
+### Phase Change Review
+
+Agent-executed lifecycle phases use the same calm, review-first grammar for actual
+mutations. The semantic source is the neutral lifecycle contract, not an adapter:
+
+```text
+Human Review — File Changes
+
+Phase: Implementation
+Changed: 2 files — 1 added · 1 modified
+
+CHANGE    FILE                         REVIEW FOCUS
+MODIFIED  src/services/orders.ts       Business behavior
+ADDED     tests/orders.test.ts          Test scenarios
+```
+
+Always render the section, including `No files were changed by this phase.` Semantic
+meaning never depends on color. Unexpected mutations retain a literal warning label and
+their path. Normal output lists paths and concise rationale, never full diffs, raw
+evidence, file contents, secrets, absolute machine paths, or `.git/**`. Multi-repo output
+prefixes paths with stable repo IDs. Narrow/plain output may switch from a table to
+aligned lines but must not omit any entry or classification.
+
 ## 11. Prompts and confirmations
 
 Use:

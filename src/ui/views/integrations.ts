@@ -1,4 +1,5 @@
 import { emitDataTable } from "../data-table.js";
+import type { FrameworkContext } from "../../types/index.js";
 
 interface IntegrationViewRow {
   integration: string;
@@ -10,9 +11,10 @@ interface IntegrationViewRow {
   access: string;
 }
 
-export function integrationRows(project: any, local: any): IntegrationViewRow[] {
+export function integrationRows(ctx: FrameworkContext, project: any, local: any): IntegrationViewRow[] {
   return Object.entries<any>(project?.integrations?.connections ?? {}).flatMap(([providerId, policy]) => {
-    const agents = policy.allowed_agents?.length ? policy.allowed_agents : ["—"];
+    const agents = (policy.allowed_agents ?? []).filter((agent: string) => ctx.adapterCatalog[agent]?.release_support === "beta");
+    if (!agents.length) return [];
     return agents.map((agent: string) => ({
       integration: policy.display_name ?? providerId,
       capability: (policy.capabilities ?? []).join(", ") || "Unknown",
@@ -26,8 +28,8 @@ export function integrationRows(project: any, local: any): IntegrationViewRow[] 
   });
 }
 
-export function renderIntegrationsTable(project: any, local: any, out: (line: string) => void): void {
-  const rows = integrationRows(project, local);
+export function renderIntegrationsTable(ctx: FrameworkContext, project: any, local: any, out: (line: string) => void): void {
+  const rows = integrationRows(ctx, project, local);
   if (!rows.length) {
     out("No integrations selected.");
     out("Add integrations:  poimen integration add");
@@ -43,8 +45,8 @@ export function renderIntegrationsTable(project: any, local: any, out: (line: st
   out(`${total} integration${total === 1 ? "" : "s"}.`);
 }
 
-export function renderIntegrationReviewTable(project: any, local: any, out: (line: string) => void): void {
-  const rows = integrationRows(project, local);
+export function renderIntegrationReviewTable(ctx: FrameworkContext, project: any, local: any, out: (line: string) => void): void {
+  const rows = integrationRows(ctx, project, local);
   emitDataTable(rows, [
     { header: "INTEGRATION", value: (row) => row.integration },
     { header: "ACTIVATION", value: (row) => row.activation },

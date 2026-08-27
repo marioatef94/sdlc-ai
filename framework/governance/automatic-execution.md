@@ -241,4 +241,8 @@ is mandatory for cancellation and at final human review. An eligible completed a
 phase uses `continue` after its state is persisted. `continue` means immediately load and
 execute the next phase contract in the same active task; it never means stop and ask the
 human to run the next command. In Auto Mode, render the progress checklist immediately
-before this transition block using the newly persisted state.
+before this transition block using the newly persisted state. The phase-specific
+`Human Review — File Changes` result is captured, persisted, and rendered before that
+transition. A `continue` never merges one phase's attribution into the next phase's
+baseline. On pause, cancellation, or failure after writes, finalize and render the same
+review before returning control; this does not change the failed/paused/cancelled state.

@@ -106,17 +106,18 @@ export function renderThinWorkflowSkillBody(
       : "1. Confirm this workflow was human-invoked and no other workflow is being started.",
     "2. Load the authoritative workflow contract above.",
     ...(options.automaticEligible ? [
-      "3. Before semantic phase work, run `poimen context resolve --task <active-task-id> --phase <active-phase> --json`. Stop on a blocked result; use only the exact selected paths and reasons it persists.",
-      "4. Consume `knowledge_reconciliation_check` when present: Implementation stops for an invalid Plan decision; Testing records invalid reconciliation as an honest gap; Review treats it as BLOCKED and cannot return PASS.",
-      "5. Load the mandatory lifecycle references, the effective guardrail set, and only the selected project knowledge returned by the resolver; run each mandatory check block and never bulk-load the knowledge tree.",
+      "3. Before the phase's first file write, run `poimen context phase-start --task <active-task-id> --phase <active-phase>` with Requirements repository roots when no manifest exists and every resolved approved source-write path as `--authorized-write <repo-id=relative-glob>`. On resume use `--resume`; never replace an unfinished baseline.",
+      "4. Before semantic phase work, run `poimen context resolve --task <active-task-id> --phase <active-phase> --json`. Stop on a blocked result; use only the exact selected paths and reasons it persists.",
+      "5. Consume `knowledge_reconciliation_check` when present: Implementation stops for an invalid Plan decision; Testing records invalid reconciliation as an honest gap; Review treats it as BLOCKED and cannot return PASS.",
+      "6. Load the mandatory lifecycle references, the effective guardrail set, and only the selected project knowledge returned by the resolver; run each mandatory check block and never bulk-load the knowledge tree.",
     ] : ["3. From that contract, resolve required context and the effective guardrail set; run every mandatory check block at its point of action."]),
-    `${options.automaticEligible ? "6" : "4"}. Verify all contract preconditions before acting. If any fails, stop and report the contract-defined failure.`,
+    `${options.automaticEligible ? "7" : "4"}. Verify all contract preconditions before acting. If any fails, stop and report the contract-defined failure.`,
     options.automaticEligible
-      ? "7. Follow the loaded contract through its artifact and exit criteria, then apply the authoritative execution-mode transition policy."
+      ? "8. In success, failure, pause, cancellation, and interruption finalization, run `poimen context phase-end --task <active-task-id> --phase <active-phase> --status <manifest-phase-status>` after the last phase write. Render its complete `Human Review — File Changes` output before applying the authoritative execution-mode transition policy; never infer the result from Git HEAD."
       : "5. Follow the loaded contract through its artifact and exit criteria, then stop and recommend—never start—another workflow.",
     ...(options.automaticEligible ? [
-      "8. In Auto Mode, render the complete agent-facing progress checklist from persisted manifest phase statuses at phase start and after every transition, pause, resume, cancellation, or completion.",
-      "9. When the transition is `continue`, immediately load and execute the next phase contract in this same active task. Do not stop, ask the human to invoke the next command, or treat a native phase command as the hand-off.",
+      "9. In Auto Mode, render the complete agent-facing progress checklist from persisted manifest phase statuses at phase start and after every transition, pause, resume, cancellation, or completion.",
+      "10. When the transition is `continue`, immediately load and execute the next phase contract in this same active task. Do not stop, ask the human to invoke the next command, or treat a native phase command as the hand-off.",
     ] : []),
     "",
     "## Critical precondition summary",

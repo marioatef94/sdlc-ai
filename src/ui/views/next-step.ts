@@ -13,18 +13,6 @@ import { nativeInitCommand } from "../native-handoff.js";
 interface NextStepRow {
   agent: string;
   command: string;
-  model: string;
-}
-
-const DEFAULT_CAPABILITY = "frontier-long-horizon";
-
-function modelCell(local: any, agentId: string, capability: string): string {
-  const state = local?.agents?.[agentId] ?? {};
-  const mapping = state.model_mapping?.[capability];
-  if (!mapping) return "Not configured";
-  return state.model_mapping_verification?.[capability]?.status === "passed"
-    ? `${mapping} (attested)`
-    : "Pending mapping";
 }
 
 export interface NextStepOptions {
@@ -44,13 +32,12 @@ export function renderNextStep(
   const terminal = createTerminalPresentation();
   const target = options.target ?? (options.repoId ? "registered" : "here");
   const rows: NextStepRow[] = Object.entries<any>(project?.ai_agents ?? {}).flatMap(([id, policy]) => {
-    if (!policy?.enabled) return [];
+    if (!policy?.enabled || ctx.adapterCatalog[id]?.release_support !== "beta") return [];
     const base = nativeInitCommand(ctx, ns, id, target);
     if (!base) return [];
     return [{
       agent: String(ctx.adapterCatalog[id]?.product ?? id),
       command: `${base.replace("<repo-id>", options.repoId ?? "<repo-id>")} --scan full`,
-      model: modelCell(local, id, DEFAULT_CAPABILITY),
     }];
   });
   out("Repo knowledge has not been initialized.");
@@ -61,13 +48,7 @@ export function renderNextStep(
   emitDataTable(rows, [
     { header: "AI CODING AGENT", value: (row) => row.agent },
     { header: "COMMAND", value: (row) => row.command },
-    { header: "MODEL", value: (row) => row.model },
   ], out, { width: Math.max(process.stdout.columns ?? 0, 120), maxCellWidth: 72 });
-  if (rows.some((row) => row.model === "Not configured" || row.model === "Pending mapping")) {
-    out("");
-    out("A model mapping is not required to start init; without one Poimen cannot claim a concrete verified model mapping.");
-    out("Manage machine-local mappings when needed:  poimen model list | poimen model set");
-  }
   out("");
   out("Poimen does not start this step automatically.");
 }

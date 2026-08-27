@@ -20,8 +20,12 @@ const PUBLIC_COMMAND_ORDER = [
   "poimen agent", "poimen agent list", "poimen agent add", "poimen agent remove", "poimen agent status", "poimen agent verify",
   "poimen knowledge",
   "poimen knowledge validate",
+  "poimen knowledge status",
+  "poimen knowledge refresh",
   "poimen context",
   "poimen context resolve",
+  "poimen context phase-start",
+  "poimen context phase-end",
   "poimen repo",
   "poimen repo list",
   "poimen repo add",
@@ -35,6 +39,8 @@ const PUBLIC_COMMAND_ORDER = [
   "poimen integration enable", "poimen integration disable",
   "poimen model", "poimen model list", "poimen model set", "poimen model remove",
   "poimen profile", "poimen profile list", "poimen profile recommend", "poimen profile enable", "poimen profile disable",
+  "poimen skill", "poimen skill add", "poimen skill list", "poimen skill remove",
+  "poimen approve",
 ];
 
 const COMMAND_GUIDANCE = {
@@ -68,19 +74,19 @@ const COMMAND_GUIDANCE = {
     confirmation: "None.",
     output: "Required blockers, optional enhancements, agent-local readiness, repository knowledge, active task state, and one next action.",
     examples: ["poimen status"],
-    errors: ["Conflicting or unreadable persisted configuration is reported with a repair action."],
+    errors: ["A rendered blocker or not-ready state still exits 0. Non-zero is reserved for failure to inspect or render safely."],
     nextAction: "Run the single state-derived terminal or agent-native action shown.",
   },
   "poimen config": {
-    purpose: "View current configuration or apply deterministic advanced configuration changes.",
-    preconditions: ["Run in the target repo.", "Changing an existing stable identity requires a dedicated migration."],
-    writes: ["The same validated configuration and materialization surfaces used by setup."],
-    nonActions: ["Does not run init or a delivery phase.", "Does not mutate native MCP configuration.", "Does not store credentials."],
-    confirmation: "Required for interactive mutations; --yes approves the reviewed configuration plan.",
-    output: "Configuration dashboard or reviewed mutation plan.",
-    examples: ["poimen config", "poimen config --context-strategy knowledge-aware", "poimen config --context-strategy cost-optimized", "poimen config --agent codex --dry-run", "poimen model list"],
-    errors: ["Unknown agent.", "Conflicting namespace.", "Invalid existing configuration.", "Non-interactive approval unavailable."],
-    nextAction: "Use the focused repo and integration commands for routine resource management.",
+    purpose: "Show the complete read-only configuration dashboard.",
+    preconditions: ["Run in a configured target repo."],
+    writes: ["None in normal usage."],
+    nonActions: ["Does not answer the state-derived next-action question; use poimen status.", "Does not run Init or a delivery phase.", "Legacy mutation flags are compatibility aliases and are not the preferred management interface."],
+    confirmation: "None for the dashboard.",
+    output: "Complete tracked and machine-local configuration dashboard.",
+    examples: ["poimen config"],
+    errors: ["Conflicting namespace or unreadable persisted configuration."],
+    nextAction: "Use poimen status for orientation or a focused resource command for management.",
   },
   "poimen knowledge": {
     purpose: "Group read-only project-knowledge inspection commands.",
@@ -166,15 +172,15 @@ web       Customer portal   Web application   Target repo  Not initialized
     nextAction: "Initialize registered repo knowledge from an enabled AI coding agent.",
   },
   "poimen repo update": {
-    purpose: "Update the configured local task-branch base for one registered repository.",
+    purpose: "Update tracked repository metadata/policy or its machine-local binding.",
     preconditions: ["A configured workspace control repo.", "The repo ID is registered."],
-    writes: ["The registered repo's tracked base_branch policy only."],
-    nonActions: ["Does not access the registered worktree.", "Does not create, fetch, push, or switch a branch."],
+    writes: ["Applicable tracked display name, repository type, base branch, or knowledge placement.", "The machine-local path binding when --path is supplied."],
+    nonActions: ["Does not scan or initialize the registered worktree.", "Does not create, fetch, push, or switch a branch."],
     confirmation: "The reviewed configuration change must be approved; --yes skips the prompt.",
-    output: "A concise base-branch preview and apply result.",
-    examples: ["poimen repo update api-service --base-branch main", "poimen repo update api-service --base-branch main --dry-run"],
-    errors: ["Unknown repo ID.", "Invalid branch name.", "Unavailable outside a workspace control repo."],
-    nextAction: "Run Requirements when ready to provision local task branches.",
+    output: "A concise reviewed change preview and validated apply result.",
+    examples: ["poimen repo update api-service --path /path/to/api-service", "poimen repo update api-service --knowledge-placement target-repo", "poimen repo update api-service --display-name \"API service\" --repo-type service --base-branch main --dry-run"],
+    errors: ["Unknown repo ID.", "Unavailable binding path.", "Invalid repository type, placement, or branch name.", "Unavailable outside a workspace control repo."],
+    nextAction: "Run poimen status to confirm readiness and the next action.",
   },
   "poimen integration": {
     purpose: "Group commands for project integration intent and stored readiness.",
@@ -315,7 +321,7 @@ function commandFromCalls(calls, parentNames) {
   const commandName = ["program", ""].includes(receiverName) ? `poimen ${token}` : `poimen ${parent} ${token}`;
   const descriptionCall = calls.find((call) => call.method === "description");
   const argumentCalls = calls.filter((call) => call.method === "argument");
-  const options = calls.filter((call) => call.method === "option").map((call) => ({
+  const options = calls.filter((call) => call.method === "option" || call.method === "requiredOption").map((call) => ({
     flags: literal(call.args[0]),
     description: literal(call.args[1]),
     default: call.args.length > 2 ? literal(call.args.at(-1)) : undefined,
@@ -374,6 +380,8 @@ export function extractCliCommands(root) {
     if (command) commands.push(command);
   }
   const byId = new Map(commands.map((entry) => [entry.id, entry]));
+  const omitted = [...byId.keys()].filter((id) => !PUBLIC_COMMAND_ORDER.includes(id));
+  if (omitted.length) throw new Error(`Executable public commands are missing from the generated reference inventory: ${omitted.join(", ")}`);
   const normalized = PUBLIC_COMMAND_ORDER.map((id) => {
     const command = byId.get(id);
     if (!command) throw new Error(`Expected public command is missing from src/cli.ts: ${id}`);
@@ -391,7 +399,7 @@ export function extractCliCommands(root) {
     return {
       ...command,
       ...guidance,
-      options: command.options,
+      options: id === "poimen config" ? [] : command.options,
       exampleOutput: guidance.exampleOutput ??
         `Example output — no command was executed.\n${guidance.output}`,
     };
@@ -480,7 +488,7 @@ function buildWorkflows(root) {
 function buildAdapters(root, workflows) {
   const catalog = readYaml(root, "framework/adapters/catalog.yaml").adapters;
   const capabilities = readYaml(root, "framework/adapters/capabilities.yaml").adapters;
-  const entries = Object.entries(catalog).map(([id, value]) => {
+  const entries = Object.entries(catalog).filter(([, value]) => value.release_support === "beta").map(([id, value]) => {
     assertReferencedFile(root, "framework/adapters/catalog.yaml", value.descriptor);
     const descriptorSource = publicPath(value.descriptor);
     const descriptor = readYaml(root, descriptorSource);
@@ -574,7 +582,16 @@ function extractSetupSimulatorContract(root, adapters, integrations) {
   const namespacePattern = /const NAMESPACE_SHAPE = \/([^/]+)\//.exec(namespaceSource)?.[1];
   const identifierPattern = /const ID = \/([^/]+)\//.exec(scopeSource)?.[1];
   const reservedBlock = /RESERVED_NAMESPACES[^=]*= new Set\(\[([\s\S]*?)\]\)/.exec(namespaceSource)?.[1] ?? "";
-  const reservedNamespaces = [...reservedBlock.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+  const publicAgentIds = new Set(adapters.map((adapter) => adapter.id));
+  const internalAgentIds = new Set(Object.entries(readYaml(root, "framework/adapters/catalog.yaml").adapters)
+    .filter(([id, value]) => value.release_support !== "beta" && !publicAgentIds.has(id)).map(([id]) => id));
+  const internalAgentNamespaceAliases = new Set([
+    ...internalAgentIds,
+    ...[...internalAgentIds].map((id) => id.replace(/-cli$/, "")),
+  ]);
+  const reservedNamespaces = [...reservedBlock.matchAll(/"([^"]+)"/g)]
+    .map((match) => match[1])
+    .filter((id) => !internalAgentNamespaceAliases.has(id));
   const choices = (name) => {
     const block = new RegExp(`export const ${name} = \\[([\\s\\S]*?)\\] as const;`).exec(repoSource)?.[1] ?? "";
     return [...block.matchAll(/\{\s*value:\s*"([^"]+)"[\s\S]*?label:\s*"([^"]+)"\s*\}/g)].map((match) => ({ value: match[1], label: match[2] }));
@@ -600,6 +617,8 @@ function extractSetupSimulatorContract(root, adapters, integrations) {
 
 function buildWorkers(root) {
   const catalog = readYaml(root, "framework/workers/catalog.yaml").workers;
+  const publicAgentIds = new Set(Object.entries(readYaml(root, "framework/adapters/catalog.yaml").adapters)
+    .filter(([, value]) => value.release_support === "beta").map(([id]) => id));
   const entries = Object.entries(catalog).map(([id, value]) => {
     const contract = loadContract(root, value.contract);
     return {
@@ -617,7 +636,7 @@ function buildWorkers(root) {
       parallelism: value.parallelism,
       writeMode: value.write_mode,
       fallback: value.fallback,
-      adapterSupport: value.adapter_support,
+      adapterSupport: Object.fromEntries(Object.entries(value.adapter_support ?? {}).filter(([id]) => publicAgentIds.has(id))),
       source: contract.source,
     };
   });
@@ -968,7 +987,7 @@ function nativeCommandsForWorkflow(data, workflowId, suffix = "") {
 }
 
 function supportedAgentsTable(data) {
-  return `<section class="doc-section supported-agents-section" id="supported-agents"><p class="eyebrow">AI coding-agent adapters</p><h2>Beta and deferred adapters</h2><p>Release support, adapter declaration, materialization, local availability, and native runtime verification are separate facts. Normal setup offers beta adapters only.</p><div class="table-region" role="region" aria-label="AI coding-agent adapter support" tabindex="0"><table class="agent-table"><thead><tr><th>Agent</th><th>Release support</th><th>Materializer</th><th>Native prefix</th><th>AI coding-agent command</th></tr></thead><tbody>${data.adapters.map((adapter) => {
+  return `<section class="doc-section supported-agents-section" id="supported-agents"><p class="eyebrow">AI coding-agent adapters</p><h2>Supported beta adapters</h2><p>Release support, adapter declaration, materialization, local availability, and native runtime verification are separate facts. Setup offers the currently supported beta adapters detected locally.</p><div class="table-region" role="region" aria-label="AI coding-agent adapter support" tabindex="0"><table class="agent-table"><thead><tr><th>Agent</th><th>Release support</th><th>Materializer</th><th>Native prefix</th><th>AI coding-agent command</th></tr></thead><tbody>${data.adapters.map((adapter) => {
     const prefix = adapter.nativePrefix ?? "/";
     return `<tr><td>${escapeHtml(adapter.product)}</td><td>${escapeHtml(adapter.releaseSupport)}</td><td>${escapeHtml(adapter.materializerStatus)}</td><td><code>${escapeHtml(prefix)}</code></td><td><code data-namespace-pattern data-agent-prefix="${escapeHtml(prefix)}">${escapeHtml(`${prefix}poimen-<workflow>`)}</code></td></tr>`;
   }).join("")}</tbody></table></div><p class="constraint">A checked-in adapter is declared; it does not prove local installation, authentication, availability, or native runtime verification.</p></section>`;
@@ -1115,12 +1134,12 @@ function setupJourneySection(data) {
   const details = [
     ["Namespace", "Configures generated framework names.", "Accept the recommended poimen default, or choose No and enter a custom lowercase kebab-case value.", "Generated directories and workflow names change; the poimen executable never changes."],
     ["Workspace", "Configures standalone or workspace identity.", "Choose standalone for one Git repo, or workspace when this control repo coordinates multiple explicitly registered repos.", "Workspace-member compatibility remains readable but is not promoted for new setup."],
-    ["AI coding agents", "Selects beta agents detected locally.", "Claude Code, OpenAI Codex, and Gemini CLI are beta targets; deferred adapters remain in reference views.", "Setup does not infer beta support from catalog order."],
+    ["AI coding agents", "Selects supported beta agents detected locally.", "Choose one or more detected beta agents; only one is used for each Init run.", "Setup does not infer beta support from catalog order."],
     ["Repos", "Configures the active standalone repo or explicit workspace source-repo registrations.", "A workspace control repo may register source repos explicitly.", "Registration does not scan or initialize source code; a workspace member does not control the registry."],
     ["Integrations", "Records optional project integration intent and restrictive policy.", "Define or select integrations appropriate to the project.", "Native configuration, authentication, and verification remain outside this setup stage."],
     ["Review and Apply", "Shows tracked, machine-local, and agent-native effects before any write.", "Approval uses selectable Yes/No options with Yes first and selected by default.", "Nothing is written before approval. --dry-run writes nothing, and setup does not analyze source, initialize knowledge, or start the lifecycle."],
   ];
-  return `<section class="doc-section" id="setup-journey"><p class="eyebrow">Use Poimen</p><h2>Run setup in your target repository</h2><p><strong>TERMINAL</strong> — setup uses the current working directory as its target, displays that resolved path, and performs deterministic configuration only. It does not analyze source code, generate knowledge, start a lifecycle phase, store credentials, or install or authenticate integrations.</p><div class="setup-simulator-launch"><button class="button primary" type="button" data-setup-simulator-open>Try interactive setup</button><p>Browser-only simulation · No files are written</p></div><div class="setup-steps">${details.map(([title, configures, choices, effect], index) => `<details class="setup-step"><summary><span class="step-number">${String(index + 1).padStart(2, "0")}</span><span>${escapeHtml(title)}</span>${icon("chevron", "summary-icon")}</summary><div class="setup-step-body"><p><strong>Configures:</strong> ${escapeHtml(configures)}</p><p><strong>Choices:</strong> ${escapeHtml(choices)}</p><p><strong>Result and boundaries:</strong> ${escapeHtml(effect)}</p></div></details>`).join("")}</div>${commandRow("poimen setup")}${commandRow("poimen setup --dry-run")}<h3>What setup may write</h3><p><strong>Tracked / portable:</strong> framework policy, project configuration, and managed instruction sections. <strong>Machine-local / Gitignored:</strong> path bindings, model mappings, readiness state, and raw evidence. <strong>Agent-native:</strong> files declared by the selected adapters. <strong>Credentials:</strong> never stored.</p><p class="constraint">The executable remains <code>poimen</code> for every namespace.</p></section>`;
+  return `<section class="doc-section" id="setup-journey"><p class="eyebrow">Use Poimen</p><h2>Run setup in your target repository</h2><p><strong>TERMINAL</strong> — setup uses the current working directory as its target, displays that resolved path, and performs deterministic configuration only. It does not analyze source code, generate knowledge, start a lifecycle phase, store credentials, or install or authenticate integrations.</p><div class="setup-simulator-launch"><button class="button primary" type="button" data-setup-simulator-open>Try interactive setup</button><p>Browser-only simulation · No files are written</p></div><div class="setup-steps">${details.map(([title, configures, choices, effect], index) => `<details class="setup-step"><summary><span class="step-number">${String(index + 1).padStart(2, "0")}</span><span>${escapeHtml(title)}</span>${icon("chevron", "summary-icon")}</summary><div class="setup-step-body"><p><strong>Configures:</strong> ${escapeHtml(configures)}</p><p><strong>Choices:</strong> ${escapeHtml(choices)}</p><p><strong>Result and boundaries:</strong> ${escapeHtml(effect)}</p></div></details>`).join("")}</div>${commandRow("poimen setup")}${commandRow("poimen setup --dry-run")}<h3>What setup may write</h3><p><strong>Tracked / portable:</strong> framework policy, project configuration, and managed instruction sections. <strong>Machine-local / Gitignored:</strong> path bindings, readiness state, and raw evidence. <strong>Agent-native:</strong> files declared by the selected adapters. <strong>Credentials:</strong> never stored.</p><p class="constraint">The executable remains <code>poimen</code> for every namespace.</p></section>`;
 }
 
 function setupSimulatorDialog() {
@@ -1209,11 +1228,8 @@ function managementSection(data) {
     if (!command) throw new Error(`Post-setup documentation references missing executable command: ${id}`);
     return command;
   });
-  const configCommand = byId.get("poimen config");
-  const contextFlag = configCommand?.options.find((option) => String(option.flags).startsWith("--context-strategy"))?.flags;
-  if (!contextFlag) throw new Error("Post-setup documentation cannot resolve the executable context-strategy option.");
   const categories = [
-    { id: "configuration-management", title: "Readiness and configuration", storage: "Status and config are read-only; status orients, config shows the whole system, and validate checks integrity.", commands: [...selected(["poimen status", "poimen config", "poimen config validate"]), { ...configCommand, id: "poimen config context-strategy alias", syntax: `poimen config ${contextFlag}`, purpose: "Change the tracked context-loading strategy through the supported compatibility route." }] },
+    { id: "configuration-management", title: "Readiness and configuration", storage: "Status and config are read-only; status orients, config shows the whole system, and validate checks integrity.", commands: selected(["poimen status", "poimen config", "poimen config validate"]) },
     { id: "repo-management", title: "Repository management", storage: "Repository policy is tracked; machine-local path bindings stay local.", commands: selected(["poimen repo list", "poimen repo add", "poimen repo update", "poimen repo enable", "poimen repo disable", "poimen repo remove"]) },
     { id: "agent-management", title: "Coding-agent management", storage: "Agent selection is tracked; runtime evidence is machine-local; native user configuration remains agent-owned.", commands: selected(["poimen agent list", "poimen agent add", "poimen agent remove", "poimen agent status", "poimen agent verify"]) },
     { id: "integration-management", title: "Integration and MCP management", storage: "Poimen intent is tracked and readiness is local. Native MCP configuration and credentials remain agent/provider-owned.", commands: selected(["poimen integration list", "poimen integration add", "poimen integration enable", "poimen integration disable", "poimen integration status", "poimen integration remove"]) },
@@ -1235,7 +1251,7 @@ function afterSetupJourney(data) {
   const initCommands = nativeCommandsForWorkflow(data, "init", " --here --scan full");
   const manualCommands = nativeCommandsForWorkflow(data, "requirements", ' "<request>"');
   const autoCommands = nativeCommandsForWorkflow(data, "requirements", ' --mode auto "<request>"');
-  const journey = `<div class="after-setup-journey"><h3>1. Check readiness</h3><p><strong>TERMINAL</strong> — <code>poimen status</code> answers where you are, separates blockers from optional customization, reports repository knowledge and active task state, and derives one next action without writing or launching a workflow.</p>${commandRow("poimen status")}<h3>2. Understand the command surfaces</h3><p><code>poimen setup</code> is first-time configuration. <code>poimen status</code> is orientation. <code>poimen config</code> is the complete read-only dashboard, and <code>poimen config validate</code> checks persisted integrity. Focused <code>repo</code>, <code>agent</code>, <code>integration</code>, <code>model</code>, <code>profile</code>, <code>skill</code>, and <code>knowledge</code> groups manage one resource.</p><h3>3. Initialize repository knowledge once</h3><p>Choose <strong>one</strong> enabled coding agent and run one native Init command per repository—not one command per agent. Model mappings and integrations are optional unless the actual scan scope needs them.</p><div class="workflow-invocations">${initCommands}</div><p class="constraint">Run one Init command, not all of them. Workspace status substitutes real registered repo IDs and withholds Init until the machine-local binding exists.</p><h3>4. Review repository knowledge</h3><p>Knowledge may be absent, bounded/partial, draft, approved, stale, conflicted, or invalid. Draft/partial knowledge is visibly unapproved but does not automatically block Requirements. Approved knowledge is ready; other states receive a specific review, refresh, or repair action.</p><h3>5. Start the first task</h3><p>Execution mode belongs only to a delivery task at Requirements. Manual is recommended for a first task and stops after each phase. Auto is explicit task-local continuation under the pause policy and always stops for final human review.</p><h4>Manual</h4><div class="workflow-invocations">${manualCommands}</div><h4>Auto</h4><div class="workflow-invocations">${autoCommands}</div><h3>6. Understand agents, models, and integrations</h3><p><strong>Coding agent = execution/tool environment.</strong> <strong>Model = reasoning engine used by that environment.</strong> Optional machine-local mappings connect Poimen capability profiles to concrete models. A built-in integration catalog definition is not selection or readiness; tracked intent is shared, while native configuration, authentication, and verification are agent-specific and machine-local.</p><div class="workspace-state-examples"><h4>Workspace examples</h4><pre>Zero repos       NEXT: poimen repo add\nMissing binding  NEXT: poimen repo update api-service --path &lt;path&gt;\nReady repo       INIT: /poimen-init repo --id api-service --scan full</pre></div></div>`;
+  const journey = `<div class="after-setup-journey"><h3>1. Check readiness</h3><p><strong>TERMINAL</strong> — <code>poimen status</code> answers where you are, separates blockers from optional customization, reports repository knowledge and active task state, and derives one next action without writing or launching a workflow.</p>${commandRow("poimen status")}<h3>2. Understand the command surfaces</h3><p><code>poimen setup</code> is first-time configuration. <code>poimen status</code> is orientation. <code>poimen config</code> is the complete read-only dashboard, and <code>poimen config validate</code> checks persisted integrity. Focused <code>repo</code>, <code>agent</code>, <code>integration</code>, <code>model</code>, <code>profile</code>, <code>skill</code>, and <code>knowledge</code> groups manage one resource.</p><h3>3. Initialize repository knowledge once</h3><p>Choose <strong>one</strong> enabled coding agent and run one native Init command per repository—not one command per agent. Model mappings are optional advanced configuration and never block Init; integrations matter only when the actual scan scope requires them.</p><div class="workflow-invocations">${initCommands}</div><p class="constraint">Run one Init command, not all of them. Workspace status substitutes real registered repo IDs and withholds Init until the machine-local binding exists.</p><h3>4. Review repository knowledge</h3><p>Knowledge may be absent, bounded/partial, draft, approved, stale, conflicted, or invalid. Draft/partial knowledge is visibly unapproved but does not automatically block Requirements. Approved knowledge is ready; other states receive a specific review, refresh, or repair action.</p><h3>5. Start the first task</h3><p>Execution mode belongs only to a delivery task at Requirements. Manual is recommended for a first task and stops after each phase. Auto is explicit task-local continuation under the pause policy and always stops for final human review.</p><h4>Manual</h4><div class="workflow-invocations">${manualCommands}</div><h4>Auto</h4><div class="workflow-invocations">${autoCommands}</div><h3>6. Understand agents, models, and integrations</h3><p><strong>Coding agent = execution/tool environment.</strong> <strong>Model = reasoning engine used by that environment.</strong> Optional machine-local mappings connect Poimen capability profiles to concrete models. A built-in integration catalog definition is not selection or readiness; tracked intent is shared, while native configuration, authentication, and verification are agent-specific and machine-local.</p><div class="workspace-state-examples"><h4>Workspace examples</h4><pre>Zero repos       NEXT: poimen repo add\nMissing binding  NEXT: poimen repo update api-service --path &lt;path&gt;\nReady repo       INIT: /poimen-init repo --id api-service --scan full</pre></div></div>`;
   return management
     .replace('<p class="eyebrow">Configure Poimen deeply</p><h2>Manage Poimen after setup</h2>', '<p class="eyebrow">After Setup</p><h2>Know what to do next</h2>')
     .replace('<div class="management-categories">', `${journey}<h3>Manage Poimen later</h3><div class="management-categories">`);
@@ -1262,7 +1278,7 @@ This does not control repository scan scope or lifecycle automation.
 
 &#10095; Knowledge-aware — Prioritize relevant knowledge completeness and correctness (default)
   Cost-optimized  — Reduce optional context and prefer indexes and distilled artifacts</pre>`;
-  return `<section class="doc-section" id="context-strategy"><p class="eyebrow">Framework</p><h2>Knowledge Scan Scope vs Context Strategy vs Execution Mode</h2><p>Poimen has three independent controls that must never be confused. Changing one never changes another: initializing with <code>--scan full</code> is not a context strategy, and either context strategy may be used with any scan scope or execution mode.</p>${table}<h3>Recommendation</h3><ul><li><code>knowledge-aware</code> is the default and recommended strategy for normal engineering work.</li><li><code>cost-optimized</code> is suitable when reducing optional context is important.</li><li>Neither strategy weakens mandatory guardrails, evidence requirements, or human review authority.</li></ul><h3>Examples</h3><p>Init is agent-native: Claude Code uses the slash form and Codex uses the dollar-prefixed skill form. Poimen does not expose an invented <code>poimen init</code> executable command.</p>${commandRows}<h3>The interactive prompt</h3><p>Claude Code and Codex's Poimen configuration workflow offers this prompt (equivalent semantics, native invocation per agent):</p>${prompt}<h3>Where it is stored and how to change it</h3><p>The selected strategy is tracked shared project policy at <code data-namespace-path="-project/project.yaml">.poimen-project/project.yaml</code> → <code>context.mode</code>. Absence means <code>knowledge-aware</code>. Inspect the current value with <code>poimen config</code> (shown as “Context strategy” in the dashboard) and change it with <code>poimen config --context-strategy &lt;value&gt;</code>, or through the equivalent prompt in an enabled AI coding agent’s Poimen configuration workflow.</p></section>`;
+  return `<section class="doc-section" id="context-strategy"><p class="eyebrow">Framework</p><h2>Knowledge Scan Scope vs Context Strategy vs Execution Mode</h2><p>Poimen has three independent controls that must never be confused. Changing one never changes another: initializing with <code>--scan full</code> is not a context strategy, and either context strategy may be used with any scan scope or execution mode.</p>${table}<h3>Recommendation</h3><ul><li><code>knowledge-aware</code> is the default and recommended strategy for normal engineering work.</li><li><code>cost-optimized</code> is suitable when reducing optional context is important.</li><li>Neither strategy weakens mandatory guardrails, evidence requirements, or human review authority.</li></ul><h3>Examples</h3><p>Init is agent-native: Claude Code uses the slash form and Codex uses the dollar-prefixed skill form. Poimen does not expose an invented <code>poimen init</code> executable command. The two <code>poimen config --context-strategy</code> forms below are legacy compatibility aliases for existing automation, not the preferred normal management interface.</p>${commandRows}<h3>The interactive prompt</h3><p>Claude Code and Codex's Poimen configuration workflow offers this prompt (equivalent semantics, native invocation per agent):</p>${prompt}<h3>Where it is stored and how to change it</h3><p>The selected strategy is tracked shared project policy at <code data-namespace-path="-project/project.yaml">.poimen-project/project.yaml</code> → <code>context.mode</code>. Absence means <code>knowledge-aware</code>. Inspect the current value with <code>poimen config</code> (shown as “Context strategy” in the dashboard). Existing automation may retain the labeled compatibility alias; normal documentation does not promote it as the general configuration interface.</p></section>`;
 }
 
 function whyPoimenSection() {

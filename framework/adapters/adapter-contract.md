@@ -105,11 +105,17 @@ Adapters preserve, but do not redefine, neutral semantics:
 - context strategies and progressive loading: `.poimen/governance/context-policy.md` and
   `.poimen/governance/context-discovery.md`
 - evidence classification: `.poimen/governance/evidence-policy.md`
+- phase-start baseline capture, normalized change types, authorization classification,
+  per-phase `Human Review — File Changes`, and final cumulative Task Changes:
+  `.poimen/governance/lifecycle.md` (`Phase Change Review`)
 - workflow-specific behavior: the invoked `.poimen/workflows/<workflow>.md`
 
 An adapter descriptor owns only native behavior and limitations. Generated launchers
 retain concise point-of-action reminders and references; they never become independent
-copies of these neutral contracts.
+copies of these neutral contracts. Adapters may adapt Phase Change Review typography to
+their native environment, but must preserve every path, change type, responsibility,
+authorization result, zero-change result, and unexpected-change warning. Color or native
+widgets may supplement, never replace, the plain semantic text.
 
 ## Generated-File Declarations
 

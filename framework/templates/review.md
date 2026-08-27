@@ -34,6 +34,14 @@ DETAILS: …
 
 ## Human review (M)
 
+### Human Review — Task Changes (M)
+
+<!-- Derive per-phase counts and the current task-level change set from completed
+     runtime.yaml phase_change_reviews. Group by repository changes, lifecycle
+     artifacts, project knowledge, and local runtime/evidence. List paths and
+     classifications only; never paste raw evidence, file contents, secrets, absolute
+     paths, or full diffs. Preserve access to each phase-specific review. -->
+
 <!-- Structured human approval record — must agree with the manifest
      approvals.human_review record ({{paths.runtime}}/governance/lifecycle.md
      "Human approval records"). The AI verdict above is a phase result

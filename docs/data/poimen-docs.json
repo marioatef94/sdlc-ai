@@ -131,7 +131,7 @@
         "poimen status"
       ],
       "errors": [
-        "Conflicting or unreadable persisted configuration is reported with a repair action."
+        "A rendered blocker or not-ready state still exits 0. Non-zero is reserved for failure to inspect or render safely."
       ],
       "nextAction": "Run the single state-derived terminal or agent-native action shown.",
       "exampleOutput": "Example output — no command was executed.\nRequired blockers, optional enhancements, agent-local readiness, repository knowledge, active task state, and one next action."
@@ -142,115 +142,30 @@
       "declaration": "config",
       "syntax": "poimen config",
       "description": "Read-only configuration dashboard (legacy mutation flags remain aliases)",
-      "options": [
-        {
-          "flags": "--agent <agent-id>",
-          "description": "enable an AI coding agent; repeat to enable several",
-          "default": [],
-          "repeatable": true
-        },
-        {
-          "flags": "--namespace <id>",
-          "description": "framework namespace (lower-case kebab-case)",
-          "repeatable": false
-        },
-        {
-          "flags": "--mode <mode>",
-          "description": "repo operating mode: standalone or workspace",
-          "repeatable": false
-        },
-        {
-          "flags": "--workspace-role <role>",
-          "description": "workspace role: root or member",
-          "repeatable": false
-        },
-        {
-          "flags": "--repo-id <id>",
-          "description": "stable repo identity",
-          "repeatable": false
-        },
-        {
-          "flags": "--workspace-id <id>",
-          "description": "stable workspace identity",
-          "repeatable": false
-        },
-        {
-          "flags": "--base-branch <branch>",
-          "description": "default local base branch for task branches",
-          "repeatable": false
-        },
-        {
-          "flags": "--context-strategy <strategy>",
-          "description": "how lifecycle phases load existing project knowledge: knowledge-aware (default) or cost-optimized",
-          "repeatable": false
-        },
-        {
-          "flags": "--task-history <storage>",
-          "description": "standalone-mode task history storage, locked at first configuration: local (default) or tracked",
-          "repeatable": false
-        },
-        {
-          "flags": "--manage-repos",
-          "description": "interactively register workspace repos",
-          "default": false,
-          "repeatable": false
-        },
-        {
-          "flags": "--integration",
-          "description": "open interactive integration management",
-          "default": false,
-          "repeatable": false
-        },
-        {
-          "flags": "--manage-models",
-          "description": "interactively configure machine-local model mappings",
-          "default": false,
-          "repeatable": false
-        },
-        {
-          "flags": "--dry-run",
-          "description": "preview changes without writing",
-          "default": false,
-          "repeatable": false
-        },
-        {
-          "flags": "--yes",
-          "description": "approve the reviewed configuration changes",
-          "default": false,
-          "repeatable": false
-        }
-      ],
+      "options": [],
       "source": "src/cli.ts",
-      "purpose": "View current configuration or apply deterministic advanced configuration changes.",
+      "purpose": "Show the complete read-only configuration dashboard.",
       "preconditions": [
-        "Run in the target repo.",
-        "Changing an existing stable identity requires a dedicated migration."
+        "Run in a configured target repo."
       ],
       "writes": [
-        "The same validated configuration and materialization surfaces used by setup."
+        "None in normal usage."
       ],
       "nonActions": [
-        "Does not run init or a delivery phase.",
-        "Does not mutate native MCP configuration.",
-        "Does not store credentials."
+        "Does not answer the state-derived next-action question; use poimen status.",
+        "Does not run Init or a delivery phase.",
+        "Legacy mutation flags are compatibility aliases and are not the preferred management interface."
       ],
-      "confirmation": "Required for interactive mutations; --yes approves the reviewed configuration plan.",
-      "output": "Configuration dashboard or reviewed mutation plan.",
+      "confirmation": "None for the dashboard.",
+      "output": "Complete tracked and machine-local configuration dashboard.",
       "examples": [
-        "poimen config",
-        "poimen config --context-strategy knowledge-aware",
-        "poimen config --context-strategy cost-optimized",
-        "poimen config --agent codex --dry-run",
-        "poimen model list"
+        "poimen config"
       ],
       "errors": [
-        "Unknown agent.",
-        "Conflicting namespace.",
-        "Invalid existing configuration.",
-        "Non-interactive approval unavailable."
+        "Conflicting namespace or unreadable persisted configuration."
       ],
-      "nextAction": "Use the focused repo and integration commands for routine resource management.",
-      "exampleOutput": "Example output — no command was executed.\nConfiguration dashboard or reviewed mutation plan."
+      "nextAction": "Use poimen status for orientation or a focused resource command for management.",
+      "exampleOutput": "Example output — no command was executed.\nComplete tracked and machine-local configuration dashboard."
     },
     {
       "id": "poimen config validate",
@@ -584,6 +499,100 @@
       "exampleOutput": "Example output — no command was executed.\nHuman-readable findings or stable JSON with status, identity, coverage, revision, hashes, errors, and warnings."
     },
     {
+      "id": "poimen knowledge status",
+      "command": "poimen knowledge status",
+      "declaration": "status",
+      "syntax": "poimen knowledge status",
+      "description": "Report, without scanning source, whether a knowledge refresh is recommended",
+      "options": [
+        {
+          "flags": "--repo <registered-repository-id>",
+          "description": "select a single registered repository by stable ID",
+          "repeatable": false
+        },
+        {
+          "flags": "--all",
+          "description": "report on every enabled registered repository (or the single configured repository in standalone mode)",
+          "default": false,
+          "repeatable": false
+        },
+        {
+          "flags": "--json",
+          "description": "emit a stable machine-readable status result",
+          "default": false,
+          "repeatable": false
+        }
+      ],
+      "source": "src/cli.ts",
+      "purpose": "Report, without scanning source, whether a knowledge refresh is recommended",
+      "preconditions": [
+        "Poimen must be configured unless this is a command-group help request."
+      ],
+      "writes": [
+        "None."
+      ],
+      "nonActions": [
+        "Never writes credentials, starts a lifecycle phase, or modifies registered source repositories."
+      ],
+      "confirmation": "None.",
+      "output": "Human-readable command output; --json is available where declared in executable options.",
+      "examples": [
+        "poimen knowledge status"
+      ],
+      "errors": [
+        "Invalid identifiers, unavailable prerequisites, or persisted-state validation failures stop before writes."
+      ],
+      "nextAction": "Run poimen config validate after a mutation, or use the corresponding status/list command.",
+      "exampleOutput": "Example output — no command was executed.\nHuman-readable command output; --json is available where declared in executable options."
+    },
+    {
+      "id": "poimen knowledge refresh",
+      "command": "poimen knowledge refresh",
+      "declaration": "refresh",
+      "syntax": "poimen knowledge refresh",
+      "description": "Re-validate persisted repository knowledge, demoting changed approved items back to draft",
+      "options": [
+        {
+          "flags": "--repo <registered-repository-id>",
+          "description": "select a single registered repository by stable ID",
+          "repeatable": false
+        },
+        {
+          "flags": "--all",
+          "description": "refresh every enabled registered repository (or the single configured repository in standalone mode)",
+          "default": false,
+          "repeatable": false
+        },
+        {
+          "flags": "--json",
+          "description": "emit a stable machine-readable refresh result",
+          "default": false,
+          "repeatable": false
+        }
+      ],
+      "source": "src/cli.ts",
+      "purpose": "Re-validate persisted repository knowledge, demoting changed approved items back to draft",
+      "preconditions": [
+        "Poimen must be configured unless this is a command-group help request."
+      ],
+      "writes": [
+        "Only the reviewed tracked or machine-local Poimen state declared by this resource."
+      ],
+      "nonActions": [
+        "Never writes credentials, starts a lifecycle phase, or modifies registered source repositories."
+      ],
+      "confirmation": "None.",
+      "output": "Human-readable command output; --json is available where declared in executable options.",
+      "examples": [
+        "poimen knowledge refresh"
+      ],
+      "errors": [
+        "Invalid identifiers, unavailable prerequisites, or persisted-state validation failures stop before writes."
+      ],
+      "nextAction": "Run poimen config validate after a mutation, or use the corresponding status/list command.",
+      "exampleOutput": "Example output — no command was executed.\nHuman-readable command output; --json is available where declared in executable options."
+    },
+    {
       "id": "poimen context",
       "command": "poimen context",
       "declaration": "context",
@@ -619,6 +628,11 @@
       "syntax": "poimen context resolve",
       "description": "Resolve and persist index-selected context for one active task phase",
       "options": [
+        {
+          "flags": "--task <task-id>",
+          "description": "active task ID",
+          "repeatable": false
+        },
         {
           "flags": "--phase <phase>",
           "description": "active phase; defaults to the task manifest",
@@ -713,6 +727,127 @@
       ],
       "nextAction": "The active native lifecycle launcher loads only the returned mandatory and selected paths.",
       "exampleOutput": "Example output — no command was executed.\nHuman-readable paths/reasons or stable JSON."
+    },
+    {
+      "id": "poimen context phase-start",
+      "command": "poimen context phase-start",
+      "declaration": "phase-start",
+      "syntax": "poimen context phase-start",
+      "description": "Capture the machine-local pre-write baseline for one lifecycle phase execution",
+      "options": [
+        {
+          "flags": "--task <task-id>",
+          "description": "active task ID",
+          "repeatable": false
+        },
+        {
+          "flags": "--phase <phase>",
+          "description": "lifecycle phase",
+          "repeatable": false
+        },
+        {
+          "flags": "--repo <repo-id=path>",
+          "description": "repository root; repeatable and required before Requirements creates a manifest",
+          "default": [],
+          "repeatable": true
+        },
+        {
+          "flags": "--authorized-write <repo-id=glob>",
+          "description": "approved phase write path/glob; repeatable",
+          "default": [],
+          "repeatable": true
+        },
+        {
+          "flags": "--resume",
+          "description": "reuse the unfinished baseline for this phase",
+          "default": false,
+          "repeatable": false
+        },
+        {
+          "flags": "--json",
+          "description": "emit stable machine-readable output",
+          "default": false,
+          "repeatable": false
+        }
+      ],
+      "source": "src/cli.ts",
+      "purpose": "Capture the machine-local pre-write baseline for one lifecycle phase execution",
+      "preconditions": [
+        "Poimen must be configured unless this is a command-group help request."
+      ],
+      "writes": [
+        "Only the reviewed tracked or machine-local Poimen state declared by this resource."
+      ],
+      "nonActions": [
+        "Never writes credentials, starts a lifecycle phase, or modifies registered source repositories."
+      ],
+      "confirmation": "None.",
+      "output": "Human-readable command output; --json is available where declared in executable options.",
+      "examples": [
+        "poimen context phase-start"
+      ],
+      "errors": [
+        "Invalid identifiers, unavailable prerequisites, or persisted-state validation failures stop before writes."
+      ],
+      "nextAction": "Run poimen config validate after a mutation, or use the corresponding status/list command.",
+      "exampleOutput": "Example output — no command was executed.\nHuman-readable command output; --json is available where declared in executable options."
+    },
+    {
+      "id": "poimen context phase-end",
+      "command": "poimen context phase-end",
+      "declaration": "phase-end",
+      "syntax": "poimen context phase-end",
+      "description": "Compare against the phase baseline, persist attribution, and render Human Review file changes",
+      "options": [
+        {
+          "flags": "--task <task-id>",
+          "description": "active task ID",
+          "repeatable": false
+        },
+        {
+          "flags": "--phase <phase>",
+          "description": "lifecycle phase",
+          "repeatable": false
+        },
+        {
+          "flags": "--status <status>",
+          "description": "persisted phase status",
+          "repeatable": false
+        },
+        {
+          "flags": "--repo <repo-id=path>",
+          "description": "repository root fallback; repeatable",
+          "default": [],
+          "repeatable": true
+        },
+        {
+          "flags": "--json",
+          "description": "emit stable machine-readable output",
+          "default": false,
+          "repeatable": false
+        }
+      ],
+      "source": "src/cli.ts",
+      "purpose": "Compare against the phase baseline, persist attribution, and render Human Review file changes",
+      "preconditions": [
+        "Poimen must be configured unless this is a command-group help request."
+      ],
+      "writes": [
+        "Only the reviewed tracked or machine-local Poimen state declared by this resource."
+      ],
+      "nonActions": [
+        "Never writes credentials, starts a lifecycle phase, or modifies registered source repositories."
+      ],
+      "confirmation": "None.",
+      "output": "Human-readable command output; --json is available where declared in executable options.",
+      "examples": [
+        "poimen context phase-end"
+      ],
+      "errors": [
+        "Invalid identifiers, unavailable prerequisites, or persisted-state validation failures stop before writes."
+      ],
+      "nextAction": "Run poimen config validate after a mutation, or use the corresponding status/list command.",
+      "exampleOutput": "Example output — no command was executed.\nHuman-readable command output; --json is available where declared in executable options."
     },
     {
       "id": "poimen repo",
@@ -871,31 +1006,34 @@
         }
       ],
       "source": "src/cli.ts",
-      "purpose": "Update the configured local task-branch base for one registered repository.",
+      "purpose": "Update tracked repository metadata/policy or its machine-local binding.",
       "preconditions": [
         "A configured workspace control repo.",
         "The repo ID is registered."
       ],
       "writes": [
-        "The registered repo's tracked base_branch policy only."
+        "Applicable tracked display name, repository type, base branch, or knowledge placement.",
+        "The machine-local path binding when --path is supplied."
       ],
       "nonActions": [
-        "Does not access the registered worktree.",
+        "Does not scan or initialize the registered worktree.",
         "Does not create, fetch, push, or switch a branch."
       ],
       "confirmation": "The reviewed configuration change must be approved; --yes skips the prompt.",
-      "output": "A concise base-branch preview and apply result.",
+      "output": "A concise reviewed change preview and validated apply result.",
       "examples": [
-        "poimen repo update api-service --base-branch main",
-        "poimen repo update api-service --base-branch main --dry-run"
+        "poimen repo update api-service --path /path/to/api-service",
+        "poimen repo update api-service --knowledge-placement target-repo",
+        "poimen repo update api-service --display-name \"API service\" --repo-type service --base-branch main --dry-run"
       ],
       "errors": [
         "Unknown repo ID.",
-        "Invalid branch name.",
+        "Unavailable binding path.",
+        "Invalid repository type, placement, or branch name.",
         "Unavailable outside a workspace control repo."
       ],
-      "nextAction": "Run Requirements when ready to provision local task branches.",
-      "exampleOutput": "Example output — no command was executed.\nA concise base-branch preview and apply result."
+      "nextAction": "Run poimen status to confirm readiness and the next action.",
+      "exampleOutput": "Example output — no command was executed.\nA concise reviewed change preview and validated apply result."
     },
     {
       "id": "poimen repo enable",
@@ -1617,6 +1755,241 @@
       ],
       "nextAction": "Run poimen config validate after a mutation, or use the corresponding status/list command.",
       "exampleOutput": "Example output — no command was executed.\nHuman-readable command output; --json is available where declared in executable options."
+    },
+    {
+      "id": "poimen skill",
+      "command": "poimen skill",
+      "declaration": "skill",
+      "syntax": "poimen skill",
+      "description": "Manage custom Poimen skills (global or project scope)",
+      "options": [],
+      "source": "src/cli.ts",
+      "purpose": "Manage custom Poimen skills (global or project scope)",
+      "preconditions": [
+        "Poimen must be configured unless this is a command-group help request."
+      ],
+      "writes": [
+        "Only the reviewed tracked or machine-local Poimen state declared by this resource."
+      ],
+      "nonActions": [
+        "Never writes credentials, starts a lifecycle phase, or modifies registered source repositories."
+      ],
+      "confirmation": "None.",
+      "output": "Human-readable command output; --json is available where declared in executable options.",
+      "examples": [
+        "poimen skill"
+      ],
+      "errors": [
+        "Invalid identifiers, unavailable prerequisites, or persisted-state validation failures stop before writes."
+      ],
+      "nextAction": "Run poimen config validate after a mutation, or use the corresponding status/list command.",
+      "exampleOutput": "Example output — no command was executed.\nHuman-readable command output; --json is available where declared in executable options."
+    },
+    {
+      "id": "poimen skill add",
+      "command": "poimen skill add",
+      "declaration": "add",
+      "syntax": "poimen skill add",
+      "description": "Import a skill and materialize it to every configured coding agent",
+      "options": [
+        {
+          "flags": "--scope <global|project>",
+          "description": "skill scope; must be explicit in non-interactive mode",
+          "repeatable": false
+        },
+        {
+          "flags": "--path <path>",
+          "description": "path to a skill directory or SKILL.md/Markdown file",
+          "repeatable": false
+        },
+        {
+          "flags": "--name <name>",
+          "description": "skill name",
+          "repeatable": false
+        },
+        {
+          "flags": "--request <notes>",
+          "description": "optional notes to preserve alongside the skill",
+          "repeatable": false
+        },
+        {
+          "flags": "--dry-run",
+          "description": "preview changes without writing",
+          "default": false,
+          "repeatable": false
+        },
+        {
+          "flags": "--yes",
+          "description": "approve the reviewed change",
+          "default": false,
+          "repeatable": false
+        }
+      ],
+      "source": "src/cli.ts",
+      "purpose": "Import a skill and materialize it to every configured coding agent",
+      "preconditions": [
+        "Poimen must be configured unless this is a command-group help request."
+      ],
+      "writes": [
+        "Only the reviewed tracked or machine-local Poimen state declared by this resource."
+      ],
+      "nonActions": [
+        "Never writes credentials, starts a lifecycle phase, or modifies registered source repositories."
+      ],
+      "confirmation": "Explicit approval is required and defaults to No; --yes approves the reviewed change.",
+      "output": "Human-readable command output; --json is available where declared in executable options.",
+      "examples": [
+        "poimen skill add"
+      ],
+      "errors": [
+        "Invalid identifiers, unavailable prerequisites, or persisted-state validation failures stop before writes."
+      ],
+      "nextAction": "Run poimen config validate after a mutation, or use the corresponding status/list command.",
+      "exampleOutput": "Example output — no command was executed.\nHuman-readable command output; --json is available where declared in executable options."
+    },
+    {
+      "id": "poimen skill list",
+      "command": "poimen skill list",
+      "declaration": "list",
+      "syntax": "poimen skill list",
+      "description": "List global and project custom skills",
+      "options": [],
+      "source": "src/cli.ts",
+      "purpose": "List global and project custom skills",
+      "preconditions": [
+        "Poimen must be configured unless this is a command-group help request."
+      ],
+      "writes": [
+        "None."
+      ],
+      "nonActions": [
+        "Never writes credentials, starts a lifecycle phase, or modifies registered source repositories."
+      ],
+      "confirmation": "None.",
+      "output": "Human-readable command output; --json is available where declared in executable options.",
+      "examples": [
+        "poimen skill list"
+      ],
+      "errors": [
+        "Invalid identifiers, unavailable prerequisites, or persisted-state validation failures stop before writes."
+      ],
+      "nextAction": "Run poimen config validate after a mutation, or use the corresponding status/list command.",
+      "exampleOutput": "Example output — no command was executed.\nHuman-readable command output; --json is available where declared in executable options."
+    },
+    {
+      "id": "poimen skill remove",
+      "command": "poimen skill remove",
+      "declaration": "remove",
+      "syntax": "poimen skill remove <skill-id>",
+      "description": "Remove a custom skill and its native materializations",
+      "options": [
+        {
+          "flags": "--scope <global|project>",
+          "description": "required when the id exists in both scopes",
+          "repeatable": false
+        },
+        {
+          "flags": "--dry-run",
+          "description": "preview changes without writing",
+          "default": false,
+          "repeatable": false
+        },
+        {
+          "flags": "--yes",
+          "description": "approve the reviewed removal",
+          "default": false,
+          "repeatable": false
+        }
+      ],
+      "source": "src/cli.ts",
+      "purpose": "Remove a custom skill and its native materializations",
+      "preconditions": [
+        "Poimen must be configured unless this is a command-group help request."
+      ],
+      "writes": [
+        "Only the reviewed tracked or machine-local Poimen state declared by this resource."
+      ],
+      "nonActions": [
+        "Never writes credentials, starts a lifecycle phase, or modifies registered source repositories."
+      ],
+      "confirmation": "Explicit approval is required and defaults to No; --yes approves the reviewed change.",
+      "output": "Human-readable command output; --json is available where declared in executable options.",
+      "examples": [
+        "poimen skill remove"
+      ],
+      "errors": [
+        "Invalid identifiers, unavailable prerequisites, or persisted-state validation failures stop before writes."
+      ],
+      "nextAction": "Run poimen config validate after a mutation, or use the corresponding status/list command.",
+      "exampleOutput": "Example output — no command was executed.\nHuman-readable command output; --json is available where declared in executable options."
+    },
+    {
+      "id": "poimen approve",
+      "command": "poimen approve",
+      "declaration": "approve",
+      "syntax": "poimen approve",
+      "description": "Human-only terminal task closure: approve or abandon a task awaiting human review",
+      "options": [
+        {
+          "flags": "--task <task-id>",
+          "description": "task ID to close",
+          "repeatable": false
+        },
+        {
+          "flags": "--approve",
+          "description": "record disposition.state: approved (requires human_review.status: pending and passed testing/ai_review, no BLOCKED findings)",
+          "default": false,
+          "repeatable": false
+        },
+        {
+          "flags": "--abandon",
+          "description": "record disposition.state: abandoned (never deletes artifacts, branches, or worktrees)",
+          "default": false,
+          "repeatable": false
+        },
+        {
+          "flags": "--decided-by <name>",
+          "description": "the human identity making the decision; never an AI identity",
+          "repeatable": false
+        },
+        {
+          "flags": "--source-reference <ref>",
+          "description": "where the decision was recorded (conversation, PR, ticket)",
+          "repeatable": false
+        },
+        {
+          "flags": "--reason <text>",
+          "description": "free-form justification",
+          "repeatable": false
+        },
+        {
+          "flags": "--json",
+          "description": "emit stable machine-readable output",
+          "default": false,
+          "repeatable": false
+        }
+      ],
+      "source": "src/cli.ts",
+      "purpose": "Human-only terminal task closure: approve or abandon a task awaiting human review",
+      "preconditions": [
+        "Poimen must be configured unless this is a command-group help request."
+      ],
+      "writes": [
+        "Only the reviewed tracked or machine-local Poimen state declared by this resource."
+      ],
+      "nonActions": [
+        "Never writes credentials, starts a lifecycle phase, or modifies registered source repositories."
+      ],
+      "confirmation": "None.",
+      "output": "Human-readable command output; --json is available where declared in executable options.",
+      "examples": [
+        "poimen approve"
+      ],
+      "errors": [
+        "Invalid identifiers, unavailable prerequisites, or persisted-state validation failures stop before writes."
+      ],
+      "nextAction": "Run poimen config validate after a mutation, or use the corresponding status/list command.",
+      "exampleOutput": "Example output — no command was executed.\nHuman-readable command output; --json is available where declared in executable options."
     }
   ],
   "workflows": [
@@ -1903,7 +2276,7 @@
         "codex": "$poimen-review"
       },
       "purpose": "Independent adversarial AI review of the complete change — diff plus all artifacts — producing a decision-ready record for the final human review. The AI verdict is a phase result, never an approval.",
-      "inputs": "The full diff · all task artifacts (requirements → testing, including tasks.md when present) · the manifest.",
+      "inputs": "The full diff · all task artifacts (requirements → testing, including tasks.md when present) · the manifest · completed phase-change reviews from machine-local runtime.yaml.",
       "role": "independent-reviewer (configured Poimen value/roles/independent-reviewer.md).",
       "workers": "Mandatory: independent-reviewer as the isolated execution vehicle; await and validate its result. Parent execution cannot satisfy independence. Conditional: evidence-runner to re-verify safe checks, test-failure-triager after an executed failure needs diagnosis, and security-reviewer for security-sensitive guardrails or changed surfaces. Activated triage/security workers must be awaited. Apply catalog fallback explicitly; never silently skip an unavailable mandatory worker.",
       "reads": "Diff, code, all task artifacts, knowledge via index triggers, evidence records; may rerun safe read-only checks to verify evidence claims.",
@@ -2150,7 +2523,7 @@
         "codex": "$poimen-review"
       },
       "purpose": "Independent adversarial AI review of the complete change — diff plus all artifacts — producing a decision-ready record for the final human review. The AI verdict is a phase result, never an approval.",
-      "inputs": "The full diff · all task artifacts (requirements → testing, including tasks.md when present) · the manifest.",
+      "inputs": "The full diff · all task artifacts (requirements → testing, including tasks.md when present) · the manifest · completed phase-change reviews from machine-local runtime.yaml.",
       "role": "independent-reviewer (configured Poimen value/roles/independent-reviewer.md).",
       "workers": "Mandatory: independent-reviewer as the isolated execution vehicle; await and validate its result. Parent execution cannot satisfy independence. Conditional: evidence-runner to re-verify safe checks, test-failure-triager after an executed failure needs diagnosis, and security-reviewer for security-sensitive guardrails or changed surfaces. Activated triage/security workers must be awaited. Apply catalog fallback explicitly; never silently skip an unavailable mandatory worker.",
       "reads": "Diff, code, all task artifacts, knowledge via index triggers, evidence records; may rerun safe read-only checks to verify evidence claims.",
@@ -2259,9 +2632,6 @@
         "openai",
         "gemini",
         "gemini-cli",
-        "antigravity",
-        "antigravity-cli",
-        "github-copilot",
         "google",
         "anthropic",
         "agents",
@@ -2498,39 +2868,6 @@
   },
   "adapters": [
     {
-      "id": "antigravity-cli",
-      "product": "Antigravity CLI",
-      "provider": "google",
-      "specificationStatus": "draft",
-      "materializerStatus": "partial",
-      "runtimeValidationStatus": "not-applicable-at-framework-source-stage",
-      "releaseSupport": "deferred",
-      "lifecycleParity": "partial",
-      "nativePrefix": "/",
-      "integrationInvocation": "/poimen-config",
-      "requirementsFileInvocation": "/poimen-requirements --file <path>",
-      "workflowInvocations": {
-        "config": "/poimen-config",
-        "init": "/poimen-init",
-        "knowledge-approve": "/poimen-knowledge-approve",
-        "refresh-knowledge": "/poimen-refresh-knowledge",
-        "approve": "/poimen-approve",
-        "goal": "/poimen-goal",
-        "requirements": "/poimen-requirements",
-        "analysis": "/poimen-analysis",
-        "clarification": "/poimen-clarification",
-        "plan": "/poimen-plan",
-        "tasks": "/poimen-tasks",
-        "implementation": "/poimen-implementation",
-        "testing": "/poimen-testing",
-        "review": "/poimen-review",
-        "add-guardrail": "/poimen-add-guardrail",
-        "add-profile": "/poimen-add-profile",
-        "add-role": "/poimen-add-role"
-      },
-      "source": "framework/adapters/antigravity-cli/adapter.yaml"
-    },
-    {
       "id": "claude-code",
       "product": "Claude",
       "provider": "anthropic",
@@ -2595,39 +2932,6 @@
         "add-role": "/poimen-add-role"
       },
       "source": "framework/adapters/gemini-cli/adapter.yaml"
-    },
-    {
-      "id": "github-copilot",
-      "product": "GitHub Copilot",
-      "provider": "github",
-      "specificationStatus": "draft",
-      "materializerStatus": "partial",
-      "runtimeValidationStatus": "not-applicable-at-framework-source-stage",
-      "releaseSupport": "deferred",
-      "lifecycleParity": "partial",
-      "nativePrefix": "/",
-      "integrationInvocation": "/poimen-config",
-      "requirementsFileInvocation": "/poimen-requirements --file <path>",
-      "workflowInvocations": {
-        "config": "/poimen-config",
-        "init": "/poimen-init",
-        "knowledge-approve": "/poimen-knowledge-approve",
-        "refresh-knowledge": "/poimen-refresh-knowledge",
-        "approve": "/poimen-approve",
-        "goal": "/poimen-goal",
-        "requirements": "/poimen-requirements",
-        "analysis": "/poimen-analysis",
-        "clarification": "/poimen-clarification",
-        "plan": "/poimen-plan",
-        "tasks": "/poimen-tasks",
-        "implementation": "/poimen-implementation",
-        "testing": "/poimen-testing",
-        "review": "/poimen-review",
-        "add-guardrail": "/poimen-add-guardrail",
-        "add-profile": "/poimen-add-profile",
-        "add-role": "/poimen-add-role"
-      },
-      "source": "framework/adapters/github-copilot/adapter.yaml"
     },
     {
       "id": "codex",
@@ -3433,16 +3737,6 @@
           "declared": true,
           "materialized": true,
           "runtime_verified": false
-        },
-        "github-copilot": {
-          "declared": true,
-          "materialized": true,
-          "runtime_verified": false
-        },
-        "antigravity-cli": {
-          "declared": true,
-          "materialized": false,
-          "runtime_verified": false
         }
       },
       "source": "framework/workers/context-validator.md"
@@ -3493,16 +3787,6 @@
         "gemini-cli": {
           "declared": true,
           "materialized": true,
-          "runtime_verified": false
-        },
-        "github-copilot": {
-          "declared": true,
-          "materialized": true,
-          "runtime_verified": false
-        },
-        "antigravity-cli": {
-          "declared": true,
-          "materialized": false,
           "runtime_verified": false
         }
       },
@@ -3555,16 +3839,6 @@
           "declared": true,
           "materialized": true,
           "runtime_verified": false
-        },
-        "github-copilot": {
-          "declared": true,
-          "materialized": true,
-          "runtime_verified": false
-        },
-        "antigravity-cli": {
-          "declared": true,
-          "materialized": false,
-          "runtime_verified": false
         }
       },
       "source": "framework/workers/evidence-runner.md"
@@ -3605,16 +3879,6 @@
         "gemini-cli": {
           "declared": true,
           "materialized": true,
-          "runtime_verified": false
-        },
-        "github-copilot": {
-          "declared": true,
-          "materialized": true,
-          "runtime_verified": false
-        },
-        "antigravity-cli": {
-          "declared": true,
-          "materialized": false,
           "runtime_verified": false
         }
       },
@@ -3662,16 +3926,6 @@
           "declared": true,
           "materialized": true,
           "runtime_verified": false
-        },
-        "github-copilot": {
-          "declared": true,
-          "materialized": true,
-          "runtime_verified": false
-        },
-        "antigravity-cli": {
-          "declared": true,
-          "materialized": false,
-          "runtime_verified": false
         }
       },
       "source": "framework/workers/independent-reviewer.md"
@@ -3713,16 +3967,6 @@
           "declared": true,
           "materialized": true,
           "runtime_verified": false
-        },
-        "github-copilot": {
-          "declared": true,
-          "materialized": true,
-          "runtime_verified": false
-        },
-        "antigravity-cli": {
-          "declared": true,
-          "materialized": false,
-          "runtime_verified": false
         }
       },
       "source": "framework/workers/readiness-validator.md"
@@ -3763,16 +4007,6 @@
         "gemini-cli": {
           "declared": true,
           "materialized": true,
-          "runtime_verified": false
-        },
-        "github-copilot": {
-          "declared": true,
-          "materialized": true,
-          "runtime_verified": false
-        },
-        "antigravity-cli": {
-          "declared": true,
-          "materialized": false,
           "runtime_verified": false
         }
       },
@@ -3840,16 +4074,6 @@
           "declared": true,
           "materialized": true,
           "runtime_verified": false
-        },
-        "github-copilot": {
-          "declared": true,
-          "materialized": true,
-          "runtime_verified": false
-        },
-        "antigravity-cli": {
-          "declared": true,
-          "materialized": false,
-          "runtime_verified": false
         }
       },
       "source": "framework/workers/security-reviewer.md"
@@ -3890,16 +4114,6 @@
         "gemini-cli": {
           "declared": true,
           "materialized": true,
-          "runtime_verified": false
-        },
-        "github-copilot": {
-          "declared": true,
-          "materialized": true,
-          "runtime_verified": false
-        },
-        "antigravity-cli": {
-          "declared": true,
-          "materialized": false,
           "runtime_verified": false
         }
       },
@@ -3956,16 +4170,6 @@
         "gemini-cli": {
           "declared": true,
           "materialized": true,
-          "runtime_verified": false
-        },
-        "github-copilot": {
-          "declared": true,
-          "materialized": true,
-          "runtime_verified": false
-        },
-        "antigravity-cli": {
-          "declared": true,
-          "materialized": false,
           "runtime_verified": false
         }
       },
@@ -4051,18 +4255,6 @@
           "materialized": true,
           "runtime_verified": false,
           "scoped_binding": "native-inline-profile-supported"
-        },
-        "github-copilot": {
-          "declared": true,
-          "materialized": true,
-          "runtime_verified": false,
-          "scoped_binding": "environment-dependent"
-        },
-        "antigravity-cli": {
-          "declared": true,
-          "materialized": false,
-          "runtime_verified": false,
-          "scoped_binding": "unsupported"
         }
       },
       "source": "framework/workers/integration-agent.md"
@@ -4347,7 +4539,7 @@
       "id": "Command:poimen config",
       "type": "Command",
       "title": "poimen config",
-      "summary": "Read-only configuration dashboard (legacy mutation flags remain aliases) View current configuration or apply deterministic advanced configuration changes.",
+      "summary": "Read-only configuration dashboard (legacy mutation flags remain aliases) Show the complete read-only configuration dashboard.",
       "location": "#command-poimen-config"
     },
     {
@@ -4414,6 +4606,20 @@
       "location": "#command-poimen-knowledge-validate"
     },
     {
+      "id": "Command:poimen knowledge status",
+      "type": "Command",
+      "title": "poimen knowledge status",
+      "summary": "Report, without scanning source, whether a knowledge refresh is recommended Report, without scanning source, whether a knowledge refresh is recommended",
+      "location": "#command-poimen-knowledge-status"
+    },
+    {
+      "id": "Command:poimen knowledge refresh",
+      "type": "Command",
+      "title": "poimen knowledge refresh",
+      "summary": "Re-validate persisted repository knowledge, demoting changed approved items back to draft Re-validate persisted repository knowledge, demoting changed approved items back to draft",
+      "location": "#command-poimen-knowledge-refresh"
+    },
+    {
       "id": "Command:poimen context",
       "type": "Command",
       "title": "poimen context",
@@ -4426,6 +4632,20 @@
       "title": "poimen context resolve",
       "summary": "Resolve and persist index-selected context for one active task phase Resolve, persist, and report deterministic index-selected context for one active task phase.",
       "location": "#command-poimen-context-resolve"
+    },
+    {
+      "id": "Command:poimen context phase-start",
+      "type": "Command",
+      "title": "poimen context phase-start",
+      "summary": "Capture the machine-local pre-write baseline for one lifecycle phase execution Capture the machine-local pre-write baseline for one lifecycle phase execution",
+      "location": "#command-poimen-context-phase-start"
+    },
+    {
+      "id": "Command:poimen context phase-end",
+      "type": "Command",
+      "title": "poimen context phase-end",
+      "summary": "Compare against the phase baseline, persist attribution, and render Human Review file changes Compare against the phase baseline, persist attribution, and render Human Review file changes",
+      "location": "#command-poimen-context-phase-end"
     },
     {
       "id": "Command:poimen repo",
@@ -4452,7 +4672,7 @@
       "id": "Command:poimen repo update",
       "type": "Command",
       "title": "poimen repo update <repo-id>",
-      "summary": "Update tracked policy or the machine-local binding for one registered repo Update the configured local task-branch base for one registered repository.",
+      "summary": "Update tracked policy or the machine-local binding for one registered repo Update tracked repository metadata/policy or its machine-local binding.",
       "location": "#command-poimen-repo-update"
     },
     {
@@ -4589,6 +4809,41 @@
       "location": "#command-poimen-profile-disable"
     },
     {
+      "id": "Command:poimen skill",
+      "type": "Command",
+      "title": "poimen skill",
+      "summary": "Manage custom Poimen skills (global or project scope) Manage custom Poimen skills (global or project scope)",
+      "location": "#command-poimen-skill"
+    },
+    {
+      "id": "Command:poimen skill add",
+      "type": "Command",
+      "title": "poimen skill add",
+      "summary": "Import a skill and materialize it to every configured coding agent Import a skill and materialize it to every configured coding agent",
+      "location": "#command-poimen-skill-add"
+    },
+    {
+      "id": "Command:poimen skill list",
+      "type": "Command",
+      "title": "poimen skill list",
+      "summary": "List global and project custom skills List global and project custom skills",
+      "location": "#command-poimen-skill-list"
+    },
+    {
+      "id": "Command:poimen skill remove",
+      "type": "Command",
+      "title": "poimen skill remove <skill-id>",
+      "summary": "Remove a custom skill and its native materializations Remove a custom skill and its native materializations",
+      "location": "#command-poimen-skill-remove"
+    },
+    {
+      "id": "Command:poimen approve",
+      "type": "Command",
+      "title": "poimen approve",
+      "summary": "Human-only terminal task closure: approve or abandon a task awaiting human review Human-only terminal task closure: approve or abandon a task awaiting human review",
+      "location": "#command-poimen-approve"
+    },
+    {
       "id": "Workflow:config",
       "type": "Workflow",
       "title": "Config",
@@ -4708,13 +4963,6 @@
       "location": "#workflow-add-role"
     },
     {
-      "id": "Supported AI coding agent:antigravity-cli",
-      "type": "Supported AI coding agent",
-      "title": "Antigravity CLI",
-      "summary": "Checked-in adapter declaration",
-      "location": "#supported-agents"
-    },
-    {
       "id": "Supported AI coding agent:claude-code",
       "type": "Supported AI coding agent",
       "title": "Claude",
@@ -4725,13 +4973,6 @@
       "id": "Supported AI coding agent:gemini-cli",
       "type": "Supported AI coding agent",
       "title": "Gemini CLI",
-      "summary": "Checked-in adapter declaration",
-      "location": "#supported-agents"
-    },
-    {
-      "id": "Supported AI coding agent:github-copilot",
-      "type": "Supported AI coding agent",
-      "title": "GitHub Copilot",
       "summary": "Checked-in adapter declaration",
       "location": "#supported-agents"
     },

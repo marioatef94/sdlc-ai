@@ -31,7 +31,7 @@ worktrees: []
 #
 # - phase: ""                   # requirements | analysis | clarification | plan |
 #                               # readiness-validation | implementation | testing |
-#                               # review
+#                               # tasks | review
 #                               # readiness-validation: the independent plan-stage
 #                               # validation (never the plan author) — executed
 #                               # during the plan stage, NOT a human approval and
@@ -58,3 +58,16 @@ worktrees: []
 #                               # at execution time — auditable against the
 #                               # manifest's guardrails.catalog_hash
 phase_executions: []
+
+# Phase Change Review is optional for compatibility with older runtime records.
+# Before a phase's first write, Poimen captures one active baseline containing only
+# repo-relative paths, content hashes/sizes, and pre-existing dirty markers. The
+# baseline is removed when the completed review is appended. Review bookkeeping is
+# excluded from runtime.yaml's own fingerprint so capture never reports itself.
+# active_phase_change: {}
+
+# One entry per completed phase execution, including reruns/retries. Entries contain
+# only normalized ADDED/MODIFIED/DELETED/RENAMED path metadata, authorization and
+# responsibility classifications, concise review rationale, and content identities.
+# They never contain absolute paths, credentials, raw evidence, diffs, or file contents.
+phase_change_reviews: []

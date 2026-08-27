@@ -16,7 +16,7 @@ interface ModelViewRow {
 
 export function modelRows(ctx: FrameworkContext, project: any, local: any): ModelViewRow[] {
   return Object.entries<any>(project?.ai_agents ?? {}).flatMap(([id, policy]) => {
-    if (!policy?.enabled) return [];
+    if (!policy?.enabled || ctx.adapterCatalog[id]?.release_support !== "beta") return [];
     const agent = String(ctx.adapterCatalog[id]?.product ?? id);
     const state = local?.agents?.[id] ?? {};
     const mappings = Object.entries<string>(state.model_mapping ?? {});

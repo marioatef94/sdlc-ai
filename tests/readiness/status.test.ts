@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "../test-api.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { parse as parseYaml } from "yaml";
+import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { spawnSync } from "node:child_process";
 import { cleanup, makeDeps, makeRepo, snapshot, snapshotsEqual } from "../helpers.js";
 import { runConfigCommand, runFocusedModelManagement } from "../../src/commands/config-command.js";
@@ -46,7 +46,10 @@ function addWorkspaceRepo(root: string, id: string, binding?: string): void {
 }
 
 function writeKnowledge(root: string, repoId: string, status: "draft" | "approved", coverage = "business-only"): void {
-  const base = path.join(root, ".poimen-project", "knowledge");
+  writeKnowledgeAt(path.join(root, ".poimen-project", "knowledge"), repoId, status, coverage);
+}
+
+function writeKnowledgeAt(base: string, repoId: string, status: "draft" | "approved", coverage = "business-only"): void {
   const categories = coverage === "complete" ? ["architecture", "business", "contracts", "data", "testing", "operations"] : ["business"];
   const categoryCoverage = coverage === "complete" ? `\ncategory_coverage:\n${categories.map((category) => `  - category: ${category}\n    status: covered`).join("\n")}` : "";
   const links = categories.map((category) => `- [${category}](${category}/feature.md)`).join("\n");
@@ -56,6 +59,23 @@ function writeKnowledge(root: string, repoId: string, status: "draft" | "approve
     fs.mkdirSync(path.join(base, category), { recursive: true });
     fs.writeFileSync(path.join(base, category, "feature.md"), `---\nfeature: feature\ncategory: ${category}\nstatus: ${status}\ntrust: ${status}\nowner: test\ntopic_triggers: [feature]\npath_triggers: [src/**]\nlast_validated: null\nevidence: [README.md]\n---\n# Feature\nEvidence-backed content.\n`);
   }
+}
+
+function writeTaskManifest(root: string, directory: string, values: { id: string; phase: string; mode: "manual" | "auto"; paused?: boolean }): void {
+  const manifest: any = parseYaml(fs.readFileSync(path.join(process.cwd(), "framework", "templates", "task-manifest.yaml"), "utf8"));
+  manifest.task = { id: values.id, title: values.id };
+  manifest.lifecycle.current_phase = values.phase;
+  manifest.lifecycle.execution_mode = values.mode;
+  manifest.lifecycle.auto_run = values.mode === "manual" ? {
+    status: "not-requested", authorized_by: null, authorized_at: null, source_reference: null,
+    paused_at_phase: null, pause_reason: null, resumed_by: null, resumed_at: null,
+  } : {
+    status: values.paused ? "paused" : "running", authorized_by: "Test Human", authorized_at: "2026-08-27T00:00:00Z", source_reference: "test",
+    paused_at_phase: values.paused ? values.phase : null, pause_reason: values.paused ? "Blocking clarification" : null, resumed_by: null, resumed_at: null,
+  };
+  const dir = path.join(root, ".poimen-local", "tasks", directory);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "manifest.yaml"), stringifyYaml(manifest));
 }
 
 describe("poimen status readiness", () => {
@@ -92,6 +112,31 @@ describe("poimen status readiness", () => {
     expect(text).not.toContain("repo --id <repo-id>");
   });
 
+  it("uses the authoritative member route and recognizes initialized target-repo knowledge", async () => {
+    const root = await configured("workspace");
+    const source = makeRepo(); dirs.push(source); spawnSync("git", ["init", "-q", source], { shell: false });
+    addWorkspaceRepo(root, "api-service", source);
+    writeKnowledgeAt(path.join(source, "knowledge"), "api-service", "approved", "complete");
+    const report = resolvePoimenReadiness(root);
+    expect(report.repositories[0]!.knowledge).toBe("approved");
+    expect(report.next.kind).toBe("requirements");
+  });
+
+  it("recommends the executable knowledge-placement option for a reference-only member", async () => {
+    const root = await configured("workspace");
+    const source = makeRepo(); dirs.push(source); spawnSync("git", ["init", "-q", source], { shell: false });
+    addWorkspaceRepo(root, "api-service", source);
+    const projectFile = path.join(root, ".poimen-project", "project.yaml");
+    const project: any = parseYaml(fs.readFileSync(projectFile, "utf8"));
+    project.workspace.repos[0].knowledge.placement_policy = "reference-only";
+    fs.writeFileSync(projectFile, serializeProjectConfig(project));
+    const report = resolvePoimenReadiness(root);
+    expect(report.next.commands[0]!.command).toBe("poimen repo update api-service --knowledge-placement target-repo");
+    const parsed = spawnSync(process.execPath, [path.join(process.cwd(), "dist", "cli.js"), "repo", "update", "api-service", "--knowledge-placement", "target-repo", "--dry-run", "--yes"], { cwd: root, encoding: "utf8", shell: false });
+    expect(parsed.status).toBe(0);
+    expect(parsed.stderr).toBe("");
+  });
+
   it("derives partial draft and approved next actions without blocking Requirements", async () => {
     const root = await configured();
     const project: any = parseYaml(fs.readFileSync(path.join(root, ".poimen-project", "project.yaml"), "utf8"));
@@ -109,13 +154,37 @@ describe("poimen status readiness", () => {
   });
 
   it("shows active manual and paused Auto tasks from persisted manifests", async () => {
-    const root = await configured(); const taskRoot = path.join(root, ".poimen-local", "tasks"); fs.mkdirSync(path.join(taskRoot, "TASK-1"), { recursive: true });
-    fs.writeFileSync(path.join(taskRoot, "TASK-1", "manifest.yaml"), `task:\n  id: TASK-1\nlifecycle:\n  current_phase: analysis\n  execution_mode: manual\n  auto_run:\n    status: not-requested\n`);
+    const root = await configured();
+    writeTaskManifest(root, "TASK-1", { id: "TASK-1", phase: "analysis", mode: "manual" });
     let text = output(root);
     expect(text).toContain("TASK-1"); expect(text).toContain("Phase: Analysis"); expect(text).toContain("poimen-analysis");
-    fs.writeFileSync(path.join(taskRoot, "TASK-1", "manifest.yaml"), `task:\n  id: TASK-1\nlifecycle:\n  current_phase: clarification\n  execution_mode: auto\n  auto_run:\n    status: paused\n    pause_reason: Blocking clarification\n`);
+    writeTaskManifest(root, "TASK-1", { id: "TASK-1", phase: "clarification", mode: "auto", paused: true });
     text = output(root);
     expect(text).toContain("Blocking clarification"); expect(text).toContain("poimen-clarify --resume");
+  });
+
+  it("blocks ambiguous and malformed active task state instead of selecting or ignoring it", async () => {
+    const root = await configured();
+    writeTaskManifest(root, "TASK-1", { id: "TASK-1", phase: "analysis", mode: "manual" });
+    writeTaskManifest(root, "TASK-2", { id: "TASK-2", phase: "plan", mode: "manual" });
+    let report = resolvePoimenReadiness(root);
+    expect(report.blockers.some((item) => item.includes("Multiple non-terminal tasks"))).toBe(true);
+    expect(report.next.title).toBe("Repair active task state");
+    fs.writeFileSync(path.join(root, ".poimen-local", "tasks", "TASK-2", "manifest.yaml"), "task: [malformed");
+    report = resolvePoimenReadiness(root);
+    expect(report.blockers.some((item) => item.includes("malformed or invalid"))).toBe(true);
+    expect(report.next.kind).not.toBe("requirements");
+  });
+
+  it("returns exit 0 for rendered unconfigured, blocker, and ready status results", async () => {
+    const unconfigured = makeRepo(); dirs.push(unconfigured);
+    expect(runStatusCommand(unconfigured, makeDeps().deps)).toBe(0);
+    const blocker = await configured("workspace"); addWorkspaceRepo(blocker, "api-service");
+    expect(runStatusCommand(blocker, makeDeps().deps)).toBe(0);
+    const ready = await configured();
+    const project: any = parseYaml(fs.readFileSync(path.join(ready, ".poimen-project", "project.yaml"), "utf8"));
+    writeKnowledge(ready, project.repo.id, "approved", "complete");
+    expect(runStatusCommand(ready, makeDeps().deps)).toBe(0);
   });
 
   it("focused interactive model set records attested and pending evidence honestly", async () => {

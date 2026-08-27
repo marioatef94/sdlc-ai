@@ -1,5 +1,7 @@
 import { describe, expect, it } from "../test-api.js";
 import { loadFramework } from "../../src/config/framework-loader.js";
+import { buildNamespaceContext } from "../../src/framework/namespace.js";
+import { renderPortableSkill } from "../../src/rendering/portable-skill-renderer.js";
 
 describe("automatic lifecycle contract", () => {
   const ctx = loadFramework();
@@ -95,6 +97,22 @@ describe("automatic lifecycle contract", () => {
       expect(workflow, id).toMatch(/auto|Auto/);
       expect(workflow, id).toMatch(/Manual|manual/);
       expect(workflow, id).not.toContain("## Mandatory pause policy");
+    }
+  });
+
+  it("materializes one adapter-neutral Phase Change Review contract for every delivery phase", () => {
+    expect(lifecycle).toContain("## Phase Change Review");
+    expect(lifecycle).toContain("Human Review — File Changes");
+    expect(lifecycle).toContain("ADDED | MODIFIED | DELETED | RENAMED");
+    expect(lifecycle).toContain("Human Review — Task Changes");
+    expect(policy).toMatch(/phase-specific[\s\S]*captured, persisted, and rendered before that[\s\S]*transition/);
+    expect(lifecycle).toMatch(/Manual phases always emit[\s\S]*phase-change review/);
+    expect(policy).toContain("never merges one phase's attribution into the next phase's");
+    for (const id of ["requirements", "analysis", "clarification", "plan", "tasks", "implementation", "testing", "review"]) {
+      const launcher = renderPortableSkill(ctx, buildNamespaceContext("poimen"), `.poimen/workflows/${id}.md`);
+      expect(launcher, id).toContain("poimen context phase-start");
+      expect(launcher, id).toContain("poimen context phase-end");
+      expect(launcher, id).toContain("Human Review — File Changes");
     }
   });
 

@@ -137,9 +137,7 @@ describe("cli surface", () => {
     dirs.push(repo);
     const before = snapshot(repo);
     const { deps } = makeDeps();
-    await expect(runConfigCommand(repo, { agent: ["cursor"], dryRun: false, yes: false }, deps)).rejects.toThrow(
-      /Unknown AI coding agent: ["cursor"]/,
-    );
+    await expect(runConfigCommand(repo, { agent: ["cursor"], dryRun: false, yes: false }, deps)).rejects.toThrow(/not supported by this public beta/);
     expect(snapshotsEqual(before, snapshot(repo))).toBe(true);
   });
 
@@ -148,23 +146,16 @@ describe("cli surface", () => {
     dirs.push(repo);
     const before = snapshot(repo);
     const { deps } = makeDeps();
-    await expect(runConfigCommand(repo, { agent: ["openai"], dryRun: false, yes: false }, deps)).rejects.toThrow(
-      /Unknown AI coding agent: ["openai"]/,
-    );
+    await expect(runConfigCommand(repo, { agent: ["openai"], dryRun: false, yes: false }, deps)).rejects.toThrow(/not supported by this public beta/);
     expect(snapshotsEqual(before, snapshot(repo))).toBe(true);
   });
 
-  it("legacy ambiguous antigravity id is blocked with explicit choices and zero writes", async () => {
+  it("legacy internal adapter aliases are rejected without advertising future adapters", async () => {
     const repo = makeRepo();
     dirs.push(repo);
     const before = snapshot(repo);
-    const { deps, errors } = makeDeps();
-    const code = await runConfigCommand(repo, { agent: ["antigravity"], dryRun: false, yes: false }, deps);
-    expect(code).toBe(1);
-    expect(errors.join("\n")).toContain('The legacy "antigravity" adapter is ambiguous');
-    expect(errors.join("\n")).toContain("It combined two different Google coding agents.");
-    expect(errors.join("\n")).toContain("poimen config --agent gemini-cli");
-    expect(errors.join("\n")).toContain("poimen config --agent antigravity-cli");
+    const { deps } = makeDeps();
+    await expect(runConfigCommand(repo, { agent: ["antigravity"], dryRun: false, yes: false }, deps)).rejects.toThrow(/not supported by this public beta/);
     expect(snapshotsEqual(before, snapshot(repo))).toBe(true);
   });
 });

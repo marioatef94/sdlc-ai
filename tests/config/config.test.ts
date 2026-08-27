@@ -10,6 +10,7 @@ import { buildNamespaceContext } from "../../src/framework/namespace.js";
 import { renderTokens } from "../../src/framework/paths.js";
 import { createVersionProbe } from "../../src/utils/process-detection.js";
 import { renderClaudeWorker } from "../../src/rendering/claude-worker-renderer.js";
+import type { FrameworkContext } from "../../src/types/index.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -26,6 +27,35 @@ async function applyConfig(r: string, overrides = {}, agent = "claude-code") {
   const t = makeDeps(overrides);
   const code = await runConfigCommand(r, { agent: [agent], dryRun: false, yes: false }, t.deps);
   return { code, ...t };
+}
+
+function internalAdapterTestContext(...agents: string[]): FrameworkContext {
+  const ctx = loadFramework();
+  return {
+    ...ctx,
+    adapterCatalog: {
+      ...ctx.adapterCatalog,
+      ...Object.fromEntries(agents.map((agent) => [
+        agent,
+        { ...ctx.adapterCatalog[agent]!, release_support: "beta" },
+      ])),
+    },
+  };
+}
+
+async function applyInternalAdapterConfig(r: string, overrides: object, agent: string) {
+  const t = makeDeps(overrides);
+  const code = await runConfigCommand(
+    r,
+    { agent: [agent], dryRun: false, yes: false },
+    t.deps,
+    internalAdapterTestContext(agent),
+  );
+  return { code, ...t };
+}
+
+function ctxIsInternal(agent: string): boolean {
+  return loadFramework().adapterCatalog[agent]?.release_support !== "beta";
 }
 
 describe("poimen config", () => {
@@ -285,7 +315,7 @@ describe("poimen config", () => {
 
   it("apply generates Antigravity CLI shared skills and MCP config without Gemini files", async () => {
     const r = repo();
-    const { code } = await applyConfig(r, {}, "antigravity-cli");
+    const { code } = await applyInternalAdapterConfig(r, {}, "antigravity-cli");
     expect(code).toBe(0);
     expect(fs.existsSync(path.join(r, ".agents/skills/poimen-plan/SKILL.md"))).toBe(true);
     expect(fs.existsSync(path.join(r, ".agents/mcp_config.json"))).toBe(true);
@@ -297,7 +327,7 @@ describe("poimen config", () => {
 
   it("apply generates GitHub Copilot instructions and custom agents", async () => {
     const r = repo();
-    const { code } = await applyConfig(r, {}, "github-copilot");
+    const { code } = await applyInternalAdapterConfig(r, {}, "github-copilot");
     expect(code).toBe(0);
     expect(fs.existsSync(path.join(r, ".agents/skills/poimen-plan/SKILL.md"))).toBe(true);
     expect(fs.existsSync(path.join(r, ".github/copilot-instructions.md"))).toBe(true);
@@ -310,9 +340,10 @@ describe("poimen config", () => {
 
   it("can enable all supported adapters without duplicating shared skills or crossing native boundaries", async () => {
     const r = repo();
+    const internalCtx = internalAdapterTestContext("antigravity-cli", "github-copilot");
     for (const agent of ["claude-code", "codex", "gemini-cli", "antigravity-cli", "github-copilot"]) {
       const t = makeDeps({ probeVersion: () => ({ ok: false, output: "not installed in test" }) });
-      const code = await runConfigCommand(r, { agent: [agent], dryRun: false, yes: false }, t.deps);
+      const code = await runConfigCommand(r, { agent: [agent], dryRun: false, yes: false }, t.deps, internalCtx);
       expect(code, agent).toBe(0);
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
@@ -419,11 +450,10 @@ describe("poimen config", () => {
   it("other adapter runtime contracts still verify and capture versions", async () => {
     for (const agent of ["codex", "gemini-cli", "antigravity-cli", "github-copilot"]) {
       const r = repo();
-      const { code } = await applyConfig(
-        r,
-        { probeVersion: () => ({ ok: true, output: `${agent} 3.4.5` }) },
-        agent,
-      );
+      const overrides = { probeVersion: () => ({ ok: true, output: `${agent} 3.4.5` }) };
+      const { code } = ctxIsInternal(agent)
+        ? await applyInternalAdapterConfig(r, overrides, agent)
+        : await applyConfig(r, overrides, agent);
       expect(code, agent).toBe(0);
       const local = parseYaml(fs.readFileSync(path.join(r, ".poimen-local/config.yaml"), "utf8"));
       expect(local.agents[agent]).toMatchObject({
@@ -546,7 +576,7 @@ describe("poimen config", () => {
       repoId: "control-repo",
       dryRun: false,
       yes: true,
-    }, t.deps);
+    }, t.deps, internalAdapterTestContext("antigravity-cli", "github-copilot"));
     expect(code).toBe(0);
 
     const manifest = parseYaml(fs.readFileSync(path.join(r, ".poimen/manifest.yaml"), "utf8"));

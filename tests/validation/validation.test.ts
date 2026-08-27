@@ -305,6 +305,27 @@ describe("task lifecycle execution state", () => {
     }
   });
 
+  it("accepts optional phase baselines/reviews while rejecting paths, contents, and status synonyms", () => {
+    const schemas = new SchemaValidator(loadFramework());
+    const identity = { sha256: "a".repeat(64), size: 4, kind: "file" };
+    const baseline = {
+      execution_id: "run-1", phase: "tasks", started_at: "2026-08-26T10:00:00Z",
+      repositories: [{ repo_id: "web-app", files: [{ path: "src/a.ts", identity, dirty_at_start: true }] }],
+      authorized_writes: [{ repo_id: "web-app", pattern: "src/**", responsibility: "repository", why: "scope", review_focus: "behavior" }],
+    };
+    const review = {
+      execution_id: "run-0", phase: "analysis", status: "passed",
+      started_at: "2026-08-26T09:00:00Z", completed_at: "2026-08-26T09:01:00Z",
+      changes: [{ repo_id: "web-app", change: "MODIFIED", path: "src/a.ts", authorization: "expected", responsibility: "repository", why: "scope", review_focus: "behavior", before: identity, after: { ...identity, sha256: "b".repeat(64) } }],
+      excluded_preexisting_changes: 2,
+    };
+    const runtime = { schema_version: 1, task_id: "TASK-42", worktrees: [], phase_executions: [], active_phase_change: baseline, phase_change_reviews: [review] };
+    expect(schemas.isValid("task-runtime.schema.json", runtime)).toBe(true);
+    expect(schemas.isValid("task-runtime.schema.json", { ...runtime, active_phase_change: { ...baseline, repositories: [{ repo_id: "web-app", files: [{ path: "C:\\secret.txt", identity, dirty_at_start: false }] }] } })).toBe(false);
+    expect(schemas.isValid("task-runtime.schema.json", { ...runtime, phase_change_reviews: [{ ...review, status: "cancelled" }] })).toBe(false);
+    expect(schemas.isValid("task-runtime.schema.json", { ...runtime, phase_change_reviews: [{ ...review, changes: [{ ...review.changes[0], content: "secret" }] }] })).toBe(false);
+  });
+
   it("never permits final human review to become not-required automatically", () => {
     const schemas = new SchemaValidator(loadFramework());
     const value = validAuto();

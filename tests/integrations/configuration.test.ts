@@ -22,13 +22,27 @@ import { loadFramework } from "../../src/config/framework-loader.js";
 import { cleanup, makeDeps, makeRepo, snapshot } from "../helpers.js";
 import { validateLocalMembership } from "../../src/validation/semantic-validator.js";
 import { verifyIntegrationBindings } from "../../src/integrations/verification.js";
+import type { FrameworkContext } from "../../src/types/index.js";
 
 const roots: string[] = [];
 afterEach(() => { while (roots.length) cleanup(roots.pop()!); });
 
 async function configured(agents = ["claude-code"]): Promise<string> {
   const root = makeRepo(); roots.push(root);
-  await runConfigCommand(root, { agent: agents, dryRun: false, yes: true }, makeDeps().deps);
+  const baseCtx = loadFramework();
+  const internalAgents = agents.filter((agent) => baseCtx.adapterCatalog[agent]?.release_support !== "beta");
+  const testCtx: FrameworkContext | undefined = internalAgents.length === 0 ? undefined : {
+    ...baseCtx,
+    adapterCatalog: {
+      ...baseCtx.adapterCatalog,
+      ...Object.fromEntries(internalAgents.map((agent) => [
+        agent,
+        { ...baseCtx.adapterCatalog[agent]!, release_support: "beta" },
+      ])),
+    },
+  };
+  const code = await runConfigCommand(root, { agent: agents, dryRun: false, yes: true }, makeDeps().deps, testCtx);
+  expect(code).toBe(0);
   return root;
 }
 

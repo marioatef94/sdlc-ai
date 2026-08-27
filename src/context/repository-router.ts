@@ -12,6 +12,19 @@ export interface RepositoryRouteInput {
   taskRuntime?: any;
 }
 
+export type RepositoryRouteErrorCode =
+  | "unregistered"
+  | "disabled"
+  | "binding-missing"
+  | "binding-unavailable"
+  | "binding-invalid";
+
+export class RepositoryRouteError extends CliError {
+  constructor(public readonly code: RepositoryRouteErrorCode, message: string) {
+    super(message);
+  }
+}
+
 export function normalizeKnowledgePlacementPolicy(value: unknown): RepositoryPlacement {
   if (value === "control-repo-routing-only" || value === "reference-only") return "reference-only";
   if (value === undefined || value === "target-repo") return "target-repo";
@@ -62,8 +75,8 @@ export function resolveRepositoryTarget(input: RepositoryRouteInput, repoId: str
   if (!controlRepoId) throw new CliError("The control project does not declare repo.id.");
   const isControlRepo = repoId === controlRepoId;
   const repo = (input.project?.workspace?.repos ?? []).find((entry: any) => entry?.id === repoId);
-  if (!isControlRepo && !repo) throw new CliError(`Repository "${repoId}" is not registered in this workspace.`);
-  if (!isControlRepo && repo.enabled === false) throw new CliError(`Repository "${repoId}" is disabled in this workspace.`);
+  if (!isControlRepo && !repo) throw new RepositoryRouteError("unregistered", `Repository "${repoId}" is not registered in this workspace.`);
+  if (!isControlRepo && repo.enabled === false) throw new RepositoryRouteError("disabled", `Repository "${repoId}" is disabled in this workspace.`);
 
   const runtimeWorktree = Array.isArray(input.taskRuntime?.worktrees)
     ? input.taskRuntime.worktrees.find((entry: any) => entry?.repo_id === repoId)
@@ -79,7 +92,7 @@ export function resolveRepositoryTarget(input: RepositoryRouteInput, repoId: str
   }
 
   const configuredPath = runtimeWorktree?.path ?? input.local?.repo_connections?.[repoId]?.path;
-  if (!configuredPath) throw new CliError(`Repository "${repoId}" has no machine-local repository binding.`);
+  if (!configuredPath) throw new RepositoryRouteError("binding-missing", `Repository "${repoId}" has no machine-local repository binding.`);
   const root = canonicalDirectory(path.resolve(input.controlRoot, configuredPath), repoId, true);
   if (runtimeWorktree?.branch) {
     const branch = spawnSync("git", ["-C", root, "symbolic-ref", "--quiet", "--short", "HEAD"], { encoding: "utf8", shell: false, timeout: 10_000 });
@@ -99,12 +112,14 @@ export function resolveRepositoryTarget(input: RepositoryRouteInput, repoId: str
 }
 
 function canonicalDirectory(candidate: string, repoId: string, requireGit = false): string {
-  if (!fs.existsSync(candidate)) throw new CliError(`Repository "${repoId}" binding does not exist.`);
-  const root = fs.realpathSync.native(candidate);
-  if (!fs.statSync(root).isDirectory()) throw new CliError(`Repository "${repoId}" binding is not a directory.`);
+  if (!fs.existsSync(candidate)) throw new RepositoryRouteError("binding-unavailable", `Repository "${repoId}" binding does not exist.`);
+  let root: string;
+  try { root = fs.realpathSync.native(candidate); }
+  catch (error) { throw new RepositoryRouteError("binding-unavailable", `Repository "${repoId}" binding is unavailable: ${error instanceof Error ? error.message : String(error)}`); }
+  if (!fs.statSync(root).isDirectory()) throw new RepositoryRouteError("binding-invalid", `Repository "${repoId}" binding is not a directory.`);
   if (requireGit) {
     const git = spawnSync("git", ["-C", root, "rev-parse", "--is-inside-work-tree"], { encoding: "utf8", shell: false, timeout: 10_000 });
-    if (git.status !== 0 || git.stdout.trim() !== "true") throw new CliError(`Repository "${repoId}" binding is not a valid Git worktree.`);
+    if (git.status !== 0 || git.stdout.trim() !== "true") throw new RepositoryRouteError("binding-invalid", `Repository "${repoId}" binding is not a valid Git worktree.`);
   }
   return root;
 }

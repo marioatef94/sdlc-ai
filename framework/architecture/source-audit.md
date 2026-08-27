@@ -1359,3 +1359,68 @@ executed code.
 - No provider account was authenticated and no MCP transport was marked connected,
   available, or verified. Catalog metadata remains separate from per-agent readiness.
 - No commit, push, publish, merge, deployment, or credential write was performed.
+
+---
+
+## Audit 2026-08-27 - post-review public readiness hardening (D-065)
+
+### Facts discovered
+
+- The source checkout was on `dev` at `f22cabd602ad3520ddb60035527ee7656f26bfaf`.
+  This repository does not contain `.poimen-project/project.yaml`, so no generated project
+  configuration was available to inspect; repository contracts and executable sources were
+  used as the authoritative local evidence.
+- Readiness rebuilt workspace-member paths independently from the canonical repository
+  router, looked for member knowledge under the control namespace, selected the first active
+  task, and did not schema-validate every task manifest.
+- The public README and generated reference mixed onboarding with advanced configuration,
+  omitted executable commands, and exposed deferred adapter details. The GitHub repository's
+  About description, homepage, and topics were empty.
+- `https://marioatef94.github.io/sdlc-ai/` returned HTTP 404 on inspection, so it is not a
+  verified public documentation homepage.
+
+### Implemented and inspected
+
+- `poimen status` now reuses authoritative repository routing, validates every task manifest,
+  blocks malformed or ambiguous active-task state, recognizes member-owned knowledge in the
+  target repository, and emits the executable `--knowledge-placement target-repo` repair.
+- A successfully rendered status is an exit-zero inspection result for unconfigured,
+  blocked, and ready states. Exceptions that prevent safe inspection or rendering remain
+  execution failures and propagate to the CLI error boundary.
+- Normal public setup, configuration, status, resource views, and generated docs expose only
+  the three beta adapters. Deferred adapter contracts remain internally testable but cannot
+  be enabled through ordinary public mutation flows.
+- README now provides a short newcomer path: prerequisites, source-beta installation, Setup,
+  Status, one Init invocation per repository, knowledge review, and the first Manual or Auto
+  Requirements invocation. Optional model mapping remains available as an advanced resource
+  command and is not an onboarding or Init prerequisite.
+- Generated documentation now inventories 47 executable commands and fails generation when
+  a command is omitted. Repository update options and examples use the current executable
+  contract, legacy config mutation flags are compatibility-only, and the public adapter data
+  contains three beta entries.
+- D-065 records the status exit contract and public onboarding/support boundaries.
+
+### Executed validation
+
+| Check | Result | Evidence |
+|---|---|---|
+| `npm run build` | EXECUTED-PASS | TypeScript emitted without diagnostics. |
+| Focused configuration/resource/integration tests | EXECUTED-PASS | 62/62 tests passed after moving deferred-adapter materialization coverage behind an explicit test-only catalog override. |
+| `npm run docs:build` | EXECUTED-PASS | Generated 47 commands, 17 workflows, 3 public adapters, and 14 providers; deterministic and public-path validation passed. |
+| Public-surface search | EXECUTED-PASS | README and generated docs contain no deferred adapter names and no obsolete `--placement` option. |
+| `npm test` | EXECUTED-PASS | 668/668 tests passed across 100 suites. |
+| `npm run test:package` | EXECUTED-PASS | Offline package install, workspace-member validation, and isolated dry-run succeeded. |
+
+### External metadata and unavailable work
+
+- GitHub API inspection confirmed `marioatef94/sdlc-ai` is public on default branch `dev`,
+  with empty About description, homepage, and topics. The environment had neither `gh` nor a
+  GitHub token, so updating About metadata was UNAVAILABLE and no remote mutation was made.
+- Proposed description: `Open-source, agent-agnostic governance framework for AI-assisted
+  software engineering delivery.`
+- Proposed topics: `ai`, `ai-agents`, `software-engineering`, `sdlc`, `developer-tools`,
+  `governance`, `ai-assisted-development`, `typescript`, `cli`, `open-source`.
+- Homepage should remain unset until a verified public documentation URL is live.
+- GitHub Actions execution and CI hardening were explicitly outside this task. Local tests
+  inspected the repository's CI contract, but no hosted CI run is claimed.
+- No commit, push, publish, merge, deployment, or credential write was performed.
