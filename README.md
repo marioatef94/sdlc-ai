@@ -16,7 +16,7 @@ Poimen is an open-source, agent-agnostic governance framework for AI-assisted so
 engineering delivery. It gives coding agents reviewable repository knowledge, explicit
 workflow contracts, scoped context, evidence rules, and clear human decision points.
 
-The newcomer path is intentionally short:
+🧭 The newcomer path is intentionally short:
 
 ```text
 Install Poimen → poimen setup → poimen status → run Init once
@@ -25,17 +25,17 @@ Install Poimen → poimen setup → poimen status → run Init once
 
 ## Why Poimen?
 
-- **Agent independence:** use the same governance model across supported AI coding agents.
-- **Explicit delivery governance:** Manual and Auto modes have documented boundaries,
+- 🤖 **Agent independence:** use the same governance model across supported AI coding agents.
+- 🛡️ **Explicit delivery governance:** Manual and Auto modes have documented boundaries,
   approvals, and stop conditions.
-- **Reviewable repository context:** project knowledge is evidence-supported, scoped, and
+- 🧠 **Reviewable repository context:** project knowledge is evidence-supported, scoped, and
   available for human review.
-- **Evidence-backed decisions:** executed, inspected, proposed, and unavailable results
+- 🔎 **Evidence-backed decisions:** executed, inspected, proposed, and unavailable results
   remain distinct.
-- **Independent AI review:** implementation review is separated from the agent doing the
+- 🧪 **Independent AI review:** implementation review is separated from the agent doing the
   delivery work.
-- **Final human authority:** humans retain approval, scope, and final-review decisions.
-- **Workspace support:** one control repository can govern explicitly registered source
+- 👤 **Final human authority:** humans retain approval, scope, and final-review decisions.
+- 🗂️ **Workspace support:** one control repository can govern explicitly registered source
   repositories without silently expanding scope.
 
 ## Table of Contents
@@ -54,14 +54,13 @@ Install Poimen → poimen setup → poimen status → run Init once
 
 ## Prerequisites
 
-- Node.js 22 or newer
-- Git
-- One currently supported AI coding agent installed locally: Claude Code, OpenAI Codex,
-  or Gemini CLI
+- 🟢 Node.js 22 or newer
+- 🔀 Git
+- 🤖 One [supported AI coding agent](#supported-ai-coding-agents) installed locally
 
 ## Installation
 
-Poimen is currently installed from its public source checkout; npm registry publication
+🧰 Poimen is currently installed from its public source checkout; npm registry publication
 is not claimed for this beta.
 
 ```bash
@@ -80,7 +79,7 @@ cd /path/to/your-project
 
 ## Setup
 
-Run first-time configuration from the target repository:
+⚙️ Run first-time configuration from the target repository:
 
 ```bash
 poimen setup
@@ -92,7 +91,7 @@ authenticate integrations, or start Requirements.
 
 ## After Setup
 
-Check readiness and the next action:
+🔎 Check readiness and the next action:
 
 ```bash
 poimen status
@@ -117,7 +116,7 @@ the generated knowledge and choose approval, review later, or scoped revisions, 
 
 ## Start Your First Task
 
-Manual Mode is the default and recommended choice for a first Requirements task. A human
+🚀 Manual Mode is the default and recommended choice for a first Requirements task. A human
 invokes each phase, and each phase completes and stops.
 
 ```text
@@ -136,13 +135,21 @@ Auto Mode remains policy-constrained and always stops for final human review.
 
 ## Supported AI Coding Agents
 
-The current beta supports Claude Code, OpenAI Codex, and Gemini CLI. Agent availability,
-authentication, and runtime verification remain local facts; catalog support alone does
-not prove them.
+The current beta supports the following agent-native workflow surfaces:
+
+| AI coding agent | Native workflow prefix | Example first-task command |
+| --- | --- | --- |
+| Claude Code | `/` | `/poimen-requirements "fix login validation"` |
+| OpenAI Codex | `$` | `$poimen-requirements "fix login validation"` |
+| Gemini CLI | `/` | `/poimen-requirements "fix login validation"` |
+
+Run `poimen status` to get the exact next command for the configured repository. Agent
+availability, authentication, and runtime verification remain local facts; catalog
+support alone does not prove them.
 
 ## Documentation
 
-The complete guide covers workspace management, integrations, models, skills, knowledge
+📚 The complete guide covers workspace management, integrations, models, skills, knowledge
 management, advanced lifecycle behavior, and the CLI reference. A hosted documentation
 link will be added here only after the first deployment is live and verified.
 
@@ -155,7 +162,7 @@ npm run docs:serve
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and
+🤝 See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and
 [SUPPORT.md](SUPPORT.md) for project policies and support guidance.
 
 ## License
