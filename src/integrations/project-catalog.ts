@@ -191,9 +191,14 @@ function validateContractPaths(extension: any, integrationRoot: string): void {
       );
     }
     const absolute = path.resolve(integrationRoot, contract.value);
-    if (!(absolute === rootReal || absolute.startsWith(rootReal + path.sep)) || !fs.existsSync(absolute)) {
+    if (!fs.existsSync(absolute)) {
       throw new CliError(`Custom ${contract.field} does not resolve to an existing internal file: ${contract.value}.`);
     }
+    // Compare canonical paths on both sides: a symlinked ancestor (e.g. macOS
+    // wires os.tmpdir() /var -> /private/var) otherwise makes an in-root
+    // contract look external. The syntactic guard above already rejects
+    // absolute paths and ".." segments, so only real filesystem symlinks can
+    // still escape, and realpath catches those.
     const stat = fs.statSync(absolute);
     const real = fs.realpathSync(absolute);
     if (!stat.isFile() || !(real === rootReal || real.startsWith(rootReal + path.sep))) {

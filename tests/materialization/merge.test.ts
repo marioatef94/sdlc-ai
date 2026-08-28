@@ -164,6 +164,9 @@ describe("filesystem safety boundary", () => {
 
   it("uses unique temporary names across repeated operations", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-fs-"));
+    // applyStaged resolves the root through realpath (see resolveManagedPath),
+    // so on macOS the staged temp paths sit under /private/var, not /var.
+    const realRoot = fs.realpathSync(root);
     const temporaryNames: string[] = [];
     try {
       for (const content of ["one", "two"]) {
@@ -175,7 +178,7 @@ describe("filesystem safety boundary", () => {
         });
       }
       expect(new Set(temporaryNames).size).toBe(2);
-      expect(temporaryNames.every((name) => path.dirname(name) === root)).toBe(true);
+      expect(temporaryNames.every((name) => path.dirname(name) === realRoot)).toBe(true);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

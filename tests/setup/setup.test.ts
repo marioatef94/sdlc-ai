@@ -331,7 +331,14 @@ describe("poimen setup", () => {
   });
 
   it("prompts before persisting low-confidence repo and workspace identities", async () => {
-    const root = makeRepo(); dirs.push(root); let repoDefault: string | undefined; let workspaceDefault: string | undefined;
+    // Nest the repo under a named parent: the root-role workspace-id inference
+    // derives a medium-confidence default from the parent directory name, and
+    // on macOS os.tmpdir()'s parent segment is the single letter "T", which is
+    // not a valid ID. A named parent keeps the low-confidence default present
+    // on every OS.
+    const parent = makeRepo(); dirs.push(parent);
+    const root = path.join(parent, "control-repo"); fs.mkdirSync(root);
+    let repoDefault: string | undefined; let workspaceDefault: string | undefined;
     const p = prompts({ repoId: async (value?: string) => { repoDefault = value; return "confirmed-repo"; }, mode: async () => "workspace", workspaceId: async (value?: string) => { workspaceDefault = value; return "confirmed-workspace"; } });
     await runSetupCommand(root, { dryRun: true }, makeDeps().deps, p, undefined, undefined, registrationPrompts());
     expect(repoDefault).toBeTruthy(); expect(workspaceDefault).toBeTruthy();
