@@ -769,7 +769,7 @@ export function buildDocsData(root) {
   const lifecycle = buildLifecycle(workflows);
   const data = {
     schemaVersion: 1,
-    generatedNotice: "Generated from repository sources. Do not edit docs/data/poimen-docs.json manually.",
+    generatedNotice: "Generated from repository sources. Do not edit .docs-dist/data/poimen-docs.json manually.",
     product: {
       name: "Poimen",
       version: packageJson.version,

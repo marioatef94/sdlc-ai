@@ -19,7 +19,7 @@ if (result.status !== 0) {
   throw new Error(`Test compilation failed (${result.status})\n${result.stdout ?? ""}${result.stderr ?? ""}`);
 }
 
-for (const directory of ["framework", "dist", "scripts", "docs", ".github"]) {
+for (const directory of ["framework", "dist", "scripts", "docs-src", ".github"]) {
   fs.cpSync(path.join(packageRoot, directory), path.join(outputRoot, directory), { recursive: true });
 }
 for (const file of ["package.json", "README.md", "CONTRIBUTING.md", "LICENSE"]) {

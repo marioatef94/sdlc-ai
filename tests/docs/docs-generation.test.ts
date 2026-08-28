@@ -13,6 +13,8 @@ import {
 } from "../../scripts/docs-lib.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const docsAssets = path.join(root, "docs-src", "assets");
+const brandAssets = path.join(root, ".github", "assets", "brand");
 const expectedSections = [
   "overview", "installation", "setup-journey", "manage-after-setup", "initialize-repo-knowledge", "init-outputs", "goal",
   "lifecycle", "branch-provisioning", "why-poimen", "cli-reference", "context-strategy", "workspaces", "knowledge-placement", "profiles-roles", "skills-guardrails",
@@ -90,7 +92,7 @@ describe("generated documentation", () => {
 
   it("uses one accessible shared inline SVG icon system and two real themes", () => {
     const html = renderDocsHtml(buildDocsData(root));
-    const css = fs.readFileSync(path.join(root, "docs/assets/docs.css"), "utf8");
+    const css = fs.readFileSync(path.join(docsAssets, "docs.css"), "utf8");
     expect(html).toContain('class="docs-icon"');
     expect(html).toContain('data-theme-icon="light"');
     expect(html).toContain('aria-label="Poimen repository on GitHub"');
@@ -122,14 +124,14 @@ describe("generated documentation", () => {
       "assets/brand/poimen-wordmark-on-light.png",
     ]) {
       expect(html).toContain(asset);
-      expect(fs.existsSync(path.join(root, "docs", asset))).toBe(true);
+      expect(fs.existsSync(path.join(brandAssets, path.basename(asset)))).toBe(true);
     }
     expect(html).not.toContain("Logo-Icons");
   });
 
   it("renders the namespace customizer and keeps executable commands agent-neutral", () => {
     const html = renderDocsHtml(buildDocsData(root));
-    const js = fs.readFileSync(path.join(root, "docs/assets/docs.js"), "utf8");
+    const js = fs.readFileSync(path.join(docsAssets, "docs.js"), "utf8");
     expect(section(html, "overview")).toContain("Customize the documentation");
     expect(html).not.toContain("$ poimen repo list");
     expect(html).toContain('data-namespace-command="goal"');
@@ -161,7 +163,7 @@ describe("generated documentation", () => {
     expect(initialization).toContain("/poimen-init repo --id api-service --scan full");
     expect(initialization).toContain("The ID must match a repository registered in the workspace");
     expect(initialization).toContain('aria-label="Initialize repository target forms"');
-    const css = fs.readFileSync(path.join(root, "docs/assets/docs.css"), "utf8");
+    const css = fs.readFileSync(path.join(docsAssets, "docs.css"), "utf8");
     expect(css).toContain(".knowledge-target-grid");
     expect(css).toContain("grid-template-columns: repeat(2, minmax(0, 1fr))");
     expect(css).toContain("grid-template-columns: 1rem minmax(0, 1fr) 40px");
@@ -215,8 +217,8 @@ describe("generated documentation", () => {
     const data = buildDocsData(root);
     const html = renderDocsHtml(data);
     const setup = section(html, "setup-journey");
-    const js = fs.readFileSync(path.join(root, "docs/assets/docs.js"), "utf8");
-    const css = fs.readFileSync(path.join(root, "docs/assets/docs.css"), "utf8");
+    const js = fs.readFileSync(path.join(docsAssets, "docs.js"), "utf8");
+    const css = fs.readFileSync(path.join(docsAssets, "docs.css"), "utf8");
     expect(setup).toContain("data-setup-simulator-open>Try interactive setup</button>");
     expect(setup).toContain("Browser-only simulation · No files are written");
     expect(setup.match(/<details class="setup-step">/g)).toHaveLength(6);
@@ -274,7 +276,7 @@ describe("generated documentation", () => {
   it("renders the lifecycle introduction before modes and a vertical keyboard explorer", () => {
     const html = renderDocsHtml(buildDocsData(root));
     const lifecycle = section(html, "lifecycle");
-    const js = fs.readFileSync(path.join(root, "docs/assets/docs.js"), "utf8");
+    const js = fs.readFileSync(path.join(docsAssets, "docs.js"), "utf8");
     expect(lifecycle).toContain("The Poimen delivery lifecycle");
     expect(lifecycle.indexOf("Poimen moves a software change")).toBeLessThan(lifecycle.indexOf("Manual mode is the default"));
     expect(lifecycle).toContain("Default mode");
@@ -297,7 +299,7 @@ describe("generated documentation", () => {
     expect(content).toContain('data-namespace-branch="fix-search-icons"');
     expect(content).toContain("poimen-fix-search-icons");
     expect(content).not.toContain("acme-fix-search-icons");
-    expect(fs.readFileSync(path.join(root, "docs/assets/docs.js"), "utf8")).toContain("data-namespace-branch");
+    expect(fs.readFileSync(path.join(docsAssets, "docs.js"), "utf8")).toContain("data-namespace-branch");
     expect(content).toContain("Uncommitted changes need your decision");
     expect(content).toContain("Pressing Enter never selects a default");
     expect(content).toContain("Use an isolated worktree");
@@ -445,8 +447,8 @@ describe("generated documentation", () => {
 
   it("ships exact clipboard, state-boundary, agent-table, responsive, and contrast contracts", () => {
     const html = renderDocsHtml(buildDocsData(root));
-    const js = fs.readFileSync(path.join(root, "docs/assets/docs.js"), "utf8");
-    const css = fs.readFileSync(path.join(root, "docs/assets/docs.css"), "utf8");
+    const js = fs.readFileSync(path.join(docsAssets, "docs.js"), "utf8");
+    const css = fs.readFileSync(path.join(docsAssets, "docs.css"), "utf8");
     expect(js).toContain('"Copied to clipboard"');
     expect(js).toContain("1600");
     expect(js).toContain("Select the command text manually");

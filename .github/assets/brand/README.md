@@ -1,6 +1,7 @@
 # Poimen brand assets
 
-This directory contains the minimal raster asset set used by the generated documentation.
+This stable repository-owned directory contains the minimal raster asset set used by the
+README and generated documentation. It is independent of disposable docs build output.
 
 | File | Purpose | Canvas |
 | --- | --- | --- |
@@ -14,7 +15,8 @@ This directory contains the minimal raster asset set used by the generated docum
 - Use the surface-specific wordmark; do not recolor the PNGs with CSS filters.
 - Preserve the artwork's aspect ratio, clear space, and transparent background.
 - Use semantic HTML text for the product name where it carries meaning. These images are decorative in the documentation header because the link already has an accessible name.
-- UI actions use the shared inline-SVG icon system in `scripts/docs-lib.mjs`; raster brand files are not used as interface icons.
+- Documentation UI actions use the shared inline-SVG icon system in
+  `scripts/docs-lib.mjs`; raster brand files are not used as interface icons.
 
 ## Source and licensing
 

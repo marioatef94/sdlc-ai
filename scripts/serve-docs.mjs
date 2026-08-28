@@ -3,7 +3,7 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const docsRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "docs");
+const docsRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".docs-dist");
 const port = Number.parseInt(process.env.POIMEN_DOCS_PORT ?? "4173", 10);
 const mimeTypes = new Map([
   [".css", "text/css; charset=utf-8"],
@@ -12,6 +12,10 @@ const mimeTypes = new Map([
   [".json", "application/json; charset=utf-8"],
   [".svg", "image/svg+xml"],
 ]);
+
+if (!fs.existsSync(path.join(docsRoot, "index.html"))) {
+  throw new Error("Generated docs are missing. Run npm run docs:build before npm run docs:serve.");
+}
 
 http.createServer((request, response) => {
   const pathname = decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname);

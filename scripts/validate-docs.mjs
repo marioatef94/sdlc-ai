@@ -4,10 +4,11 @@ import { fileURLToPath } from "node:url";
 import { buildDocsData, renderDocsHtml, validateDocsData } from "./docs-lib.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const generatedDataFile = path.join(root, "docs/data/poimen-docs.json");
-const generatedHtmlFile = path.join(root, "docs/index.html");
-const jsFile = path.join(root, "docs/assets/docs.js");
-const cssFile = path.join(root, "docs/assets/docs.css");
+const outputRoot = path.join(root, ".docs-dist");
+const generatedDataFile = path.join(outputRoot, "data", "poimen-docs.json");
+const generatedHtmlFile = path.join(outputRoot, "index.html");
+const jsFile = path.join(outputRoot, "assets", "docs.js");
+const cssFile = path.join(outputRoot, "assets", "docs.css");
 if (!fs.existsSync(generatedDataFile) || !fs.existsSync(generatedHtmlFile)) {
   throw new Error("Generated docs are missing. Run npm run docs:generate.");
 }
@@ -19,8 +20,8 @@ const expectedHtml = `${renderDocsHtml(current)}\n`;
 const html = fs.readFileSync(generatedHtmlFile, "utf8");
 const js = fs.readFileSync(jsFile, "utf8");
 const css = fs.readFileSync(cssFile, "utf8");
-if (fs.readFileSync(generatedDataFile, "utf8") !== expectedJson) throw new Error("docs/data/poimen-docs.json is stale or was edited manually.");
-if (html !== expectedHtml) throw new Error("docs/index.html is stale or was edited manually.");
+if (fs.readFileSync(generatedDataFile, "utf8") !== expectedJson) throw new Error(".docs-dist/data/poimen-docs.json is stale or was edited manually.");
+if (html !== expectedHtml) throw new Error(".docs-dist/index.html is stale or was edited manually.");
 
 const sectionOrder = [
   "overview", "installation", "setup-journey", "manage-after-setup", "initialize-repo-knowledge", "init-outputs", "goal",
@@ -118,7 +119,7 @@ for (const asset of [
   "assets/brand/poimen-wordmark-on-dark.png",
   "assets/brand/poimen-wordmark-on-light.png",
 ]) {
-  if (!html.includes(asset) || !fs.existsSync(path.join(root, "docs", asset))) throw new Error(`Required curated brand asset is missing: ${asset}`);
+  if (!html.includes(asset) || !fs.existsSync(path.join(outputRoot, asset))) throw new Error(`Required curated brand asset is missing: ${asset}`);
 }
 if (html.includes("Logo-Icons")) throw new Error("Generated documentation references the uncurated source asset folder.");
 if (!js.includes("ArrowDown") || !js.includes("ArrowUp") || !js.includes("Home") || !js.includes("End") || !js.includes("popstate")) throw new Error("Vertical lifecycle keyboard/history behavior is incomplete.");

@@ -135,9 +135,9 @@ needs corresponding test coverage across the affected adapters, not just one.
 
 ## Testing Documentation Changes
 
-`docs/index.html` and `docs/data/poimen-docs.json` are generated artifacts — never edit
-them directly. Edit the authoritative source (catalogs, contracts, or
-`scripts/generate-docs.mjs`) and regenerate:
+`.docs-dist/index.html` and `.docs-dist/data/poimen-docs.json` are ignored generated
+artifacts — never edit them directly or commit them. Edit the authoritative source
+(catalogs, contracts, `docs-src/assets/`, or `scripts/generate-docs.mjs`) and regenerate:
 
 ```sh
 npm run docs:generate

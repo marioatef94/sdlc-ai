@@ -1,4 +1,16 @@
-# Poimen
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/brand/poimen-wordmark-on-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset=".github/assets/brand/poimen-wordmark-on-light.png">
+    <img alt="Poimen" src=".github/assets/brand/poimen-wordmark-on-light.png" width="560">
+  </picture>
+</p>
+
+<h1 align="center">Poimen</h1>
+
+<p align="center">Agent-agnostic governance for AI-assisted engineering delivery.</p>
+
+## What is Poimen?
 
 Poimen is an open-source, agent-agnostic governance framework for AI-assisted software
 engineering delivery. It gives coding agents reviewable repository knowledge, explicit
@@ -11,17 +23,43 @@ Install Poimen → poimen setup → poimen status → run Init once
 → review knowledge → poimen status → start Requirements
 ```
 
-Poimen does not deploy, merge, store credentials, or silently start Init or a delivery
-phase. Integrations are untrusted inputs, and final authority remains human.
+## Why Poimen?
+
+- **Agent independence:** use the same governance model across supported AI coding agents.
+- **Explicit delivery governance:** Manual and Auto modes have documented boundaries,
+  approvals, and stop conditions.
+- **Reviewable repository context:** project knowledge is evidence-supported, scoped, and
+  available for human review.
+- **Evidence-backed decisions:** executed, inspected, proposed, and unavailable results
+  remain distinct.
+- **Independent AI review:** implementation review is separated from the agent doing the
+  delivery work.
+- **Final human authority:** humans retain approval, scope, and final-review decisions.
+- **Workspace support:** one control repository can govern explicitly registered source
+  repositories without silently expanding scope.
+
+## Table of Contents
+
+- [What is Poimen?](#what-is-poimen)
+- [Why Poimen?](#why-poimen)
+- [Prerequisites](#prerequisites)
+- [Installation](#installation)
+- [Setup](#setup)
+- [After Setup](#after-setup)
+- [Start Your First Task](#start-your-first-task)
+- [Supported AI Coding Agents](#supported-ai-coding-agents)
+- [Documentation](#documentation)
+- [Contributing](#contributing)
+- [License](#license)
 
 ## Prerequisites
 
 - Node.js 22 or newer
 - Git
-- One currently supported AI coding agent installed locally:
-  Claude Code, OpenAI Codex, or Gemini CLI
+- One currently supported AI coding agent installed locally: Claude Code, OpenAI Codex,
+  or Gemini CLI
 
-## Install the current beta
+## Installation
 
 Poimen is currently installed from its public source checkout; npm registry publication
 is not claimed for this beta.
@@ -34,107 +72,92 @@ npm run build
 npm link
 ```
 
-Then leave the Poimen checkout and enter the Git repository you actually want to use:
+Then leave the Poimen checkout and enter the Git repository you want to configure:
 
 ```bash
 cd /path/to/your-project
+```
+
+## Setup
+
+Run first-time configuration from the target repository:
+
+```bash
 poimen setup
 ```
 
-`poimen setup` performs first-time deterministic configuration. It previews its changes,
-materializes the selected agent-native workflows, and asks for human confirmation. It
-does not analyze source code, create repository knowledge, authenticate integrations, or
-start Requirements.
+Setup previews its changes, materializes the selected agent-native workflows, and asks
+for human confirmation. It does not analyze source code, create repository knowledge,
+authenticate integrations, or start Requirements.
 
-## Check where you are
+## After Setup
 
-Run this after setup and whenever you are unsure what to do next:
+Check readiness and the next action:
 
 ```bash
 poimen status
 ```
 
-`poimen status` is read-only. It answers: “Where am I, am I ready, and what should I do
-next?” It reports blockers, repository knowledge state, the current task, and one next
-action. A successfully rendered status result exits 0 even when it reports setup work or
-a blocker; use `poimen config validate` for deterministic persisted-configuration
-validation.
+`poimen status` is read-only. A successfully rendered result exits 0 even when it reports
+setup work or a blocker; use `poimen config validate` for deterministic persisted-
+configuration validation.
 
-The command model is:
-
-```text
-poimen setup             First-time configuration
-poimen status            Readiness, blockers, and the next action
-poimen config            Complete read-only configuration dashboard
-poimen config validate   Persisted-configuration validation
-poimen <resource> ...    Focused ongoing management
-```
-
-## Initialize repository knowledge once
-
-Choose one enabled coding agent and run the single Init command shown by
-`poimen status`. Do not run Init once per agent.
-
-Typical standalone forms are:
+Choose one enabled coding agent and run the single Init command shown by status. Do not
+run Init once per agent.
 
 ```text
 Claude Code or Gemini CLI:  /poimen-init --here --scan full
 OpenAI Codex:                $poimen-init --here --scan full
 ```
 
-For a workspace repository, status substitutes its real registered repository ID. Init
-asks before semantic analysis and again before writing evidence-supported knowledge. It
-does not begin Requirements.
+For a workspace repository, status substitutes the registered repository ID. Init asks
+before semantic analysis and again before writing evidence-supported knowledge. Review
+the generated knowledge and choose approval, review later, or scoped revisions, then run
+`poimen status` again.
 
-## Review the generated knowledge
+## Start Your First Task
 
-Inspect the generated knowledge before delivery work. Init offers three human choices:
-
-- Approve the exact validated revision.
-- Review later and leave it visibly draft.
-- Request scoped revisions.
-
-Draft or partial knowledge is not silently treated as approved. After the review choice,
-run `poimen status` again for the current state and next action.
-
-## Start the first Requirements task
-
-Manual Mode is the default and recommended choice for a first task. A human invokes each
-phase; the phase completes and stops, and may recommend—but never starts—the next phase.
+Manual Mode is the default and recommended choice for a first Requirements task. A human
+invokes each phase, and each phase completes and stops.
 
 ```text
 Claude Code or Gemini CLI:  /poimen-requirements "<request>"
 OpenAI Codex:                $poimen-requirements "<request>"
 ```
 
-Auto Mode must be explicitly selected by the human at Requirements:
+Auto Mode is an explicit Requirements opt-in:
 
 ```text
 /poimen-requirements --mode auto "<request>"
 $poimen-requirements --mode auto "<request>"
 ```
 
-Auto Mode may continue only the phases allowed by Poimen’s existing policy. It still
-pauses for required human input, approval, contradictions, risk, scope growth, missing
-evidence, and other governed conditions. Final human review is always mandatory.
+Auto Mode remains policy-constrained and always stops for final human review.
 
-## Full documentation
+## Supported AI Coding Agents
 
-For workspace management, agents, integrations, optional model mappings, profiles,
-skills, knowledge maintenance, context strategy, configuration details, the complete CLI
-reference, and advanced lifecycle behavior, see the
-[generated Poimen documentation](docs/index.html).
+The current beta supports Claude Code, OpenAI Codex, and Gemini CLI. Agent availability,
+authentication, and runtime verification remain local facts; catalog support alone does
+not prove them.
 
-## Project boundaries
+## Documentation
 
-- The CLI owns deterministic configuration, validation, materialization, and state
-  inspection.
-- The selected AI coding agent owns semantic repository and lifecycle work through
-  generated native workflows.
-- Humans own approvals, scope decisions, and final review.
-- Credentials are never stored by Poimen.
-- No workflow may silently expand scope, deploy, merge, push, or publish.
+The complete guide covers workspace management, integrations, models, skills, knowledge
+management, advanced lifecycle behavior, and the CLI reference. A hosted documentation
+link will be added here only after the first deployment is live and verified.
+
+Until then, build and preview the complete guide locally from the Poimen checkout:
+
+```bash
+npm run docs:build
+npm run docs:serve
+```
+
+## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and
-[SUPPORT.md](SUPPORT.md) for project policies. Poimen is licensed under the
-[MIT License](LICENSE).
+[SUPPORT.md](SUPPORT.md) for project policies and support guidance.
+
+## License
+
+Poimen is licensed under the [MIT License](LICENSE).

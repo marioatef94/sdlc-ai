@@ -2278,3 +2278,36 @@ are absent from public README, generated docs/data, setup selection, status, age
 list/status, help/examples, onboarding output, and normal configuration dashboards. Normal
 public mutation flows cannot enable them. This does not delete or rename their internal
 definitions.
+
+## D-066 — Hosted documentation artifacts are not source-controlled
+
+```yaml
+id: D-066
+category: documentation
+type: structural
+status: accepted
+date: 2026-08-28
+supersedes: D-031 only for source-control and distribution of generated site artifacts
+implementation_status: implemented locally; live deployment pending default-branch publication and repository Pages configuration
+```
+
+Documentation contracts, generator code, authored CSS and JavaScript, and other source of
+truth remain in the Poimen repository. Generated HTML, normalized JSON, and assembled site
+assets are disposable output under the Gitignored `.docs-dist/` directory and are not
+source-controlled.
+
+Reusable approved brand assets remain source-controlled under `.github/assets/brand/`,
+outside generated output, so the README and documentation build share stable originals.
+The documentation generator assembles those assets and `docs-src/assets/` into the build
+artifact deterministically.
+
+Public hosting uses an artifact-based GitHub Pages workflow: the default branch builds and
+validates `.docs-dist/`, uploads it as a deployment artifact, and deploys without committing
+generated pages to any branch. No credentials are stored in repository files. README and
+GitHub About may link to the deployed documentation only after the HTTPS URL resolves and
+is verified.
+
+**Trade-offs:** Generated docs are no longer directly browsable from a fresh source
+checkout until `npm run docs:build` is run. Documentation publication depends on hosting
+and deployment availability. In return, source history avoids large generated diffs and
+keeps authored inputs distinct from disposable output.

@@ -1360,8 +1360,6 @@ executed code.
   available, or verified. Catalog metadata remains separate from per-agent readiness.
 - No commit, push, publish, merge, deployment, or credential write was performed.
 
----
-
 ## Audit 2026-08-27 - post-review public readiness hardening (D-065)
 
 ### Facts discovered
@@ -1424,3 +1422,69 @@ executed code.
 - GitHub Actions execution and CI hardening were explicitly outside this task. Local tests
   inspected the repository's CI contract, but no hosted CI run is claimed.
 - No commit, push, publish, merge, deployment, or credential write was performed.
+
+---
+
+## Audit 2026-08-28 - public README and hosted documentation distribution (D-066)
+
+### Facts discovered
+
+- The checkout began clean on `dev` at `249637a`. This source repository still has no
+  `.poimen-project/project.yaml`; the accepted decision log, latest source audit,
+  executable sources, and framework contracts were used as authoritative local evidence.
+- README had no logo, Table of Contents, or `Why Poimen?` section and linked directly to
+  tracked `docs/index.html`.
+- `docs/index.html` and `docs/data/poimen-docs.json` were generated output. The CSS and
+  JavaScript under `docs/assets/` were authored static source. The three curated raster
+  brand files and their usage note were reusable repository assets.
+- The generator, validator, server, docs tests, and one open-source readiness test assumed
+  generated output lived under tracked `docs/`.
+- Public GitHub inspection and the authenticated GitHub connector confirmed the repository
+  is public, its default branch is `dev`, and its About description, homepage, and topics
+  are empty. The authenticated connector account is the repository owner with admin
+  permission, but the connector does not expose repository About mutation. `gh` is not
+  installed, and the available browser session was not signed in.
+- `https://marioatef94.github.io/sdlc-ai/` did not resolve to a live documentation page.
+
+### Implemented and inspected
+
+- README now uses the approved light/dark wordmarks from `.github/assets/brand/`, includes
+  newcomer-oriented positioning and TOC anchors, and retains the Setup → Status → Init →
+  first Requirements path. It no longer links to repository-local generated HTML or JSON.
+- Authored docs CSS/JavaScript moved to `docs-src/assets/`. The generator copies those
+  inputs and the curated brand exports into a clean `.docs-dist/` tree, writes generated
+  HTML/JSON there, and adds `.nojekyll` for artifact hosting.
+- `.docs-dist/` is Gitignored. Previously tracked generated HTML/JSON were removed from
+  source tracking. Tests consume authoritative generator data and authored static assets,
+  not committed build output.
+- `.github/workflows/docs-pages.yml` builds, validates, uploads, and deploys `.docs-dist/`
+  through the GitHub Pages artifact flow without committing generated pages to a branch.
+- D-066 records the distribution decision and narrowly supersedes D-031's requirement to
+  commit generated site artifacts.
+
+### Executed validation
+
+| Check | Result | Evidence |
+|---|---|---|
+| `npm run build` | EXECUTED-PASS | TypeScript emitted without diagnostics. |
+| First `npm test` after path refactor | EXECUTED-FAIL | 661/668 passed; seven docs tests showed `docs-src/` was not copied into `.test-dist/`. `scripts/build-tests.mjs` was corrected before rerunning. |
+| Final `npm test` | EXECUTED-PASS | 668/668 tests passed across 100 suites. |
+| `npm run docs:build` | EXECUTED-PASS | Generated 47 commands, 17 workflows, 3 public adapters, and 14 providers under ignored `.docs-dist/`; deterministic validation passed. |
+| `npm run docs:serve` plus HTTP probe | EXECUTED-PASS | Local server returned HTTP 200, `text/html`, and the expected Poimen documentation title. |
+| README/path/workflow validation | EXECUTED-PASS | Brand files exist; theme-aware picture sources, expected headings, exact TOC anchors, no local generated-output link, and workflow YAML were validated. |
+| `git diff --check` | EXECUTED-PASS | No whitespace errors; Git emitted only line-ending conversion warnings. |
+| Ignored-output check | EXECUTED-PASS | `git status --short --ignored` reported only `!! .docs-dist/` for the generated site tree. |
+
+### Live documentation and GitHub About
+
+- The artifact deployment workflow is prepared but was not pushed or executed; deployment
+  is therefore UNAVAILABLE in this local-only task. No live docs URL was invented or added
+  to README or GitHub Homepage.
+- Description and topics could not be applied because no available authenticated surface
+  exposed the repository edit operation. The signed-in connector verified ownership/admin
+  only; the browser was signed out and `gh` was absent.
+- After these source changes reach `dev`, a repository administrator must select GitHub
+  Actions as the Pages source if it is not already selected, run/verify `Docs Pages`, then
+  verify the HTTPS page before adding it to README and GitHub Homepage.
+- No commit, push, merge, npm publish, release, deployment, or credential write was
+  performed.
