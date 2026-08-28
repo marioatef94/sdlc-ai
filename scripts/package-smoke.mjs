@@ -84,7 +84,15 @@ try {
   const targetRoot = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-package-target-"));
   temporaryRoots.push(installRoot, targetRoot);
   fs.writeFileSync(path.join(installRoot, "package.json"), '{"name":"poimen-package-smoke","private":true}\n');
-  run(process.execPath, [npmCli, "install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", tarballPath], { cwd: installRoot });
+  // Cache-first, not cache-only. `npm ci` populates the npm cache from the
+  // lockfile's resolved tarball URLs and never fetches registry packuments;
+  // this install has no lockfile, so npm must resolve the tarball's semver
+  // dependency ranges from those packuments. Under `--offline` that is a
+  // guaranteed ENOTCACHED on any cold cache (every CI cache-key miss), which
+  // is why past runs needed the cache primed by hand. `--prefer-offline`
+  // serves everything the cache already holds and fetches only the missing
+  // metadata.
+  run(process.execPath, [npmCli, "install", "--prefer-offline", "--ignore-scripts", "--no-audit", "--no-fund", tarballPath], { cwd: installRoot });
 
   const binary = path.join(installRoot, "node_modules", ".bin", process.platform === "win32" ? "poimen.cmd" : "poimen");
   if (!fs.existsSync(binary)) throw new Error("npm did not create the installed poimen binary");
@@ -176,7 +184,7 @@ workspace:
     throw new Error("Installed and source CLI workspace-member validation results differ");
   }
 
-  process.stdout.write(`Package smoke passed: ${path.basename(tarballPath)} installed offline; workspace-member validation and isolated dry-run succeeded.\n`);
+  process.stdout.write(`Package smoke passed: ${path.basename(tarballPath)} installed from the packed tarball (cache-first); workspace-member validation and isolated dry-run succeeded.\n`);
 } finally {
   for (const root of temporaryRoots) fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   if (tarballPath) fs.rmSync(tarballPath, { force: true, maxRetries: 5, retryDelay: 50 });
