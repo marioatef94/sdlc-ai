@@ -1488,3 +1488,94 @@ executed code.
   verify the HTTPS page before adding it to README and GitHub Homepage.
 - No commit, push, merge, npm publish, release, deployment, or credential write was
   performed.
+
+---
+
+## Audit 2026-08-28 - separate public documentation project (D-067)
+
+### FACT
+
+- The Poimen checkout began clean on branch `dev` at
+  `3bffdd5a6ca3b1d4c761bbb5435563e6890e66a0`. The sibling `../poimen-docs` directory did
+  not exist, and `.poimen-project/project.yaml` was absent from this source checkout.
+- Poimen owned the public-site generator, validator, local server, authored CSS/JavaScript,
+  docs-only tests, package scripts, CI build step, and GitHub Pages workflow. Its ignored
+  `.docs-dist/` contained the latest generated HTML, data, assets, and brand exports.
+- Poimen's three repository brand PNGs were also used directly by README/GitHub surfaces,
+  so they remain product-repository assets. No docs-only third-party dependency was found.
+- The main GitHub repository was public with `dev` as its default branch. Its About
+  description, homepage, and topics were empty; the available authenticated connector did
+  not expose repository-metadata mutation, `gh` was unavailable, and no live docs URL was
+  verified.
+
+### INSPECTED
+
+- Inspected README onboarding/anchors/branding, `package.json`, `.gitignore`, package-smoke
+  behavior, docs scripts and tests, CI/Pages workflows, contributor and PR guidance,
+  accepted decisions, the latest source audit, and GitHub repository metadata.
+- Classified framework contracts and product tests as product source; the public site,
+  generator/UI/validation/serve/deploy surfaces as documentation-project responsibilities;
+  `.github/assets/brand/` as main-repo branding; and `.docs-dist/` as disposable generated
+  output.
+- During final validation, unrelated concurrent changes appeared in `codeql.yml`,
+  `dependency-review.yml`, `scripts/package-smoke.mjs`, and CI hardening lines. They were
+  preserved untouched; only removal of the docs build step from `ci.yml` belongs to D-067.
+
+### MOVED
+
+- The final locally generated and validated documentation experience was seeded into the
+  independent `C:\Users\Work\Projects\poimen-docs` Git repository as publishable `site/`
+  source: HTML, normalized documentation data, CSS, JavaScript, and three docs-owned brand
+  exports. Navigation, search, responsive behavior, content, and terminal visual language
+  were preserved without a redesign.
+- The docs repository now owns its README, contributor/source-precedence guidance,
+  zero-dependency build/validate/serve scripts, tests, ignored `dist/` output, MIT license,
+  and artifact-based GitHub Pages workflow.
+
+### REMOVED
+
+- Removed Poimen's docs generator, validator, server, site UI sources, docs-only tests,
+  `docs:*` package commands, test-build copying, CI docs step, Pages workflow, ignored docs
+  output rule, and the local generated-output tree.
+- Removed current operational instructions that told contributors or README readers to
+  build docs from Poimen. Product/framework sources, contracts, tests, and README/GitHub
+  brand assets remain.
+- Added `Documentation impact: YES / NO` governance to Poimen contributor and pull-request
+  guidance. A **YES** outcome identifies separately reviewed `poimen-docs` work; it does not
+  couple the repositories through automatic edits or builds.
+
+### EXECUTED
+
+| Check | Result | Evidence |
+|---|---|---|
+| Pre-migration `npm run docs:build` in Poimen | EXECUTED-PASS | Generated and validated the migration snapshot: 47 commands, 17 workflows, 3 public adapters, and 14 providers. |
+| `npm ci` in Poimen | EXECUTED-PASS | Installed 42 packages; audit reported zero vulnerabilities. |
+| `npm run build` in Poimen | EXECUTED-PASS | TypeScript emitted without diagnostics. |
+| `npm test` in Poimen | EXECUTED-PASS | 647/647 tests passed across 99 suites after removing docs-only coverage. |
+| `npm run test:package` in Poimen | EXECUTED-PASS | Packed install, resolved runtime-dependency evidence, workspace-member validation, and isolated dry-run succeeded on the final tree. |
+| First `npm test` in `poimen-docs` | EXECUTED-FAIL | Validation expected provisional brand filenames; the required-file list was corrected to the migrated filenames before rerunning. |
+| Clean `npm ci && npm test` in `poimen-docs` | EXECUTED-PASS | Zero dependencies/vulnerabilities; build, validation, and 2/2 site tests passed. |
+| `npm run serve` plus HTTP probe | EXECUTED-PASS | `http://127.0.0.1:4173/` returned HTTP 200, HTML, the expected title, and a 522,667-byte document. |
+| Desktop/mobile browser verification | EXECUTED-PASS | At 1440×900 and 390×844, assets loaded, 53 fragment links had targets, the mobile navigation opened, and no browser warnings/errors were reported. |
+| Workflow/README/static checks | EXECUTED-PASS | Both workflow YAML files parsed; README TOC anchors and logo files resolved; no main-package docs scripts or current stale docs operations remained. |
+| `git diff --check` in Poimen | EXECUTED-PASS | No whitespace errors; Git reported only line-ending conversion warnings. |
+
+### UNAVAILABLE
+
+- Remote `poimen-docs` creation, commits, pushes, GitHub Pages execution, and live-URL
+  verification were not authorized for this local-preparation task. Deployment status is
+  **PREPARED / NOT DEPLOYED**; no public URL was invented or linked.
+- GitHub About mutation remained unavailable through installed authenticated tooling.
+  Description/topics are prepared, while homepage must remain unset until the live docs
+  HTTPS URL is verified.
+
+### DEFERRED
+
+- A custom documentation domain and multi-version documentation are deferred. The beta site
+  uses host-portable relative assets and stable root fragments, without `/dev/`, branch, or
+  generated-JSON URLs.
+- Maintainers must review and commit each repository separately, create the public
+  `poimen-docs` remote, push its `main` branch, select GitHub Actions as the Pages source,
+  verify deployment, then add the verified URL to README and GitHub About.
+- No commit, push, merge, npm publish, release, deployment, remote creation, or credential
+  write was performed.

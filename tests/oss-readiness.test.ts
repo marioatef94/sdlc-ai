@@ -3,7 +3,6 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { execFileSync } from "node:child_process";
 import { loadFramework } from "../src/config/framework-loader.js";
-import { buildDocsData } from "../scripts/docs-lib.mjs";
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
 
@@ -31,16 +30,14 @@ describe("open-source readiness", () => {
     expect(matches).toEqual([]);
   });
 
-  it("public README and generated docs expose only beta-supported adapters", () => {
+  it("public README exposes only beta-supported adapters", () => {
     const readme = fs.readFileSync(path.join(repoRoot, "README.md"), "utf8");
-    const docsData = JSON.stringify(buildDocsData(repoRoot));
     const entries = Object.entries<any>(loadFramework().adapterCatalog);
     const publicIds = entries.filter(([, value]) => value.release_support === "beta").map(([id]) => id);
     const internalIds = entries.filter(([, value]) => value.release_support !== "beta").map(([id]) => id);
     expect(publicIds).toHaveLength(3);
     for (const id of internalIds) {
       expect(readme).not.toContain(id);
-      expect(docsData).not.toContain(id);
     }
   });
 });

@@ -12,8 +12,8 @@ Participation in this project is governed by [`CODE_OF_CONDUCT.md`](CODE_OF_COND
 
 - Bug reports and feature requests via the issue templates in
   [`.github/ISSUE_TEMPLATE/`](.github/ISSUE_TEMPLATE/)
-- Documentation fixes (README, `CONTRIBUTING.md`, generated docs sources under
-  `framework/`, `scripts/generate-docs.mjs`)
+- Repository-documentation fixes (`README.md`, `CONTRIBUTING.md`, and policy files).
+  Public-site fixes belong in the separate `poimen-docs` repository.
 - Adapter, workflow, guardrail, and integration definitions under `framework/`
 - CLI and rendering code under `src/`
 - Tests under `tests/`
@@ -24,7 +24,7 @@ See [`SUPPORT.md`](SUPPORT.md) for where usage questions and security reports go
 
 Open an issue (or comment on an existing one) describing the change before investing
 significant effort — especially for anything touching public CLI syntax, catalog
-contracts, or generated documentation, since those changes need to be reconciled with the
+contracts, or public documentation, since those changes need to be reconciled with the
 governance decision log (`framework/architecture/decision-log.md`).
 
 ## Prerequisites for Running and Testing Code
@@ -55,9 +55,7 @@ node dist/cli.js --help
 - `framework/` — versioned framework contracts: adapters, guardrails, roles, profiles,
   templates, workflows, governance, and architecture (decision log, source audit,
   proposals/specifications)
-- `docs/` — generated static documentation site (`index.html`, `data/`, `assets/`) —
-  edit the authoritative sources under `framework/`/`scripts/`, then regenerate
-- `scripts/` — build/docs generation and validation, packaging smoke test
+- `scripts/` — product build support, validation, and packaging smoke tests
 - `tests/` — `node:test` suites, organized to mirror `src/`; TypeScript test
   sources are compiled into the ignored `.test-dist/` directory before execution
 - `design/` — historical design/UX proposals; append-only, not a live spec
@@ -96,12 +94,11 @@ npm ci
 npm run build
 npm test
 npm run test:package
-npm run docs:build
 ```
 
 `npm run build` runs the TypeScript compiler (`tsc`); there is no separate lint step in
 this repository today. CI (`.github/workflows/ci.yml`) runs `npm ci`, `build`, `test`,
-`test:package`, and `docs:build` on Ubuntu, macOS, and Windows, plus a whitespace diff
+and `test:package` on Ubuntu, macOS, and Windows, plus a whitespace diff
 check — that is the actual current CI enforcement, no more.
 
 ## Testing CLI Changes
@@ -129,24 +126,23 @@ not the default way to hide a vulnerable dependency chain.
 
 Adapter catalog, materialization, and rendering behavior is covered under
 `tests/materialization/`, `tests/workflows/`, and `tests/product-contract.test.ts`
-(which exercises rendering/materialization across all five catalog adapters). Any change
+(which exercises catalog-defined rendering/materialization behavior). Any change
 to `framework/adapters/catalog.yaml` or an adapter's rendering/materialization logic
 needs corresponding test coverage across the affected adapters, not just one.
 
-## Testing Documentation Changes
+## Documentation Impact
 
-`.docs-dist/index.html` and `.docs-dist/data/poimen-docs.json` are ignored generated
-artifacts — never edit them directly or commit them. Edit the authoritative source
-(catalogs, contracts, `docs-src/assets/`, or `scripts/generate-docs.mjs`) and regenerate:
+Every pull request that changes public behavior must explicitly declare one of:
 
-```sh
-npm run docs:generate
-npm run docs:validate
-```
+- `Documentation impact: YES` — identify the exact content that must change in the
+  separate `poimen-docs` repository. That change is reviewed and delivered separately.
+- `Documentation impact: NO` — explain briefly why the public documentation remains
+  accurate.
 
-`tests/docs/docs-generation.test.ts` covers generation determinism and content
-contracts (e.g. that the five supported agents are represented, and that generated
-output doesn't reintroduce stale wording).
+Poimen does not automatically edit, build, serve, test, or deploy the public website.
+Documentation remains evidence-based: product/framework contracts take precedence,
+followed by executable CLI behavior and tests, accepted decisions, and finally the
+public presentation. Human review is required before publication.
 
 ## Public Framework Boundary
 
@@ -156,7 +152,7 @@ Keep that distinction intact in any documentation or CLI-output change.
 
 Public source and documentation must not contain client-specific naming (the project was
 previously developed against a client codebase; that name must never reappear in
-`README.md`, generated docs, source code, or new design/architecture entries). Historical
+`README.md`, public docs, source code, or new design/architecture entries). Historical
 decision-log and source-audit text may be sanitized in place to remove such naming, but
 only the literal client-identifying strings — never the substance of a historical
 finding — and Git history itself is never rewritten.
@@ -166,8 +162,8 @@ finding — and Git history itself is never rewritten.
 1. Branch from `dev` (or the base branch maintainers specify).
 2. Keep scope focused — do not silently expand it.
 3. Add or update tests for behavior changes.
-4. Regenerate and validate docs (`npm run docs:build`) when a public CLI contract or
-   framework catalog changes.
+4. Declare `Documentation impact: YES` or `Documentation impact: NO`; for **YES**, identify
+   the exact separate `poimen-docs` work required.
 5. Run the checks in [Running Automated Checks](#running-automated-checks).
 6. Explain the behavior change and why it's needed in the PR description.
 7. Include validation evidence, and be explicit about what was executed vs. only
@@ -181,7 +177,7 @@ finding — and Git history itself is never rewritten.
 ## Pull Request Review Expectations
 
 Human review is the final authority at every gate — requirements, scope, plan, and
-review. CI enforces build, test, package-smoke, and docs-build on three operating
+review. CI enforces build, test, and package-smoke on three operating
 systems; it does not enforce anything beyond that (no coverage gate, no lint gate today).
 Reviewers may ask for evidence of manual verification for changes CI cannot exercise
 (e.g. actual agent-native command output).

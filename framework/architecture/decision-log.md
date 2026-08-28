@@ -2311,3 +2311,44 @@ is verified.
 checkout until `npm run docs:build` is run. Documentation publication depends on hosting
 and deployment availability. In return, source history avoids large generated diffs and
 keeps authored inputs distinct from disposable output.
+
+## D-067 — Separate public documentation project
+
+```yaml
+id: D-067
+category: documentation
+type: structural
+status: accepted
+date: 2026-08-28
+supersedes: D-066 where the Poimen repository owns documentation generation, UI, build, validation, serving, or deployment; D-031 where it assigns public-site distribution to the product repository
+implementation_status: implemented locally across separate repositories; remote creation and live deployment pending human review
+```
+
+The public documentation website is an independent project named `poimen-docs`. That
+project owns publishable content, UI assets, validation, build and preview tooling, and
+deployment configuration. The Poimen product repository owns product behavior,
+framework contracts, executable CLI sources and tests, its concise README, and only the
+brand assets required directly by repository/GitHub surfaces.
+
+The initial documentation source is the last locally generated and validated public-site
+snapshot. It is maintained independently thereafter; the docs project does not import,
+scan, or execute the Poimen source tree during build or deployment. Documentation claims
+follow this precedence: product/framework contracts, executable CLI behavior and tests,
+accepted decisions, then public presentation. Contradictions require human review.
+
+Every product pull request that changes public behavior declares
+`Documentation impact: YES` or `Documentation impact: NO`. A **YES** declaration identifies
+the exact work required in `poimen-docs`, which is reviewed and delivered separately.
+There is no automatic cross-repository edit, build, commit, or deployment.
+
+The docs project prepares an artifact-based GitHub Pages workflow. Generated `dist/`
+output is disposable and untracked. No public URL is advertised until the separate remote
+exists, Pages deployment succeeds, and the HTTPS result is verified. Beta documentation
+uses stable root URLs; versioned paths are deferred until multiple maintained versions
+create a demonstrated need, and `/dev/` URLs are not introduced.
+
+**Trade-offs:** Public behavior changes can require coordinated reviews in two repositories,
+and the docs snapshot can drift if impact declarations are inaccurate. In return, the
+product package and CI no longer carry website concerns, documentation presentation can
+evolve independently, hosting remains replaceable, and publication authority stays an
+explicit human-controlled boundary.

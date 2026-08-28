@@ -30,10 +30,6 @@
     "test:package": "node scripts/package-smoke.mjs",
     "pretest": "npm run build",
     "test": "node scripts/build-tests.mjs && node scripts/run-tests.mjs",
-    "docs:generate": "node scripts/generate-docs.mjs",
-    "docs:validate": "node scripts/validate-docs.mjs",
-    "docs:build": "npm run docs:generate && npm run docs:validate",
-    "docs:serve": "node scripts/serve-docs.mjs",
     "benchmark:context": "npm run build && node scripts/context-benchmark.mjs"
   },
   "dependencies": {

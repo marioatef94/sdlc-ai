@@ -150,15 +150,9 @@ support alone does not prove them.
 ## Documentation
 
 📚 The complete guide covers workspace management, integrations, models, skills, knowledge
-management, advanced lifecycle behavior, and the CLI reference. A hosted documentation
-link will be added here only after the first deployment is live and verified.
-
-Until then, build and preview the complete guide locally from the Poimen checkout:
-
-```bash
-npm run docs:build
-npm run docs:serve
-```
+management, advanced lifecycle behavior, and the CLI reference. It is maintained in the
+separate `poimen-docs` project. A public link will be added here only after its first
+deployment is live and verified.
 
 ## Contributing
 

@@ -1,22 +1,22 @@
 # Poimen brand assets
 
 This stable repository-owned directory contains the minimal raster asset set used by the
-README and generated documentation. It is independent of disposable docs build output.
+README and GitHub repository surfaces. The separate `poimen-docs` project owns its own
+documentation-site copies and exports.
 
 | File | Purpose | Canvas |
 | --- | --- | --- |
 | `poimen-wordmark-on-dark.png` | Header wordmark on dark surfaces | 1600 × 500 |
 | `poimen-wordmark-on-light.png` | Header wordmark on light surfaces | 1600 × 500 |
-| `poimen-favicon.png` | Browser favicon and compact product mark | 100 × 100 |
+| `poimen-favicon.png` | Compact product mark for GitHub surfaces | 100 × 100 |
 
 ## Usage
 
 - Keep filenames lowercase and kebab-case.
 - Use the surface-specific wordmark; do not recolor the PNGs with CSS filters.
 - Preserve the artwork's aspect ratio, clear space, and transparent background.
-- Use semantic HTML text for the product name where it carries meaning. These images are decorative in the documentation header because the link already has an accessible name.
-- Documentation UI actions use the shared inline-SVG icon system in
-  `scripts/docs-lib.mjs`; raster brand files are not used as interface icons.
+- Use semantic text for the product name where it carries meaning; raster brand files
+  are not interface icons.
 
 ## Source and licensing
 

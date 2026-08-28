@@ -184,7 +184,20 @@ workspace:
     throw new Error("Installed and source CLI workspace-member validation results differ");
   }
 
-  process.stdout.write(`Package smoke passed: ${path.basename(tarballPath)} installed from the packed tarball (cache-first); workspace-member validation and isolated dry-run succeeded.\n`);
+  // Record the runtime dependency tree that was actually exercised. The smoke
+  // install resolves the packed manifest's semver ranges fresh, so these
+  // versions are an observed result rather than a lockfile guarantee: state
+  // them in the evidence line instead of implying a determinism this install
+  // does not provide.
+  const resolvedDependencies = Object.keys(manifest.dependencies ?? {}).sort().map((dependency) => {
+    const installedManifest = path.join(installRoot, "node_modules", dependency, "package.json");
+    if (!fs.existsSync(installedManifest)) {
+      throw new Error(`Installed package is missing declared runtime dependency ${dependency}`);
+    }
+    return `${dependency}@${JSON.parse(fs.readFileSync(installedManifest, "utf8")).version}`;
+  });
+
+  process.stdout.write(`Package smoke passed: ${path.basename(tarballPath)} installed from the packed tarball (cache-first); resolved runtime dependencies: ${resolvedDependencies.join(", ")}; workspace-member validation and isolated dry-run succeeded.\n`);
 } finally {
   for (const root of temporaryRoots) fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   if (tarballPath) fs.rmSync(tarballPath, { force: true, maxRetries: 5, retryDelay: 50 });
