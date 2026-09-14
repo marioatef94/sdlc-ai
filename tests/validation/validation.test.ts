@@ -439,3 +439,31 @@ describe("worker context envelope", () => {
     expect(schemas.isValid("context-envelope.schema.json", wrongReturn)).toBe(false);
   });
 });
+
+describe("task capability-context semantic invariants", () => {
+  const schemas = new SchemaValidator(loadFramework());
+  const manifest = () => parseYaml(loadFramework().readText("templates/task-manifest.yaml")) as any;
+  const used = () => {
+    const value = manifest();
+    value.capability_context = {
+      phase: "analysis", agent: "codex", frozen_at: "2026-09-01T00:00:00Z",
+      requests: [{ capability: "issue-tracker", operations: ["read-work-item"], reason: "task source" }],
+      resolution: { "issue-tracker": { connection: "corporate-jira", provider: "atlassian", agent: "codex" } },
+      usage: [{ capability: "issue-tracker", connection: "corporate-jira", phase: "analysis", executed: true, evidence_ref: "artifact:ticket" }],
+    };
+    return value;
+  };
+
+  it("accepts evidence-backed usage matching the frozen resolution", () => {
+    expect(schemas.isValid("task-manifest.schema.json", used())).toBe(true);
+  });
+
+  it("rejects usage with an empty resolution, mismatched connection, or empty agent", () => {
+    const noResolution = used(); noResolution.capability_context.resolution = {};
+    expect(schemas.isValid("task-manifest.schema.json", noResolution)).toBe(false);
+    const mismatch = used(); mismatch.capability_context.usage[0].connection = "client-jira";
+    expect(schemas.isValid("task-manifest.schema.json", mismatch)).toBe(false);
+    const noAgent = used(); noAgent.capability_context.agent = "";
+    expect(schemas.isValid("task-manifest.schema.json", noAgent)).toBe(false);
+  });
+});

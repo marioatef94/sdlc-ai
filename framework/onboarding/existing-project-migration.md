@@ -8,6 +8,26 @@ load: skill
 
 # Existing-Project Migration
 
+## Integration architecture migration
+
+Legacy provider-keyed `integrations.connections`, `project.capabilities`, machine-local
+`integrations`, `mcp_discovery`, capability-keyed bindings, and provider-specific task
+requirements remain readable. New writes use logical connection instances, capability
+preferences, per-connection/per-agent readiness, and phase `capability_context`.
+
+The non-destructive migration composers are specified and tested but are not currently
+reachable from the CLI. A future CLI journey must preview and confirm them before apply. The
+currently reachable `migrate-legacy` action is narrower: it translates preserved
+`mcp_discovery` observations into conservative readiness for already selected connections.
+Neither path upgrades configured, pending, or uncertain evidence to verified. Credentials
+and raw native configuration are never migrated, and legacy source records remain historical
+evidence until a separately approved cleanup.
+
+Planned, not currently implemented as one CLI journey: provider replacement is add → review
+mapping → inspect per-agent readiness → preview impact → change project/per-agent preference
+→ disable the old Poimen connection. Historical task evidence is immutable, and native agent
+configuration is never removed.
+
 Generic rules for onboarding a repo that already has a working Poimen baseline.
 Migration is additive and idempotent. Project-specific migration records belong in the
 adopting repo's `{{paths.project}}/migrations/`, never in the reusable framework.

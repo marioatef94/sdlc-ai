@@ -13,6 +13,12 @@ collapse them into one flag, and never report one as another.
 
 ## Integration states
 
+The canonical lifecycle abstraction is capability-centric: discover a neutral capability
+and operation, resolve it to a logical connection, then let the active AI coding agent
+choose how to access it. Provider and connection identities are distinct. Readiness is
+always per connection and per agent. `configured`, `discovered`, `resolved`, and `used`
+are separate; `used` requires executed evidence.
+
 | State | Meaning |
 |---|---|
 | `configured` | Poimen has a definition/reference for it (tracked config exists) |
@@ -27,7 +33,7 @@ collapse them into one flag, and never report one as another.
 Tracked state lives in `{{paths.project}}/project.yaml`; runtime/verification state lives
 in `{{paths.local}}/config.yaml`. Credentials live only in native secure configuration.
 
-## Agent-reported MCP discovery and connection-ID policy
+## Legacy agent-reported MCP discovery (migration input only)
 
 Enabled adapters execute only their declared non-mutating discovery mechanism. Machine-local
 facts are keyed by agent and native MCP ID and contain status, timestamp, source, concise
@@ -126,20 +132,26 @@ active phase, never permanent project configuration.
 | Optional integration unavailable, fallback exists (e.g. pasted ticket content) | **WARN** — continue with the fallback, record it |
 | Required integration unavailable, no fallback | **BLOCKED** — stop, report, recommend the config workflow |
 
-## Default phase activation matrix
+## Capability phase affinities (non-binding defaults)
 
-Default behavior per lifecycle phase. Project policy (`project.yaml` per-capability
-`permissions`, e.g. `capabilities["issue-tracker"].permissions`) may be stricter; it
-may never be looser.
+Affinities help discovery combine phase responsibility with task signals, existing
+artifacts, approved plan, and risk. They are not hard phase bindings. Project connection
+permissions may be stricter than built-in defaults and never looser.
 
 The restriction order is `allowed < approval-required < prohibited`. Every trusted default
 operation must remain present, unknown operations are rejected, and an override may move only
 to the right. Both interactive choices and composition/semantic validation enforce this.
 
-Provider-wide `supported_transports` is not binding compatibility. A binding also requires a
-declared `supported_bindings[agent]` transport for the exact
-agent/capability/provider/transport combination. Undeclared combinations are unavailable and
-blocked; custom providers do not inherit compatibility from built-ins.
+Compatibility hints do not select a transport. The active agent decides the concrete
+mechanism and reports `verified`, `unavailable`, or `unsupported` with concise evidence.
+
+The authoritative phase-to-capability policy for inferred task signals is each capability's
+`phase_affinity` in `.poimen/integrations/catalog.yaml`; discovery combines that metadata
+with task, artifact, approved-plan, and risk signals. An explicit source reference—a work-item
+key or recognized provider URL—overrides phase affinity because it directly identifies source
+material for the current task. Source-control text signals use catalog affinity; explicit
+repository URLs use this stronger-source exception. The table below is illustrative and must
+not be used as a second routing policy.
 
 | Phase | Issue tracker | Source control | Cloud | Design | Browser testing |
 |---|---|---|---|---|---|
@@ -198,10 +210,10 @@ the focused `poimen model list|set|remove` terminal commands.
 
 ## Intent-first integration readiness
 
-CLI setup, catalog listing, and status never run native MCP discovery. Project selection
+CLI setup, catalog listing, and status never run native integration discovery. Project selection
 is valid while native readiness is pending. The active AI coding agent's generated config
-workflow owns native configuration, authentication, discovery, verification, and
-diagnostics, and may write only sanitized non-secret readiness. `verified` requires
+workflow owns native configuration, authentication, mechanism selection, and diagnostics,
+and may write only sanitized non-secret readiness. `verified` requires
 evidence from an executed agent-native check; unsupported checks remain pending or
 unsupported with accurate instructions.
 

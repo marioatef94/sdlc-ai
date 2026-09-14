@@ -20,7 +20,9 @@ kernel: false
 description: >
   Rules governing interaction with external systems beyond the
   kernel-protected secret and untrusted-input rules: external writes are
-  prohibited or approval-gated per project capability configuration.
+  prohibited or approval-gated per capability, neutral operation, resolved logical
+  connection/provider where relevant, and task risk. Native mechanism availability alone
+  never grants permission.
 
 rules:
   - id: PG-009
@@ -32,7 +34,8 @@ rules:
     rule: >
       Writes to external systems (work-item comments/updates, pull-request
       creation, cloud mutation) are prohibited or approval-gated per project
-      capability configuration.
+      capability/operation and resolved connection policy. A custom definition may preserve
+      or strengthen trusted defaults but never weaken them automatically.
 
     minimum_enforcement:
       - ADVISORY

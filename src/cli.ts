@@ -160,9 +160,11 @@ integration.command("list")
 integration.command("add")
   .description("Select project integration intent; native setup remains pending")
   .argument("[integration-id]")
+  .option("--connection-id <id>", "logical project connection id (required when this provider already has a connection)")
+  .option("--display-name <name>", "human-readable logical connection name")
   .option("--dry-run", "preview changes without writing", false)
   .option("--yes", "approve the reviewed intent changes", false)
-  .action(async (integrationId: string | undefined, opts: { dryRun: boolean; yes: boolean }) => {
+  .action(async (integrationId: string | undefined, opts: { connectionId?: string; displayName?: string; dryRun: boolean; yes: boolean }) => {
     if (integrationId) { process.exitCode = await runIntegrationAddCommand(process.cwd(), integrationId, opts, deps); return; }
     process.exitCode = await runConfigCommand(process.cwd(), {
       agent: [], manageRepos: false, integration: true, manageModels: false,

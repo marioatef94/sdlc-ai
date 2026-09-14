@@ -116,11 +116,14 @@ export interface AgentMcpDiscoveryReport {
 
 export interface LogicalMcpConnection {
   connection_id: string;
+  /** Real provider/catalog identity when known; never inferred from connection_id. */
+  provider?: string;
   display_name: string;
+  capabilities?: string[];
   agents: string[];
   native_connections: NativeMcpDiscovery[];
   classification: string;
-  classification_source: "poimen-catalog" | "none";
+  classification_source: "poimen-catalog" | "none" | "manual";
   activation: "on-demand" | "manual-only";
   permissions: Record<string, "allowed" | "approval-required" | "prohibited">;
 }

@@ -12,14 +12,14 @@ interface IntegrationViewRow {
 }
 
 export function integrationRows(ctx: FrameworkContext, project: any, local: any): IntegrationViewRow[] {
-  return Object.entries<any>(project?.integrations?.connections ?? {}).flatMap(([providerId, policy]) => {
+  return Object.entries<any>(project?.integrations?.connections ?? {}).flatMap(([connectionId, policy]) => {
     const agents = (policy.allowed_agents ?? []).filter((agent: string) => ctx.adapterCatalog[agent]?.release_support === "beta");
     if (!agents.length) return [];
     return agents.map((agent: string) => ({
-      integration: policy.display_name ?? providerId,
+      integration: policy.display_name ?? connectionId,
       capability: (policy.capabilities ?? []).join(", ") || "Unknown",
       selected: policy.enabled ? "Yes" : "Disabled",
-      nativeStatus: local?.integration_readiness?.[providerId]?.agents?.[agent]?.status ?? "pending",
+      nativeStatus: local?.integration_readiness?.[connectionId]?.agents?.[agent]?.status ?? "pending",
       agent,
       activation: policy.activation ?? "on-demand",
       access: Object.entries<string>(policy.permissions ?? {})

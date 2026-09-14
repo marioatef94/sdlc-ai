@@ -118,9 +118,16 @@ context:
   #                                 # explicitly invoked (a mode switch applies at the NEXT
   #                                 # explicit execution, never to a running phase)
 
-capabilities:
-  required: []
-  used: []
+capability_context:
+  phase: ""
+  agent: ""
+  frozen_at: ""
+  requests: []
+  resolution: {}
+  usage: []
+  # Discovered relevance, selected logical connection, and executed use are distinct.
+  # Usage entries require an evidence reference. Project changes affect only the next
+  # explicitly invoked phase; this snapshot never switches mid-execution.
 
 repository_knowledge_impact:
   required: false

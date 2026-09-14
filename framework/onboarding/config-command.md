@@ -41,8 +41,8 @@ registrations. The focused repository group is the primary public surface.
 `poimen config --integration` remains a backward-compatible, unpromoted route to intent-first
 integration management. `poimen integration list|add|enable|disable|remove|status` is the preferred
 surface. Catalog listing and status read stored declarative intent/readiness only and
-never execute native MCP discovery. Native configuration, authentication, discovery,
-verification, and diagnostics belong to the invoked AI coding agent.
+never execute native integration discovery. Native configuration, authentication, access
+mechanism, and provider-specific diagnostics belong to the invoked AI coding agent.
 
 `poimen repo list` is a read-only workspace-control command. `poimen repo add` and
 The unpromoted compatibility alias `poimen config --manage-repos` invokes the same registration implementation.
@@ -52,18 +52,20 @@ Integration actions are deliberately separate:
 - List/search declarative catalog entries and show project selection.
 - Add intent with safe policy defaults and pending agent readiness.
 - Show stored readiness without executing native discovery.
-- Edit advanced Poimen policy without changing native configuration.
+- Review the advanced-policy boundary without changing native configuration (the current
+  `edit-policy` action is informational; interactive policy mutation is planned).
 - Disable project use or remove only the Poimen project association.
 - Hand native configuration and verification to each enabled agent independently.
-- Add custom provider/capability authors declarative catalog YAML and starter Markdown
+- Advanced provider/capability authoring creates reusable catalog YAML and starter Markdown
   contracts under `{{paths.project}}/integrations/` as an advanced path, not the normal
   selection questionnaire.
 
-When valid legacy capability-keyed configuration exists, management reads and displays it
-without claiming discovery or availability. An explicit migration is previewed and
-confirmation-gated; cancellation leaves both files unchanged. Migration preserves
-non-secret references and stricter permissions, and ambiguous mappings remain pending
-manual classification.
+Planned, not currently reachable from the CLI: project/per-agent capability-preference
+editing, provider-replacement preview, human-confirmed project-only custom classification,
+and the `project.capabilities` + local `integrations.bindings` migration composers. The
+current `migrate-legacy` action only translates preserved `mcp_discovery` observations into
+conservative connection readiness for already selected canonical connections. It never
+promotes evidence to verified or removes legacy source blocks.
 
 Every action follows collect → validate → preview → explicit confirmation → atomic apply →
 persisted reread → schema/semantic/integrity validation → result. Dry-run and cancellation

@@ -45,13 +45,15 @@ Each stage follows context → current state → required decisions → preview 
 → result → recommended next step. Setup states exactly: `No source code will be analyzed
 during setup.` Integrations are optional and may be skipped without blocking setup.
 Before the journey, setup displays the resolved current-working-directory target repository.
-Setup asks enabled adapters to report configured MCPs through their non-mutating discovery
-mechanism, reports progress per agent, and presents one flat searchable multi-select.
-Known catalog mappings may supply trusted classification and defaults; unknown MCPs remain
-selectable as `unclassified` with manual-only activation and restrictive permissions.
-Setup never asks for capability, provider, transport, URL, local path, authentication
-method, or connection reference. If an MCP is missing, setup offers an adapter-native
-configuration handoff, refresh, continue, or back; Poimen never configures it itself.
+Setup optionally asks whether to record external capability intent. If accepted, it presents
+a searchable provider catalog, then collects a logical connection ID and display name for
+each selection. It creates independent logical instances with allowed agents and safe policy
+defaults. Setup does not currently edit capability preferences. The `Other` choice provides
+planned-classification guidance and writes no connection; project-only human-confirmed custom
+classification is planned and distinct from reusable provider authoring.
+Setup never asks for a transport, URL, local path, authentication method, credential, or
+secret. Unknown readiness is persisted as `pending`; Poimen never installs or configures
+the agent-native access mechanism.
 
 No file is written before the apply confirmation, which displays `(Y/n)` and defaults to
 Yes when the user presses Enter. Cancellation writes nothing.
@@ -61,7 +63,7 @@ phase, store credentials, install integrations, authenticate, or mutate native M
 configuration.
 
 The review also distinguishes tracked/portable framework and project policy,
-machine-local/Gitignored paths, readiness and raw evidence, and selected
+machine-local/Gitignored paths, readiness summaries, and selected
 agent-native materializations. Examples are rendered from the active namespace. Credentials
 are never stored.
 

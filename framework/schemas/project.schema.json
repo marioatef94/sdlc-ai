@@ -13,7 +13,6 @@
     "repo",
     "onboarding",
     "ai_agents",
-    "capabilities",
     "profiles",
     "environment_policy"
   ],
@@ -104,13 +103,13 @@
             "^[a-z][a-z0-9-]*$": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["display_name", "enabled", "activation", "allowed_agents", "classification", "classification_source", "permissions"],
+              "required": ["provider", "display_name", "enabled", "capabilities", "activation", "allowed_agents", "classification_source", "permissions"],
               "properties": {
+                "provider": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "description": "Provider definition id; never the connection identity." },
                 "display_name": { "type": "string", "minLength": 1 },
                 "enabled": { "type": "boolean" },
                 "capabilities": {
                   "type": "array",
-                  "minItems": 1,
                   "uniqueItems": true,
                   "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" }
                 },
@@ -131,7 +130,22 @@
                   "patternProperties": {
                     "^[a-z][a-z0-9-]*$": { "$ref": "#/$defs/permissionLevel" }
                   }
-                }
+                },
+                "fallback": { "oneOf": [{ "type": "null" }, { "type": "object", "additionalProperties": false, "required": ["type", "description"], "properties": { "type": { "type": "string", "minLength": 1 }, "description": { "type": "string", "minLength": 1 } } }] },
+                "source_rules": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["pattern"], "properties": { "pattern": { "type": "string", "minLength": 1, "maxLength": 256 }, "capability": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" } } } }
+              }
+            }
+          }
+        },
+        "capability_preferences": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z][a-z0-9-]*$": {
+              "type": "object", "additionalProperties": false,
+              "properties": {
+                "default_connection": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+                "agents": { "type": "object", "additionalProperties": false, "patternProperties": { "^[a-z][a-z0-9-]*$": { "type": "object", "additionalProperties": false, "required": ["connection"], "properties": { "connection": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" } } } } }
               }
             }
           }
@@ -140,7 +154,7 @@
     },
     "capabilities": {
       "type": "object",
-      "description": "The one authoritative tracked integration configuration model. Keys are integration capability ids from .poimen/integrations/catalog.yaml — the key pattern checks shape only; membership is enforced by semantic validation (check: project-capability-membership). Runtime states (connected/authenticated/available/verified/invoked) are machine-local and never appear here; required-by-current-phase is task runtime state.",
+      "description": "Legacy compatibility input. New writes use integrations.connections and integrations.capability_preferences.",
       "additionalProperties": false,
       "patternProperties": {
         "^[a-z][a-z0-9-]*$": {

@@ -39,6 +39,9 @@ on the current task.
 
 ## Required context
 
+Capability needs follow approved-plan work and implementation signals, never fixed provider
+or phase mappings. Use the phase-frozen logical resolution and record use only with evidence.
+
 Role `senior-engineer` · `lifecycle.md` · `templates/implementation.md` · applicable
 profile standards · context discovery per `governance/context-discovery.md` under the
 active context strategy (`project.yaml → context.mode`): mandatory set always; knowledge

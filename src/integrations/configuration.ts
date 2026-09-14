@@ -43,6 +43,7 @@ export interface IntegrationComposition {
   project: any;
   local: any;
   configured: IntegrationConfigurationInput[];
+  pending_manual_classification?: string[];
 }
 
 export interface IntegrationPolicyEditInput {
@@ -63,12 +64,18 @@ export interface LegacyIntegrationMigrationPreview {
   pending_manual_classification: string[];
 }
 
+export interface ProviderIntentInput {
+  provider: string;
+  connectionId: string;
+  displayName: string;
+}
+
 export function composeProviderIntentSelection(
   ctx: FrameworkContext,
   target: TargetRepoContext,
   ns: NamespaceContext,
   plan: Plan,
-  providerIds: readonly string[],
+  providerInputs: readonly (string | ProviderIntentInput)[],
   agents: readonly string[],
 ): IntegrationComposition {
   const project = structuredClone(effectiveDocument(target, plan, projectPath(ns, "project.yaml")));
@@ -79,16 +86,28 @@ export function composeProviderIntentSelection(
   if (!allowedAgents.length || allowedAgents.some((agent) => !enabledAgents.has(agent))) {
     throw new CliError("Integration intent must reference one or more enabled AI coding agents.");
   }
-  project.integrations ??= { connections: {} };
+  project.integrations ??= { connections: {}, capability_preferences: {} };
   project.integrations.connections ??= {};
+  project.integrations.capability_preferences ??= {};
   local.integration_readiness ??= {};
 
-  for (const providerId of [...new Set(providerIds)]) {
+  const normalized = providerInputs.map((value) => typeof value === "string"
+    ? { provider: value, connectionId: value, displayName: ctx.integrationProviders[value]?.display_name ?? value }
+    : value);
+  const seenIds = new Set<string>();
+  for (const input of normalized) {
+    const providerId = input.provider;
+    const connectionId = input.connectionId;
+    assertConnectionId(connectionId);
+    if (seenIds.has(connectionId)) throw new CliError(`Connection id "${connectionId}" was selected more than once.`);
+    seenIds.add(connectionId);
     const provider = ctx.integrationProviders[providerId];
     if (!provider) throw new CliError(`Unknown integration provider "${providerId}".`);
-    const existing = project.integrations.connections[providerId];
-    project.integrations.connections[providerId] = {
-      display_name: existing?.display_name ?? provider.display_name,
+    const existing = project.integrations.connections[connectionId];
+    if (existing && existing.provider !== providerId) throw new CliError(`Connection id "${connectionId}" already belongs to provider "${existing.provider}".`);
+    project.integrations.connections[connectionId] = {
+      provider: providerId,
+      display_name: input.displayName.trim() || provider.display_name,
       enabled: existing?.enabled ?? true,
       capabilities: [...new Set([...(existing?.capabilities ?? []), ...provider.capabilities])],
       activation: existing?.activation ?? "on-demand",
@@ -100,11 +119,12 @@ export function composeProviderIntentSelection(
         "read-external": "approval-required",
         "write-external": "prohibited",
       }),
+      fallback: existing?.fallback ?? provider.default_fallback ?? null,
     };
-    local.integration_readiness[providerId] ??= { agents: {} };
-    local.integration_readiness[providerId].agents ??= {};
-    for (const agent of project.integrations.connections[providerId].allowed_agents) {
-      local.integration_readiness[providerId].agents[agent] ??= {
+    local.integration_readiness[connectionId] ??= { agents: {} };
+    local.integration_readiness[connectionId].agents ??= {};
+    for (const agent of project.integrations.connections[connectionId].allowed_agents) {
+      local.integration_readiness[connectionId].agents[agent] ??= {
         status: "pending", verified_at: null, evidence: null,
       };
     }
@@ -129,6 +149,7 @@ export function composeProviderIntentAction(
   } else {
     delete project.integrations.connections[providerId];
     if (local.integration_readiness) delete local.integration_readiness[providerId];
+    pruneConnectionPreferences(project.integrations.capability_preferences ?? {}, providerId);
   }
   return compositionFromDocuments(target, ns, plan, project, local, `${action} Poimen provider intent only`);
 }
@@ -202,14 +223,23 @@ export function composeDiscoveredMcpSelection(
     if (!availableIds.has(id)) throw new CliError(`Discovered MCP connection "${id}" is unavailable for selection.`);
   }
 
-  nextProject.integrations ??= { connections: {} };
+  nextProject.integrations ??= { connections: {}, capability_preferences: {} };
   nextProject.integrations.connections ??= {};
+  nextProject.integrations.capability_preferences ??= {};
+  const pendingManualClassification: string[] = [];
   for (const connection of discovered) {
     if (!selected.has(connection.connection_id)) continue;
     const existing = nextProject.integrations.connections[connection.connection_id];
+    const capabilities = connection.capabilities ?? (connection.classification !== "unclassified" ? [connection.classification] : []);
+    if (!connection.provider || capabilities.length === 0 || connection.classification_source === "none") {
+      pendingManualClassification.push(connection.connection_id);
+      continue;
+    }
     nextProject.integrations.connections[connection.connection_id] = {
+      provider: existing?.provider ?? connection.provider,
       display_name: connection.display_name,
       enabled: existing?.enabled ?? true,
+      capabilities: [...new Set([...(existing?.capabilities ?? []), ...capabilities])],
       activation: stricterActivation(existing?.activation, connection.activation),
       allowed_agents: connection.agents,
       classification: existing?.classification ?? connection.classification,
@@ -218,25 +248,29 @@ export function composeDiscoveredMcpSelection(
     };
   }
 
-  nextLocal.mcp_discovery ??= { agents: {}, reports: {} };
-  nextLocal.mcp_discovery.agents ??= {};
-  nextLocal.mcp_discovery.reports ??= {};
-  for (const report of reports) {
-    nextLocal.mcp_discovery.reports[report.agent_id] = {
-      status: report.status,
-      discovered_at: report.connections[0]?.discovered_at ?? null,
-      evidence: report.evidence,
-    };
-  }
+  nextLocal.integration_readiness ??= {};
   for (const connection of discovered) {
-    for (const native of connection.native_connections) {
-      nextLocal.mcp_discovery.agents[native.agent_id] ??= {};
-      nextLocal.mcp_discovery.agents[native.agent_id][native.native_id] = structuredClone(native);
+    if (!selected.has(connection.connection_id)) continue;
+    if (pendingManualClassification.includes(connection.connection_id)) continue;
+    nextLocal.integration_readiness[connection.connection_id] ??= { agents: {} };
+    for (const agent of connection.agents) {
+      const native = connection.native_connections.find((entry) => entry.agent_id === agent);
+      const report = reports.find((entry) => entry.agent_id === agent);
+      const configured = native?.status === "available" || native?.status === "pending-authentication";
+      nextLocal.integration_readiness[connection.connection_id].agents[agent] = {
+        status: configured ? "configured" : native?.status === "unsupported-by-agent" || report?.status === "unsupported-by-agent" ? "unsupported" : native?.status === "unavailable" || report?.status === "discovery-failed" ? "unavailable" : "pending",
+        verified_at: null,
+        evidence: native?.evidence ?? report?.evidence ?? null,
+      };
     }
   }
-  return compositionFromDocuments(target, ns, plan, nextProject, nextLocal, "select agent-reported MCP connections");
+  return {
+    ...compositionFromDocuments(target, ns, plan, nextProject, nextLocal, "classify discovered legacy connections into canonical project intent and conservative readiness"),
+    pending_manual_classification: pendingManualClassification,
+  };
 }
 
+/** @deprecated Legacy MCP-shaped duplicate retained only for compatibility tests/readers. */
 export function composeMcpProjectAction(
   target: TargetRepoContext,
   ns: NamespaceContext,
@@ -262,6 +296,7 @@ export function composeMcpProjectAction(
   return compositionFromDocuments(target, ns, plan, project, local, `${action} Poimen project use only`);
 }
 
+/** @deprecated Legacy MCP-shaped duplicate retained only for compatibility tests/readers. */
 export function composeMcpPolicyEdit(
   target: TargetRepoContext,
   ns: NamespaceContext,
@@ -298,7 +333,9 @@ export function previewLegacyIntegrationMigration(
       pending.push(capabilityId);
       connections.push({
         connection_id: capabilityId,
+        provider: undefined,
         display_name: capabilityId,
+        capabilities: [capabilityId],
         agents: [...new Set<string>((policy.allowed_agents ?? policy.agents ?? []) as string[])],
         native_connections: [],
         classification: "unclassified",
@@ -317,7 +354,9 @@ export function previewLegacyIntegrationMigration(
       if (!known) pending.push(`${capabilityId}/${agentId}`);
       connections.push({
         connection_id: nativeId.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
+        provider: known ? binding.provider : undefined,
         display_name: String(binding.connection_reference ?? binding.provider ?? capabilityId),
+        capabilities: [capabilityId],
         agents: [agentId],
         native_connections: [],
         classification: known ? capabilityId : "unclassified",
@@ -342,22 +381,41 @@ export function composeLegacyIntegrationMigration(
   const staged = composeDiscoveredMcpSelection(target, ns, plan, connections, selected);
   const project = structuredClone(effectiveDocument(target, staged.plan, projectPath(ns, "project.yaml")));
   const local = structuredClone(effectiveDocument(target, staged.plan, localPath(ns, "config.yaml")));
-  project.capabilities = {};
-  local.integrations = {};
-  return compositionFromDocuments(
+  // Legacy source records remain intact as migration evidence. New writes target only
+  // integrations.connections/capability_preferences and integration_readiness; removal
+  // requires a separate, explicitly approved cleanup after validation.
+  return {
+    ...compositionFromDocuments(
     target,
     ns,
     staged.plan,
     project,
     local,
     "apply confirmed legacy integration migration",
-  );
+    ),
+    pending_manual_classification: staged.pending_manual_classification ?? [],
+  };
 }
 
 function stricterActivation(existing: string | undefined, proposed: "on-demand" | "manual-only"): "on-demand" | "manual-only" | "disabled" {
   if (existing === "disabled") return "disabled";
   if (existing === "manual-only" || proposed === "manual-only") return "manual-only";
   return "on-demand";
+}
+
+export function assertConnectionId(id: string): void {
+  if (!/^[a-z][a-z0-9-]*$/.test(id)) throw new CliError(`Invalid connection id "${id}". Use lowercase letters, digits, and hyphens; start with a letter.`);
+}
+
+function pruneConnectionPreferences(preferences: Record<string, any>, connectionId: string): void {
+  for (const [capability, preference] of Object.entries<any>(preferences)) {
+    if (preference.default_connection === connectionId) delete preference.default_connection;
+    for (const [agent, selected] of Object.entries<any>(preference.agents ?? {})) {
+      if (selected?.connection === connectionId) delete preference.agents[agent];
+    }
+    if (preference.agents && Object.keys(preference.agents).length === 0) delete preference.agents;
+    if (Object.keys(preference).length === 0) delete preferences[capability];
+  }
 }
 
 function preserveStricterPermissions(

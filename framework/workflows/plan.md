@@ -37,6 +37,9 @@ Locked scope (`clarification.md`) · requirements and analysis artifacts.
 
 ## Required context
 
+Use existing normalized artifacts by default. Discover and resolve a capability only when
+the plan requires current external evidence, following `governance/capability-resolution.md`.
+
 Role `solution-architect` · `lifecycle.md` · `templates/plan.md` · applicable
 technology-profile standards (enabled profiles only) · context discovery per
 `governance/context-discovery.md` under the active context strategy

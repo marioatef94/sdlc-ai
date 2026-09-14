@@ -1,3 +1,8 @@
+/**
+ * @deprecated Legacy MCP discovery compatibility surface. Production commands do not
+ * import this module; the canonical forward model is logical connection intent plus
+ * per-agent readiness reported through the agent-owned access mechanism.
+ */
 import type {
   AdapterDescriptor,
   AgentMcpDiscoveryReport,

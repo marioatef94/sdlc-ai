@@ -38,6 +38,9 @@ QA-provided cases when present.
 
 ## Required context
 
+Discover browser, design, cloud, or observability capabilities only when the test scope and
+task signals justify their neutral operations. Resolve per active agent and freeze the result.
+
 Role `test-engineer` · `evidence-policy.md` · `templates/testing.md` · applicable
 profile testing standards · context discovery per `governance/context-discovery.md`
 under the active context strategy (`project.yaml → context.mode`): mandatory set always;

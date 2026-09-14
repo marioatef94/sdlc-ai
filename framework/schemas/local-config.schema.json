@@ -5,7 +5,7 @@
   "description": "Schema for the future generated machine-local, gitignored configuration. Template: .poimen/templates/local-config.yaml. Machine state only — never framework definitions, never credentials, tokens, private keys, passwords, or secret values. connection_reference must be a non-secret name/identifier. Unknown fields are rejected at every level this schema defines. This schema validates SHAPE AND SYNTAX ONLY (layer 2 of {{paths.runtime}}/validation/README.md): key patterns do NOT prove catalog membership — agent and integration keys and model-mapping keys are enforced by cross-document semantic validation ({{paths.runtime}}/validation/catalog-membership.yaml). The framework source ships this schema as a validation contract; the Poimen CLI validates instances (syntax, JSON Schema, and semantic/reference) during config/init. The generated project runtime ships no validator.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "namespace_id", "agents", "integrations", "runtime"],
+  "required": ["schema_version", "namespace_id", "agents", "runtime"],
   "properties": {
     "schema_version": {
       "type": "integer",
@@ -65,6 +65,7 @@
       }
     },
     "mcp_discovery": {
+      "deprecated": true,
       "type": "object",
       "additionalProperties": false,
       "required": ["agents"],
@@ -126,6 +127,7 @@
       }
     },
     "integrations": {
+      "deprecated": true,
       "type": "object",
       "description": "Keys are integration capability ids from .poimen/integrations/catalog.yaml — pattern checks shape only; membership enforced by semantic validation (check: local-integration-membership).",
       "additionalProperties": false,
@@ -187,7 +189,7 @@
     },
     "integration_readiness": {
       "type": "object",
-      "description": "Agent-written, non-secret readiness keyed by stable provider identity.",
+      "description": "Agent-written, non-secret readiness keyed by logical connection id and then AI coding agent.",
       "additionalProperties": false,
       "patternProperties": {
         "^[a-z][a-z0-9-]*$": {

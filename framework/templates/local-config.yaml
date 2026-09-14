@@ -41,33 +41,23 @@ namespace_id: poimen
 #                                    # here, never in committed Poimen files.
 agents: {}
 
-# Legacy MCP discovery representation. Preserved for explicit migration review only;
-# setup, integration list, and integration status never refresh or rely on it.
-mcp_discovery:
-  agents: {}
-  reports: {}
-
-# Per-integration agent-written readiness. Keys are capability ids from
-# .poimen/integrations/catalog.yaml.
+# Legacy `mcp_discovery` and capability-keyed `integrations` blocks are accepted only as
+# explicit migration inputs and receive no new writes.
 #
-#   issue-tracker:
-#     bindings:
+# Canonical per-connection, per-agent readiness. No transport, credentials, raw native
+# configuration, or provider-specific diagnostics are stored here.
+#
+#   corporate-jira:
+#     agents:
 #       claude-code:
-#         provider: atlassian
-#         transport: mcp
-#         connection_reference: atlassian-work  # non-secret reference only
-#         connected: false
-#         authenticated: false
-#         available: false
-#         verification_status: pending # pending | configured | verified | unavailable | unsupported
-#         verified_at: null
-#         verification_source: none
-#         verification_evidence: null
-#         tool_mapping: {}          # neutral operation -> verified native tools
-#         binding_fingerprint: ""   # sha256 over non-secret binding metadata
-integrations: {}
-
-# Agent-written readiness keyed by stable provider identity. Evidence is concise and
+#         status: verified          # pending | configured | verified | unavailable | unsupported
+#         verified_at: 2026-01-01T00:00:00Z
+#         evidence: Agent-native read-work-item check succeeded.
+#       codex:
+#         status: unavailable
+#         verified_at: 2026-01-01T00:00:00Z
+#         evidence: Selected logical connection could not be accessed by Codex.
+# Agent-written readiness keyed by logical connection identity. Evidence is concise and
 # non-secret; raw native output and credentials are prohibited.
 integration_readiness: {}
 

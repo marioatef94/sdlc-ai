@@ -14,9 +14,9 @@ differ in files and invocation syntax but must preserve identical semantics.
 
 ## Native integration verification
 
-## Native MCP discovery
+## Legacy/native mechanism compatibility
 
-Each enabled adapter reports whether it supports reliable, non-mutating MCP discovery. A
+Adapters may document reliable, non-mutating native discovery as an implementation detail. A
 supported descriptor declares the native command or mechanism, a framework-owned parser,
 native-ID and display-name extraction, evidence for every status, management-source
 extraction when exposed, and known limitations. Discovery failures are isolated per agent.
@@ -45,10 +45,10 @@ Copilot, the binding remains `pending`, `unavailable`, or
 `manual-review-required`; it is never marked passed from a prompt answer. Project-scoped
 custom definitions cannot add executable verifiers.
 
-Provider contracts and legacy `supported_bindings` remain available for advanced
-declarative authoring and compatibility. They are not an allowlist for normal discovered
-MCP selection. The trusted catalog may classify a discovered MCP and supply restrictive
-policy defaults; an unknown MCP remains selectable as `unclassified`.
+Provider contracts and legacy `supported_bindings` remain compatibility hints for the
+agent-native layer. Poimen core never selects a transport or tool name. The trusted catalog
+supplies classification and restrictive defaults; an unknown integration may be connected
+after human-confirmed conservative capability mapping.
 
 ## What Every Adapter Descriptor Defines
 
@@ -189,8 +189,8 @@ and stop at each human gate. Materialized guidance is not evidence that the prod
 the handoff, allowed sibling access, or enforced filesystem boundaries.
 ## Agent-native integration ownership
 
-Adapters preserve each product's documented native MCP mechanism and invocation syntax.
+Adapters preserve each product's documented native integration mechanisms and invocation syntax.
 The generated Poimen config workflow consults only the active adapter, requests approval
 before native configuration changes, delegates authentication to native/provider flows,
-and records sanitized local readiness. CLI setup/list/status do not execute adapter MCP
-commands or parse native listings.
+and records sanitized local readiness. CLI setup/list/status do not configure or diagnose
+agent-native connections.

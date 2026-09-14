@@ -146,8 +146,10 @@ public presentation. Human review is required before publication.
 
 ## Public Framework Boundary
 
-Poimen configures and materializes native integrations for supported AI coding agents;
-it never claims to install, download, or authenticate third-party coding-agent software.
+Poimen records capability definitions, logical project connections, preferences,
+governance, readiness summaries, and evidence. AI coding agents own the concrete access
+mechanism. Poimen never installs, configures, downloads, or authenticates an MCP or other
+third-party integration, and never stores credentials.
 Keep that distinction intact in any documentation or CLI-output change.
 
 Public source and documentation must not contain client-specific naming (the project was

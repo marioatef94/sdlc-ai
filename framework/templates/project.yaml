@@ -76,53 +76,31 @@ onboarding:
 #     selected_at: null        # ISO-8601 timestamp
 ai_agents: {}
 
-# Selected agent-reported MCPs. Keys are stable Poimen connection IDs, not provider
-# allowlist entries. Unknown MCPs are valid and receive unclassified, restrictive defaults.
-# Native installation, authentication, transport, credentials, and management stay with
-# the AI coding agent.
+# Logical project connections. A connection instance is not a provider definition and
+# multiple connections may use the same provider. Poimen records intent and governance;
+# the active AI coding agent owns the technical access mechanism and credentials.
 integrations:
   connections: {}
+  capability_preferences: {}
 
-# Integration capability policy — the ONE authoritative tracked integration
-# configuration model (see {{paths.runtime}}/onboarding/verification.md). Keys MUST be
-# capability ids from .poimen/integrations/catalog.yaml (membership enforced by
-# semantic validation: {{paths.runtime}}/validation/catalog-membership.yaml).
+# Canonical connection entries include provider, display_name, enabled, capabilities,
+# allowed_agents, operation permissions, and optional fallback/source rules. Capability
+# preferences may define a project default and per-agent connection overrides. Example:
 #
-# Tracked fields per capability entry (configured/enabled/activation/project_requirement
-# are mandatory for every entry):
-#   configured  → tracked configuration exists for the capability
-#   enabled     → project policy permits its use
-#   activation  → on-demand | manual-only | disabled
-#   project_requirement → required | optional project policy; task readiness is separate
-#   providers   → selected provider ids from the catalog
-#   allowed_agents → enabled agent ids permitted to use the capability
-#   permissions → project policy per supported operation
-#     (allowed | approval-required | prohibited; may be stricter than the
-#      defaults in {{paths.runtime}}/onboarding/verification.md, never looser)
-#
-# A configured capability is not necessarily enabled; an enabled capability is
-# not necessarily connected; a connected one is not necessarily verified.
-# Runtime states (connected/authenticated/available/verified/invoked) are
-# machine-local ({{paths.local}}/config.yaml), never tracked here.
-# Required/Recommended/Optional/Not needed/Unavailable is task runtime state, never permanent project
-# configuration. Referencing a kebab-case key in prose uses bracket notation,
-# e.g. capabilities["issue-tracker"].permissions.
-#
-#   issue-tracker:
-#     configured: false
-#     enabled: false
-#     activation: disabled
-#     project_requirement: optional
-#     providers: [atlassian]
+# connections:
+#   corporate-jira:
+#     provider: atlassian
+#     display_name: Corporate Jira
+#     enabled: true
+#     capabilities: [issue-tracker]
 #     allowed_agents: [claude-code, codex]
-#     permissions:
-#       reads: allowed
-#       writes: approval-required
-#       transition-work-item: prohibited
-#     fallback:
-#       type: pasted-content
-#       description: Use ticket content supplied directly by a human.
-capabilities: {}
+#     permissions: { read-work-item: allowed, update-work-item: prohibited }
+# capability_preferences:
+#   issue-tracker:
+#     default_connection: corporate-jira
+#
+# Legacy top-level `capabilities` blocks remain compatibility-readable but receive no new
+# writes. Readiness is local and per connection/agent; task use is phase-frozen evidence.
 
 profiles:
   # Technology-profile ids from {{paths.runtime}}/profiles/catalog.yaml. Init may

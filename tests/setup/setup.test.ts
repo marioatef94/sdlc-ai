@@ -54,6 +54,18 @@ function services(detectRuntime: SetupServices["detectRuntime"]): SetupServices 
 }
 
 describe("poimen setup", () => {
+  it("filters the Other integration sentinel without aborting setup or writing a connection", async () => {
+    const root = repo(); const t = makeDeps();
+    const integrationPrompts: any = {
+      configureNow: async () => true,
+      catalogSelection: async () => ["__other__"],
+    };
+    expect(await runSetupCommand(root, { dryRun: false }, t.deps, prompts(), undefined, undefined, registrationPrompts(), integrationPrompts)).toBe(0);
+    const project = parseYaml(fs.readFileSync(path.join(root, ".poimen-project", "project.yaml"), "utf8"));
+    expect(project.integrations.connections).toEqual({});
+    expect(t.output.join("\n")).toMatch(/classif/i);
+  });
+
   it("stops with zero writes when no supported agent is detected", async () => {
     const root = repo(); const before = snapshot(root); const t = baseMakeDeps();
     let prompted = false;

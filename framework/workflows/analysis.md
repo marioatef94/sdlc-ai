@@ -37,6 +37,10 @@ human-approved or eligible `not-required` in auto mode. Works only on the curren
 
 ## Required context
 
+Derive external capability requests from requirements and analysis signals under
+`governance/capability-resolution.md`; reuse normalized requirements evidence and fetch
+again only for freshness, clarification, or missing exact evidence.
+
 Role `repo-analyst` · `lifecycle.md` · `templates/analysis.md` · context
 discovery per `governance/context-discovery.md` under the active context strategy
 (`project.yaml → context.mode`): mandatory set always; knowledge candidates via the

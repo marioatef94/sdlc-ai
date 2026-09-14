@@ -355,7 +355,7 @@ effective_guardrails:
   selected_categories: []          # references only (see guardrails/selection.md);
   catalog_hash: ""                 # bodies are never copied into transitions
 required_context: []
-required_integrations: []          # capability names from project.yaml
+capability_requests: []            # neutral capability/operation contracts; never provider or transport names
 required_subagents: []
 human_approval_required: true | false
 execution:

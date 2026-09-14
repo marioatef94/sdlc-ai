@@ -8,6 +8,11 @@ load: skill
 
 # {{namespace.display_name}} Context Discovery
 
+External context follows `capability-resolution.md`: discover relevant neutral capability
+requests before resolving a logical connection. Never load an integration merely because
+it is configured, and generally reuse normalized phase artifacts instead of refetching the
+same source without a freshness, clarification, or missing-evidence reason.
+
 Poimen resolves project knowledge through a deterministic runtime preflight before a
 delivery phase performs semantic work:
 

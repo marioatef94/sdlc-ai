@@ -67,6 +67,23 @@ function base() {
 }
 
 describe("integration configuration integrity", () => {
+  it("creates two independent logical connections for one provider without implicit preferences", async () => {
+    const root = await configured(["claude-code"]);
+    const result = composeProviderIntentSelection(
+      loadFramework(), { root }, buildNamespaceContext("poimen"), base(),
+      [
+        { provider: "atlassian", connectionId: "corporate-jira", displayName: "Corporate Jira" },
+        { provider: "atlassian", connectionId: "client-jira", displayName: "Client Jira" },
+      ],
+      ["claude-code"],
+    );
+    expect(result.project.integrations.connections["corporate-jira"].provider).toBe("atlassian");
+    expect(result.project.integrations.connections["client-jira"].provider).toBe("atlassian");
+    expect(result.local.integration_readiness["corporate-jira"]).toBeDefined();
+    expect(result.local.integration_readiness["client-jira"]).toBeDefined();
+    expect(result.project.integrations.capability_preferences).toEqual({});
+  });
+
   it("loads safe defaults and creates independent pending bindings", async () => {
     const root = await configured(["claude-code", "codex"]);
     const result = composeIntegrationConfiguration(
@@ -103,11 +120,13 @@ describe("integration configuration integrity", () => {
     const projectFile = path.join(root, ".poimen-project", "project.yaml");
     const localFile = path.join(root, ".poimen-local", "config.yaml");
     const project = parseYaml(fs.readFileSync(projectFile, "utf8"));
+    project.capabilities ??= {};
     project.capabilities["source-control"] = {
       configured: true, enabled: true, activation: "on-demand", required: false,
       provider: "github", agents: ["claude-code"], permissions: { "read-repository": "allowed" },
     };
     const local = parseYaml(fs.readFileSync(localFile, "utf8"));
+    local.integrations ??= {};
     local.integrations["source-control"] = {
       connected: true, authenticated: true, available: true, verified: true,
       verified_at: "2026-07-20T00:00:00Z", connection_reference: "github-work",
@@ -129,6 +148,7 @@ describe("integration configuration integrity", () => {
     const root = await configured(["claude-code", "codex"]);
     const localFile = path.join(root, ".poimen-local", "config.yaml");
     const local = parseYaml(fs.readFileSync(localFile, "utf8"));
+    local.integrations ??= {};
     local.integrations["source-control"] = {
       connected: true, authenticated: true, available: true, verified: false,
       verified_at: null, connection_reference: "github-work",
@@ -319,11 +339,13 @@ describe("integration configuration integrity", () => {
       .toContain("Refresh adapter-driven MCP discovery");
   });
 
-  it("persists unknown discovered MCPs by connection ID with restrictive project policy", async () => {
+  it("persists a human-classified discovered connection without new legacy discovery writes", async () => {
     const root = await configured(["codex"]);
     const unknown = {
       connection_id: "internal-documentation",
+      provider: "notion",
       display_name: "Internal Documentation",
+      capabilities: ["documentation-knowledge"],
       agents: ["codex"],
       native_connections: [{
         agent_id: "codex",
@@ -336,8 +358,8 @@ describe("integration configuration integrity", () => {
         evidence: "Codex MCP list reported an explicit available status.",
         logical_connection_id: "internal-documentation",
       }],
-      classification: "unclassified",
-      classification_source: "none" as const,
+      classification: "documentation-knowledge",
+      classification_source: "manual" as const,
       activation: "manual-only" as const,
       permissions: {
         "read-external": "approval-required" as const,
@@ -348,14 +370,18 @@ describe("integration configuration integrity", () => {
       { root }, buildNamespaceContext("poimen"), base(), [unknown], ["internal-documentation"],
     );
     expect(result.project.integrations.connections["internal-documentation"]).toMatchObject({
-      classification: "unclassified",
+      provider: "notion",
+      capabilities: ["documentation-knowledge"],
+      classification: "documentation-knowledge",
+      classification_source: "manual",
       activation: "manual-only",
       permissions: { "read-external": "approval-required", "write-external": "prohibited" },
     });
-    expect(result.local.mcp_discovery.agents.codex["internal-documentation"]).toMatchObject({
-      native_id: "internal-documentation",
-      status: "available",
+    expect(result.local.integration_readiness["internal-documentation"].agents.codex).toMatchObject({
+      status: "configured",
+      verified_at: null,
     });
+    expect(result.local.mcp_discovery).toBeUndefined();
     expect(yaml(result.project) + yaml(result.local)).not.toMatch(/token:|password:|client_secret:|private_key:/i);
   });
 
@@ -394,9 +420,37 @@ describe("integration configuration integrity", () => {
     const migrated = composeLegacyIntegrationMigration(
       { root }, buildNamespaceContext("poimen"), legacy.plan, preview.connections,
     );
-    expect(migrated.project.capabilities).toEqual({});
-    expect(migrated.local.integrations).toEqual({});
+    expect(migrated.project.capabilities["source-control"]).toBeDefined();
+    expect(migrated.local.integrations["source-control"]).toBeDefined();
     expect(migrated.project.integrations.connections["github-work"].permissions.push).toBe("prohibited");
+    expect(migrated.project.integrations.connections["github-work"].provider).toBe("github");
+    expect(migrated.project.integrations.connections["github-work"].capabilities).toContain("source-control");
+    expect(migrated.local.mcp_discovery).toBe(legacy.local.mcp_discovery);
+  });
+
+  it("partially migrates classified legacy entries and reports unclassified entries as pending", async () => {
+    const root = await configured(["claude-code"]);
+    const legacy = composeIntegrationConfiguration(
+      loadFramework(), { root }, buildNamespaceContext("poimen"), base(),
+      [input()], "2026-07-26T00:00:00Z",
+    );
+    legacy.project.capabilities["internal-search"] = {
+      configured: true, enabled: true, activation: "manual-only", required: false,
+      providers: [], allowed_agents: ["claude-code"],
+      permissions: { "read-external": "approval-required", "write-external": "prohibited" },
+    };
+    const projectEntry = legacy.plan.entries.find((entry) => entry.path.endsWith("project.yaml"));
+    projectEntry!.desiredContent = (await import("../../src/config/project-config.js")).serializeProjectConfig(legacy.project);
+    const preview = previewLegacyIntegrationMigration(loadFramework(), legacy.project, legacy.local);
+    expect(preview.pending_manual_classification).toContain("internal-search");
+    const migrated = composeLegacyIntegrationMigration(
+      { root }, buildNamespaceContext("poimen"), legacy.plan, preview.connections,
+    );
+    expect(migrated.project.integrations.connections["github-work"]).toBeDefined();
+    expect(migrated.project.integrations.connections["internal-search"]).toBeUndefined();
+    expect(migrated.pending_manual_classification).toContain("internal-search");
+    expect(migrated.project.capabilities["internal-search"]).toBeDefined();
+    expect(migrated.local.integrations["source-control"]).toBeDefined();
   });
 
   it("explicitly migrates legacy discovery to conservative readiness without discarding it", async () => {

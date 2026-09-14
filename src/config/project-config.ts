@@ -29,9 +29,8 @@ export function buildProjectConfig(ctx: FrameworkContext, ns: NamespaceContext, 
       knowledge_status: "absent",
     },
     ai_agents: Object.fromEntries(agentIds.map((agentId) => [agentId, { enabled: true, selected_at: now }])),
-    integrations: { connections: {} },
+    integrations: { connections: {}, capability_preferences: {} },
     source_control: { default_base_branch: "master" },
-    capabilities: {}, // no integration enabled by default
     profiles: { enabled: [] }, // no profile enabled by default
     context: { mode: "knowledge-aware" }, // default context strategy; human-owned once set
     goal: {
@@ -64,7 +63,23 @@ export function reconcileProjectConfig(existing: Record<string, Json>, ctx: Fram
       agents[agentId] = { enabled: true, selected_at: (agent.selected_at as string | null) ?? now };
     }
   }
-  return merged;
+  return backfillLegacyIntegrationConnections(merged, ctx);
+}
+
+/**
+ * Faithfully upgrades the pre-D-068 provider-keyed connection shape on read.
+ * Existing explicit identities/classification/evidence are never replaced or promoted.
+ */
+export function backfillLegacyIntegrationConnections(existing: Record<string, Json>, ctx: FrameworkContext): Record<string, Json> {
+  const normalized = structuredClone(existing) as any;
+  for (const [connectionId, connection] of Object.entries<any>(normalized.integrations?.connections ?? {})) {
+    connection.provider ??= connectionId;
+    if (connection.capabilities === undefined) {
+      const provider = ctx.integrationProviders[connection.provider];
+      connection.capabilities = provider ? [...provider.capabilities] : [];
+    }
+  }
+  return normalized;
 }
 
 export function serializeProjectConfig(doc: Record<string, Json>): string {

@@ -9,20 +9,23 @@ import { compatibleTransports } from "../integrations/configuration.js";
 
 export function validateProjectMembership(ctx: FrameworkContext, project: any): void {
   const problems: string[] = [];
-  for (const [providerId, connection] of Object.entries<any>(project.integrations?.connections ?? {})) {
+  for (const [connectionId, connection] of Object.entries<any>(project.integrations?.connections ?? {})) {
+    const providerId = connection.provider;
     const provider = ctx.integrationProviders[providerId];
     if (!provider) {
-      problems.push(`project-integration-provider-membership: unknown provider "${providerId}"`);
-      continue;
-    }
-    for (const capability of connection.capabilities ?? []) {
-      if (!provider.capabilities.includes(capability)) {
-        problems.push(`project-integration-capability-membership: provider "${providerId}" does not advertise "${capability}"`);
+      if ((connection.capabilities ?? []).length !== 0 || connection.classification_source === "poimen-catalog") {
+        problems.push(`project-integration-provider-membership: connection "${connectionId}" names unknown provider "${providerId}"`);
+      }
+    } else {
+      for (const capability of connection.capabilities ?? []) {
+        if (!provider.capabilities.includes(capability)) {
+          problems.push(`project-integration-capability-membership: provider "${providerId}" does not advertise "${capability}"`);
+        }
       }
     }
     for (const agent of connection.allowed_agents ?? []) {
       if (!project.ai_agents?.[agent]?.enabled) {
-        problems.push(`project-integration-agent-membership: agent "${agent}" is not enabled for provider "${providerId}"`);
+        problems.push(`project-integration-agent-membership: agent "${agent}" is not enabled for connection "${connectionId}"`);
       }
     }
   }

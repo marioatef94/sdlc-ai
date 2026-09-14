@@ -1,16 +1,16 @@
-# Poimen integration catalog — the available reusable integration capability
-# and provider definitions. A catalog entry means a framework definition
+# Built-in Integration Definitions — reusable capability and provider metadata.
+# A catalog entry means a trusted classification/default-policy enhancement
 # exists; it never implies the capability is enabled, connected,
 # authenticated, available, or verified in any repo — the future
 # configuration workflow records enablement (project.yaml) and machine state
 # lives in .poimen-local/config.yaml (see .poimen/onboarding/verification.md).
 # The catalog is a trusted classification/default-policy enhancement layer, not an
-# allowlist for agent-reported MCP selection. Unknown MCPs remain selectable with
-# unclassified restrictive defaults.
+# allowlist. Unknown integrations remain usable after conservative human-confirmed
+# capability classification.
 #
 # No credentials and no machine-local connection state, ever (PG-007).
-# Transports name HOW a provider may be reached; the project/agent
-# configuration selects one — the catalog never records which is connected.
+# Compatibility hints may describe mechanisms an agent could support, but Poimen lifecycle
+# and project configuration never select, install, or configure a transport.
 
 catalog_version: 1
 
@@ -21,6 +21,7 @@ capabilities:
     purpose: Read and manage project work items and linked documentation.
     capabilities: [work-items, project-planning, linked-documents]
     status: draft
+    phase_affinity: { requirements: high, clarification: contextual }
     capability_contract: .poimen/integrations/issue-tracker/capability.md
     default_permissions:
       read-work-item: allowed
@@ -86,6 +87,7 @@ capabilities:
     purpose: Read repositories, pull requests, checks, and governed collaboration metadata.
     capabilities: [repositories, pull-requests, checks]
     status: draft
+    phase_affinity: { requirements: contextual, review: contextual }
     capability_contract: .poimen/integrations/source-control/capability.md
     default_permissions:
       read-repository: allowed
@@ -136,6 +138,7 @@ capabilities:
     purpose: Read governed cloud evidence without deployment or secret access.
     capabilities: [cloud-evidence, infrastructure]
     status: draft
+    phase_affinity: { analysis: contextual, testing: contextual }
     capability_contract: .poimen/integrations/cloud/capability.md
     default_permissions:
       read-evidence: allowed
@@ -164,6 +167,7 @@ capabilities:
     purpose: Read design context and perform explicitly approved design updates.
     capabilities: [design-context, design-assets]
     status: draft
+    phase_affinity: { requirements: contextual, analysis: contextual, implementation: contextual, testing: contextual }
     capability_contract: .poimen/integrations/design/capability.md
     default_permissions:
       read-design: allowed
@@ -236,6 +240,7 @@ capabilities:
     purpose: Read logs, metrics, traces, and incidents without mutating monitored systems.
     capabilities: [logs, metrics, traces, incidents]
     status: draft
+    phase_affinity: { analysis: contextual, testing: contextual, review: contextual }
     capability_contract: .poimen/integrations/observability/capability.md
     default_permissions:
       read-logs: allowed
@@ -283,6 +288,7 @@ capabilities:
     purpose: Read and search externally hosted documentation and knowledge bases.
     capabilities: [documentation-read, documentation-search]
     status: draft
+    phase_affinity: { requirements: contextual, analysis: contextual, clarification: contextual, plan: contextual }
     capability_contract: .poimen/integrations/documentation-knowledge/capability.md
     default_permissions:
       read-documentation: allowed
@@ -349,6 +355,7 @@ capabilities:
     purpose: Inspect pages and run governed browser tests.
     capabilities: [browser, testing, page-inspection]
     status: draft
+    phase_affinity: { testing: high }
     capability_contract: .poimen/integrations/browser-testing/capability.md
     default_permissions:
       read-page: allowed

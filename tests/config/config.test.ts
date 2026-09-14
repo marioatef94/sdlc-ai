@@ -377,7 +377,8 @@ describe("poimen config", () => {
     const r = repo();
     await applyConfig(r);
     const proj = parseYaml(fs.readFileSync(path.join(r, ".poimen-project/project.yaml"), "utf8"));
-    expect(proj.capabilities).toEqual({});
+    expect(proj.integrations).toEqual({ connections: {}, capability_preferences: {} });
+    expect(proj.capabilities).toBeUndefined();
     expect(proj.profiles.enabled).toEqual([]);
     expect(proj.onboarding.status).toBe("configured");
     expect(proj.onboarding.configured_at).toBe("2026-07-09T12:00:00Z");

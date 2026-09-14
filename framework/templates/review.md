@@ -23,6 +23,20 @@ cross-repo contracts · knowledge reconciliation · silent scope expansion.
 
 ## Verdict (M)
 
+## External Context Used (M)
+
+<!-- Group only manifest capability_context.usage entries by phase and capability. Show the
+     logical connection display name. Configured, discovered, or resolved-only integrations
+     are not "used". Optional detail: agent, connection id, provider, evidence reference. -->
+
+- Requirements:
+- Analysis:
+- Clarification:
+- Plan:
+- Implementation:
+- Testing:
+- AI Review:
+
 ```
 STATUS: PASS | WARN | BLOCKED
 SUMMARY: …

@@ -2352,3 +2352,55 @@ and the docs snapshot can drift if impact declarations are inaccurate. In return
 product package and CI no longer carry website concerns, documentation presentation can
 evolve independently, hosting remains replaceable, and publication authority stays an
 explicit human-controlled boundary.
+
+## D-068 — Capability-driven lifecycle integration resolution
+
+```yaml
+id: D-068
+category: integrations
+type: architectural
+status: approved
+date: 2026-09-01
+refines: [D-021, D-028, D-040]
+implementation_status: implemented locally; native agent runtime unverified
+```
+
+Poimen lifecycle workflows are capability-aware and transport-agnostic. Phases discover
+neutral capability/operation requests from phase responsibility plus task signals, artifacts,
+approved plans, and risk/context. Configured logical connections advertise capabilities;
+resolution selects one using explicit source, task override, per-agent/project preferences,
+eligibility/readiness, ambiguity handling, and fallback. The active AI coding agent owns the
+concrete access mechanism, including MCP, native integrations, CLI, API, plugins, or local
+tools. Poimen owns no installation, authentication, credentials, transport configuration, or
+provider-specific diagnostics.
+
+Provider definitions and logical connection instances are distinct, including multiple
+connections for one provider or capability. Availability is per connection and per AI coding
+agent. Configured, discovered, resolved, and actually used states remain distinct; usage
+requires execution evidence. Resolution is frozen for each lifecycle phase execution, and
+provider replacement preserves historical task evidence.
+
+This refines D-021: `poimen setup` may optionally collect external capability intent,
+logical connections, allowed agents, preferences, and governance. Setup still does not
+install integrations, authenticate, configure native transports, collect secrets, initialize
+knowledge, or start lifecycle phases. It refines D-028 without reversing agent-native
+ownership, and supersedes D-040 only where D-040 made Poimen core responsible for transport,
+tool mapping, connection references, or binding fingerprints.
+
+Built-in Integration Definitions are trusted classification/default-policy enhancements,
+not an MCP catalog or allowlist. Unknown integrations may be connected with conservative,
+human-confirmed capability classification without requiring reusable provider authoring.
+Legacy capability-keyed, provider-keyed, binding, and MCP-discovery records remain explicit
+migration inputs; new writes use the canonical connection/preference/readiness/task-context
+model and never silently delete historical source evidence.
+
+### D-068 implementation-status note — 2026-09-01 remediation
+
+This append-only note does not change D-068's approved architecture. Its implementation
+status is: contracts approved; canonical connection write paths, readiness vocabulary,
+resolver library, and manifest semantic validation implemented locally; native agent runtime
+unverified. `src/integrations/capability-resolution.ts` is a reference library and has no
+product-source caller, so lifecycle execution remains contract-driven rather than centrally
+runtime-enforced. The non-destructive legacy capability/binding migration composers remain
+specified and tested but are not exposed through the CLI; documentation marks that journey
+and provider replacement/custom project classification as planned.

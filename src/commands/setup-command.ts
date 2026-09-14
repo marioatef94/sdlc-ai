@@ -57,10 +57,12 @@ import {
 import { renderRepoTable } from "../ui/views/repos.js";
 import {
   interactiveIntegrationPrompts,
+  OTHER_CHOICE_VALUE,
   type IntegrationPrompts,
 } from "../ui/integration-prompts.js";
 import {
   composeProviderIntentSelection,
+  type ProviderIntentInput,
 } from "../integrations/configuration.js";
 import { withProjectIntegrationCatalog } from "../integrations/project-catalog.js";
 import { resolvePoimenReadiness } from "../readiness/resolver.js";
@@ -361,13 +363,28 @@ async function runSetupWizard(
   } else {
     deps.out("Integrations skipped. Configure later:  poimen integration add");
   }
+  const requestedCustom = selectedProviderIds.includes(OTHER_CHOICE_VALUE);
+  selectedProviderIds = selectedProviderIds.filter((id) => id !== OTHER_CHOICE_VALUE);
+  if (requestedCustom) {
+    deps.out("Not listed: custom integration classification is planned; no catalog definition or connection was written.");
+  }
+  const providerInputs: ProviderIntentInput[] = [];
+  for (const providerId of selectedProviderIds) {
+    const provider = ctx.integrationProviders[providerId];
+    if (!provider) throw new CliError(`Unknown integration provider "${providerId}".`);
+    const existingForProvider = Object.entries<any>(base.project.integrations?.connections ?? {}).filter(([, value]) => value.provider === providerId);
+    const defaultId = existingForProvider.length === 0 ? providerId : `${providerId}-${existingForProvider.length + 1}`;
+    const connectionId = integrationPrompts.connectionId ? (await integrationPrompts.connectionId(defaultId)).trim() : defaultId;
+    const displayName = integrationPrompts.displayName ? (await integrationPrompts.displayName(provider.display_name)).trim() : provider.display_name;
+    providerInputs.push({ provider: providerId, connectionId, displayName });
+  }
 
   const composition = progress.run(
     "Preparing and validating consolidated setup plan",
     () => {
       const repos = composeRepoRegistrations(prepared.target, prepared.ns, prepared.plan, registrationInputs);
       const integrations = composeProviderIntentSelection(
-        ctx, prepared.target, prepared.ns, repos.plan, selectedProviderIds, selectedAgents,
+        ctx, prepared.target, prepared.ns, repos.plan, providerInputs, selectedAgents,
       );
       prepared.plan = integrations.plan;
       services.validateConfiguration(prepared);

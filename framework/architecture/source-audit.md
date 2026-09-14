@@ -1579,3 +1579,182 @@ executed code.
   verify deployment, then add the verified URL to README and GitHub About.
 - No commit, push, merge, npm publish, release, deployment, remote creation, or credential
   write was performed.
+
+---
+
+## Audit 2026-09-01 - capability-driven lifecycle integration resolution (D-068)
+
+### Current state and conflicts found
+
+- The framework-source checkout began clean on `dev`; it has no generated
+  `.poimen-project/project.yaml`, matching the prior audit. Repository contracts and
+  executable sources were inspected instead.
+- The built-in catalog was already capability-oriented and agent-native ownership was
+  established by D-028, but normal connection writes used provider IDs as connection IDs.
+  The active worker resolver still depended on the separate capability-keyed
+  `project.capabilities` / `local.integrations.bindings` model, transport, native tool
+  mappings, and fingerprints. `mcp_discovery` and MCP-centric prompts remained prominent.
+- D-021's prohibition on Setup integration configuration conflicted with the human's new
+  intent-only Setup requirement; D-068 refines it. D-040's Poimen-owned transport/tool
+  binding conflicted with agent-owned access selection; D-068 supersedes only that portion.
+  D-028's agent-native ownership remains authoritative and is strengthened.
+
+### Implemented and superseded
+
+- Added one neutral capability discovery/resolution engine with task-signal discovery,
+  deterministic precedence, multiple logical connections per provider/capability,
+  project/per-agent preferences, per-agent readiness, explicit ambiguity/fallback,
+  phase-frozen resolution, and evidence-required usage.
+- Canonical new project writes use `integrations.connections` with explicit `provider` plus
+  `integrations.capability_preferences`. Canonical local writes use connection-keyed
+  `integration_readiness`; empty `mcp_discovery` and capability-keyed `integrations` blocks
+  are no longer generated. Task templates use `capability_context` requests, resolution,
+  and usage. Legacy task `capabilities` remains schema-readable.
+- Provider-keyed selection is retained as a compatibility wrapper for existing CLI inputs,
+  but its output is canonical and records provider separately. Disable/remove change only
+  Poimen intent/readiness and never native configuration.
+- Legacy capability, local binding, and MCP-discovery records remain compatibility-readable
+  and are preserved as migration evidence. Confirmed migration no longer erases its source
+  blocks. Ambiguous identity/classification and uncertain readiness remain manual/pending;
+  no inferred state becomes verified.
+- Updated setup/config UI language, lifecycle/context/worker/adapter contracts, schemas,
+  templates, guardrails, migration guidance, README/contributor boundary, all delivery-phase
+  workflows, Human Review external-context presentation, built-in catalog terminology and
+  affinities, D-068, and related architecture documentation.
+- Old MCP discovery/parser code, adapter-native MCP compatibility metadata, capability-keyed
+  resolver code, and binding schemas remain only because existing projects and historical
+  worker envelopes still require read/migration compatibility. They are not the canonical
+  lifecycle contract and receive no default new config writes.
+
+### Validation evidence
+
+| Check | Result | Evidence |
+|---|---|---|
+| Initial `npm test` | EXECUTED-FAIL | The intentional schema/write transition exposed legacy fixture assumptions, generated-validator staleness, and local-config reconciliation that recreated obsolete empty blocks. These were corrected before final validation. |
+| Focused capability-resolution tests | EXECUTED-PASS | 20/20 tests passed for discovery, precedence, ambiguity, multi-provider/multi-agent behavior, fallback, frozen resolution, and usage evidence. |
+| Focused config/schema/integration tests | EXECUTED-PASS | Canonical writes, legacy compatibility, template validation, migration preservation, and idempotency passed after correction. |
+| Final `npm test` | EXECUTED-PASS | 667/667 tests passed across 102 suites. |
+| `npm run test:package` | EXECUTED-PASS | Packed tarball installed cache-first; runtime dependencies resolved; workspace-member validation and isolated dry-run passed. |
+| Post-change guardrail catalog tests | EXECUTED-PASS | 10/10 tests passed after capability/operation/connection policy wording changed. |
+| `git diff --check` | EXECUTED-PASS | No whitespace errors; Git reported only line-ending conversion warnings. |
+
+### Limits and remaining risks
+
+- No real external provider account, MCP, CLI, API, plugin, OAuth flow, or credential was
+  invoked. Native-agent capability access, readiness reporting, scoped isolation, and
+  provider replacement behavior remain unverified at product runtime.
+- Legacy MCP discovery and capability-binding implementation remains as compatibility code;
+  a later cleanup requires migration adoption evidence and separate human approval.
+- The canonical resolver is an executable library and generated governance contract; Poimen
+  still has no central lifecycle orchestration runtime, so native workflow compliance remains
+  contract-driven rather than universally platform-enforced.
+- Documentation impact is **YES**. D-067 places the public site in the separate
+  `poimen-docs` repository; that sibling was not read, scanned, or modified. Its capability,
+  integration, configuration, migration, lifecycle, and troubleshooting pages require a
+  separately reviewed update.
+- No commit, push, merge, publication, deployment, native integration mutation, or secret
+  write was performed.
+
+---
+
+## Audit 2026-09-01 — D-068 remediation after independent review
+
+### Corrections to the earlier 2026-09-01 audit
+
+- The earlier statement that canonical writes had explicit provider identity overstated the
+  reachable behavior: both Setup and focused add keyed the connection by provider and copied
+  that key into `provider`, so a second same-provider connection could not be created. The
+  remediated write paths collect/accept a distinct connection ID and display name, preserve
+  the real catalog provider, reject invalid/duplicate IDs before writes, and have executed
+  two-Atlassian write-path coverage.
+- The earlier statement that `mcp_discovery` received no new writes was false for
+  `composeDiscoveredMcpSelection`. That composer now writes only canonical connection intent
+  and conservative `integration_readiness`; legacy source blocks are preserved, not extended.
+- The earlier 20/20 resolver evidence used hand-built fixtures. It did not exercise a user
+  write path, and therefore did not prove multi-connection creation. The remediation adds
+  focused Setup/resource/composer coverage rather than reusing that claim.
+- `src/integrations/capability-resolution.ts` has no product-source import. It is a tested
+  reference library for the approved workflow contracts; lifecycle enforcement is
+  contract-driven only. The task-manifest validator now independently enforces evidence usage
+  against the frozen resolution.
+- `previewLegacyIntegrationMigration` and `composeLegacyIntegrationMigration` still have no
+  CLI caller. They are non-destructive tested composers, not an available migration journey;
+  onboarding documentation now says so plainly.
+
+### Remediation implemented
+
+- Named ineligible candidates are terminal at every configured precedence and report the
+  requested connection plus disabled, agent restriction, readiness, unsupported readiness,
+  or capability-advertisement reason. Operation permissions and activation now participate in
+  eligibility; manual-only connections require explicit source/task override; approval-required
+  operations are surfaced on resolved results; disabled governance cannot supply fallback.
+- Discovery separates work-item keys from URL matching, bounds configurable patterns, caches
+  anchored source rules, consumes catalog phase affinity with task/artifact/plan/risk signals,
+  and covers cloud, observability, documentation, source control, design, and browser signals
+  without a testing-only phase map. The verification table is explicitly illustrative.
+- Connection add no longer creates capability preferences. Removal prunes default and per-agent
+  references while disable preserves them. Setup filters the `Other` sentinel and writes no
+  custom connection. Project-only custom classification, preference editing, provider
+  replacement, and the full legacy capability migration CLI are explicitly marked planned.
+- `configured` remains distinct from `verified` across type, schema, template, and governance
+  vocabulary. Project connection schema now requires provider, capabilities, activation, and
+  classification source. Source-rule patterns are schema-bounded.
+- New manifests carry `capability_context`; it remains schema-optional only for pre-D-068
+  compatibility. When usage exists, semantic validation requires a non-empty agent/frozen time,
+  a resolution key for the capability, and an exact connection match. Frozen contexts and
+  post-usage contexts are recursively immutable.
+
+### Residual MCP surface classification
+
+- `src/integrations/discovery.ts`: legacy, test-only import; retained for bounded read
+  compatibility.
+- `composeMcpProjectAction` / `composeMcpPolicyEdit`: legacy duplicate composers, test-only;
+  retained and marked deprecated. Canonical mutations use provider-intent actions.
+- Adapter `mcp_discovery` blocks: marked legacy read-only compatibility metadata. They may
+  describe an agent-specific mechanism but are not the forward integration model.
+- CLI configuration handoff now says agent-owned native access mechanism, not Poimen-owned MCP.
+  Legacy schema shapes remain readable and are not removed without migration-adoption evidence
+  and separate human approval.
+
+### Executed evidence
+
+| Check | Result | Evidence |
+|---|---|---|
+| Resolver regressions before fixes | EXECUTED-FAIL | 17/35 tests failed across catalog-affinity discovery, false-positive keys, ineligible named precedence, permissions/activation, fallback isolation, and deep freeze. |
+| Manifest semantic regression before fix | EXECUTED-FAIL | The invalid empty-resolution/mismatched-connection/empty-agent cases validated before the semantic check. |
+| Focused configuration/resource/validation suites after fixes | EXECUTED-PASS | 56/56 tests passed across 10 suites. |
+| Final `npm test` | EXECUTED-PASS | 688/688 tests passed across 103 suites; pretest TypeScript build passed. |
+| `npm run test:package` | EXECUTED-PASS | Packed tarball installed cache-first; runtime dependencies resolved; workspace-member validation and isolated dry-run passed. |
+| `git diff --check` | EXECUTED-PASS | No whitespace errors; Git emitted line-ending conversion warnings only. |
+| Native Claude/Codex/provider access | NOT VERIFIABLE LOCALLY | No native agent runtime, Figma, Jira, AWS, OAuth, credential, or external-provider behavior was executed. |
+
+No commit, push, merge, publish, deployment, credential write, native agent configuration
+mutation, or sibling-repository access was performed.
+
+### Second-pass compatibility corrections
+
+- Read-time reconciliation now backfills pre-D-068 provider-keyed connections with the
+  connection key as `provider` and catalog capabilities when the provider is known. Unknown
+  providers retain an empty capability set and surface pending human classification; explicit
+  provider values and classification evidence are not replaced or invented. The normalization
+  is idempotent and is applied before validation and resource mutations persist the document.
+- Work-item discovery excludes uppercase and lowercase technical identifiers such as UTF-8,
+  SHA-256, ISO-8601, RFC-7231, AES-256, and HTTP-2 while retaining genuine keys such as
+  IGNITE-123. Inferred source-control text obeys catalog phase affinity. An explicit recognized
+  source URL or key is direct source evidence and therefore overrides phase affinity.
+- Legacy migration is partial: classified entries compose canonical connection/readiness state,
+  unclassified entries are returned as pending manual classification, and the legacy blocks are
+  preserved. The legacy discovery module deprecation notice is now a module-header JSDoc.
+
+#### Second-pass executed evidence
+
+| Check | Result | Evidence |
+|---|---|---|
+| Focused regressions before fixes | EXECUTED-FAIL | Capability discovery produced 7 expected failures (six uppercase technical-token false positives and one missing source-control signal); resource/configuration coverage also failed on the absent legacy backfill export and an unclassified migration entry that aborted composition. |
+| Focused regressions after fixes | EXECUTED-PASS | 76/76 tests passed across the capability discovery/resolution/evidence, resource-management, and integration-configuration suites. |
+| Final `npm test` | EXECUTED-PASS | 700/700 tests passed across 103 suites; the pretest TypeScript build passed. |
+| `npm run test:package` | EXECUTED-PASS | Packed tarball installed cache-first; runtime dependencies resolved; workspace-member validation and isolated dry-run passed. |
+| Native Claude/Codex/provider access | NOT VERIFIABLE LOCALLY | No native agent runtime, provider account, OAuth flow, credential, or external integration was invoked. |
+
+The second pass performed no commit, push, merge, publish, deployment, credential write,
+native-agent configuration mutation, or sibling-repository access.

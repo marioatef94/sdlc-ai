@@ -44,6 +44,9 @@ at a time.
 
 ## Required context
 
+Resolve an external capability only when an open question needs additional source evidence.
+Configured connections alone are never loaded. Freeze the resolution for this execution.
+
 Role `requirements-analyst` · `lifecycle.md` (interactive question & approval
 resolution) · `templates/clarification.md` · the task's requirements and analysis
 artifacts · context discovery per `governance/context-discovery.md` under the active

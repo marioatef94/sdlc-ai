@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://poimen.dev/schemas/task-manifest.schema.json",
   "title": "Poimen task manifest ({{paths.tasks}}/<task-id>/manifest.yaml)",
-  "description": "Schema for the provider-neutral task manifest at {{paths.tasks}}/<task-id>/manifest.yaml. Standalone manifests are tracked; workspace-control manifests are machine-local and gitignored. The model block carries capability profiles only; concrete provider/model executions live in the machine-local runtime record ({{paths.local}}/tasks/<task-id>/runtime.yaml). Approvals are structured human decision records with conditional auditability rules: a decided record (approved/rejected/superseded) requires a non-null approver, ISO 8601 timestamp, and source reference; superseded additionally requires superseded_by; not-required requires a reason or documented conditions. Independent AI review is a phase result, never a human approval. Empty strings are permitted only for the not-yet-filled template state. Unknown fields are rejected at every level this schema defines. This schema validates shape and conditional structure (layer 2 of {{paths.runtime}}/validation/README.md); JSON Schema validity alone does not prove Poimen conformance. The framework source ships this schema as a validation contract; the Poimen CLI validates instances (syntax, JSON Schema, and semantic/reference) during config/init. The generated project runtime ships no validator.",
+  "description": "Schema for the provider-neutral task manifest at {{paths.tasks}}/<task-id>/manifest.yaml. Standalone manifests are tracked; workspace-control manifests are machine-local and gitignored. The model block carries capability profiles only; concrete provider/model executions live in the machine-local runtime record ({{paths.local}}/tasks/<task-id>/runtime.yaml). Approvals are structured human decision records with conditional auditability rules: a decided record (approved/rejected/superseded) requires a non-null approver, ISO 8601 timestamp, and source reference; superseded additionally requires superseded_by; not-required requires a reason or documented conditions. Independent AI review is a phase result, never a human approval. Empty strings are permitted only for the not-yet-filled template state. Unknown fields are rejected at every level this schema defines. capability_context is required for newly written manifests by the template/writer contract but remains optional here for pre-D-068 manifest compatibility. Dynamic usage-to-resolution key and connection equality, active-agent, and frozen timestamp invariants are enforced by SchemaValidator's task-capability-context semantic check alongside catalog-membership checks. This schema validates shape and conditional structure (layer 2 of {{paths.runtime}}/validation/README.md); JSON Schema validity alone does not prove Poimen conformance. The framework source ships this schema as a validation contract; the Poimen CLI validates instances (syntax, JSON Schema, and semantic/reference) during config/init. The generated project runtime ships no validator.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -15,7 +15,6 @@
     "phases",
     "model",
     "context",
-    "capabilities",
     "repository_knowledge_impact",
     "knowledge_reconciliation",
     "approvals"
@@ -291,11 +290,26 @@
     },
     "capabilities": {
       "type": "object",
+      "deprecated": true,
       "additionalProperties": false,
       "required": ["required", "used"],
       "properties": {
         "required": { "type": "array", "items": { "type": "string" } },
         "used": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "capability_context": {
+      "type": "object",
+      "description": "Frozen capability discovery, logical resolution, and evidence-backed usage for the current phase execution.",
+      "additionalProperties": false,
+      "required": ["phase", "agent", "frozen_at", "requests", "resolution", "usage"],
+      "properties": {
+        "phase": { "type": "string" },
+        "agent": { "anyOf": [{ "const": "" }, { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" }] },
+        "frozen_at": { "anyOf": [{ "const": "" }, { "$ref": "#/$defs/iso8601Timestamp" }] },
+        "requests": { "type": "array", "items": { "$ref": "#/$defs/capabilityRequest" } },
+        "resolution": { "type": "object", "additionalProperties": false, "patternProperties": { "^[a-z][a-z0-9-]*$": { "$ref": "#/$defs/capabilityResolution" } } },
+        "usage": { "type": "array", "items": { "$ref": "#/$defs/capabilityUsage" } }
       }
     },
     "repository_knowledge_impact": {
@@ -563,6 +577,36 @@
     }
   ],
   "$defs": {
+    "capabilityRequest": {
+      "type": "object", "additionalProperties": false,
+      "required": ["capability", "operations", "reason"],
+      "properties": {
+        "capability": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "operations": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" } },
+        "reason": { "type": "string", "minLength": 1 },
+        "explicit_connection": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" }
+      }
+    },
+    "capabilityResolution": {
+      "type": "object", "additionalProperties": false,
+      "required": ["connection", "provider", "agent"],
+      "properties": {
+        "connection": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "provider": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "agent": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" }
+      }
+    },
+    "capabilityUsage": {
+      "type": "object", "additionalProperties": false,
+      "required": ["capability", "connection", "phase", "executed", "evidence_ref"],
+      "properties": {
+        "capability": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "connection": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "phase": { "type": "string", "minLength": 1 },
+        "executed": { "const": true },
+        "evidence_ref": { "type": "string", "minLength": 1 }
+      }
+    },
     "selectedContextEntry": {
       "type": "object",
       "additionalProperties": false,

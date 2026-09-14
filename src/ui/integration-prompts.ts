@@ -60,6 +60,8 @@ export interface IntegrationPrompts {
   action?(initial?: IntegrationAction): Promise<IntegrationAction>;
   discoveredConnections?(choices: LogicalMcpConnection[], selected: readonly string[]): Promise<string[]>;
   connection?(choices: { value: string; name: string }[], initial?: string): Promise<string>;
+  connectionId?(initial: string): Promise<string>;
+  displayName?(initial: string): Promise<string>;
   missingMcpAction?(agentName: string): Promise<"configure-native" | "refresh" | "continue" | "back">;
   capability(choices: { value: string; name: string }[], initial?: string): Promise<string>;
   provider(choices: { value: string; name: string }[], initial?: string): Promise<string>;
@@ -104,7 +106,7 @@ export const interactiveIntegrationPrompts: IntegrationPrompts = {
       { value: "edit-policy", name: "Review advanced Poimen policy" },
       { value: "disable", name: "Disable project intent" },
       { value: "remove", name: "Remove only Poimen project intent" },
-      { value: "migrate-legacy", name: "Review legacy MCP readiness migration" },
+      { value: "migrate-legacy", name: "Preview legacy integration migration" },
       { value: "configure-native", name: "Show agent-native configuration handoff" },
       { value: "custom-provider", name: "Author a custom provider" },
       { value: "custom-capability", name: "Author a custom capability" },
@@ -142,7 +144,7 @@ export const interactiveIntegrationPrompts: IntegrationPrompts = {
             checked: chosenSet.has(id),
           })),
           ...navigation,
-          { value: OTHER_CHOICE_VALUE, name: "Other (author a custom provider)", checked: false },
+          { value: OTHER_CHOICE_VALUE, name: "Other (classify an existing integration)", checked: false },
         ],
         instructions: checkboxInstructions(),
         theme: poimenPromptTheme,
@@ -177,7 +179,7 @@ export const interactiveIntegrationPrompts: IntegrationPrompts = {
         ...(page < pageCount - 1 ? [{ value: NEXT_PAGE_VALUE, name: "Next page »" }] : []),
       ];
       const chosen = await checkbox({
-        message: selection(`Select the MCP integrations Poimen may use for this project (page ${page + 1}/${pageCount})`),
+        message: selection(`Select the logical integrations Poimen may use for this project (page ${page + 1}/${pageCount})`),
         choices: [
           ...pageItems.map((choice) => ({
             value: choice.connection_id,
@@ -185,7 +187,7 @@ export const interactiveIntegrationPrompts: IntegrationPrompts = {
             checked: chosenSet.has(choice.connection_id),
           })),
           ...navigation,
-          { value: OTHER_CHOICE_VALUE, name: "Other (author a custom provider)", checked: false },
+          { value: OTHER_CHOICE_VALUE, name: "Other (classify an existing integration)", checked: false },
         ],
         instructions: checkboxInstructions(),
         theme: poimenPromptTheme,
@@ -199,16 +201,18 @@ export const interactiveIntegrationPrompts: IntegrationPrompts = {
     }
   },
   connection: (choices, initial) => select({
-    message: selection("Select an MCP connection"),
+    message: selection("Select a logical connection"),
     choices,
     default: initial,
     theme: poimenPromptTheme,
   }),
+  connectionId: (initial) => input({ message: question("Logical connection id"), default: initial, theme: poimenPromptTheme }),
+  displayName: (initial) => input({ message: question("Connection display name"), default: initial, theme: poimenPromptTheme }),
   missingMcpAction: (agentName) => select({
-    message: selection("The required MCP was not found"),
+    message: selection("The required capability is unavailable"),
     choices: [
-      { value: "configure-native", name: `Configure another MCP through ${agentName}` },
-      { value: "refresh", name: "Refresh discovered MCPs" },
+      { value: "configure-native", name: `Configure an integration through ${agentName}` },
+      { value: "refresh", name: "Refresh agent-reported readiness" },
       { value: "continue", name: "Continue without it" },
       { value: "back", name: "Go back" },
     ],

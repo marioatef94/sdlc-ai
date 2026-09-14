@@ -89,6 +89,11 @@ Setup previews its changes, materializes the selected agent-native workflows, an
 for human confirmation. It does not analyze source code, create repository knowledge,
 authenticate integrations, or start Requirements.
 
+The optional integrations step records only project intent, logical connection instances,
+capabilities, allowed agents, preferences, and governance. Poimen knows **what capability
+is needed**; your AI coding agent knows **how to access it**. Integration is not synonymous
+with MCP, provider is not connection, and configured/resolved/used are distinct states.
+
 ## After Setup
 
 🔎 Check readiness and the next action:

@@ -12,7 +12,7 @@ import { emitDataTable } from "../ui/data-table.js";
 import { repoTypeLabel } from "../ui/views/repos.js";
 import { nativeConfigCommand } from "../ui/native-handoff.js";
 import { isPlausibleBranchName } from "../workspace/repo-registration.js";
-import { serializeProjectConfig } from "../config/project-config.js";
+import { backfillLegacyIntegrationConnections, serializeProjectConfig } from "../config/project-config.js";
 import { serializeLocalConfig } from "../config/local-config.js";
 import { SchemaValidator } from "../validation/schema-validator.js";
 import { validateProjectMembership } from "../validation/semantic-validator.js";
@@ -25,6 +25,7 @@ import { recommendProfiles } from "../discovery/profile-detection.js";
 import { runtimePath } from "../framework/paths.js";
 import { readTextIfExists } from "../utils/filesystem.js";
 import { deriveIntegrationStatus } from "../integrations/status-view.js";
+import { assertConnectionId } from "../integrations/configuration.js";
 
 function readState(cwd: string): { ctx: FrameworkContext; project: any; local: any; ns: any } {
   const root = path.resolve(cwd);
@@ -33,10 +34,11 @@ function readState(cwd: string): { ctx: FrameworkContext; project: any; local: a
     throw new CliError("Poimen is not configured here. Run this command from a configured workspace control repo.");
   }
   const ns = result.ns;
-  const project = parseYaml(fs.readFileSync(path.join(root, projectPath(ns, "project.yaml")), "utf8")) as any;
+  const rawProject = parseYaml(fs.readFileSync(path.join(root, projectPath(ns, "project.yaml")), "utf8")) as any;
   const localFile = path.join(root, localPath(ns, "config.yaml"));
   const local = fs.existsSync(localFile) ? parseYaml(fs.readFileSync(localFile, "utf8")) as any : {};
   const ctx = withProjectIntegrationCatalog(loadFramework(), root, ns);
+  const project = backfillLegacyIntegrationConnections(rawProject, ctx);
   return { ctx, project, local, ns };
 }
 
@@ -274,6 +276,9 @@ export function validateConfigurationState(cwd: string): { status: Configuration
     for (const id of Object.keys(local.repo_connections ?? {})) if (!registered.has(id)) findings.push({ status: "warning", code: `repo:${id}`, message: `Local binding "${id}" is orphaned.` });
   }
   for (const [id, connection] of Object.entries<any>(project.integrations?.connections ?? {})) {
+    if ((connection.capabilities ?? []).length === 0) {
+      findings.push({ status: "pending", code: `integration:${id}:classification`, message: `Integration "${id}" requires human capability classification.` });
+    }
     for (const agent of connection.allowed_agents ?? []) {
       const readiness = local.integration_readiness?.[id]?.agents?.[agent];
       if (!readiness) findings.push({ status: "pending", code: `integration:${id}:${agent}`, message: `Integration "${id}" has no native readiness record for "${agent}".` });
@@ -349,7 +354,7 @@ export async function runAgentRemoveCommand(cwd: string, agentId: string, opts: 
   const { project, local } = readState(cwd); if (!project.ai_agents?.[agentId]) throw new CliError(`AI coding agent "${agentId}" is not enabled.`);
   for (const [id, value] of Object.entries<any>(project.integrations?.connections ?? {})) if ((value.allowed_agents ?? []).includes(agentId)) throw new CliError(`Agent "${agentId}" is referenced by integration "${id}". Remove or reconfigure that intent first.`);
   const nextProject = structuredClone(project); const nextLocal = structuredClone(local); delete nextProject.ai_agents[agentId]; delete nextLocal.agents?.[agentId];
-  deps.out("Native MCP configuration, credentials, and user-owned agent settings will not be removed. Adapter-owned files require a separate ownership review.");
+  deps.out("Agent-native integration configuration, credentials, and user-owned settings will not be removed. Adapter-owned files require a separate ownership review.");
   return applyResourceMutation(cwd, `Remove Poimen coding-agent selection: ${agentId}`, nextProject, nextLocal, opts, deps);
 }
 
@@ -357,9 +362,50 @@ export async function runRepoStateCommand(cwd: string, repoId: string, enabled: 
 export async function runRepoRemoveCommand(cwd: string, repoId: string, opts: { dryRun: boolean; yes: boolean }, deps: Pick<Deps, "out" | "confirm">): Promise<number> { const { project, local } = readState(cwd); const repo = project.workspace?.repos?.find((r: any) => r.id === repoId); if (!repo) throw new CliError(`Repo "${repoId}" is not registered.`); const nextProject = structuredClone(project); const nextLocal = structuredClone(local); nextProject.workspace.repos = nextProject.workspace.repos.filter((r: any) => r.id !== repoId); delete nextLocal.repo_connections?.[repoId]; deps.out(`Repository: ${repo.display_name ?? repoId} (${repoId})`); deps.out("Removes only Poimen's tracked registration and machine-local binding. The source repository, Git history, branches, files, and knowledge are never changed."); return applyResourceMutation(cwd, `Remove registered workspace repository: ${repoId}`, nextProject, nextLocal, opts, deps); }
 export async function runRepoEditCommand(cwd: string, repoId: string, values: { displayName?: string; repoType?: string; baseBranch?: string; placement?: string; path?: string; dryRun: boolean; yes: boolean }, deps: Pick<Deps, "out" | "confirm">): Promise<number> { const { project, local } = readState(cwd); const nextProject = structuredClone(project); const nextLocal = structuredClone(local); const repo = nextProject.workspace?.repos?.find((r: any) => r.id === repoId); if (!repo) throw new CliError(`Repo "${repoId}" is not registered.`); if (values.displayName !== undefined) repo.display_name = values.displayName.trim(); if (values.repoType !== undefined) { repo.classification ??= { source: "human", status: "confirmed" }; if (typeof repo.classification === "string") repo.classification = { repo_type: values.repoType, source: "human", status: "confirmed" }; else repo.classification.repo_type = values.repoType; } if (values.baseBranch !== undefined) { if (!isPlausibleBranchName(values.baseBranch)) throw new CliError(`Invalid base branch "${values.baseBranch}".`); repo.base_branch = values.baseBranch; } if (values.placement !== undefined) { if (!["target-repo", "reference-only"].includes(values.placement)) throw new CliError(`Invalid knowledge placement "${values.placement}".`); repo.knowledge ??= { initialization_status: "registered" }; repo.knowledge.placement_policy = values.placement; } if (values.path !== undefined) { const resolved = path.resolve(cwd, values.path); if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) throw new CliError(`Local binding path is unavailable: ${values.path}`); nextLocal.repo_connections ??= {}; nextLocal.repo_connections[repoId] = { path: resolved }; } return applyResourceMutation(cwd, `Update registered workspace repository: ${repoId}`, nextProject, nextLocal, values, deps); }
 
-export async function runIntegrationStateCommand(cwd: string, id: string, enabled: boolean, opts: { dryRun: boolean; yes: boolean }, deps: Pick<Deps, "out" | "confirm">): Promise<number> { const { project, local } = readState(cwd); if (!project.integrations?.connections?.[id]) throw new CliError(`Integration "${id}" is not selected.`); const next = structuredClone(project); next.integrations.connections[id].enabled = enabled; next.integrations.connections[id].activation = enabled ? "on-demand" : "disabled"; for (const cap of next.integrations.connections[id].capabilities ?? []) if (next.capabilities?.[cap]) { next.capabilities[cap].enabled = enabled; next.capabilities[cap].activation = enabled ? "on-demand" : "disabled"; } return applyResourceMutation(cwd, `${enabled ? "Enable" : "Disable"} Poimen integration intent: ${id}`, next, local, opts, deps); }
-export async function runIntegrationAddCommand(cwd: string, id: string, opts: { dryRun: boolean; yes: boolean }, deps: Pick<Deps, "out" | "confirm">): Promise<number> { const { ctx, project, local } = readState(cwd); const provider: any = ctx.integrationProviders[id]; if (!provider) throw new CliError(`Unknown integration "${id}".`); const agents = Object.entries<any>(project.ai_agents ?? {}).filter(([agentId,v]) => v.enabled && ctx.adapterCatalog[agentId]?.release_support === "beta").map(([agentId]) => agentId); if (!agents.length) throw new CliError("At least one beta-supported coding agent must be enabled before adding integration intent."); const nextProject = structuredClone(project); const nextLocal = structuredClone(local); nextProject.integrations ??= { connections: {} }; nextProject.integrations.connections ??= {}; const existing = nextProject.integrations.connections[id]; nextProject.integrations.connections[id] = { display_name: existing?.display_name ?? provider.display_name ?? id, enabled: true, capabilities: existing?.capabilities ?? [...(provider.capabilities ?? [])], activation: "on-demand", allowed_agents: existing?.allowed_agents?.filter((agentId: string) => ctx.adapterCatalog[agentId]?.release_support === "beta") ?? agents, classification: existing?.classification ?? "optional", classification_source: existing?.classification_source ?? (provider.custom ? "none" : "poimen-catalog"), configuration_owner: "agent-native", permissions: existing?.permissions ?? provider.default_permissions }; nextLocal.integration_readiness ??= {}; nextLocal.integration_readiness[id] ??= { agents: {} }; for (const agentId of nextProject.integrations.connections[id].allowed_agents) nextLocal.integration_readiness[id].agents[agentId] ??= { status: "pending", verified_at: null, evidence: null }; return applyResourceMutation(cwd, `Add Poimen integration intent: ${id} (native configuration remains pending)`, nextProject, nextLocal, opts, deps); }
-export async function runIntegrationRemoveCommand(cwd: string, id: string, opts: { dryRun: boolean; yes: boolean }, deps: Pick<Deps, "out" | "confirm">): Promise<number> { const { project, local } = readState(cwd); if (!project.integrations?.connections?.[id]) throw new CliError(`Integration "${id}" is not selected.`); const nextProject = structuredClone(project); const nextLocal = structuredClone(local); delete nextProject.integrations.connections[id]; delete nextLocal.integration_readiness?.[id]; deps.out("This removes only Poimen intent and Poimen-owned readiness. Native MCP configuration and provider authentication are unchanged."); return applyResourceMutation(cwd, `Remove Poimen integration intent: ${id}`, nextProject, nextLocal, opts, deps); }
+export async function runIntegrationStateCommand(cwd: string, id: string, enabled: boolean, opts: { dryRun: boolean; yes: boolean }, deps: Pick<Deps, "out" | "confirm">): Promise<number> { const { project, local } = readState(cwd); if (!project.integrations?.connections?.[id]) throw new CliError(`Integration "${id}" is not selected.`); const next = structuredClone(project); next.integrations.connections[id].enabled = enabled; next.integrations.connections[id].activation = enabled ? "on-demand" : "disabled"; return applyResourceMutation(cwd, `${enabled ? "Enable" : "Disable"} Poimen integration intent: ${id}`, next, local, opts, deps); }
+export async function runIntegrationAddCommand(
+  cwd: string,
+  providerId: string,
+  opts: { connectionId?: string; displayName?: string; dryRun: boolean; yes: boolean },
+  deps: Pick<Deps, "out" | "confirm">,
+): Promise<number> {
+  const { ctx, project, local } = readState(cwd);
+  const provider: any = ctx.integrationProviders[providerId];
+  if (!provider) throw new CliError(`Unknown integration "${providerId}".`);
+  const existingForProvider = Object.entries<any>(project.integrations?.connections ?? {}).filter(([, value]) => value.provider === providerId);
+  const connectionId = opts.connectionId ?? (existingForProvider.length === 0 ? providerId : "");
+  if (!connectionId) throw new CliError(`Provider "${providerId}" already has a connection. Supply a distinct --connection-id.`);
+  assertConnectionId(connectionId);
+  if (project.integrations?.connections?.[connectionId]) throw new CliError(`Connection id "${connectionId}" already exists; choose a distinct id.`);
+  const agents = Object.entries<any>(project.ai_agents ?? {}).filter(([agentId, value]) => value.enabled && ctx.adapterCatalog[agentId]?.release_support === "beta").map(([agentId]) => agentId);
+  if (!agents.length) throw new CliError("At least one beta-supported coding agent must be enabled before adding integration intent.");
+  const nextProject = structuredClone(project); const nextLocal = structuredClone(local);
+  nextProject.integrations ??= { connections: {}, capability_preferences: {} };
+  nextProject.integrations.connections ??= {}; nextProject.integrations.capability_preferences ??= {};
+  nextProject.integrations.connections[connectionId] = {
+    provider: providerId, display_name: opts.displayName?.trim() || provider.display_name || connectionId,
+    enabled: true, capabilities: [...(provider.capabilities ?? [])], activation: "on-demand", allowed_agents: agents,
+    classification: "optional", classification_source: provider.custom ? "none" : "poimen-catalog",
+    configuration_owner: "agent-native", permissions: provider.default_permissions, fallback: provider.default_fallback ?? null,
+  };
+  nextLocal.integration_readiness ??= {}; nextLocal.integration_readiness[connectionId] = { agents: {} };
+  for (const agentId of agents) nextLocal.integration_readiness[connectionId].agents[agentId] = { status: "pending", verified_at: null, evidence: null };
+  return applyResourceMutation(cwd, `Add Poimen connection intent: ${connectionId} (${providerId}; agent-native readiness remains pending)`, nextProject, nextLocal, opts, deps);
+}
+export async function runIntegrationRemoveCommand(cwd: string, id: string, opts: { dryRun: boolean; yes: boolean }, deps: Pick<Deps, "out" | "confirm">): Promise<number> {
+  const { project, local } = readState(cwd);
+  if (!project.integrations?.connections?.[id]) throw new CliError(`Integration "${id}" is not selected.`);
+  const nextProject = structuredClone(project); const nextLocal = structuredClone(local);
+  delete nextProject.integrations.connections[id]; delete nextLocal.integration_readiness?.[id];
+  for (const [capability, preference] of Object.entries<any>(nextProject.integrations.capability_preferences ?? {})) {
+    if (preference.default_connection === id) delete preference.default_connection;
+    for (const [agent, selected] of Object.entries<any>(preference.agents ?? {})) if (selected.connection === id) delete preference.agents[agent];
+    if (preference.agents && Object.keys(preference.agents).length === 0) delete preference.agents;
+    if (Object.keys(preference).length === 0) delete nextProject.integrations.capability_preferences[capability];
+  }
+  deps.out("This removes only Poimen intent and readiness. Agent-native configuration and provider authentication are unchanged.");
+  return applyResourceMutation(cwd, `Remove Poimen integration intent: ${id}`, nextProject, nextLocal, opts, deps);
+}
 
 export function runModelListCommand(cwd: string, deps: Pick<Deps, "out">): number { const { ctx, project, local } = readState(cwd); const rows = Object.entries<any>(project.ai_agents ?? {}).filter(([id,v]) => v.enabled && ctx.adapterCatalog[id]?.release_support === "beta").flatMap(([id]) => capabilityProfiles.map((capability) => ({ agent: id, capability, model: local.agents?.[id]?.model_mapping?.[capability] ?? "unmapped", status: local.agents?.[id]?.model_mapping_verification?.[capability]?.status ?? "pending" }))); emitDataTable(rows, [{ header: "AGENT", value: r => r.agent }, { header: "CAPABILITY", value: r => r.capability }, { header: "MODEL", value: r => r.model }, { header: "EVIDENCE", value: r => r.status }], deps.out); return 0; }
 export async function runModelSetCommand(cwd: string, agent: string, capability: string, model: string, opts: { dryRun: boolean; yes: boolean }, deps: Pick<Deps, "out" | "confirm">): Promise<number> { const { ctx, project, local } = readState(cwd); if (ctx.adapterCatalog[agent]?.release_support !== "beta") throw new CliError(`AI coding agent "${agent}" is not supported by this public beta.`); if (!project.ai_agents?.[agent]?.enabled) throw new CliError(`AI coding agent "${agent}" is not enabled.`); if (!(capabilityProfiles as readonly string[]).includes(capability)) throw new CliError(`Unknown capability "${capability}".`); if (!model.trim()) throw new CliError("Model identifier is required."); const next = structuredClone(local); next.agents[agent].model_mapping ??= {}; next.agents[agent].model_mapping_verification ??= {}; next.agents[agent].model_mapping[capability] = model.trim(); next.agents[agent].model_mapping_verification[capability] = { status: "pending", verified_at: null }; return applyResourceMutation(cwd, `Set machine-local model mapping: ${agent}/${capability} -> ${model.trim()} (availability not inferred)`, project, next, opts, deps); }

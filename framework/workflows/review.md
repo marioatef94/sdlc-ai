@@ -40,6 +40,10 @@ present) · the manifest · completed phase-change reviews from machine-local `r
 
 ## Required context
 
+Review `capability_context.usage` evidence. Human-facing external-source summaries include
+only executed usage, grouped by capability and logical connection—not configured or merely
+resolved integrations and not transport terminology.
+
 Role `independent-reviewer` · `lifecycle.md` · `evidence-policy.md` ·
 `templates/review.md`. Loaded fresh — never inherited from the implementing session.
 Context discovery per `governance/context-discovery.md` under the active context strategy

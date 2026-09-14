@@ -28,6 +28,7 @@ requirements_file_input:
   worker: requirements-source-reader
   absolute_paths: environment-permission-dependent
 
+# Legacy read-only compatibility metadata; not part of the canonical forward integration model.
 mcp_discovery:
   supported: true
   command: codex

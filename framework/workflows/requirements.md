@@ -103,6 +103,10 @@ active-environment permission.
 
 ## Required context
 
+Discover neutral capability requests from the supplied source and task signals, resolve
+logical connections per `governance/capability-resolution.md`, and freeze the phase snapshot.
+Do not request a provider, transport, or configured-but-irrelevant integration.
+
 Role `requirements-analyst`; lifecycle, requirements/task templates, task manifest,
 kernel guardrails, selected knowledge metadata, and the resolved file path when supplied.
 

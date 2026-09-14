@@ -324,7 +324,7 @@ async function runIntegrationManagement(
     return 0;
   } else if (action === "show") {
     if (!selectedIds.length) throw new CliError("No integrations are selected for this project.");
-    const id = await requiredPrompt(prompts.connection, "MCP connection")(
+    const id = await requiredPrompt(prompts.connection, "logical connection")(
       selectedIds.map((value) => ({ value, name: value })),
     );
     deps.out(JSON.stringify({
@@ -335,11 +335,11 @@ async function runIntegrationManagement(
     return 0;
   } else if (action === "configure-native") {
     deps.out("Invoke the Poimen configuration workflow in each enabled AI coding agent.");
-    deps.out("The agent owns native MCP configuration, authentication, discovery, and verification.");
+    deps.out("The agent owns its native access mechanism, authentication, discovery, and verification.");
     return 0;
   } else if (action === "disable" || action === "remove") {
     if (!selectedIds.length) throw new CliError("No integrations are selected for this project.");
-    const connectionId = await requiredPrompt(prompts.connection, "MCP connection")(
+    const connectionId = await requiredPrompt(prompts.connection, "logical connection")(
       selectedIds.map((value) => ({ value, name: value })),
     );
     composition = composeProviderIntentAction(target, ns, base, connectionId, action);
@@ -356,13 +356,22 @@ async function runIntegrationManagement(
     const requestedCustom = rawChosen.includes(OTHER_CHOICE_VALUE);
     const chosen = rawChosen.filter((providerId) => providerId !== OTHER_CHOICE_VALUE);
     if (requestedCustom) {
-      deps.out("Not listed: use the \"Author a custom provider\" action to add an integration outside the curated catalog.");
+      deps.out("Not listed: classify an existing custom integration, or use advanced provider authoring for a reusable definition.");
     }
     for (const providerId of chosen) {
       if (!ctx.integrationProviders[providerId]) throw new CliError(`Unknown integration provider "${providerId}".`);
     }
     if (!chosen.length) return (deps.out("No catalog integrations were selected."), 0);
-    composition = composeProviderIntentSelection(ctx, target, ns, base, chosen, agents);
+    const providerInputs = [];
+    for (const providerId of chosen) {
+      const provider = ctx.integrationProviders[providerId]!;
+      const existingForProvider = Object.entries<any>(project.integrations?.connections ?? {}).filter(([, value]) => value.provider === providerId);
+      const defaultId = existingForProvider.length === 0 ? providerId : `${providerId}-${existingForProvider.length + 1}`;
+      const connectionId = prompts.connectionId ? (await prompts.connectionId(defaultId)).trim() : defaultId;
+      const displayName = prompts.displayName ? (await prompts.displayName(provider.display_name)).trim() : provider.display_name;
+      providerInputs.push({ provider: providerId, connectionId, displayName });
+    }
+    composition = composeProviderIntentSelection(ctx, target, ns, base, providerInputs, agents);
   }
   validateWorkspaceRegistrationDocuments(ctx, ns, composition.project, composition.local, manifest);
 
