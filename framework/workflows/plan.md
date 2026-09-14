@@ -21,6 +21,12 @@ affected components, risks and recovery, knowledge impact, high-level traced wor
 and a validation strategy; obtain independent readiness validation and plan approval.
 The plan remains sufficient for a small change to proceed directly to Implementation.
 
+Confirm or revise Analysis's blast-radius assessment against anything Clarification
+resolved (`governance/blast-radius.md`); the confirmed `risk.classification` and
+`risk.blast_radius` are recorded here, with containment/rollback, regression-test
+coverage, and required reviewers (`governance/reviewer-routing.md`) for high/critical
+work.
+
 ## Invocation ownership
 
 Manual mode is human-invoked and stops after this phase. Auto mode may enter only from
@@ -98,14 +104,17 @@ Owns `plan.md`; records readiness validation and the plan approval in the manife
 Independent readiness validation always runs first; failed or unavailable validation
 pauses auto mode. Manual then requires human plan approval. Eligible low-risk auto mode
 records `approvals.plan: not-required` with null approver fields and the authorization
-reference. High/critical risk, material scope growth, and protected operations pause.
+reference. High/critical risk (per the confirmed blast-radius assessment,
+`governance/blast-radius.md`), material scope growth, and protected operations pause.
 
 ## Exit criteria
 
 Every requirement covered by stable high-level workstreams · architecture, contracts,
 affected components, risks, recovery, knowledge impact, sequence, and validation strategy
 recorded · plan sufficient for direct implementation when Tasks is skipped · readiness
-validation passed · plan approval recorded.
+validation passed · plan approval recorded · `risk.classification` and `risk.blast_radius`
+confirmed with no unresolved material unknown carried past this phase · required reviewer
+coverage for the confirmed risk level identified.
 
 ## Phase-transition output
 

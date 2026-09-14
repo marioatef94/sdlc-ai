@@ -12,6 +12,9 @@ const READ_ONLY_WORKERS = new Set([
   "task-structure-validator",
   "test-failure-triager",
   "security-reviewer",
+  "code-reviewer",
+  "architecture-reviewer",
+  "test-reviewer",
   "integration-agent",
 ]);
 

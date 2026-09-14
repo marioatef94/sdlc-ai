@@ -353,7 +353,7 @@ generated_files:
     verification:
       - 'frontmatter: disable-model-invocation: true'
       - uses the evidence-status vocabulary exactly
-  - path: .claude/skills/{{commands.skill_prefix}}-review/SKILL.md
+  - path: .claude/skills/{{commands.skill_prefix}}-reviewer/SKILL.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/workflow-rendering.md
     source_contract: .poimen/workflows/review.md
@@ -364,6 +364,7 @@ generated_files:
     verification:
       - 'frontmatter: disable-model-invocation: true'
       - requires independent context
+      - reviewer selection resolved per governance/reviewer-routing.md
   - path: .claude/agents/core/context-validator.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
@@ -423,6 +424,50 @@ generated_files:
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
     source_contract: .poimen/workers/cross-repo-impact-analyst.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification:
+      - read-only tools allowlist
+      - three-field return contract documented
+  - path: .claude/agents/core/security-reviewer.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
+    source_contract: .poimen/workers/security-reviewer.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification:
+      - read-only tools allowlist
+      - three-field return contract documented
+  - path: .claude/agents/core/code-reviewer.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
+    source_contract: .poimen/workers/code-reviewer.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification:
+      - read-only tools allowlist
+      - three-field return contract documented
+  - path: .claude/agents/core/architecture-reviewer.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
+    source_contract: .poimen/workers/architecture-reviewer.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification:
+      - read-only tools allowlist
+      - three-field return contract documented
+  - path: .claude/agents/core/test-reviewer.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
+    source_contract: .poimen/workers/test-reviewer.md
     create_strategy: create
     reconcile_strategy: replace-managed-content
     conflict_strategy: report-conflict

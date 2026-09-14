@@ -9,12 +9,33 @@
 - Artifacts read: requirements, analysis, clarification, plan, tasks (when present), implementation, testing
 - Diff reviewed (ref):
 - Reviewer identity/context: fresh-session | independent-subagent
+- Blast-radius assessment consulted: `risk.blast_radius` (see `governance/blast-radius.md`)
+
+## Reviewer selection (M)
+
+<!-- Resolved per {{paths.runtime}}/governance/reviewer-routing.md. -->
+
+- Mode: full (default) | auto | explicit
+- Specialist reviewers run: <reviewer ids, in run order>
+- Mandatory additions applied (if any): <reviewer id — reason, e.g. "architecture-reviewer — high blast radius">
+- Specialist artifacts: see `reviewers/<reviewer-id>.md` for each
+
+## Specialist reviewer findings (M — may be empty if no specialists were selected)
+
+<!-- One row per specialist reviewer artifact under reviewers/. Preserve conflicting
+     findings between reviewers verbatim — do not silently resolve them here; this
+     reviewer's own judgment on any disagreement belongs in Findings/Verdict below. -->
+
+| Reviewer | Status | Summary | Artifact |
+|---|---|---|---|
 
 ## Scope of review (M)
 
 Requirements compliance · architecture · regression risk · security · financial/balance
 logic · error handling · idempotency · retries · observability · tests/evidence honesty ·
-cross-repo contracts · knowledge reconciliation · silent scope expansion.
+cross-repo contracts · knowledge reconciliation · silent scope expansion · planned vs.
+actual blast radius (`governance/blast-radius.md` — understated or unplanned high/critical
+expansion is a finding).
 
 ## Findings (M — may be empty)
 

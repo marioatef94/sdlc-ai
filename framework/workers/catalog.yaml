@@ -190,3 +190,42 @@ workers:
     write_mode: designated-artifact
     fallback: human-required
     adapter_support: *native_support
+
+  code-reviewer:
+    group: core
+    contract: .poimen/workers/code-reviewer.md
+    default_capability: deep-reasoning
+    allowed_phases: [review]
+    activation:
+      review: { mode: conditional, when: selected by governance/reviewer-routing.md (full, auto material source-code change, or explicit) }
+    await_policy: required
+    parallelism: independent-read
+    write_mode: designated-artifact
+    fallback: human-required
+    adapter_support: *native_support
+
+  architecture-reviewer:
+    group: core
+    contract: .poimen/workers/architecture-reviewer.md
+    default_capability: deep-reasoning
+    allowed_phases: [review]
+    activation:
+      review: { mode: conditional, when: selected by governance/reviewer-routing.md (full, mandatory for high or critical blast radius, or explicit) }
+    await_policy: required
+    parallelism: independent-read
+    write_mode: designated-artifact
+    fallback: human-required
+    adapter_support: *native_support
+
+  test-reviewer:
+    group: core
+    contract: .poimen/workers/test-reviewer.md
+    default_capability: deep-reasoning
+    allowed_phases: [review]
+    activation:
+      review: { mode: conditional, when: selected by governance/reviewer-routing.md (full, mandatory for high or critical blast radius, or explicit) }
+    await_policy: required
+    parallelism: independent-read
+    write_mode: designated-artifact
+    fallback: human-required
+    adapter_support: *native_support

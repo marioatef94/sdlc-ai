@@ -110,9 +110,9 @@ workflows:
     kind: delivery
     phase: 8
     contract: .poimen/workflows/review.md
-    neutral_command: "poimen review [--resume | --cancel]"
-    claude_invocation: "/{{commands.skill_prefix}}-review"
-    codex_invocation: "${{commands.skill_prefix}}-review"
+    neutral_command: "poimen reviewer [--reviewers full|auto|<id[,id...]>] [--resume | --cancel]"
+    claude_invocation: "/{{commands.skill_prefix}}-reviewer"
+    codex_invocation: "${{commands.skill_prefix}}-reviewer"
 
   approve:
     kind: outcome

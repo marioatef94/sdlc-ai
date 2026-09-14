@@ -20,6 +20,12 @@ Understand existing behavior and the affected surface (code, infra, contracts, t
 other repos) with evidence; validate loaded knowledge; surface unresolved
 questions. Findings only — no scope lock, no design.
 
+Analysis is where blast radius is first properly assessed (`governance/blast-radius.md`):
+discover the affected surface across its dimensions, record a recommended risk
+classification with reasons, and record any material unknown explicitly — a material
+unknown must never silently read as low impact. The assessment is recorded in `analysis.md`
+(this phase's owned artifact); Plan remains the manifest `risk` writer.
+
 ## Invocation ownership
 
 Manual mode is human-invoked and stops after this phase. Auto mode may enter only from
@@ -105,7 +111,8 @@ None — analysis feeds clarification. (No human approval record is created.)
 
 Affected surface documented with evidence paths · knowledge validated with staleness
 reported · behavior classified CONFIRMED/INFERRED/UNKNOWN · reuse opportunities listed ·
-unresolved questions listed for clarification.
+unresolved questions listed for clarification · blast-radius assessment recorded with a
+recommended classification, reasons, and material unknowns (`governance/blast-radius.md`).
 
 ## Phase-transition output
 

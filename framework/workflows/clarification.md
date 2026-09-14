@@ -19,7 +19,9 @@ Neutral source contract for the future clarification skill (Claude Code
 
 Classify and resolve open questions, contradictions, edge cases, and assumptions; lock
 scope with explicit in/out lists while involving the human only when mode policy requires
-a decision.
+a decision. Includes resolving any material unknown Analysis recorded in its blast-radius
+assessment (`governance/blast-radius.md`) that could change repositories, contracts, data,
+security, critical paths, or the eventual risk classification.
 
 ## Invocation ownership
 

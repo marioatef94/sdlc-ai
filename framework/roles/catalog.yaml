@@ -114,3 +114,36 @@ roles:
       - { kind: explicit-selection, value: security-reviewer }
     incompatibilities: []
     maintainer: engineering-governance-owner
+
+  code-reviewer:
+    id: code-reviewer
+    type: specialist
+    contract_path: code-reviewer.md
+    applicable_workflows: [review]
+    binding: additive
+    activation_conditions:
+      - { kind: explicit-selection, value: code-reviewer }
+    incompatibilities: []
+    maintainer: engineering-governance-owner
+
+  architecture-reviewer:
+    id: architecture-reviewer
+    type: specialist
+    contract_path: architecture-reviewer.md
+    applicable_workflows: [review]
+    binding: additive
+    activation_conditions:
+      - { kind: explicit-selection, value: architecture-reviewer }
+    incompatibilities: []
+    maintainer: engineering-governance-owner
+
+  test-reviewer:
+    id: test-reviewer
+    type: specialist
+    contract_path: test-reviewer.md
+    applicable_workflows: [review]
+    binding: additive
+    activation_conditions:
+      - { kind: explicit-selection, value: test-reviewer }
+    incompatibilities: []
+    maintainer: engineering-governance-owner

@@ -57,6 +57,14 @@ contracts: []
 risk:
   classification: ""                # low | medium | high | critical
   reasons: []
+  # blast_radius is optional structured input into classification (governance/blast-radius.md);
+  # it never replaces classification above.
+  # blast_radius:
+  #   dimensions: []                  # e.g. ["shared-component", "data-migration"]
+  #   reasons: []
+  #   material_unknowns: []           # must never silently resolve to low
+  #   assessed_at_phase: ""           # requirements | analysis | clarification | plan |
+  #                                   # implementation | testing | review
 
 lifecycle:
   current_phase: ""                 # requirements | analysis | clarification | plan |

@@ -126,7 +126,7 @@ implementation checks, not the testing phase.
 | 5. Tasks (optional, recommended) | Convert approved workstreams into small executable units with stable IDs, dependencies, traceability, acceptance criteria, validation, risk, capability, and status | Approved plan | `tasks.md` | solution-architect | balanced-engineering |
 | 6. Implementation | Execute all pending or explicitly selected tasks, resolve dependencies, and record batches, outcomes, evidence, and deviations; execute the complete plan when Tasks is skipped | Approved plan + optional tasks | `implementation.md` + code | senior-engineer | balanced-engineering |
 | 7. Testing | Test matrix, classified scenarios, executed evidence, honest gaps | Implemented branch | `testing.md` | test-engineer | balanced-engineering |
-| 8. Review | Independent adversarial AI review of everything | Diff + all artifacts | `review.md` | independent-reviewer | deep-reasoning |
+| 8. Review | Specialist reviewers selected per `governance/reviewer-routing.md` (full/auto/explicit), then independent adversarial AI review of everything | Diff + all artifacts + blast-radius assessment | `review.md` (+ `reviewers/*.md`) | independent-reviewer (+ selected specialists) | deep-reasoning |
 | 9. Human review | Final authority; approve, request changes, or reject | Review artifact + PR | — | human | — |
 
 Escalation guidance per phase: see `{{paths.runtime}}/governance/model-routing.md`.

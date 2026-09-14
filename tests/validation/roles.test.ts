@@ -21,11 +21,13 @@ describe("role catalog validation", () => {
     const schemas = new SchemaValidator(ctx);
     schemas.assertValid("roles-catalog.schema.json", { catalog_version: 1, roles: ctx.roleCatalog }, "framework/roles/catalog.yaml");
     expect(() => validateRoleReferences(ctx)).not.toThrow();
-    expect(Object.keys(ctx.roleCatalog).sort()).toEqual([...CORE_ROLES, "security-reviewer", "ui-ux-designer"].sort());
+    expect(Object.keys(ctx.roleCatalog).sort()).toEqual(
+      [...CORE_ROLES, "security-reviewer", "ui-ux-designer", "code-reviewer", "architecture-reviewer", "test-reviewer"].sort(),
+    );
     for (const id of CORE_ROLES) {
       expect(ctx.roleCatalog[id]).toMatchObject({ type: "core", binding: "required" });
     }
-    for (const id of ["ui-ux-designer", "security-reviewer"]) {
+    for (const id of ["ui-ux-designer", "security-reviewer", "code-reviewer", "architecture-reviewer", "test-reviewer"]) {
       expect(ctx.roleCatalog[id]).toMatchObject({ type: "specialist", binding: "additive" });
       expect(ctx.roleCatalog[id]!.activation_conditions.length).toBeGreaterThan(0);
     }
@@ -146,6 +148,16 @@ describe("deterministic role selection", () => {
     const selection = selectRoles(ctx, "review", [], [], ["security-reviewer"], now);
     expect(selection.find((r) => r.role_id === "security-reviewer")?.selection_reasons).toContain("explicit-selection");
   });
+
+  for (const id of ["code-reviewer", "architecture-reviewer", "test-reviewer"]) {
+    it(`${id} is never auto-activated by topics or paths and activates only by explicit selection`, () => {
+      const noMatch = selectRoles(ctx, "review", ["architecture", "testing"], ["src/anything.ts"], [], now);
+      expect(noMatch.find((r) => r.role_id === id)).toBeUndefined();
+
+      const selection = selectRoles(ctx, "review", [], [], [id], now);
+      expect(selection.find((r) => r.role_id === id)?.selection_reasons).toContain("explicit-selection");
+    });
+  }
 
   it("records the selected roles and reasons into the task manifest without loading every role", () => {
     const manifest = { task: { id: "t" } };

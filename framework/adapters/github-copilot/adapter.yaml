@@ -112,6 +112,42 @@ generated_files:
     conflict_strategy: report-conflict
     removal_strategy: remove-owned-file
     verification: [custom agent mapped]
+  - path: .github/agents/security-reviewer.agent.md
+    owner: adapter
+    renderer: .poimen/adapters/github-copilot/rendering/worker-rendering.md
+    source_contract: .poimen/workers/security-reviewer.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification: [custom agent mapped]
+  - path: .github/agents/code-reviewer.agent.md
+    owner: adapter
+    renderer: .poimen/adapters/github-copilot/rendering/worker-rendering.md
+    source_contract: .poimen/workers/code-reviewer.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification: [custom agent mapped]
+  - path: .github/agents/architecture-reviewer.agent.md
+    owner: adapter
+    renderer: .poimen/adapters/github-copilot/rendering/worker-rendering.md
+    source_contract: .poimen/workers/architecture-reviewer.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification: [custom agent mapped]
+  - path: .github/agents/test-reviewer.agent.md
+    owner: adapter
+    renderer: .poimen/adapters/github-copilot/rendering/worker-rendering.md
+    source_contract: .poimen/workers/test-reviewer.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification: [custom agent mapped]
   - path: .github/agents/external-repo-explorer.agent.md
     owner: adapter
     renderer: .poimen/adapters/github-copilot/rendering/worker-rendering.md

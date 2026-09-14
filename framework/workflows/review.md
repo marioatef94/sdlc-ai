@@ -11,8 +11,10 @@ load: skill
 
 # Workflow contract: review (phase 7)
 
-Neutral source contract for the future independent-review skill (Claude Code
-`/{{commands.skill_prefix}}-review`, Codex `${{commands.skill_prefix}}-review`). Lifecycle authority:
+Neutral source contract for the independent-review skill (Claude Code
+`/{{commands.skill_prefix}}-reviewer`, Codex `${{commands.skill_prefix}}-reviewer`).
+Reviewer selection (`full` default, `auto`, or explicit `--reviewers` list) is governed by
+`{{paths.runtime}}/governance/reviewer-routing.md`. Lifecycle authority:
 `{{paths.runtime}}/governance/lifecycle.md`.
 
 ## Purpose
@@ -36,7 +38,18 @@ planner and not the implementer (PG-006). Works only on the current task.
 ## Inputs
 
 The full diff · all task artifacts (requirements → testing, including `tasks.md` when
-present) · the manifest · completed phase-change reviews from machine-local `runtime.yaml`.
+present) · the manifest, including `risk.blast_radius` · completed phase-change reviews
+from machine-local `runtime.yaml` · every persisted specialist reviewer artifact
+(`{{paths.tasks}}/<task-id>/reviewers/*.md`) from this run's reviewer selection.
+
+## Reviewer selection
+
+Resolve the reviewer set per `{{paths.runtime}}/governance/reviewer-routing.md` before any
+worker runs: no `--reviewers` argument means `full`; `auto` selects from actual evidence;
+an explicit id list is additive only. Governance-mandatory reviewers (blast-radius- and
+security-sensitivity-driven) are added regardless of selection mode and cannot be removed.
+Reject unknown reviewer ids before Review starts. `independent-reviewer` is never part of
+this selection — it is separately mandatory and always runs last.
 
 ## Required context
 
@@ -65,7 +78,8 @@ rerun safe read-only checks to verify evidence claims.
 
 ## Allowed writes
 
-`{{paths.tasks}}/<task-id>/review.md`; manifest `phases.ai_review` result only.
+`{{paths.tasks}}/<task-id>/review.md` · `{{paths.tasks}}/<task-id>/reviewers/*.md` (one
+per selected specialist reviewer); manifest `phases.ai_review` result only.
 
 ## Prohibited actions
 
@@ -80,12 +94,17 @@ any phase · deploy · merge.
 
 ## Required workers
 
-Mandatory: `independent-reviewer` as the isolated execution vehicle; await and validate
-its result. Parent execution cannot satisfy independence. Conditional: `evidence-runner`
-to re-verify safe checks, `test-failure-triager` after an executed failure needs
-diagnosis, and `security-reviewer` for security-sensitive guardrails or changed surfaces.
-Activated triage/security workers must be awaited. Apply catalog fallback explicitly;
-never silently skip an unavailable mandatory worker.
+Mandatory: `independent-reviewer` as the isolated execution vehicle, run **last** after
+every selected specialist reviewer completes; await and validate its result. Parent
+execution cannot satisfy independence. Conditional, resolved by "Reviewer selection" above
+per `governance/reviewer-routing.md`: `code-reviewer`, `architecture-reviewer`,
+`security-reviewer`, `test-reviewer` — each awaited and its artifact persisted under
+`reviewers/` before `independent-reviewer` starts. Also conditional: `evidence-runner` to
+re-verify safe checks, and `test-failure-triager` after an executed failure needs
+diagnosis. All activated workers must be awaited. Apply catalog fallback explicitly; never
+silently skip an unavailable mandatory worker (a governance-mandatory specialist that is
+unavailable makes the review result `BLOCKED`, per `governance/reviewer-routing.md`
+"Failure behavior").
 
 ## Required integrations
 

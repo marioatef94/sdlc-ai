@@ -90,7 +90,11 @@ full repository scan:
 If the diff changes a stable fact the Plan's decision did not identify: do not ignore
 it. Record it under `deviations`, apply the smallest safe correction the lifecycle
 rules allow, and if it is a **material** plan deviation, follow the existing
-return-to-Plan rule (PG-016) rather than silently absorbing it here.
+return-to-Plan rule (PG-016) rather than silently absorbing it here. The actual changed
+surface materially exceeding the plan's confirmed blast radius
+(`governance/blast-radius.md` — a new repository, contract, migration, security-sensitive
+path, or other dimension the plan did not cover) is a material plan deviation under this
+same rule; never downgrade or reclassify risk to avoid returning to Plan.
 
 ## Prohibited actions
 

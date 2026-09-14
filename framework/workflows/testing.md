@@ -19,7 +19,9 @@ evidence authority: `{{paths.runtime}}/governance/evidence-policy.md`.
 
 Build the test matrix, classify every scenario, execute what is executable, and record
 honest evidence with explicit gaps — every acceptance criterion evidenced or
-gap-classified.
+gap-classified. Evidence breadth scales to the confirmed blast radius
+(`governance/blast-radius.md`): high/critical risk requires broader cross-boundary
+regression evidence, never merely the narrowest passing check.
 
 ## Invocation ownership
 

@@ -34,6 +34,11 @@ Install Poimen → poimen setup → poimen status → run Init once
   remain distinct.
 - 🧪 **Independent AI review:** implementation review is separated from the agent doing the
   delivery work.
+- 🎯 **Blast-radius-aware governance:** risk classification is backed by an explicit
+  impact/exposure assessment, not a guess, and scales the controls a task must satisfy.
+- 🕵️ **Specialist reviewers:** code, architecture, security, and test reviewers run with
+  `full` (default), `auto`, or explicit selection — always followed by the mandatory,
+  non-removable independent review.
 - 👤 **Final human authority:** humans retain approval, scope, and final-review decisions.
 - 🗂️ **Workspace support:** one control repository can govern explicitly registered source
   repositories without silently expanding scope.

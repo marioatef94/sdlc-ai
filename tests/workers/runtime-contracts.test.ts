@@ -14,11 +14,14 @@ afterEach(() => { while (dirs.length) fs.rmSync(dirs.pop()!, { recursive: true, 
 
 describe("worker catalog v2", () => {
   const ctx = loadFramework();
-  it("has exactly eleven active logical workers and only one integration worker", () => {
-    expect(Object.keys(ctx.workerCatalog)).toHaveLength(11);
+  it("has exactly fourteen active logical workers and only one integration worker", () => {
+    expect(Object.keys(ctx.workerCatalog)).toHaveLength(14);
     expect(ctx.workerCatalog).toHaveProperty("task-structure-validator");
     expect(ctx.workerCatalog).toHaveProperty("test-failure-triager");
     expect(ctx.workerCatalog).toHaveProperty("security-reviewer");
+    expect(ctx.workerCatalog).toHaveProperty("code-reviewer");
+    expect(ctx.workerCatalog).toHaveProperty("architecture-reviewer");
+    expect(ctx.workerCatalog).toHaveProperty("test-reviewer");
     expect(Object.entries(ctx.workerCatalog).filter(([, worker]) => worker.group === "integrations").map(([id]) => id)).toEqual(["integration-agent"]);
     expect(Object.keys(ctx.workerLegacyAliases)).toHaveLength(5);
     for (const alias of Object.values(ctx.workerLegacyAliases)) expect(alias).toMatchObject({ target: "integration-agent", status: "deprecated" });

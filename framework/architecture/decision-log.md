@@ -2404,3 +2404,183 @@ product-source caller, so lifecycle execution remains contract-driven rather tha
 runtime-enforced. The non-destructive legacy capability/binding migration composers remain
 specified and tested but are not exposed through the CLI; documentation marks that journey
 and provider replacement/custom project classification as planned.
+
+## D-069 — Blast-radius governance as a structured input to task risk
+
+```yaml
+id: D-069
+category: lifecycle-governance
+type: governance
+status: approved
+date: 2026-09-14
+implementation_status: implemented locally; native agent runtime unverified
+```
+
+**Context:** Task risk classification (`manifest.yaml -> risk.classification`,
+`low|medium|high|critical`) already existed as the authoritative task-level risk field,
+set at Plan and consumed by `governance/automatic-execution.md`'s mandatory-pause policy.
+It had no structured, evidence-backed basis recorded anywhere — a plan author could write
+`high` or `low` with only free-text `reasons`, and there was no framework-level definition
+of what dimensions to consider or how a material unknown should be handled.
+
+**Decision:** Add `governance/blast-radius.md`: an evidence-backed impact/exposure
+assessment across ~13 dimensions (code/modules, shared/core components, repositories,
+services, contracts, events/queues, data/migrations, infrastructure, integrations,
+auth/permissions/trust boundaries, sensitive data, financial/critical flows,
+observability/containment/rollback, regression surface). It is explicitly **not** a second
+risk taxonomy and **not** a regression-probability estimate — no percentage or numeric
+likelihood may ever be stated. It is a structured, optional `risk.blast_radius` sub-object
+(`dimensions`, `reasons`, `material_unknowns`, `assessed_at_phase`) recorded alongside the
+existing `risk.classification`/`risk.reasons` fields
+(`framework/schemas/task-manifest.schema.json`), additive so existing manifests without it
+remain valid. Analysis first assesses and records a recommendation in `analysis.md` (its
+owned artifact); Plan remains the sole writer of the manifest `risk` block, confirming or
+revising Analysis's recommendation. A material unknown must never silently resolve to
+`low`. High/critical blast radius is one of the automatic-selection inputs to
+`governance/reviewer-routing.md` (D-070) but does not itself select reviewers.
+
+**Reasoning:** Reusing the existing 4-value `risk.classification` enum rather than
+inventing a parallel score keeps one authoritative risk field; adding the assessment as a
+structured, optional sub-object avoids a breaking schema change while giving the existing
+mandatory-pause and reviewer-routing logic something concrete to point at instead of
+prose judgment alone.
+
+**Consequences:**
++ `framework/schemas/task-manifest.schema.json` and `framework/templates/task-manifest.yaml`
+  gain the optional `risk.blast_radius` field.
++ `framework/workflows/{analysis,clarification,plan,implementation,testing,review}.md`
+  and `framework/governance/lifecycle.md` reference `governance/blast-radius.md` at the
+  points where they already handled risk/scope-deviation logic; no new gate was added
+  beyond what `governance/automatic-execution.md` mandatory-pause condition 3 (risk high
+  or critical) and condition 6 (material plan deviation) already covered.
++ `framework/templates/{analysis,plan}.md` gain explicit blast-radius sections.
+
+## D-070 — Specialist reviewer routing (code, architecture, security, test) and mandatory independent review
+
+```yaml
+id: D-070
+category: lifecycle-governance
+type: architectural
+status: approved
+date: 2026-09-14
+refines: [D-055]
+implementation_status: implemented locally; native agent runtime unverified
+```
+
+**Context:** The Review phase (phase 8) already had a mandatory `independent-reviewer`
+role/worker as the sole reviewer, plus one existing specialist —
+`framework/roles/security-reviewer.md` / `framework/workers/security-reviewer.md` —
+already wired as a *conditional* worker into `framework/workflows/review.md` for
+security-sensitive surfaces, with no formal selection mechanism (`full`/`auto`/explicit)
+and no artifact structure for its findings.
+
+**Decision:** Generalize the existing `security-reviewer` pattern into a formal
+`governance/reviewer-routing.md` contract with three specialist reviewers added
+alongside it — `code-reviewer`, `architecture-reviewer`, `test-reviewer` — each a
+role+worker pair following the exact `security-reviewer` shape
+(`framework/roles/<id>.md`, `framework/workers/<id>.md`, registered in
+`framework/roles/catalog.yaml` and `framework/workers/catalog.yaml` as `type: specialist`
+/ `binding: additive`, activated only by `explicit-selection` at the role level — Poimen
+does not run a generic topic/path routing engine, per the existing role-catalog header
+comment). Reviewer *routing* (which of the four run, in what order, for which task) is
+governed separately by `governance/reviewer-routing.md`:
+- `full` (default, no `--reviewers` argument) runs all four specialists then
+  `independent-reviewer`.
+- `auto` selects from actual evidence (blast radius, security sensitivity, changed
+  surfaces).
+- Explicit `--reviewers <id,...>` is additive only — it cannot remove a
+  governance-mandatory reviewer (high/critical blast radius requires
+  `architecture-reviewer` + `test-reviewer`; a security-sensitive surface requires
+  `security-reviewer`).
+- `independent-reviewer` is never part of this selection: it is separately mandatory,
+  cannot be disabled, and always runs last, after every selected specialist's artifact is
+  persisted under `<task>/reviewers/<id>.md`
+  (`framework/templates/reviewer-finding.md`) and available to it as input.
+
+A mandatory reviewer that is unavailable makes the review result `BLOCKED`, never a
+silent partial review; conflicting findings between reviewers are preserved verbatim, not
+silently resolved.
+
+**Reasoning:** `security-reviewer` was already the proof that Poimen's specialist-review
+pattern works within its existing role/worker architecture; adding three more reviewers
+by copying that exact shape avoids inventing a second, parallel review-worker concept.
+Making `independent-reviewer` structurally last and non-removable preserves D-055/PG-005:
+no AI verdict — specialist or independent — ever substitutes for
+`approvals.human_review`.
+
+**Consequences:**
++ New: `framework/roles/{code-reviewer,architecture-reviewer,test-reviewer}.md`,
+  `framework/workers/{code-reviewer,architecture-reviewer,test-reviewer}.md`,
+  `framework/governance/reviewer-routing.md`, `framework/templates/reviewer-finding.md`.
++ `framework/workflows/review.md` and `framework/templates/review.md` gain a "Reviewer
+  selection" section and a specialist-findings section; `security-reviewer` behavior is
+  unchanged except that its selection is now governed by the same routing contract.
++ Adapter materialization (`framework/adapters/{claude-code,codex,gemini-cli,
+  github-copilot}/adapter.yaml`, `src/rendering/{claude-worker-renderer,
+  generic-worker-renderer,codex-worker-renderer}.ts`) gains explicit entries for the
+  three new workers plus `security-reviewer`. `src/materialization/{adapter-materializer,
+  claude-materializer}.ts`'s `withCatalogWorkers` already auto-generates a default file
+  for any `workers/catalog.yaml` entry an adapter's `generated_files` list omits (verified
+  by materializing all four real adapters before this task and finding
+  `task-structure-validator`, `requirements-source-reader`, `test-failure-triager`,
+  `integration-agent`, and `security-reviewer` all already present via that fallback), so
+  there was never a functional materialization gap — only a documentation/verification
+  gap: the fallback path uses generic `["bounded worker mapped", "three-field return
+  contract documented"]` verification instead of the worker-specific read-only-tools
+  verification an explicit declaration carries. Explicit entries were added for the four
+  reviewer workers for that reason (accurate, worker-specific verification), matching the
+  existing pattern used by every other core worker; no other adapter file was changed and
+  no other worker's declaration status needed correction.
+
+## D-071 — Canonical reviewer command renamed to `/poimen-reviewer` (no compatibility alias)
+
+```yaml
+id: D-071
+category: lifecycle-governance
+type: behavioral
+status: approved
+date: 2026-09-14
+implementation_status: implemented locally; native agent runtime unverified
+```
+
+**Context:** The Review workflow's catalog entry (`framework/workflows/catalog.yaml`,
+`review:`) rendered as `/poimen-review` (Claude Code) / `$poimen-review` (Codex) / a
+matching Gemini CLI project command and portable skill name. Introducing `--reviewers
+full|auto|<id,...>` selection semantics (D-070) made `/poimen-reviewer` the more accurate
+command name, matching the specification this change implements.
+
+**Decision:** Rename the rendered command surface only — the `review` catalog entry's
+`claude_invocation`, `codex_invocation`, and `neutral_command` strings — to
+`/poimen-reviewer` / `$poimen-reviewer` / `poimen reviewer [--reviewers ...]`. The
+workflow id (`review`), contract file (`framework/workflows/review.md`), phase number
+(8), and manifest key (`phases.ai_review`) are all unchanged: renaming those as well
+would cascade through lifecycle governance, decision history, and tests for no
+functional benefit, contradicting the "focused corrections, not full regeneration"
+principle this change otherwise follows. No compatibility alias for `/poimen-review` was
+added: `package.json` is at `0.1.0-beta.1` with zero published git tags at the time of
+this decision, so no external installation or documentation depends on the old command
+name — there is nothing to preserve compatibility with yet.
+
+**Reasoning:** `src/rendering/claude-workflow-renderer.ts` and
+`src/rendering/gemini-command-renderer.ts` both derive the rendered command name from the
+catalog entry's invocation strings, not from the catalog key — confirmed by reading both
+renderers before making this change — so editing three string values in one YAML file is
+sufficient to propagate the rename correctly through every adapter's materialization path
+without touching renderer logic.
+
+**Consequences:**
++ `framework/workflows/catalog.yaml`'s `review:` entry and
+  `framework/workflows/review.md`'s header now name `/poimen-reviewer` /
+  `$poimen-reviewer`.
++ `framework/adapters/{claude-code,codex,gemini-cli}/adapter.yaml` hardcoded
+  `{{commands.skill_prefix}}-review` path segments (the Claude skill directory, the Codex
+  policy file, and the Gemini native command file) were updated to `-reviewer` to match —
+  these were literal path segments, not values derived from the catalog, so they required
+  a separate edit from the catalog change above.
++ `README.md`'s feature list was extended to mention blast-radius-aware governance and
+  specialist reviewer routing; no other public-facing documentation in this repository
+  named the old command (this repo's real documentation site is a separate `poimen-docs`
+  project per D-067 and is out of scope for this change).
++ If Poimen is tagged/released before `poimen-docs` or any downstream consumer adopts
+  this rename, `/poimen-review` never existed in a published form, so no migration note
+  is needed for existing users.

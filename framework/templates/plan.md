@@ -25,6 +25,20 @@
 - Migration/backfill:
 - **Rollback path** (mandatory for high-risk; name the kill-switch or revert strategy):
 
+## Risk and blast radius (M)
+
+<!-- Confirms or revises Analysis's recommended assessment (analysis.md). Written to
+     manifest risk.classification / risk.blast_radius. Per
+     {{paths.runtime}}/governance/blast-radius.md — an impact/exposure assessment, never a
+     regression-probability estimate, and never a second risk taxonomy. -->
+
+- Classification: low | medium | high | critical
+- Reasons:
+- Blast-radius dimensions:
+- Material unknowns (must be resolved, not "none" by default — empty only if Analysis and
+  Clarification found none):
+- Required reviewers for this classification (`governance/reviewer-routing.md`):
+
 ## Repo knowledge impact (M)
 
 <!-- Standalone / single-repo: fill the flat fields. Workspace, multi-repo task: use

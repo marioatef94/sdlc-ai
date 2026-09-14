@@ -116,7 +116,20 @@
       "required": ["classification", "reasons"],
       "properties": {
         "classification": { "enum": ["", "low", "medium", "high", "critical"] },
-        "reasons": { "type": "array", "items": { "type": "string" } }
+        "reasons": { "type": "array", "items": { "type": "string" } },
+        "blast_radius": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Optional structured input into classification, per governance/blast-radius.md. Not a separate risk score.",
+          "properties": {
+            "dimensions": { "type": "array", "items": { "type": "string" } },
+            "reasons": { "type": "array", "items": { "type": "string" } },
+            "material_unknowns": { "type": "array", "items": { "type": "string" } },
+            "assessed_at_phase": {
+              "enum": ["", "requirements", "analysis", "clarification", "plan", "implementation", "testing", "review"]
+            }
+          }
+        }
       }
     },
     "lifecycle": {
