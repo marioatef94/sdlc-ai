@@ -126,6 +126,19 @@ try {
   }
   const installedFramework = path.join(installRoot, "node_modules", packageName, "framework");
   if (!fs.existsSync(installedFramework)) throw new Error("Installed package has no framework directory");
+  for (const relative of [
+    "governance/automated-test-lifecycle.md",
+    "schemas/testing-report.schema.json",
+    "templates/testing-report.json",
+    "reporting/render-testing-report.mjs",
+  ]) {
+    if (!fs.existsSync(path.join(installedFramework, relative))) {
+      throw new Error(`Installed package is missing testing runtime asset framework/${relative}`);
+    }
+    if (!fs.existsSync(path.join(targetRoot, ".poimen", relative))) {
+      throw new Error(`Materialized runtime is missing testing asset .poimen/${relative}`);
+    }
+  }
   const installedInit = fs.readFileSync(path.join(installedFramework, "workflows", "init.md"), "utf8");
   if (!installedInit.includes("knowledge validate --repository-id <target-repository-id> --json")) {
     throw new Error("Installed package contains stale workspace-member init instructions");
@@ -197,7 +210,7 @@ workspace:
     return `${dependency}@${JSON.parse(fs.readFileSync(installedManifest, "utf8")).version}`;
   });
 
-  process.stdout.write(`Package smoke passed: ${path.basename(tarballPath)} installed from the packed tarball (cache-first); resolved runtime dependencies: ${resolvedDependencies.join(", ")}; workspace-member validation and isolated dry-run succeeded.\n`);
+  process.stdout.write(`Package smoke passed: ${path.basename(tarballPath)} installed from the packed tarball (cache-first); resolved runtime dependencies: ${resolvedDependencies.join(", ")}; testing report assets materialized; workspace-member validation and isolated dry-run succeeded.\n`);
 } finally {
   for (const root of temporaryRoots) fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   if (tarballPath) fs.rmSync(tarballPath, { force: true, maxRetries: 5, retryDelay: 50 });

@@ -1758,3 +1758,67 @@ mutation, or sibling-repository access was performed.
 
 The second pass performed no commit, push, merge, publish, deployment, credential write,
 native-agent configuration mutation, or sibling-repository access.
+
+---
+
+## Audit 2026-09-14 — durable automated testing and normalized local reporting (D-072)
+
+### Facts discovered
+
+- This source checkout remained clean at task start but, as already recorded by D-065
+  through D-067, contains no `.poimen-project/project.yaml`. Accepted decisions, this latest
+  source audit, executable sources, and canonical `framework/` contracts were used as local
+  authority.
+- Poimen already provided the canonical evidence vocabulary, raw/curated evidence split,
+  mandatory `evidence-runner`, generic `integration-agent`, browser-testing capability,
+  Playwright provider, failure triager, blast-radius governance, test reviewer, and
+  independent reviewer-last policy.
+- Testing still allowed test-code writes and did not require reconciliation of Plan test
+  decisions, Implementation test diff, and native execution. Browser evidence did not
+  explicitly distinguish Playwright Test from Playwright MCP. No normalized testing-result
+  schema or deterministic local dashboard renderer existed.
+- The lifecycle table, workflow catalog, and D-070/D-071 define Testing as phase 7 and
+  Review as phase 8. The two workflow files/templates contained stale 6/7 labels; the
+  higher-authority lifecycle/catalog/accepted decisions won.
+
+### Implemented and inspected
+
+- D-072 and `governance/automated-test-lifecycle.md` define technology-neutral durable-test
+  ownership: Requirements expected behavior, Analysis infrastructure/coverage discovery,
+  Plan `add | update | remove | none` decisions, Implementation test artifacts, Testing
+  native execution/evaluation, and Review traceability/integrity.
+- Existing browser-testing and Playwright provider contracts were upgraded in place.
+  Playwright remains an optional provider, MCP observation is supplemental, and only the
+  project-native Playwright Test command proves spec execution.
+- Testing now has no application/durable-test write authority. It reconciles missing
+  coverage back to Implementation, executes native runners through `evidence-runner`,
+  diagnoses without remediation, invokes integrations only for distinct matrix evidence,
+  maps blast radius to regression evidence, and emits curated plus local normalized/report
+  artifacts.
+- `schemas/testing-report.schema.json` is strict and rejects unknown fields/statuses.
+  `reporting/render-testing-report.mjs` validates schema/semantic invariants before
+  deterministic rendering, separates native and integration sources, renders every test
+  case/status individually, HTML-escapes untrusted values, embeds no remote assets/raw
+  logs, and uses Poimen's restrained gold/dark visual language.
+- Runtime inventory, template, package smoke coverage, roles/workers, lifecycle templates,
+  review integrity, README, and contributor guidance were updated without adding a second
+  browser system or provider-specific lifecycle worker.
+
+### Executed validation
+
+| Check | Result | Evidence |
+|---|---|---|
+| Initial `npm run build` | EXECUTED-PASS | TypeScript emitted without diagnostics. |
+| `node --check framework/reporting/render-testing-report.mjs` | EXECUTED-PASS | Renderer syntax accepted; repeated after semantic hardening. |
+| Initial focused `npm test -- ...` | EXECUTED-FAIL | New test sources did not compile because regex literals were over-escaped during Windows patching; no tests executed. Assertions were corrected without changing product behavior. |
+| First executing focused `npm test -- ...` | EXECUTED-FAIL | 71/74 passed; three new assertion defects expected exact Markdown delimiters or an enum value in Ajv's summarized error. Assertions were corrected to test semantic invariants. |
+| Second executing focused `npm test -- ...` | EXECUTED-FAIL | 73/74 passed; one remaining new prose assertion was too exact around Markdown code delimiters. The assertion was made semantic/whitespace-tolerant. |
+| Final focused testing/report suites | EXECUTED-PASS | 8/8 tests passed, including strict schema rejection, deterministic HTML, XSS escaping, distinct evidence statuses/sources, semantic diagnosis rules, and execution of the materialized runtime renderer. |
+| Final `npm test` | EXECUTED-PASS | 722/722 tests passed across 108 suites; the pretest TypeScript build passed. |
+| Final `npm run test:package` | EXECUTED-PASS | Packed tarball installed cache-first; schema/template/governance/renderer assets materialized; workspace-member validation and isolated dry-run passed. |
+| `git diff --check` | EXECUTED-PASS | No whitespace errors; Git reported only expected LF-to-CRLF conversion warnings. |
+| Documentation generation/validation | UNAVAILABLE | D-067 moved public documentation build/validation to the separate `poimen-docs` project; this repository defines no `docs:*` package command, and sibling-repository access was outside scope. |
+| Native browser/provider execution | UNAVAILABLE | No adopting application, browser target, provider account, credentials, or approved browser matrix existed in this framework-source task. Contract behavior and local renderer execution were tested; no MCP/native browser PASS is claimed. |
+
+No commit, push, merge, publish, deployment, credential write, production execution, or
+sibling-repository access was performed.

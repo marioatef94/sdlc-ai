@@ -2584,3 +2584,53 @@ without touching renderer logic.
 + If Poimen is tagged/released before `poimen-docs` or any downstream consumer adopts
   this rename, `/poimen-review` never existed in a published form, so no migration note
   is needed for existing users.
+
+## D-072 — Durable project tests remain native-runner artifacts; browser evidence is supplemental
+
+```yaml
+id: D-072
+category: testing-evidence
+type: behavioral
+status: approved
+date: 2026-09-14
+implementation_status: implemented locally; validation and human review pending
+```
+
+**Context:** Poimen already had an evidence vocabulary, a mandatory `evidence-runner`,
+browser-testing capability, Playwright provider, failure triager, blast-radius governance,
+and specialist/independent review. Its contracts did not consistently assign durable test
+file ownership, distinguish native project runner evidence from browser/MCP observation,
+or define a normalized local result and canonical dashboard. Testing still allowed test
+code writes, so a missing regression test could be silently authored in the evidence phase.
+
+**Decision:** Durable project test artifacts are planned during Plan and
+created/updated/removed during Implementation. Testing primarily executes and evaluates
+approved test coverage through each repository's native runner and does not weaken, author,
+or rewrite expectations merely to obtain passing results. Missing required durable coverage
+returns to Implementation. Browser integrations, including Playwright MCP, provide
+supplemental browser evidence and failure investigation through the provider-neutral
+`integration-agent -> browser-testing -> provider` route; they do not substitute for native
+execution of repository suites, and provider availability alone does not invoke them.
+
+Testing emits the curated `testing.md` authority, machine-local raw evidence, a normalized
+schema-valid `reports/testing-results.json`, and a deterministic self-contained
+Poimen-styled `reports/testing-report.html`. The normalized result keeps execution status,
+failure diagnosis, and impact-based severity separate. Blast-radius dimensions determine
+the breadth of regression evidence without fabricated percentages. Review reconciles Plan
+test decisions, the Implementation test diff, native-runner evidence, supplemental
+integration evidence, and normalized reporting. Human review remains final.
+
+**Consequences:**
+
++ `governance/automated-test-lifecycle.md` is the canonical ownership and evidence-boundary
+  contract.
++ Existing Plan, Implementation, Testing, Review, roles, workers, browser-testing, and
+  Playwright contracts are upgraded in place; no provider-specific lifecycle worker or
+  second browser-testing system is introduced.
++ `schemas/testing-report.schema.json` rejects unknown fields and non-canonical statuses.
+  `reporting/render-testing-report.mjs` validates before rendering, HTML-escapes untrusted
+  values, embeds no remote assets or raw logs, and writes only the local dashboard.
++ The schema, template, governance contract, and renderer are included by the existing
+  runtime inventory and npm package.
++ The stale Testing/Review phase labels are corrected to 7/8, matching the authoritative
+  lifecycle table, workflow catalog, and D-070/D-071.

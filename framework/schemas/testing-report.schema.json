@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://poimen.dev/schemas/testing-report.schema.json",
+  "title": "Poimen normalized testing report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "task", "generated_at", "blast_radius", "impacted_repos", "acceptance_criteria", "execution_sources", "test_cases", "issues", "limitations", "human_only_validation"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 }
+      }
+    },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "blast_radius": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["classification", "reasons"],
+      "properties": {
+        "classification": { "enum": ["low", "medium", "high", "critical"] },
+        "reasons": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "impacted_repos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "display_name", "impact"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "display_name": { "type": "string", "minLength": 1 },
+          "impact": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "acceptance_criteria": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["total", "evidenced", "gaps"],
+      "properties": {
+        "total": { "type": "integer", "minimum": 0 },
+        "evidenced": { "type": "integer", "minimum": 0 },
+        "gaps": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "execution_sources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["native_runners", "integrations"],
+      "properties": {
+        "native_runners": { "type": "array", "items": { "$ref": "#/$defs/executionSource" } },
+        "integrations": { "type": "array", "items": { "$ref": "#/$defs/integrationSource" } }
+      }
+    },
+    "test_cases": { "type": "array", "items": { "$ref": "#/$defs/testCase" } },
+    "issues": { "type": "array", "items": { "$ref": "#/$defs/issue" } },
+    "limitations": { "type": "array", "items": { "type": "string" } },
+    "human_only_validation": { "type": "array", "items": { "type": "string" } }
+  },
+  "$defs": {
+    "evidenceStatus": { "enum": ["EXECUTED-PASS", "EXECUTED-FAIL", "INSPECTED", "PROPOSED", "UNAVAILABLE"] },
+    "scenarioClassification": { "enum": ["AUTOMATABLE_NOW", "AUTOMATABLE_WITH_SETUP", "PARTIALLY_AUTOMATABLE", "HUMAN_ONLY", "NOT_APPLICABLE"] },
+    "failureClassification": { "enum": ["NONE", "PRODUCT_DEFECT", "TEST_DEFECT", "ENVIRONMENT_FAILURE", "AUTH_SETUP_FAILURE", "FLAKY", "UNKNOWN"] },
+    "severity": { "enum": ["low", "medium", "high", "critical"] },
+    "executionSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "runner", "command", "status", "summary", "evidence"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "runner": { "type": "string", "minLength": 1 },
+        "command": { "type": "string", "minLength": 1 },
+        "status": { "$ref": "#/$defs/evidenceStatus" },
+        "summary": { "type": "string" },
+        "evidence": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "integrationSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "capability", "provider", "status", "summary", "evidence"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "capability": { "type": "string", "minLength": 1 },
+        "provider": { "type": ["string", "null"] },
+        "status": { "$ref": "#/$defs/evidenceStatus" },
+        "summary": { "type": "string" },
+        "evidence": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "testCase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "scenario", "traces_to", "source", "classification", "status", "failure_classification", "severity", "duration_ms", "summary", "evidence"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "scenario": { "type": "string", "minLength": 1 },
+        "traces_to": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+        "source": { "type": "string", "minLength": 1 },
+        "classification": { "$ref": "#/$defs/scenarioClassification" },
+        "status": { "$ref": "#/$defs/evidenceStatus" },
+        "failure_classification": { "$ref": "#/$defs/failureClassification" },
+        "severity": { "anyOf": [{ "$ref": "#/$defs/severity" }, { "type": "null" }] },
+        "duration_ms": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
+        "summary": { "type": "string" },
+        "evidence": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "issue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "classification", "severity", "test_case_ids", "summary", "evidence"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "classification": { "$ref": "#/$defs/failureClassification" },
+        "severity": { "anyOf": [{ "$ref": "#/$defs/severity" }, { "type": "null" }] },
+        "test_case_ids": { "type": "array", "items": { "type": "string" } },
+        "summary": { "type": "string" },
+        "evidence": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}
+

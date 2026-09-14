@@ -35,6 +35,13 @@ Focus:
 - **Evidence scaled to blast radius** — high/critical blast radius
   (`governance/blast-radius.md`) requires broader cross-boundary regression evidence; a
   narrow test surface on a high-impact change is a finding.
+- **Durable-test traceability** — Plan's `add | update | remove | none` decisions,
+  Implementation's actual test diff, and Testing's native-runner evidence agree.
+- **Native/integration separation** — browser/MCP observations remain supplemental and
+  never masquerade as native test execution; unavailable evidence is not hidden.
+- **Diagnosis/severity integrity** — execution status, failure classification, and
+  impact-based severity remain separate, and normalized JSON/dashboard agree with
+  `testing.md`.
 
 Anti-behaviors: approving a gate or human review on the human's behalf; writing or fixing
 tests directly; claiming test execution that did not happen; softening or omitting a

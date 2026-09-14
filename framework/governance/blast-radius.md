@@ -124,9 +124,11 @@ and by no other guardrail is it weakened.
   surface materially exceeds the approved plan's blast radius, stop — this is a material
   Plan deviation (the same mechanism `governance/automatic-execution.md` mandatory-pause
   condition 6 already names) and returns to Plan. Never downgrade risk to avoid a gate.
-- **Testing** (`framework/workflows/testing.md`): scale executed evidence to the actual
-  affected dimensions; high/critical changes need broader cross-boundary regression
-  evidence. Never claim evidence that did not execute.
+- **Testing** (`framework/workflows/testing.md`): map every planned affected dimension to
+  regression evidence per `governance/automated-test-lifecycle.md`: focused for low,
+  bounded related-flow for medium, and expanded cross-boundary evidence for high/critical.
+  Material unavailable evidence for a high/critical dimension remains visible to Review.
+  Never invent percentages or claim evidence that did not execute.
 - **Review** (`framework/workflows/review.md`): compare planned blast radius against actual
   blast radius. An understated or materially expanded scope is a review finding.
   Unplanned high/critical expansion blocks a normal completion verdict until the task is

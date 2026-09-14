@@ -1,6 +1,6 @@
 # Review: <task-id>
 
-<!-- Phase 7 artifact. Role: independent-reviewer — fresh/independent context; not the
+<!-- Phase 8 artifact. Role: independent-reviewer — fresh/independent context; not the
      planner, not the implementer. Read-only on code; may rerun safe checks.
      Mandatory sections marked (M). -->
 
@@ -41,6 +41,17 @@ expansion is a finding).
 
 | # | Severity | Finding | Location | Resolution (fixed / accepted-by-human / open) |
 |---|---|---|---|---|
+
+## Durable-test / evidence integrity (M)
+
+<!-- Verify Plan decision = Implementation test diff = Testing native-runner evidence.
+     Detect required tests never created, unauthorized expectation weakening, unsupported
+     removal, MCP/browser observation mislabeled as native execution, missing required
+     runner evidence, hidden UNAVAILABLE evidence, unsupported severity, and disagreement
+     between testing.md, normalized JSON, and HTML. -->
+
+| Check | Status | Evidence / finding |
+|---|---|---|
 
 ## Verdict (M)
 

@@ -28,7 +28,9 @@ carrying this invocation's objective, allowed scope, selected knowledge referenc
 resolved guardrail subset, integration permissions, write boundaries, and output
 contract. Contract inputs:
 
-The diff reference · all task artifacts · the manifest · the evidence record.
+The diff reference · all task artifacts · the manifest · the evidence record · Plan
+durable-test decisions · Implementation test diff · normalized testing result/dashboard ·
+all specialist reviewer findings.
 
 ## Required capability or integration
 

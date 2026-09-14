@@ -96,6 +96,11 @@ npm test
 npm run test:package
 ```
 
+Testing changes must preserve the durable-test boundary: native project runners are the
+authority for repository tests, while browser/MCP observations are separately labeled
+supplemental evidence. Never replace a native runner with a replay, weaken expectations for
+a green result, or commit machine-local raw evidence and generated testing dashboards.
+
 `npm run build` runs the TypeScript compiler (`tsc`); there is no separate lint step in
 this repository today. CI (`.github/workflows/ci.yml`) runs `npm ci`, `build`, `test`,
 and `test:package` on Ubuntu, macOS, and Windows, plus a whitespace diff

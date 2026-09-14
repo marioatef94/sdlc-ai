@@ -19,6 +19,10 @@ Codex `${{commands.skill_prefix}}-analysis`). Lifecycle authority: `{{paths.runt
 Understand existing behavior and the affected surface (code, infra, contracts, tests,
 other repos) with evidence; validate loaded knowledge; surface unresolved
 questions. Findings only — no scope lock, no design.
+For testing, discover the project's actual native test infrastructure and commands,
+relevant durable coverage/configuration/fixtures, and evidence-backed gaps. Do not assume
+that a configured browser provider is the project's durable test runner
+(`governance/automated-test-lifecycle.md`).
 
 Analysis is where blast radius is first properly assessed (`governance/blast-radius.md`):
 discover the affected surface across its dimensions, record a recommended risk
@@ -109,7 +113,8 @@ None — analysis feeds clarification. (No human approval record is created.)
 
 ## Exit criteria
 
-Affected surface documented with evidence paths · knowledge validated with staleness
+Affected surface documented with evidence paths · native test infrastructure, commands,
+existing durable coverage, and gaps documented · knowledge validated with staleness
 reported · behavior classified CONFIRMED/INFERRED/UNKNOWN · reuse opportunities listed ·
 unresolved questions listed for clarification · blast-radius assessment recorded with a
 recommended classification, reasons, and material unknowns (`governance/blast-radius.md`).

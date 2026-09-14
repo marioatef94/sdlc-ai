@@ -32,6 +32,9 @@ Install Poimen → poimen setup → poimen status → run Init once
   available for human review.
 - 🔎 **Evidence-backed decisions:** executed, inspected, proposed, and unavailable results
   remain distinct.
+- 🧪 **Durable test ownership:** adopting projects keep their own tests and native runners;
+  browser integrations provide separate supplemental evidence, and Testing generates a
+  deterministic local Poimen dashboard without committing raw evidence.
 - 🧪 **Independent AI review:** implementation review is separated from the agent doing the
   delivery work.
 - 🎯 **Blast-radius-aware governance:** risk classification is backed by an explicit
@@ -98,6 +101,13 @@ The optional integrations step records only project intent, logical connection i
 capabilities, allowed agents, preferences, and governance. Poimen knows **what capability
 is needed**; your AI coding agent knows **how to access it**. Integration is not synonymous
 with MCP, provider is not connection, and configured/resolved/used are distinct states.
+
+Browser testing follows the same provider-neutral model. Playwright is one optional
+provider, not a Poimen dependency, and Poimen does not force Playwright Test installation.
+Durable tests live in the adopting repository and pass only when its native runner actually
+executes them; browser MCP observations remain supplemental. Testing reports are generated
+locally under the machine-local task tree, while credentials, cookies, authentication
+state, and raw evidence remain local and are never embedded in the dashboard.
 
 ## After Setup
 

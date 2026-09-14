@@ -20,6 +20,9 @@ Neutral source contract for the future implementation skill (Claude Code
 Execute every pending task by default or an explicitly selected task set, resolving
 dependencies before writes and recording the effective selection, batches, outcomes,
 deviations, and evidence. When Tasks was skipped, execute the complete approved plan.
+Implementation owns durable project test artifacts: create, update, or remove them only as
+approved by Plan, and record the planned action, trace, and actual test diff
+(`governance/automated-test-lifecycle.md`).
 
 ## Invocation ownership
 
@@ -99,7 +102,8 @@ same rule; never downgrade or reclassify risk to avoid returning to Plan.
 ## Prohibited actions
 
 Implement beyond locked scope (PG-003) · continue past a **material plan deviation**
-(PG-016 — stop, record, return to planning) · weaken/skip/delete tests to pass
+(PG-016 — stop, record, return to planning) · weaken/skip/delete tests to pass or change an
+expectation merely because the implementation behaves differently
 (evidence-policy) · claim untested work as verified (PG-004) · start testing phase ·
 deploy (PG-012) · merge (PG-013) · store secrets (PG-007) · run a complete repository
 knowledge scan as part of reconciliation · promote task-specific or speculative content
@@ -127,7 +131,7 @@ PG-009/PG-013). `design` on demand for implementation reference.
 ## Artifact ownership
 
 Owns `implementation.md`, manifest `implementation_selection` and `knowledge_reconciliation`,
-and the in-scope code changes; owns in-branch knowledge updates only when the approved
+the in-scope code changes, and the approved durable project test changes; owns in-branch knowledge updates only when the approved
 plan requires them or an unplanned stable-fact deviation is corrected per the Knowledge
 reconciliation section above.
 
@@ -140,7 +144,8 @@ planning; human-granted per-task exceptions follow `guardrails/core.md`.
 
 Selection resolved before writes (all pending by default, or explicit IDs plus required
 dependencies) · unknown IDs rejected · completed, deferred, blocked, and pending tasks
-recorded · execution batches and complete-vs-partial plan outcome recorded · targeted
+recorded · Plan durable-test decisions reconciled to actual test artifacts and changes ·
+execution batches and complete-vs-partial plan outcome recorded · targeted
 checks and evidence recorded · deviations recorded (none material unresolved) ·
 out-of-scope observations not fixed · required knowledge updates made in-branch ·
 `knowledge_reconciliation` recorded and agrees with `repository_knowledge_impact`.

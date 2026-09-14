@@ -114,19 +114,21 @@ requirements → analysis → clarification → plan → tasks (optional, recomm
 Testing precedes independent review because the reviewer needs the completed evidence
 record. Implementation runs targeted checks after every task — those are continuous
 implementation checks, not the testing phase.
+Durable project test ownership and the native-runner/browser-integration evidence boundary
+are governed by `governance/automated-test-lifecycle.md`.
 
 ## Phases
 
 | Phase | Purpose | Inputs | Output artifact | Role | Recommended capability |
 |---|---|---|---|---|---|
 | 1. Requirements | Capture and normalize the request into testable acceptance criteria; record traceability | Tracker item or local request | `requirements.md` + `manifest.yaml` | requirements-analyst | balanced-engineering |
-| 2. Analysis | Understand existing behavior, affected code/infra/contracts/tests, validate knowledge | Approved requirements | `analysis.md` | repo-analyst | balanced-engineering |
+| 2. Analysis | Understand existing behavior, affected code/infra/contracts and native test infrastructure/coverage, validate knowledge | Approved requirements | `analysis.md` | repo-analyst | balanced-engineering |
 | 3. Clarification | Resolve every open question, contradiction, edge case, and assumption; lock scope | Requirements + analysis | `clarification.md` | requirements-analyst | balanced-engineering |
-| 4. Plan | Chosen approach, architecture/contracts, affected components, risks/recovery, knowledge impact, high-level traced workstreams, validation strategy, independent readiness validation | Locked scope | `plan.md` | solution-architect | deep-reasoning |
+| 4. Plan | Chosen approach, architecture/contracts, affected components, risks/recovery, knowledge impact, high-level traced workstreams, durable-test decisions, validation strategy, independent readiness validation | Locked scope | `plan.md` | solution-architect | deep-reasoning |
 | 5. Tasks (optional, recommended) | Convert approved workstreams into small executable units with stable IDs, dependencies, traceability, acceptance criteria, validation, risk, capability, and status | Approved plan | `tasks.md` | solution-architect | balanced-engineering |
-| 6. Implementation | Execute all pending or explicitly selected tasks, resolve dependencies, and record batches, outcomes, evidence, and deviations; execute the complete plan when Tasks is skipped | Approved plan + optional tasks | `implementation.md` + code | senior-engineer | balanced-engineering |
-| 7. Testing | Test matrix, classified scenarios, executed evidence, honest gaps | Implemented branch | `testing.md` | test-engineer | balanced-engineering |
-| 8. Review | Specialist reviewers selected per `governance/reviewer-routing.md` (full/auto/explicit), then independent adversarial AI review of everything | Diff + all artifacts + blast-radius assessment | `review.md` (+ `reviewers/*.md`) | independent-reviewer (+ selected specialists) | deep-reasoning |
+| 6. Implementation | Execute all pending or explicitly selected tasks, author approved durable project tests, resolve dependencies, and record batches, outcomes, evidence, and deviations; execute the complete plan when Tasks is skipped | Approved plan + optional tasks | `implementation.md` + code/tests | senior-engineer | balanced-engineering |
+| 7. Testing | Reconcile durable-test decisions with the test diff; execute native runners; collect optional distinct integration evidence; diagnose failures; emit curated and normalized local reporting | Implemented branch | `testing.md` + local reports | test-engineer | balanced-engineering |
+| 8. Review | Specialist reviewers selected per `governance/reviewer-routing.md` (full/auto/explicit), then independent adversarial AI review of everything, including durable-test/evidence integrity | Diff + all artifacts + blast-radius assessment | `review.md` (+ `reviewers/*.md`) | independent-reviewer (+ selected specialists) | deep-reasoning |
 | 9. Human review | Final authority; approve, request changes, or reject | Review artifact + PR | — | human | — |
 
 Escalation guidance per phase: see `{{paths.runtime}}/governance/model-routing.md`.
@@ -138,11 +140,11 @@ Escalation guidance per phase: see `{{paths.runtime}}/governance/model-routing.m
 | Requirements | Testable acceptance criteria; no-regression list; requirements separated from implementation ideas; traceability recorded (warning raised if missing); every changing repo on the recorded local task branch | Manual: human confirms. Eligible auto: auditable `not-required` |
 | Analysis | Affected surface documented with evidence; knowledge validated, staleness reported; unresolved questions listed | None (feeds clarification) |
 | Clarification | All BLOCKING questions answered; assumptions explicitly approved; scope locked with in/out lists | Manual: **human confirms scope**. Eligible auto: auditable `not-required`; blocking/approval questions pause |
-| Plan | Every requirement covered by stable workstreams; technical approach, architecture/contracts, affected components, risk/recovery, knowledge impact, sequence, and validation strategy recorded; sufficient for direct implementation; **independent readiness validation passed** (never by the plan author) | Manual: **human approves plan**. Eligible auto: auditable `not-required` |
+| Plan | Every requirement covered by stable workstreams; `add | update | remove | none` decided for every materially changed behavior; technical approach, architecture/contracts, affected components, risk/recovery, knowledge impact, sequence, and validation strategy recorded; sufficient for direct implementation; **independent readiness validation passed** (never by the plan author) | Manual: **human approves plan**. Eligible auto: auditable `not-required` |
 | Tasks (optional) | Embedded YAML schema-valid; unique IDs; known requirement/workstream traces; dependencies known and acyclic; no scope growth; each unit executable and verifiable | None — this phase adds no approval gate |
-| Implementation | Effective selection and dependency resolution recorded before writes; completed/deferred/blocked/pending outcomes, batches, evidence, deviations, and complete-vs-partial plan result recorded; knowledge updated in-branch when required | None mid-phase (deviations excepted) |
-| Testing | Every acceptance criterion evidenced or honestly gap-classified; executed vs proposed distinguished | None (feeds review) |
-| Review | Findings resolved or explicitly accepted; no unresolved BLOCKED items | **Human review — final, mandatory** |
+| Implementation | Effective selection and dependency resolution recorded before writes; approved durable-test changes reconcile with Plan; completed/deferred/blocked/pending outcomes, batches, evidence, deviations, and complete-vs-partial plan result recorded; knowledge updated in-branch when required | None mid-phase (deviations excepted) |
+| Testing | Planned test decisions reconcile with the Implementation test diff; required native runners execute or are honestly unavailable; every acceptance criterion and blast-radius dimension is evidenced or gap-classified; normalized JSON validates before deterministic HTML rendering | None (feeds review) |
+| Review | Findings resolved or explicitly accepted; durable-test/evidence integrity reconciled; no unresolved BLOCKED items | **Human review — final, mandatory** |
 
 ## Transitions
 

@@ -20,6 +20,9 @@ Produce options, a selected technical approach, architecture and contract decisi
 affected components, risks and recovery, knowledge impact, high-level traced workstreams,
 and a validation strategy; obtain independent readiness validation and plan approval.
 The plan remains sufficient for a small change to proceed directly to Implementation.
+For every materially changed behavior, decide the durable-test action exactly
+`add | update | remove | none` with requirement/contract/blast-radius traceability and a
+reason, per `governance/automated-test-lifecycle.md`.
 
 Confirm or revise Analysis's blast-radius assessment against anything Clarification
 resolved (`governance/blast-radius.md`); the confirmed `risk.classification` and
@@ -109,7 +112,9 @@ reference. High/critical risk (per the confirmed blast-radius assessment,
 
 ## Exit criteria
 
-Every requirement covered by stable high-level workstreams · architecture, contracts,
+Every requirement covered by stable high-level workstreams · durable-test action recorded
+for every materially changed behavior, with every `add | update | remove` authorized by
+approved expected behavior or evidence-backed defective-test correction · architecture, contracts,
 affected components, risks, recovery, knowledge impact, sequence, and validation strategy
 recorded · plan sufficient for direct implementation when Tasks is skipped · readiness
 validation passed · plan approval recorded · `risk.classification` and `risk.blast_radius`

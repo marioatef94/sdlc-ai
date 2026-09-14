@@ -26,6 +26,7 @@ include:
   - validation/catalog-membership.md
   - validation/README.md
   - schemas/**
+  - reporting/**
   - templates/requirements.md
   - templates/analysis.md
   - templates/clarification.md
@@ -33,6 +34,7 @@ include:
   - templates/tasks.md
   - templates/implementation.md
   - templates/testing.md
+  - templates/testing-report.json
   - templates/review.md
   - templates/goal.md
   - templates/goal-result.md

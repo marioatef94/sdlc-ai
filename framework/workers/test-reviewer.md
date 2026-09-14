@@ -27,9 +27,9 @@ high or critical per `governance/blast-radius.md`, or explicit request).
 
 ## Inputs
 
-A version-2 envelope selecting acceptance criteria, the test plan, executed testing
-evidence, and the changed behavior/blast-radius assessment, plus the test-review output
-path.
+A version-2 envelope selecting acceptance criteria, Plan durable-test decisions,
+Implementation test diff, executed native/integration testing evidence, normalized report,
+and the changed behavior/blast-radius assessment, plus the test-review output path.
 
 ## Required capability or integration
 
@@ -38,8 +38,10 @@ integration-agent invocation.
 
 ## Allowed operation categories
 
-Read-only coverage/evidence analysis of the selected tests, testing.md, and referenced
-execution records; may rerun safe read-only checks to verify evidence claims.
+Read-only coverage/evidence analysis of the selected tests, `testing.md`, normalized
+report/dashboard, and referenced execution records; may rerun safe checks to verify native
+runner claims. Detect missing/unauthorized test changes, test weakening, unsupported
+deletion, native/MCP conflation, hidden unavailability, and unsupported severity.
 
 ## Prohibited actions
 

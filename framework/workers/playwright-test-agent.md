@@ -15,7 +15,7 @@ load: skill
 
 ## Purpose
 
-Execute bounded browser-based test scenarios via Playwright and record honest evidence
+Legacy alias only. Execute bounded supplemental browser scenarios via Playwright and record honest evidence
 (results, traces, screenshots) for the testing record. Capability semantics:
 `.poimen/integrations/browser-testing/capability.md`; provider mapping:
 `providers/playwright.md`.
@@ -45,6 +45,8 @@ per `project.yaml` + local verification state.
 
 Running approved browser scenarios against permitted non-production targets · capturing
 traces/screenshots/console output · classifying results with the evidence vocabulary.
+This never executes durable Playwright Test specs; native runner execution belongs to
+`evidence-runner`.
 
 ## Prohibited actions
 
@@ -56,8 +58,7 @@ capturing real credentials/secrets (PG-007) · marking flaky reruns as clean pas
 ## Write boundary
 
 Raw traces/screenshots/logs → `{{paths.local}}/tasks/<task-id>/raw/**`; curated scenario
-results → `testing.md` (or the invoking artifact). Test code changes only when the
-owning workflow's scope includes them.
+results → `testing.md` (or the invoking artifact). No source or durable test writes.
 
 ## Context boundary
 

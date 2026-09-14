@@ -20,6 +20,8 @@ Lifecycle authorities: `{{paths.runtime}}/governance/lifecycle.md` and
 
 Capture and normalize one request into testable acceptance criteria with traceability;
 create the task manifest, then stop or conditionally continue according to execution mode.
+Requirements owns expected behavior and regression intent, not the choice of test
+technology or test-file changes (`governance/automated-test-lifecycle.md`).
 
 ## Invocation ownership
 
@@ -252,7 +254,8 @@ approver fields; any pause condition still requires a human.
 
 ## Exit criteria
 
-Testable acceptance criteria; non-regression list; implementation ideas separated;
+Testable acceptance criteria; bug-regression expectations and non-regression list;
+implementation ideas separated;
 traceability/provenance recorded; resolved file source displayed when used; open
 questions carried forward; applicable manual approval or eligible auto `not-required`
 decision recorded; auto authorization persisted before transition; every changing repo

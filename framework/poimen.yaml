@@ -34,6 +34,7 @@ governance:
   context_policy: "{{paths.runtime}}/governance/context-policy.md"
   model_routing: "{{paths.runtime}}/governance/model-routing.md"
   evidence_policy: "{{paths.runtime}}/governance/evidence-policy.md"
+  automated_test_lifecycle: "{{paths.runtime}}/governance/automated-test-lifecycle.md"
 
 onboarding:
   terminology: "{{paths.runtime}}/onboarding/terminology.md"
@@ -88,6 +89,7 @@ schemas:
   context_envelope: "{{paths.runtime}}/schemas/context-envelope.schema.json"
   worker_result: "{{paths.runtime}}/schemas/worker-result.schema.json"
   guardrail_category: "{{paths.runtime}}/schemas/guardrail-category.schema.json"
+  testing_report: "{{paths.runtime}}/schemas/testing-report.schema.json"
 
 paths:
   # framework tier (.poimen/) — committed, reusable

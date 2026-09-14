@@ -69,6 +69,17 @@ repository_knowledge_impact:
 | ID | Workstream / sequence | Traces to | Affected components | Validation strategy |
 |---|---|---|---|---|
 
+## Durable automated-test decisions (M)
+
+<!-- Per governance/automated-test-lifecycle.md. One row for every materially changed
+     behavior. `none` requires a reason. `add | update | remove` requires an approved
+     requirement, bug-regression requirement, contract change, blast-radius requirement,
+     or evidence-backed defective-test correction. Current implementation behavior alone
+     is never authorization to change an expectation. -->
+
+| Behavior / scenario | Action (add/update/remove/none) | Test artifact | Requirement / Plan trace | Reason |
+|---|---|---|---|---|
+
 ## Cross-repo coordination (if applicable)
 
 <!-- From cross-repo impact analysis: change order, separate PRs, cross-service
@@ -82,7 +93,7 @@ SUMMARY: …
 DETAILS: …
 ```
 
-Checklist verified: requirement coverage · workstream justification · architectural
+Checklist verified: requirement coverage · durable-test decision coverage and authorization · workstream justification · architectural
 consistency · cross-repo impact recorded · no unapproved assumptions · rollback
 for high-risk · validation strategy · direct-implementation sufficiency · knowledge impact recorded ·
 no scope expansion.

@@ -37,6 +37,17 @@
 <!-- Any difference between plan and implementation, however small, with reason.
      MATERIAL deviation: STOP implementation, record here, return to planning (PG-016). -->
 
+## Durable automated-test changes (M)
+
+<!-- Implementation owns these repository artifacts. Reconcile every Plan decision.
+     Never weaken an expectation merely because the implementation behaves differently.
+     An update requires approved expected behavior or a demonstrably defective test;
+     removal requires removed/superseded behavior, stronger equivalent coverage, or an
+     approved architecture/contract change. -->
+
+| Test artifact | Scenario | Planned action | Requirement / Plan trace | Actual change |
+|---|---|---|---|---|
+
 ## Knowledge reconciliation (M)
 
 <!-- Review the actual implementation diff against the Plan's repository_knowledge_impact

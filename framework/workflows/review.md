@@ -2,14 +2,14 @@
 scope: framework
 workflow: review
 kind: delivery
-phase: 7
+phase: 8
 status: draft
 owner_role: engineering-governance-owner
 version: 0.1.0
 load: skill
 ---
 
-# Workflow contract: review (phase 7)
+# Workflow contract: review (phase 8)
 
 Neutral source contract for the independent-review skill (Claude Code
 `/{{commands.skill_prefix}}-reviewer`, Codex `${{commands.skill_prefix}}-reviewer`).
@@ -22,6 +22,9 @@ Reviewer selection (`full` default, `auto`, or explicit `--reviewers` list) is g
 Independent adversarial AI review of the complete change — diff plus all artifacts —
 producing a decision-ready record for the final human review. The AI verdict is a
 **phase result**, never an approval.
+Review verifies the durable-test chain defined by
+`governance/automated-test-lifecycle.md`: Plan decision = Implementation test diff =
+Testing native-runner evidence.
 
 ## Invocation ownership
 
@@ -126,7 +129,13 @@ AI verdict.
 Full review scope covered · cumulative `Human Review — Task Changes` rendered from the
 phase-specific runtime records without losing per-phase attribution · findings ranked with resolutions or explicit human
 questions · no unresolved BLOCKED items hidden · verdict recorded
-(STATUS/SUMMARY/DETAILS) · knowledge reconciliation verified: required documents were
+(STATUS/SUMMARY/DETAILS) · durable-test/evidence integrity verified: required tests were
+created, no expectation was weakened without an approved behavior change or defective-test
+evidence, removals have an allowed rationale, browser/MCP observations are not presented as
+native execution, required native-runner evidence is present or honestly unavailable,
+material `UNAVAILABLE` evidence stays visible, severity is supported by impact/blast-radius
+evidence, and `testing.md` agrees with the normalized JSON/dashboard · knowledge
+reconciliation verified: required documents were
 updated, updated knowledge matches the implemented behavior (checked against the diff,
 not taken on faith), the Plan's `repository_knowledge_impact` and the Implementation's
 `knowledge_reconciliation` agree, and no task-specific or speculative content was

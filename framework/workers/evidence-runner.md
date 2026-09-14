@@ -15,6 +15,9 @@ load: skill
 Execute approved, bounded, non-destructive checks (builds, tests, linters, safe
 read-only commands) and record honest evidence with the exact status vocabulary of
 `{{paths.runtime}}/governance/evidence-policy.md`.
+For durable project tests, execute the repository's resolved native runner and preserve
+its exact result/report. This worker never substitutes browser integration evidence for
+native execution.
 
 ## Permitted workflows or phases
 
@@ -29,8 +32,9 @@ carrying this invocation's objective, allowed scope, selected knowledge referenc
 resolved guardrail subset, integration permissions, write boundaries, and output
 contract. Contract inputs:
 
-The exact command/scenario list to execute · expected-result definitions · the task id
-for evidence placement.
+The exact command/scenario list to execute · expected-result definitions · native runner
+and working directory resolved from the project when durable tests are included · the task
+id for evidence placement.
 
 ## Required capability or integration
 
@@ -43,7 +47,8 @@ results (EXECUTED-PASS / EXECUTED-FAIL / UNAVAILABLE).
 
 ## Prohibited actions
 
-Fixing failures · editing code or tests · weakening/skipping tests · rerunning until
+Fixing failures · editing code or tests · weakening/skipping tests · replacing a native
+runner with manual/browser replay · rerunning until
 green and reporting only the pass · destructive or state-changing operations (PG-008) ·
 deploying · inventing output · reporting INSPECTED/PROPOSED as executed (PG-004).
 
