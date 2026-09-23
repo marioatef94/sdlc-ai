@@ -22,10 +22,10 @@ suites:
     cases: 10
     status: partially-implemented
 
-  init:
-    id: init
-    suite: .poimen/conformance/init.md
-    subject: adapter-native initialization workflow
+  workspace-knowledge:
+    id: workspace-knowledge
+    suite: .poimen/conformance/workspace-knowledge.md
+    subject: adapter-native workspace knowledge workflow
     cases: 10
     status: partially-implemented
 

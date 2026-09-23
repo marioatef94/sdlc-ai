@@ -233,6 +233,6 @@ configuration reads only, no integration verification:
    on Claude Code/Gemini CLI, `${{commands.skill_prefix}}-config` on Codex, where
    already materialized) and stop.
 2. Onboarding not initialized (`project.yaml` onboarding state) → **BLOCKED**; recommend
-   the init workflow and stop.
+   the workspace-knowledge workflow and stop.
 3. Loaded project knowledge is draft → **WARN**; requirements and analysis may proceed,
    but the human must be made aware before plan approval.

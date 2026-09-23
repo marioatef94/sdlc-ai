@@ -39,7 +39,17 @@ export function renderPortableSkill(ctx: FrameworkContext, ns: NamespaceContext,
           `Codex: $${skillName} ${MAINTENANCE_ARGUMENT_HINT}`,
           `Slash-command agents: /${skillName} ${MAINTENANCE_ARGUMENT_HINT}`,
         ]
-    : [`Codex: $${skillName}`, `Slash-command agents: /${skillName}`];
+    : workflowId === "reviewer"
+      ? [
+          `Codex: $${skillName} [--reviewers full|auto|<id[,id...]>] [--resume | --cancel]`,
+          `Slash-command agents: /${skillName} [--reviewers full|auto|<id[,id...]>] [--resume | --cancel]`,
+        ]
+      : workflowId === "workspace-knowledge"
+        ? [
+            `Codex: $${skillName} [repo --id <repo-id> | --here] --scan <mode> [mode options]`,
+            `Slash-command agents: /${skillName} [repo --id <repo-id> | --here] --scan <mode> [mode options]`,
+          ]
+        : [`Codex: $${skillName}`, `Slash-command agents: /${skillName}`];
 
   const lines = [
     "---",

@@ -2593,7 +2593,7 @@ category: testing-evidence
 type: behavioral
 status: approved
 date: 2026-09-14
-implementation_status: implemented locally; validation and human review pending
+implementation_status: implemented and locally validated; human review pending
 ```
 
 **Context:** Poimen already had an evidence vocabulary, a mandatory `evidence-runner`,
@@ -2634,3 +2634,99 @@ integration evidence, and normalized reporting. Human review remains final.
   runtime inventory and npm package.
 + The stale Testing/Review phase labels are corrected to 7/8, matching the authoritative
   lifecycle table, workflow catalog, and D-070/D-071.
+
+## D-073 — Workspace knowledge and reviewer command ownership
+
+```yaml
+id: D-073
+category: workflow-ownership
+type: behavioral
+status: accepted
+date: 2026-09-14
+refines: [D-071]
+implementation_status: implemented locally; validation and human review pending
+```
+
+**Context:** The repository's active predecessor to the requested `workspace-init`
+terminology was the broader logical workflow ID `init`. That workflow already owned only
+repository/workspace knowledge establishment and refresh behavior. Separately, D-071
+renamed the native review command to `reviewer` while intentionally retaining logical ID
+`review` and contract filename `review.md`. The public docs reflected those mixed
+identities. The latest human decision requires logical and native ownership to align.
+
+**Decision:**
+
+- Rename the canonical knowledge workflow to `workspace-knowledge`. The previous active
+  `init` identity and the requested retired name `workspace-init` are absent from the
+  current public/project-owned workflow surface.
+- Reviewer is a lifecycle workflow, not a workspace workflow. Its canonical logical entry
+  point is `reviewer`; no `workspace-reviewer` workflow exists.
+- Workspace context is resolved from the active lifecycle task and repository manifest,
+  not by prefixing reviewer with workspace ownership.
+- Reviewer selection remains an argument concern of `reviewer`. Omitted selection and
+  explicit `--reviewers full` are equivalent full reviews. `auto` and explicit specialist
+  selection retain the existing routing contract.
+- `poimen-cli` and `poimen-docs` must remain synchronized for user-facing behavior changes.
+
+**Reasoning:** The logical workflow ID, native invocation, workspace scope, and reviewer
+selection are separate concerns. Naming the knowledge workflow for its actual ownership
+removes the implication of generic workspace initialization. Naming the lifecycle workflow
+`reviewer` removes D-071's remaining logical/native mismatch without altering the Review
+phase, `review.md` task artifact, or `phases.ai_review` manifest state.
+
+**Consequences:**
+
++ Canonical contracts are `framework/workflows/workspace-knowledge.md` and
+  `framework/workflows/reviewer.md`; catalog, role/worker routing, adapter descriptors,
+  renderers, conformance, onboarding guidance, help/status output, and tests use those IDs.
++ Adapter-native rendering remains catalog-driven: namespace-prefixed Claude/Gemini forms
+  use `/...-workspace-knowledge` and `/...-reviewer`; Codex uses `$...-workspace-knowledge`
+  and `$...-reviewer`; portable adapters retain their descriptor-supported skill surface.
++ A provider-neutral reviewer parser rejects unknown, duplicate, conflicting, malformed,
+  or lifecycle-control-mixed selections before work starts. Specialists never advance the
+  lifecycle; the parent reviewer produces the final AI result and human review remains final.
++ Reconciliation deletes only recognizable Poimen-managed predecessor materializations and
+  stale runtime contracts. Exact retired paths without their ownership contract become
+  conflicts; similarly named foreign files are untouched; repeated reconciliation is
+  idempotent.
++ No persisted project schema field stores either predecessor workflow ID, so no permanent
+  alias is retained. Existing configured projects migrate through normal materialization.
++ `poimen-docs` source/static output is updated in the same change and continues to be built
+  through its existing copy/validation scripts.
+## D-074 — Operational readiness and task views derive from existing state
+
+```yaml
+id: D-074
+category: task-observability
+type: behavioral
+status: approved
+date: 2026-09-20
+implementation_status: implemented locally; native-agent validation and human review pending
+```
+
+**Current state:** Workspace registration/routing, task manifests, blast-radius
+assessment, Plan readiness validation, testing reports, Phase Change Review, and
+lifecycle state already existed, but humans had to consult several artifacts to
+answer whether a workspace was ready, which repositories a task affected, and
+what the complete task state was.
+
+**Options:** A. Persist independent readiness/map/dashboard state. B. Derive
+views from existing authoritative configuration, task, and runtime state.
+C. Require humans to inspect the individual artifacts. Choose **B**.
+
+**Decision:** Workspace Readiness is a read-only operational preflight, separate
+from Plan readiness validation and never a lifecycle phase. The Task Repository
+Map reads the registry, `repos.affected[]`, contracts, branch provisioning,
+testing impact, and Phase Change Review; Plan may enrich the existing affected
+entries with reason, expected areas, and validation intent. The Full Task
+Dashboard aggregates that map with manifest phases, approvals, risk, normalized
+testing evidence, runtime review, and knowledge reconciliation. Text, JSON, and
+HTML render the same derived state. Expected scope is never silently rewritten
+to match actual changes. Neither view changes approvals or final human authority.
+
+**Trade-offs:** Human review, multi-repository reasoning, debugging, and task
+visibility become easier with less cognitive load and no duplicated lifecycle
+source of truth. Aggregation and escaping add code and tests, optional manifest
+fields extend the schema, and native-agent and multi-repository E2E combinations
+still require validation. Manual phase invocation and Auto Mode's existing pause
+policy remain authoritative.

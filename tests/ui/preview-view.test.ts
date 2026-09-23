@@ -14,7 +14,7 @@ function bigPlan(): Plan {
   for (let i = 0; i < 40; i++) entries.push(entry(`.poimen/workflows/w${i}.md`, "CREATE"));
   for (let i = 0; i < 6; i++) entries.push(entry(`.poimen-project/k${i}.yaml`, "CREATE"));
   entries.push(entry(".poimen-local/config.yaml", "CREATE"));
-  entries.push(entry(".claude/skills/poimen-init/SKILL.md", "CREATE", "claude-code"));
+  entries.push(entry(".claude/skills/poimen-workspace-knowledge/SKILL.md", "CREATE", "claude-code"));
   entries.push(entry("AGENTS.md", "CREATE"));
   return { entries };
 }
@@ -45,13 +45,13 @@ describe("grouped mutation preview", () => {
     const { text, confirmed } = await render(bigPlan(), { forceDetail: false, interactive: true }, true);
     expect(confirmed).toBe(1);
     expect(text).toContain("Detailed file preview");
-    expect(text).toContain(".claude/skills/poimen-init/SKILL.md");
+    expect(text).toContain(".claude/skills/poimen-workspace-knowledge/SKILL.md");
   });
 
   it("always prints detail when forced (dry-run, --yes, non-interactive)", async () => {
     const { text, confirmed } = await render(bigPlan(), { forceDetail: true, interactive: false });
     expect(confirmed).toBe(0);
-    expect(text).toContain(".claude/skills/poimen-init/SKILL.md");
+    expect(text).toContain(".claude/skills/poimen-workspace-knowledge/SKILL.md");
   });
 
   it("never dumps the unchanged ledger for a no-op plan", async () => {

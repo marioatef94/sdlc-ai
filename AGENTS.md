@@ -46,7 +46,7 @@ the per-execution set through `guardrails/selection.md` and `guardrails/injectio
   only; never bulk-load
 - Context strategy: `.poimen/governance/context-policy.md`
   (`project.yaml → context.mode`: knowledge-aware default | cost-optimized;
-  set with `poimen config --context-strategy <value>`. Distinct from Init's
+  set with `poimen config --context-strategy <value>`. Distinct from Workspace Knowledge's
   knowledge scan scope and the manual/auto execution mode.)
 - Task artifacts: runtime manifest `paths.tasks` (`.poimen-project/tasks/` in standalone mode; `.poimen-local/tasks/` in a workspace control repo)
 - Machine-local state: `.poimen-local/` (gitignored)

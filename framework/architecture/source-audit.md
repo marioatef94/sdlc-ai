@@ -1822,3 +1822,80 @@ native-agent configuration mutation, or sibling-repository access.
 
 No commit, push, merge, publish, deployment, credential write, production execution, or
 sibling-repository access was performed.
+
+---
+
+## Audit 2026-09-14 — workspace knowledge and reviewer command ownership (D-073)
+
+### Facts discovered and scope resolution
+
+- The CLI checkout was clean at task start. As recorded in earlier audits, the required
+  `.poimen-project/project.yaml` is absent from this source repository, so accepted
+  decisions, current framework contracts, catalogs, source, and tests were used as local
+  authority.
+- The active knowledge predecessor was the logical workflow `init`, not a literal
+  `workspace-init` workflow. It already owned repository/workspace knowledge establishment.
+- The Review lifecycle used logical ID and contract `review`/`review.md`, while generated
+  native commands already used `reviewer`. The Review task artifact `review.md` and manifest
+  state `phases.ai_review` are separate lifecycle data and remain unchanged.
+- `C:\Users\Work\Projects\poimen-docs` had no commits and its entire existing checkout was
+  untracked. The human explicitly authorized carrying that state in place because the prior
+  changes were required. This task changed its site source, structured data, public-site
+  test, and regenerated ignored `dist/` output without deleting unrelated carried files.
+- The docs project publishes generated `dist/index.html`; it defines no `docs/index.html`
+  artifact or Flowkit-specific build step. The existing build/validation contract was
+  followed rather than inventing a second output tree.
+
+### Implemented and inspected
+
+- Canonical workflow contracts, catalog identities, conformance/onboarding files, adapter
+  descriptors, role and worker applicability, readiness/status handoffs, renderers, package
+  checks, tests, and project documentation now use `workspace-knowledge` and `reviewer`.
+- Default namespace rendering produces `/poimen-workspace-knowledge` and
+  `/poimen-reviewer` for Claude Code and Gemini CLI, and `$poimen-workspace-knowledge` and
+  `$poimen-reviewer` for Codex. Antigravity CLI and GitHub Copilot use the shared portable
+  `.agents/skills/poimen-...` materialization. Custom namespace coverage verified the same
+  forms with `acme`.
+- Reviewer arguments are parsed once through a provider-neutral parser. Omission and
+  `--reviewers full` are equivalent; `auto` and explicit comma-separated specialist IDs are
+  preserved; duplicates, unknown IDs, mixed selection modes, malformed arguments, and
+  selection combined with resume/cancel are rejected before routing. Required governance
+  reviewers are retained, the independent reviewer runs last, and human review remains final.
+- Normal configuration reconciliation removes only recognizable managed predecessor native
+  files and old runtime contracts. Exact retired paths with drift become conflicts, foreign
+  similarly named files are preserved, and repeated reconciliation is idempotent. No stored
+  project-schema workflow ID required migration or a permanent alias.
+- Public documentation source and embedded JSON now expose only the canonical workflow IDs,
+  invocations, lifecycle identity, and reviewer-selection behavior. The docs build copied the
+  synchronized source into `dist/` and validated that output.
+
+### Terminology audit
+
+- No active/public occurrence of `workspace-init` or `workspace-reviewer` remains in CLI
+  source, framework contracts, design docs, README/AGENTS guidance, or docs source/output.
+- The retired spellings remain only as historical explanation in D-073 and this audit.
+- Literal `workflows/init.md`, `workflows/review.md`, and `workflow: init` strings remain only
+  in bounded reconciliation code/tests because those exact prior managed paths and markers
+  must be recognized safely. Conceptual Review labels, `review.md` task artifacts, and
+  `phases.ai_review` lifecycle state are intentionally retained and are not workflow aliases.
+
+### Executed validation
+
+| Check | Result | Evidence |
+|---|---|---|
+| Initial `npm run build` | EXECUTED-FAIL | TypeScript rejected `flatMap` inference in the new retired-workflow cleanup planner; the return type was made explicit. |
+| Final TypeScript build | EXECUTED-PASS | `npm test` pretest compiled the project without diagnostics. |
+| Initial focused workflow suites | EXECUTED-FAIL | Worker phase IDs and one product assertion still referenced predecessor identities; they were corrected without changing behavior. |
+| Final focused workflow/parser suites | EXECUTED-PASS | 30/30 tests passed across canonical rendering, all-adapter/custom-namespace materialization, reconciliation safety/idempotence, terminology, reviewer parsing, and product contracts. |
+| First full `npm test` | EXECUTED-FAIL | 725/732 passed; two lifecycle fixtures and five role-selection callers still supplied the old logical review ID. |
+| Corrected focused lifecycle/role suites | EXECUTED-PASS | 38/38 tests passed across four suites. |
+| Final `npm test` | EXECUTED-PASS | 732/732 tests passed across 112 suites; the pretest TypeScript build passed. |
+| Initial `npm run test:package` | EXECUTED-FAIL | The smoke script inspected the removed installed `workflows/init.md` path. |
+| Final `npm run test:package` | EXECUTED-PASS | Packed tarball installed cache-first; runtime dependencies resolved; testing assets materialized; workspace-member validation and isolated dry-run passed. |
+| `poimen-docs` `npm test` | EXECUTED-PASS | Build generated `dist/`; docs validation passed; 3/3 public-site tests passed. |
+| Terminology scans | EXECUTED-PASS | Active CLI/docs surfaces contain neither retired compound spelling; only the historical records identified above remain. |
+| `git diff --check` | EXECUTED-PASS | No whitespace errors; Git emitted line-ending conversion warnings only. |
+| Native agent runtime invocation | NOT VERIFIABLE LOCALLY | Descriptor-driven materialization and rendering were executed for every adapter, but no installed Claude, Codex, Gemini, Antigravity, or GitHub Copilot native runtime command was invoked. |
+
+No commit, push, merge, publish, deployment, credential write, production execution, or
+remote Git action was performed.

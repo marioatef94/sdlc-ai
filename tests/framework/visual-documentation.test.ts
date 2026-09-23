@@ -58,9 +58,9 @@ describe("visual documentation contract", () => {
 
   it("keeps conditional visualization in the authoritative init contract, not the launcher", () => {
     const ctx = loadFramework();
-    const launcher = renderClaudeSkill(ctx, buildNamespaceContext("poimen"), ".poimen/workflows/init.md");
-    const contract = ctx.readText("workflows/init.md");
-    expect(launcher).toContain("Load `.poimen/workflows/init.md` at startup");
+    const launcher = renderClaudeSkill(ctx, buildNamespaceContext("poimen"), ".poimen/workflows/workspace-knowledge.md");
+    const contract = ctx.readText("workflows/workspace-knowledge.md");
+    expect(launcher).toContain("Load `.poimen/workflows/workspace-knowledge.md` at startup");
     expect(launcher).not.toContain("governance/visual-documentation.md");
     expect(contract).toContain("governance/visual-documentation.md");
     expect(contract).toMatch(/Before analysis|before semantic analysis/i);

@@ -1,6 +1,6 @@
 import type { FrameworkContext } from "../types/index.js";
 import type { NamespaceContext } from "../framework/namespace.js";
-import { nativeInitCommand } from "../ui/native-handoff.js";
+import { nativeWorkspaceKnowledgeCommand } from "../ui/native-handoff.js";
 
 export interface NextStepOption {
   agent: string;
@@ -11,7 +11,7 @@ export interface NextStepOption {
   command: string;
 }
 
-export function recommendInitialization(
+export function recommendWorkspaceKnowledge(
   ctx: FrameworkContext,
   ns: NamespaceContext,
   project: any,
@@ -25,7 +25,7 @@ export function recommendInitialization(
     const mapping = state.model_mapping_verification?.[capability]?.status === "passed"
       ? state.model_mapping?.[capability]
       : undefined;
-    const base = nativeInitCommand(ctx, ns, id, repoId ? "registered" : "here");
+    const base = nativeWorkspaceKnowledgeCommand(ctx, ns, id, repoId ? "registered" : "here");
     if (!base) return [];
     return [{
       agent: String(ctx.adapterCatalog[id]?.product ?? id),

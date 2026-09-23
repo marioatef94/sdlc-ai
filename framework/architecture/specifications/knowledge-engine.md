@@ -184,7 +184,7 @@ human approval.**
   interaction**: knowledge items carry a canonical persisted `status` of
   `draft | approved | stale | conflicted` and a
   `trust` attribute; init generates only *draft* knowledge and never auto-approves
-  (`src/knowledge/validator.ts`, `framework/workflows/init.md`,
+  (`src/knowledge/validator.ts`, `framework/workflows/workspace-knowledge.md`,
   `framework/templates/knowledge/**`, `framework/governance/context-policy.md`). The CLI
   validates the agent-generated canonical tree deterministically; there is no CLI
   knowledge renderer.

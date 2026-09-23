@@ -19,7 +19,7 @@ workflow contracts, scoped context, evidence rules, and clear human decision poi
 🧭 The newcomer path is intentionally short:
 
 ```text
-Install Poimen → poimen setup → poimen status → run Init once
+Install Poimen → poimen setup → poimen status → run Workspace Knowledge once
 → review knowledge → poimen status → start Requirements
 ```
 
@@ -121,15 +121,15 @@ poimen status
 setup work or a blocker; use `poimen config validate` for deterministic persisted-
 configuration validation.
 
-Choose one enabled coding agent and run the single Init command shown by status. Do not
-run Init once per agent.
+Choose one enabled coding agent and run the single Workspace Knowledge command shown by
+status. Do not run Workspace Knowledge once per agent.
 
 ```text
-Claude Code or Gemini CLI:  /poimen-init --here --scan full
-OpenAI Codex:                $poimen-init --here --scan full
+Claude Code or Gemini CLI:  /poimen-workspace-knowledge --here --scan full
+OpenAI Codex:                $poimen-workspace-knowledge --here --scan full
 ```
 
-For a workspace repository, status substitutes the registered repository ID. Init asks
+For a workspace repository, status substitutes the registered repository ID. Workspace Knowledge asks
 before semantic analysis and again before writing evidence-supported knowledge. Review
 the generated knowledge and choose approval, review later, or scoped revisions, then run
 `poimen status` again.

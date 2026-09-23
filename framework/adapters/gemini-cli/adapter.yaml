@@ -93,10 +93,10 @@ generated_files:
     conflict_strategy: report-conflict
     removal_strategy: remove-owned-file
     verification: [explicit command]
-  - path: .gemini/commands/{{commands.skill_prefix}}-init.toml
+  - path: .gemini/commands/{{commands.skill_prefix}}-workspace-knowledge.toml
     owner: adapter
     renderer: .poimen/adapters/gemini-cli/rendering/command-rendering.md
-    source_contract: .poimen/workflows/init.md
+    source_contract: .poimen/workflows/workspace-knowledge.md
     create_strategy: create
     reconcile_strategy: replace-managed-content
     conflict_strategy: report-conflict
@@ -204,7 +204,7 @@ generated_files:
   - path: .gemini/commands/{{commands.skill_prefix}}-reviewer.toml
     owner: adapter
     renderer: .poimen/adapters/gemini-cli/rendering/command-rendering.md
-    source_contract: .poimen/workflows/review.md
+    source_contract: .poimen/workflows/reviewer.md
     create_strategy: create
     reconcile_strategy: replace-managed-content
     conflict_strategy: report-conflict

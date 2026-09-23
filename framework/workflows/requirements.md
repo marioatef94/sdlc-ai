@@ -130,6 +130,15 @@ reader writes only the designated source section of requirements.md.
 
 ## Local task branch provisioning
 
+Before meaningful task execution, inspect operational workspace readiness with
+`poimen workspace readiness` (or `--task <task-id>` when resuming). This is a
+read-only preflight over repository bindings, Git state, knowledge, agent
+availability, relevant capabilities, and local task state. It is distinct from
+Plan's independent readiness validation. It creates no phase or approval.
+Mandatory blockers use the existing Manual stop / Auto Mode pause policy;
+warnings retain their existing policy classification. A dirty repository still
+requires the explicit carry, isolated-worktree, or manual-clean choice below.
+
 Resolve the source, task ID/title, namespace, complete repo set, branch name, and every
 base entirely in memory before any write. A canonical Jira-style external ID such as
 `EXAMPLE-42` is the exact branch name. Otherwise slug the normalized task title to two to

@@ -81,4 +81,4 @@ available for scripting. Missing mappings do not block native workflow execution
 
 Config never scans source, generates semantic knowledge, starts a lifecycle phase, stores
 credentials, or invokes an AI coding agent. On successful changes it renders only
-adapter-declared native init commands.
+adapter-declared native workspace-knowledge commands.

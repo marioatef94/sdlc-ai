@@ -224,8 +224,8 @@ FACT (source-traced), condensed:
 7. **Model mappings:** `config --manage-models` → current table → loop (agent → capability
    profile → free-text model ID → self-attested "verified?" ) → preview → confirm → apply.
 8. **Handoff (lifecycle entry):** every completion renders the model-recommendation table
-   and per-agent native init commands (`/poimen-init repo --id <repo-id> --scan full`,
-   `$poimen-init …`). The lifecycle itself is agent-native by design (D-009) — the CLI's
+   and per-agent native workspace-knowledge commands (`/poimen-workspace-knowledge repo --id <repo-id> --scan full`,
+   `$poimen-workspace-knowledge …`). The lifecycle itself is agent-native by design (D-009) — the CLI's
    duty ends at an honest, correct recommendation.
 
 ---
@@ -818,8 +818,8 @@ Next
 Initialize repo knowledge from an enabled AI coding agent:
 
 AI CODING AGENT    COMMAND                        MODEL
-Claude             /poimen-init --here --scan full    claude-opus-5 (Verified)
-OpenAI Codex       $poimen-init --here --scan full    Pending mapping
+Claude             /poimen-workspace-knowledge --here --scan full    claude-opus-5 (Verified)
+OpenAI Codex       $poimen-workspace-knowledge --here --scan full    Pending mapping
 
 Poimen does not start this step automatically.
 ```
@@ -886,8 +886,8 @@ Planned changes
 Repo knowledge has not been initialized.
 
 Next
-  /poimen-init --here --scan full        (Claude)
-  $poimen-init --here --scan full        (OpenAI Codex)
+  /poimen-workspace-knowledge --here --scan full        (Claude)
+  $poimen-workspace-knowledge --here --scan full        (OpenAI Codex)
 
 Poimen does not start this step automatically.
 ```
@@ -1048,7 +1048,7 @@ This repo is not configured yet.
 
 Get started
   1. poimen setup                 Configure agents and identity
-  2. <agent>: /poimen-init …      Initialize repo knowledge
+  2. <agent>: /poimen-workspace-knowledge …      Establish repo knowledge
   3. <agent>: /poimen-requirements …   Begin the lifecycle
 
 Usage: poimen [options] [command]

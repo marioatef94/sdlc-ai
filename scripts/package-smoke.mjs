@@ -100,10 +100,10 @@ try {
   const version = runInstalledBinary(binary, ["--version"], { cwd: installRoot }).trim();
   if (version !== packageVersion) throw new Error(`Installed poimen --version returned ${JSON.stringify(version)}, expected ${JSON.stringify(packageVersion)}`);
   const help = runInstalledBinary(binary, ["--help"], { cwd: installRoot });
-  for (const required of ["setup", "config", "repo", "integration"]) {
+  for (const required of ["setup", "config", "repo", "integration", "workspace", "task"]) {
     if (!help.includes(required)) throw new Error(`Installed poimen --help is missing ${required}`);
   }
-  for (const removed of ["\n  init ", "\n  workspace "]) {
+  for (const removed of ["\n  init "]) {
     if (help.includes(removed)) throw new Error(`Installed poimen --help exposes removed route: ${removed.trim()}`);
   }
   const knowledgeHelp = runInstalledBinary(binary, ["knowledge", "validate", "--help"], { cwd: installRoot });
@@ -139,9 +139,9 @@ try {
       throw new Error(`Materialized runtime is missing testing asset .poimen/${relative}`);
     }
   }
-  const installedInit = fs.readFileSync(path.join(installedFramework, "workflows", "init.md"), "utf8");
-  if (!installedInit.includes("knowledge validate --repository-id <target-repository-id> --json")) {
-    throw new Error("Installed package contains stale workspace-member init instructions");
+  const installedWorkspaceKnowledge = fs.readFileSync(path.join(installedFramework, "workflows", "workspace-knowledge.md"), "utf8");
+  if (!installedWorkspaceKnowledge.includes("knowledge validate --repository-id <target-repository-id> --json")) {
+    throw new Error("Installed package contains stale workspace-member knowledge instructions");
   }
 
   const workspaceRoot = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-package-workspace-"));

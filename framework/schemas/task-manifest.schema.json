@@ -89,7 +89,10 @@
                 "enum": ["current-owner", "consumer", "provider", "schema-owner", "integration", "other"]
               },
               "access": { "enum": ["read-only-analysis", "read-write"] },
-              "change_expected": { "enum": ["true", "false", "unknown", true, false] }
+              "change_expected": { "enum": ["true", "false", "unknown", true, false] },
+              "reason": { "type": "string", "description": "Evidence-backed reason this repository is involved; refined by Analysis and Plan." },
+              "expected_areas": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^(?!/)(?![A-Za-z]:[/\\\\])(?!.*(?:^|[/\\\\])\\.\\.(?:[/\\\\]|$)).+" }, "description": "Plan-approved repository-relative areas; never machine-local paths." },
+              "validation_expected": { "type": "boolean", "description": "Repository requires task validation even when no code change is planned." }
             }
           }
         }
@@ -448,6 +451,19 @@
             { "$ref": "#/$defs/approvalRecord" },
             { "properties": { "status": { "enum": ["pending", "approved", "rejected", "superseded"] } } }
           ]
+        }
+      }
+    },
+    "review_findings": {
+      "type": "array",
+      "description": "Optional concise reviewer findings already considered by human-only closure; sourced from Review artifacts, never an approval.",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["status"],
+        "properties": {
+          "id": { "type": "string" },
+          "reviewer": { "type": "string" },
+          "status": { "type": "string" }
         }
       }
     },

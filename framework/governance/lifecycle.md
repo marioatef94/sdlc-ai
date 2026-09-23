@@ -10,8 +10,8 @@ load: skill
 
 This document defines the **per-change delivery lifecycle** — the repeatable phases a
 single software change moves through. It is preceded, once per repo, by
-**framework adoption** (`config → init`, see `{{paths.runtime}}/onboarding/`), which selects and
-configures AI coding agents and generates draft project knowledge. Init ends with an
+**framework adoption** (`config → workspace-knowledge`, see `{{paths.runtime}}/onboarding/`), which selects and
+configures AI coding agents and generates draft project knowledge. Workspace Knowledge ends with an
 explicit human choice to approve that exact validated revision, review it later, or request
 scoped revisions. Later approval is a separate human-invoked `knowledge-approve` adoption
 workflow. Adoption workflows never create a delivery task and never begin requirements.
@@ -19,7 +19,7 @@ workflow. Adoption workflows never create a delivery task and never begin requir
 The **complete Poimen flow** is:
 
 ```
-framework adoption (config → init)
+framework adoption (config → workspace-knowledge)
 → per-change delivery lifecycle (requirements → analysis → clarification → plan
   → tasks (optional, recommended) → implementation → testing → independent AI review → human review)
 ```
@@ -32,7 +32,7 @@ is the default: every phase is separately human-invoked and stops after its own 
 contracts in one active task, stopping at mandatory human review or any pause condition.
 Routine phase boundaries never require another human command. The authoritative
 argument, eligibility, pause, resume, cancel, and safety contract is
-`{{paths.runtime}}/governance/automatic-execution.md`. `config` and `init` are adoption
+`{{paths.runtime}}/governance/automatic-execution.md`. `config` and `workspace-knowledge` are adoption
 workflows and never enter auto mode.
 
 ## Document maturity is not a phase gate
@@ -56,6 +56,31 @@ genuine gate: blocking clarification questions, scope lock, plan approval, indep
 AI review, and final human review authority remain exactly as specified above.
 
 ## Task storage and ownership
+
+### Operational views
+
+`poimen workspace readiness [--task <task-id>]` answers whether the configured
+repositories and task-local runtime can be used now. It reads the same registry,
+bindings, knowledge metadata, adapter readiness, integration readiness, and task
+manifest as the normal preflight. It does not replace Plan's independent
+readiness validation or advance a phase. Dirty worktrees are reported for human
+resolution. A mandatory blocker in Auto Mode uses the existing pause mechanism.
+
+`poimen task dashboard --task <task-id> [--format text|json|html]` renders the
+complete task from the manifest, machine-local runtime, normalized testing
+results, and Phase Change Review. Its Task Repository Map compares planned
+repository changes with actual phase-attributed files, keeping stable repo IDs
+on every path. Unexpected actual repositories remain visible as deviations;
+they never amend approved scope. Missing optional evidence is shown as
+unavailable. The dashboard writes no state, never completes a phase, and
+shows Human Review from the persisted human approval record. Terminal task
+disposition is displayed separately. Auto Mode completion still awaits human review.
+
+The JSON view is the structured presentation model and the HTML view is
+deterministically escaped from it. Neither is a lifecycle authority or a
+replacement for `manifest.yaml`, and neither includes raw logs or local
+worktree paths. Manual mode remains one human invocation per phase; Auto Mode
+continues only under `governance/automatic-execution.md`.
 
 The generated runtime manifest's `paths.tasks` value is the only authoritative lifecycle
 task root. Workflows and workers must resolve task files through this value and must never

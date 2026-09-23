@@ -22,12 +22,12 @@ workflows:
     claude_invocation: "/{{commands.skill_prefix}}-config"
     codex_invocation: "${{commands.skill_prefix}}-config"
 
-  init:
+  workspace-knowledge:
     kind: adoption
-    contract: .poimen/workflows/init.md
-    neutral_command: "<native-poimen-init> --here"
-    claude_invocation: "/{{commands.skill_prefix}}-init"
-    codex_invocation: "${{commands.skill_prefix}}-init"
+    contract: .poimen/workflows/workspace-knowledge.md
+    neutral_command: "<native-workspace-knowledge> --here"
+    claude_invocation: "/{{commands.skill_prefix}}-workspace-knowledge"
+    codex_invocation: "${{commands.skill_prefix}}-workspace-knowledge"
 
   knowledge-approve:
     kind: adoption
@@ -106,10 +106,10 @@ workflows:
     claude_invocation: "/{{commands.skill_prefix}}-test"
     codex_invocation: "${{commands.skill_prefix}}-test"
 
-  review:
+  reviewer:
     kind: delivery
     phase: 8
-    contract: .poimen/workflows/review.md
+    contract: .poimen/workflows/reviewer.md
     neutral_command: "poimen reviewer [--reviewers full|auto|<id[,id...]>] [--resume | --cancel]"
     claude_invocation: "/{{commands.skill_prefix}}-reviewer"
     codex_invocation: "${{commands.skill_prefix}}-reviewer"

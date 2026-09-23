@@ -87,7 +87,7 @@ export interface ConfigOptions {
   /**
    * How lifecycle phases load existing project knowledge: "knowledge-aware"
    * (default) or "cost-optimized". This is a context-loading strategy, not
-   * the Init knowledge-scan scope and not the manual/auto execution mode.
+   * the Workspace Knowledge scan scope and not the manual/auto execution mode.
    */
   contextStrategy?: string;
   /**
@@ -711,7 +711,7 @@ const CONTEXT_STRATEGIES = ["knowledge-aware", "cost-optimized"] as const;
 /**
  * Persist the context strategy (how lifecycle phases load existing project
  * knowledge) into the tracked project.yaml `context.mode` field. This is
- * distinct from the Init knowledge-scan scope (`--scan`) and the manual/auto
+ * distinct from the Workspace Knowledge scan scope (`--scan`) and the manual/auto
  * execution mode; see governance/context-policy.md.
  */
 function applyContextStrategyOption(target: TargetRepoContext, ns: NamespaceContext, plan: Plan, value: string): void {

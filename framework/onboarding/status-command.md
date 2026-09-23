@@ -22,7 +22,7 @@ agent-native integration verification are separate evidence.
 The next action is state-derived and names its execution surface:
 
 - Terminal actions repair configuration, agents, workspace registration, or local bindings.
-- Init is shown as one command per enabled agent, but the human runs exactly one for each
+- Workspace Knowledge is shown as one command per enabled agent, but the human runs exactly one for each
   repository. A workspace command always contains the real registered repository ID.
 - Draft or partial knowledge may enter Requirements only with an explicit warning;
   invalid or conflicted knowledge must be repaired, and stale knowledge should be refreshed.

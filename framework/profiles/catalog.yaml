@@ -3,7 +3,7 @@
 # enables the profile anywhere. Activation lives in
 # {{paths.project}}/project.yaml (profiles.enabled) and requires explicit human
 # confirmation:
-#   - the init workflow may RECOMMEND a profile from detection hints;
+#   - the workspace-knowledge workflow may RECOMMEND a profile from detection hints;
 #   - detection hints are recommendations only, never auto-activation;
 #   - a human confirms activation; only then is the profile enabled.
 

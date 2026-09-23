@@ -21,7 +21,7 @@ native execution.
 
 ## Permitted workflows or phases
 
-`implementation` (targeted checks) · `testing` (matrix execution) · `review`
+`implementation` (targeted checks) · `testing` (matrix execution) · `reviewer`
 (re-verification of safe checks).
 
 ## Inputs

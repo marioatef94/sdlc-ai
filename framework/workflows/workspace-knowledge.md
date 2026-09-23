@@ -1,6 +1,6 @@
 ---
 scope: framework
-workflow: init
+workflow: workspace-knowledge
 kind: adoption
 status: approved
 owner_role: engineering-governance-owner
@@ -8,9 +8,9 @@ version: 1.0.0
 load: skill
 ---
 
-# Workflow contract: init
+# Workflow contract: workspace-knowledge
 
-Neutral source contract for the adapter-native Poimen init skill. The CLI never performs
+Neutral source contract for the adapter-native Poimen workspace-knowledge skill. The CLI never performs
 semantic analysis or repo knowledge initialization.
 
 ## Purpose
@@ -24,7 +24,7 @@ and stop.
 Human-invoked only, using one adapter-native form:
 
 ```text
-<native-poimen-init> [repo --id <repo-id> | --here] --scan <mode> [mode options]
+<native-workspace-knowledge> [repo --id <repo-id> | --here] --scan <mode> [mode options]
 ```
 
 The active agent is the session in which the human invokes this skill. No selection
@@ -145,7 +145,7 @@ outside diagrams.
 
 ## Required workers
 
-The init analysis has no mandatory worker. Do not substitute a worker for the active
+The workspace-knowledge analysis has no mandatory worker. Do not substitute a worker for the active
 agent's `repo-analyst` role. No conditional worker may widen the displayed repo, scan,
 evidence, exclusion, or write boundary.
 
@@ -334,11 +334,11 @@ Coverage: Feature — authentication
 ## Usage
 
 ```text
-<poimen-init> repo --id <repo-id> --scan full
-<poimen-init> repo --id <repo-id> --scan feature --feature authentication
-<poimen-init> --here --scan technical
-<poimen-init> --here --scan paths --path src/auth --path src/users
-<poimen-init> --help
+<workspace-knowledge> repo --id <repo-id> --scan full
+<workspace-knowledge> repo --id <repo-id> --scan feature --feature authentication
+<workspace-knowledge> --here --scan technical
+<workspace-knowledge> --here --scan paths --path src/auth --path src/users
+<workspace-knowledge> --help
 ```
 
 ## Stop condition

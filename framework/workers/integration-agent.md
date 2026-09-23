@@ -21,8 +21,8 @@ activation signal, and integration output never becomes native-runner evidence.
 
 ## Permitted workflows or phases
 
-`init` · `requirements` · `analysis` · `clarification` · `plan` · `implementation` ·
-`testing` · `review` · `goal`, only when the catalog activation condition is satisfied.
+`workspace-knowledge` · `requirements` · `analysis` · `clarification` · `plan` · `implementation` ·
+`testing` · `reviewer` · `goal`, only when the catalog activation condition is satisfied.
 
 ## Inputs
 

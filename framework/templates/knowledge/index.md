@@ -50,7 +50,7 @@ category_coverage:
      paths and are migrated only with explicit human approval.
 
      Binding rules:
-     - Init generates draft knowledge; only a human can approve it.
+     - Workspace Knowledge generates draft knowledge; only a human can approve it.
      - Stable project facts only; task-specific details never enter permanent
        knowledge (PG-010).
      - Stale or conflicted knowledge is reported, never silently overwritten.

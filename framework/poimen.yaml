@@ -6,7 +6,7 @@ poimen:
   # Evidence for the pilot levels (2026-07-09): local TypeScript CLI
   # (poimen-cli-local, unpublished) implementing
   # `poimen config --agent <claude-code|codex|gemini-cli|antigravity-cli|github-copilot> [--dry-run]` and
-  # the adapter-native init skill; local Vitest coverage and
+  # the adapter-native workspace-knowledge skill; local Vitest coverage and
   # disposable-repo pilots executed. Integrations and delivery lifecycle
   # execution remain not implemented.
   maturity:
@@ -39,7 +39,7 @@ governance:
 onboarding:
   terminology: "{{paths.runtime}}/onboarding/terminology.md"
   config_command: "{{paths.runtime}}/onboarding/config-command.md"
-  init_command: "{{paths.runtime}}/onboarding/init-command.md"
+  workspace_knowledge_command: "{{paths.runtime}}/onboarding/workspace-knowledge-command.md"
   verification: "{{paths.runtime}}/onboarding/verification.md"
   migration: "{{paths.runtime}}/onboarding/existing-project-migration.md"
 
@@ -78,7 +78,7 @@ schemas:
   # The framework source ships these as validation contracts; the Poimen CLI
   # validates instances (syntax + JSON Schema + semantic/reference) during
   # config/init. The public CLI provides read-only deterministic knowledge validation;
-  # generated runtimes include the canonical knowledge templates used by agent-native init.
+  # generated runtimes include the canonical knowledge templates used by agent-native workspace knowledge.
   project: "{{paths.runtime}}/schemas/project.schema.json"
   local_config: "{{paths.runtime}}/schemas/local-config.schema.json"
   task_manifest: "{{paths.runtime}}/schemas/task-manifest.schema.json"

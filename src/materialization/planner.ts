@@ -12,6 +12,7 @@ import { ScopeIdentity } from "../config/scope.js";
 import * as path from "node:path";
 import { readTextIfExists } from "../utils/filesystem.js";
 import type { WorkerMaterializationDocuments } from "../rendering/claude-worker-renderer.js";
+import { planRetiredWorkflowCleanup } from "./retired-workflow-cleanup.js";
 
 /** Full configuration plan: core outputs first, then adapter-native files. */
 export function buildConfigPlan(
@@ -29,6 +30,7 @@ export function buildConfigPlan(
   const entries: PlanEntry[] = [
     ...coreEntries,
     ...descriptors.flatMap((descriptor) => planAdapterFiles(ctx, target, ns, descriptor, documents)),
+    ...planRetiredWorkflowCleanup(ctx, target, ns),
   ];
   return { entries };
 }

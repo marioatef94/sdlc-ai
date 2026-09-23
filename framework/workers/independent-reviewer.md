@@ -18,7 +18,7 @@ definition: role `{{paths.runtime}}/roles/independent-reviewer.md` (not duplicat
 
 ## Permitted workflows or phases
 
-`review` only.
+`reviewer` only.
 
 ## Inputs
 
@@ -49,7 +49,7 @@ destructive commands · starting phases.
 
 ## Write boundary
 
-Writes only `review.md` content designated by the review workflow. Never code, never
+Writes only `review.md` content designated by the reviewer workflow. Never code, never
 knowledge, never other artifacts.
 
 ## Context boundary

@@ -75,7 +75,7 @@ export function renderPoimenStatus(report: PoimenReadiness, out: (line: string) 
       { header: "COMMAND", value: (row) => row.command },
     ], out, { width: Math.max(process.stdout.columns ?? 0, 120), maxCellWidth: 84 });
   }
-  if (report.next.kind === "init" && report.next.commands.length > 1) out("Run one Init command, not all of them.");
+  if (report.next.kind === "workspace-knowledge" && report.next.commands.length > 1) out("Run one Workspace Knowledge command, not all of them.");
   out("");
   out("Read-only: no files, evidence, integrations, models, agents, knowledge, or lifecycle state were changed.");
 }
@@ -91,7 +91,7 @@ export function renderReadinessSummary(report: PoimenReadiness, out: (line: stri
   out(`  NEXT   ${report.next.title}`);
   out(`         ${report.next.detail}`);
   for (const command of report.next.commands) out(`  ${command.agentId === "terminal" ? "TERMINAL" : command.agent.toUpperCase()}   ${command.command}`);
-  if (report.next.kind === "init" && report.next.commands.length > 1) out("  Run one Init command, not all of them.");
+  if (report.next.kind === "workspace-knowledge" && report.next.commands.length > 1) out("  Run one Workspace Knowledge command, not all of them.");
   out("  Unsure later? Run: poimen status");
 }
 

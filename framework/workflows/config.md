@@ -32,7 +32,7 @@ the active enabled agent. An unconfigured repo may only receive setup guidance.
 ## Context strategy
 
 Context strategy controls how much optional project knowledge Poimen loads during
-lifecycle work. It does not control the Init knowledge-scan scope or lifecycle
+lifecycle work. It does not control the Workspace Knowledge scan scope or lifecycle
 execution mode (manual/auto); see `{{paths.runtime}}/governance/context-policy.md`.
 
 When a human runs this workflow for a configured repo and no `--context-strategy`

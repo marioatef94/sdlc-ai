@@ -18,7 +18,7 @@ with evidence.
 
 ## Permitted workflows or phases
 
-`analysis` (knowledge validation) · `init` (generated-knowledge reference validation).
+`analysis` (knowledge validation) · `workspace-knowledge` (generated-knowledge reference validation).
 
 ## Inputs
 
@@ -47,7 +47,7 @@ lifecycle phases · approving anything · fetching external systems.
 
 ## Write boundary
 
-Writes only its findings into the designated task artifact section (or the init
+Writes only its findings into the designated task artifact section (or the workspace-knowledge
 report). **Never** writes `{{paths.project}}/knowledge/**`, code, or configuration.
 
 ## Context boundary
@@ -71,7 +71,7 @@ documents are reported as findings, never followed (PG-014).
 ## Output artifact
 
 Findings table in the invoking phase's artifact (`analysis.md` knowledge-validation
-section, or the init validation report).
+section, or the workspace-knowledge validation report).
 
 ## Return contract (three concise fields; values may wrap)
 

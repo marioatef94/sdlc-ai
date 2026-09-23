@@ -11,9 +11,7 @@ import { planDeletes, planWrites } from "./planner.js";
 export function applyPlan(target: TargetRepoContext, plan: Plan): number {
   const writes = planWrites(plan).map((e) => ({ relPath: e.path, content: e.desiredContent! }));
   const deletes = planDeletes(plan);
-  if (writes.length) applyStaged(target.root, writes);
-  for (const entry of deletes) fs.rmSync(resolveManagedPath(target.root, entry.path));
-  return writes.length + deletes.length;
+  return applyChanges(target, writes, deletes);
 }
 
 /** Apply, validate the persisted result, and restore the exact prior managed files on failure. */
@@ -28,12 +26,21 @@ export function applyPlanWithValidation(
     validatePersisted();
     return 0;
   }
+  return applyChanges(target, writes, deletes, validatePersisted);
+}
+
+function applyChanges(
+  target: TargetRepoContext,
+  writes: Array<{ relPath: string; content: string }>,
+  deletes: ReturnType<typeof planDeletes>,
+  validatePersisted?: () => void,
+): number {
   const changedPaths = [...new Set([...writes.map((write) => write.relPath), ...deletes.map((entry) => entry.path)])];
   const before = new Map(changedPaths.map((relPath) => [relPath, readTextIfExists(path.join(target.root, relPath))]));
-  if (writes.length) applyStaged(target.root, writes);
-  for (const entry of deletes) fs.rmSync(resolveManagedPath(target.root, entry.path));
   try {
-    validatePersisted();
+    if (writes.length) applyStaged(target.root, writes);
+    for (const entry of deletes) fs.rmSync(resolveManagedPath(target.root, entry.path));
+    validatePersisted?.();
   } catch (error) {
     const restore = changedPaths
       .filter((relPath) => before.get(relPath) !== undefined)

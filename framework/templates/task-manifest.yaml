@@ -45,6 +45,9 @@ repos:
   #   role: ""                      # current-owner | consumer | provider | schema-owner | integration | other
   #   access: ""                    # read-only-analysis | read-write
   #   change_expected: ""           # true | false | unknown
+  #   reason: ""                    # evidence-backed involvement, refined by Analysis/Plan
+  #   expected_areas: []             # Plan-approved repo-relative paths/globs only
+  #   validation_expected: false     # regression validation without code changes
 
 contracts: []
 # Each contract entry:
@@ -234,6 +237,11 @@ approvals:
     source_reference: null
     reason: ""
     history: []
+
+# Optional concise review findings already described in review.md and reviewer
+# artifacts. Used by human-only closure and the read-only dashboard. Never an
+# approval record. Each entry: id, reviewer, status.
+# review_findings: []
 
 # guardrails: (OPTIONAL block — Task Guardrail References)
 # Written when the first lifecycle execution computes its Effective Guardrail

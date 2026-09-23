@@ -22,7 +22,7 @@ a general architecture audit.
 
 ## Permitted workflows or phases
 
-`review`, selected by reviewer routing (`full` by default, mandatory when blast radius is
+`reviewer`, selected by reviewer routing (`full` by default, mandatory when blast radius is
 high or critical per `governance/blast-radius.md`, or explicit request).
 
 ## Inputs

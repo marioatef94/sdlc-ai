@@ -39,7 +39,7 @@ export interface DispositionRecord {
 
 export interface ReviewFinding {
   id?: string;
-  status?: string; // BLOCKED | ... (see framework/workflows/review.md)
+  status?: string; // BLOCKED | ... (see framework/workflows/reviewer.md)
   [key: string]: unknown;
 }
 

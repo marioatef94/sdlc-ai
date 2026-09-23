@@ -6,15 +6,16 @@ version: 1.0.0
 load: skill
 ---
 
-# Agent-native repo knowledge initialization
+# Agent-native workspace knowledge
 
-Repo knowledge initialization and refresh belong exclusively to the Poimen init skill in an
-enabled AI coding agent. There is no CLI init route.
+Repo knowledge establishment and refresh belong exclusively to the Poimen
+workspace-knowledge skill in an enabled AI coding agent. There is no CLI
+workspace-knowledge route.
 
 ## Native forms
 
 ```text
-<native-poimen-init> [repo --id <repo-id> | --here] --scan <mode> [mode options]
+<native-workspace-knowledge> [repo --id <repo-id> | --here] --scan <mode> [mode options]
 ```
 
 Modes are `full`, `business`, `technical`, `feature --feature <name>`, `changed
@@ -23,8 +24,8 @@ Missing or invalid arguments show help and stop before analysis. Partial scans r
 precise bounded coverage and never mark the complete repo initialized.
 
 Adapters render their own syntax. Claude Code uses
-`/{{commands.skill_prefix}}-init`; OpenAI Codex uses
-`${{commands.skill_prefix}}-init`. Portable adapters use only invocation forms their
+`/{{commands.skill_prefix}}-workspace-knowledge`; OpenAI Codex uses
+`${{commands.skill_prefix}}-workspace-knowledge`. Portable adapters use only invocation forms their
 descriptors verify.
 
 ## Contract

@@ -16,7 +16,7 @@ Diagnose an executed validation or test failure without performing remediation.
 
 ## Permitted workflows or phases
 
-`implementation` · `testing` · `review` · `goal`, conditionally after executed evidence
+`implementation` · `testing` · `reviewer` · `goal`, conditionally after executed evidence
 fails and diagnosis is required.
 
 ## Inputs

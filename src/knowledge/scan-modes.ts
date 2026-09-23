@@ -18,8 +18,8 @@ export interface ValidatedScan {
   paths: string[];
 }
 
-export const INIT_USAGE =
-  "<poimen-init> [repo --id <repo-id> | --here] --scan <full|business|technical|feature|changed|paths> [mode options]";
+export const WORKSPACE_KNOWLEDGE_USAGE =
+  "<workspace-knowledge> [repo --id <repo-id> | --here] --scan <full|business|technical|feature|changed|paths> [mode options]";
 
 export function validateScanRequest(repoRoot: string, request: ScanRequest): ValidatedScan {
   if (!["full", "business", "technical", "feature", "changed", "paths"].includes(request.mode)) {
@@ -57,5 +57,5 @@ export function validateScanRequest(repoRoot: string, request: ScanRequest): Val
 }
 
 function usageError(message: string): CliError {
-  return new CliError(`${message}\nUsage: ${INIT_USAGE}`);
+  return new CliError(`${message}\nUsage: ${WORKSPACE_KNOWLEDGE_USAGE}`);
 }

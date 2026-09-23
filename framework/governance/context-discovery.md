@@ -71,7 +71,7 @@ tie-breakers; it never uses opaque model ranking.
 
 ## Context strategy
 
-Distinct from Init's knowledge scan scope and the manual/auto execution mode (see
+Distinct from Workspace Knowledge's scan scope and the manual/auto execution mode (see
 `context-policy.md` "Context strategy"):
 
 - `knowledge-aware` selects every relevant non-conflicted candidate in deterministic

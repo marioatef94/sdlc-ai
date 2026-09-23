@@ -31,7 +31,8 @@ describe("cli surface", () => {
     expect(res.stdout).not.toMatch(/^\s+init\b/m);
     expect(res.stdout).toMatch(/^\s+repo\b/m);
     expect(res.stdout).toMatch(/^\s+integration\b/m);
-    expect(res.stdout).not.toMatch(/^\s+workspace\b/m);
+    expect(res.stdout).toMatch(/^\s+workspace\b/m);
+    expect(res.stdout).toMatch(/^\s+task\b/m);
   });
 
   it("poimen setup and config help document only configuration flags", () => {
@@ -78,7 +79,7 @@ describe("cli surface", () => {
   });
 
   it("removed command routes are rejected", () => {
-    for (const args of [["init"], ["workspace"], ["connect", "workspace"]]) {
+    for (const args of [["init"], ["connect", "workspace"]]) {
       const result = runCli(args, os.tmpdir());
       expect(result.status).not.toBe(0);
       expect(result.stderr).toContain("unknown command");

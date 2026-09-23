@@ -22,7 +22,7 @@ code-quality scanner.
 
 ## Permitted workflows or phases
 
-`review`, selected by reviewer routing (`full` by default, `auto` for material
+`reviewer`, selected by reviewer routing (`full` by default, `auto` for material
 application/source-code change, or explicit request).
 
 ## Inputs

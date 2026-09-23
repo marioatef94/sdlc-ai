@@ -106,7 +106,7 @@ receives a default.
 - `phases.testing` is `passed` or `conditionally-passed` (not merely `pending`).
 - `phases.ai_review` is `passed` or `conditionally-passed`.
 - No unresolved `BLOCKED` review finding (the vocabulary defined in
-  `{{paths.runtime}}/workflows/review.md` and `{{paths.runtime}}/schemas/worker-result.schema.json`
+  `{{paths.runtime}}/workflows/reviewer.md` and `{{paths.runtime}}/schemas/worker-result.schema.json`
   — `PASS | WARN | BLOCKED`; this workflow invents no separate vocabulary).
 - No existing `lifecycle.disposition` (a task closes exactly once).
 - Any mandatory `HUMAN_ONLY` acknowledgement item: no such concept currently exists

@@ -6,7 +6,7 @@ import { cleanup, makeDeps, makeRepo } from "../helpers.js";
 import { detectOutputMode, renderDataTable, TABLE_HEADERS } from "../../src/ui/data-table.js";
 import { loadFramework } from "../../src/config/framework-loader.js";
 import { buildNamespaceContext } from "../../src/framework/namespace.js";
-import { nativeInitCommand } from "../../src/ui/native-handoff.js";
+import { nativeWorkspaceKnowledgeCommand } from "../../src/ui/native-handoff.js";
 import { runConfigCommand } from "../../src/commands/config-command.js";
 
 const dirs: string[] = [];
@@ -89,12 +89,12 @@ describe("CLI design system", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("renders adapter-declared native init forms", () => {
+  it("renders adapter-declared native workspace-knowledge forms", () => {
     const ctx = loadFramework();
     const ns = buildNamespaceContext("poimen");
-    expect(nativeInitCommand(ctx, ns, "claude-code")).toBe("/poimen-init repo --id <repo-id>");
-    expect(nativeInitCommand(ctx, ns, "codex")).toBe("$poimen-init repo --id <repo-id>");
-    expect(nativeInitCommand(ctx, ns, "codex", "here")).toBe("$poimen-init --here");
+    expect(nativeWorkspaceKnowledgeCommand(ctx, ns, "claude-code")).toBe("/poimen-workspace-knowledge repo --id <repo-id>");
+    expect(nativeWorkspaceKnowledgeCommand(ctx, ns, "codex")).toBe("$poimen-workspace-knowledge repo --id <repo-id>");
+    expect(nativeWorkspaceKnowledgeCommand(ctx, ns, "codex", "here")).toBe("$poimen-workspace-knowledge --here");
   });
 
   it("shows configuration as canonical tables without editing", async () => {

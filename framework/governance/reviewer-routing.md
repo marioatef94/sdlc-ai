@@ -9,14 +9,14 @@ load: skill
 # Reviewer routing
 
 This is the authoritative, provider-neutral policy for selecting which reviewers run
-during the Review phase. `framework/workflows/review.md` references this policy instead of
+during the Review phase. `framework/workflows/reviewer.md` references this policy instead of
 reproducing its selection rules.
 
 ## Canonical entry point
 
 `/{{commands.skill_prefix}}-reviewer` (Claude Code), `${{commands.skill_prefix}}-reviewer`
 (Codex), and each adapter's equivalent native command, all resolving to the single Review
-workflow contract (`{{paths.runtime}}/workflows/review.md`, phase 8).
+workflow contract (`{{paths.runtime}}/workflows/reviewer.md`, phase 8).
 
 ## Selection modes
 
@@ -55,7 +55,11 @@ contracts/repositories/services, and security sensitivity. Representative outcom
 
 `--reviewers <id[,id...]>` is **additive**: it may add requested reviewers but may not
 remove a reviewer this policy requires (see Mandatory rules). Unknown reviewer IDs are
-rejected before Review starts, naming the invalid ID. Duplicate IDs are deduplicated.
+rejected before Review starts, naming the invalid ID. Duplicate IDs, repeated
+`--reviewers`, empty IDs, mixed `full`/`auto` plus specialist IDs, and selection combined
+with `--resume` or `--cancel` are rejected deterministically before review work or mutation
+starts. The provider-neutral parser is `src/lifecycle/reviewer-selection.ts`; adapters do
+not implement selection parsing.
 
 ## Mandatory rules
 

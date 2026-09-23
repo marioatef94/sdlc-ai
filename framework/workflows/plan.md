@@ -112,6 +112,12 @@ reference. High/critical risk (per the confirmed blast-radius assessment,
 
 ## Exit criteria
 
+Record each affected repository's expected code-change decision, validation-only
+need, evidence-backed reason, and repository-relative expected areas in the
+existing `manifest.yaml -> repos.affected[]` entries. Keep contract relationships
+in `contracts[]`. `poimen task dashboard --task <task-id>` derives the Task
+Repository Map from those fields; it is a read-only view and never approves scope.
+
 Every requirement covered by stable high-level workstreams · durable-test action recorded
 for every materially changed behavior, with every `add | update | remove` authorized by
 approved expected behavior or evidence-backed defective-test correction · architecture, contracts,

@@ -44,7 +44,7 @@ category_coverage:
        Root Knowledge Index → SERVICE INDEX → Feature Metadata
          → Candidate List → Selection
 
-     Generated (draft) by the init workflow when discovery identifies the
+     Generated (draft) by the workspace-knowledge workflow when discovery identifies the
      service; extended as feature knowledge is added. Approved by a human.
      The generated instance does not exist at the framework-source stage.
 

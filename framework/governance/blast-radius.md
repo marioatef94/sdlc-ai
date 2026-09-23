@@ -129,7 +129,7 @@ and by no other guardrail is it weakened.
   bounded related-flow for medium, and expanded cross-boundary evidence for high/critical.
   Material unavailable evidence for a high/critical dimension remains visible to Review.
   Never invent percentages or claim evidence that did not execute.
-- **Review** (`framework/workflows/review.md`): compare planned blast radius against actual
+- **Review** (`framework/workflows/reviewer.md`): compare planned blast radius against actual
   blast radius. An understated or materially expanded scope is a review finding.
   Unplanned high/critical expansion blocks a normal completion verdict until the task is
   properly replanned.

@@ -14,32 +14,36 @@ afterEach(() => {
   while (materializationDirs.length) cleanup(materializationDirs.pop()!);
 });
 
-describe("review catalog entry — canonical /poimen-reviewer command", () => {
-  it("the review workflow entry renders as reviewer, not review", () => {
+describe("reviewer catalog entry — canonical /poimen-reviewer command", () => {
+  it("uses reviewer as the logical workflow and native entry point", () => {
     const ctx = loadFramework();
     const catalog = parseYaml(ctx.readText("workflows/catalog.yaml")) as any;
-    expect(catalog.workflows["review"]).toMatchObject({
+    expect(catalog.workflows["reviewer"]).toMatchObject({
       kind: "delivery",
       phase: 8,
-      contract: ".poimen/workflows/review.md",
+      contract: ".poimen/workflows/reviewer.md",
       claude_invocation: "/{{commands.skill_prefix}}-reviewer",
       codex_invocation: "${{commands.skill_prefix}}-reviewer",
     });
+    expect(catalog.workflows.review).toBeUndefined();
+    expect(catalog.workflows[["workspace", "reviewer"].join("-")]).toBeUndefined();
   });
 
   it("renders Claude's generated skill and other adapter commands as -reviewer, never -review", () => {
     const ctx = loadFramework();
-    const source = ".poimen/workflows/review.md";
+    const source = ".poimen/workflows/reviewer.md";
     const poimen = buildNamespaceContext("poimen");
     const acme = buildNamespaceContext("acme");
 
     const claude = renderClaudeSkill(ctx, poimen, source);
     expect(claude).toContain("# /poimen-reviewer");
+    expect(claude).toContain('argument-hint: "[--reviewers full|auto|<id[,id...]>] [--resume | --cancel]"');
     expect(claude).not.toContain("/poimen-review\n");
     expect(claude).not.toContain("/poimen-review ");
 
     const codex = renderPortableSkill(ctx, acme, source);
     expect(codex).toContain("Codex: $acme-reviewer");
+    expect(codex).toContain("--reviewers full|auto|<id[,id...]>");
 
     const gemini = renderGeminiCommand(ctx, acme, source);
     expect(gemini).toContain('name = "acme-reviewer"');
@@ -62,7 +66,7 @@ describe("review catalog entry — canonical /poimen-reviewer command", () => {
   it("renders the neutral review contract without namespace substitution errors", () => {
     const ctx = loadFramework();
     const acme = buildNamespaceContext("acme");
-    const contract = renderTokens(ctx.readText("workflows/review.md"), acme, "workflows/review.md");
+    const contract = renderTokens(ctx.readText("workflows/reviewer.md"), acme, "workflows/reviewer.md");
     expect(contract).toContain("/acme-reviewer");
     expect(contract).not.toContain("{{");
   });

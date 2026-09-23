@@ -43,13 +43,13 @@ other two:
 
 | Control | Examples | Purpose | Owning document |
 |---|---|---|---|
-| Knowledge scan scope | `full`, `business`, `technical`, `feature`, `changed`, `paths` | What Init analyzes | `{{paths.runtime}}/workflows/init.md` |
+| Knowledge scan scope | `full`, `business`, `technical`, `feature`, `changed`, `paths` | What Workspace Knowledge analyzes | `{{paths.runtime}}/workflows/workspace-knowledge.md` |
 | Context strategy | `knowledge-aware`, `cost-optimized` | How lifecycle phases select and load existing knowledge | This file |
 | Execution mode | `manual`, `auto` | How lifecycle phases are invoked or continued | `{{paths.runtime}}/governance/automatic-execution.md` |
 
-`--scan full` means Init analyzes the complete allowed repository scope; it is not a
+`--scan full` means Workspace Knowledge analyzes the complete allowed repository scope; it is not a
 context strategy. A repository initialized with `--scan full` may later use either
-context strategy, and switching context strategy never changes Init's scan scope or
+context strategy, and switching context strategy never changes Workspace Knowledge's scan scope or
 the manual/auto execution mode.
 
 {{namespace.display_name}} supports two context strategies, selected in

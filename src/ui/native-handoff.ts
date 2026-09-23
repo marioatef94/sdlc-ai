@@ -9,20 +9,20 @@ export interface NativeHandoff {
   status: string;
 }
 
-export function nativeInitCommand(
+export function nativeWorkspaceKnowledgeCommand(
   ctx: FrameworkContext,
   ns: NamespaceContext,
   agentId: string,
   target: "registered" | "here" = "registered",
 ): string | undefined {
   const adapter = ctx.adapterCatalog[agentId];
-  const template = typeof adapter?.init_handoff_template === "string"
-    ? adapter.init_handoff_template
+  const template = typeof adapter?.workspace_knowledge_handoff_template === "string"
+    ? adapter.workspace_knowledge_handoff_template
     : undefined;
   if (!template) return undefined;
-  const skillName = `${ns.skillPrefix}-init`;
+  const skillName = `${ns.skillPrefix}-workspace-knowledge`;
   const targetArgs = target === "registered" ? "repo --id <repo-id>" : "--here";
-  return renderTokens(template, ns, `adapter ${agentId} native init handoff`)
+  return renderTokens(template, ns, `adapter ${agentId} native workspace-knowledge handoff`)
     .replace("<skill-name>", skillName)
     .replace("<target-args>", targetArgs);
 }
@@ -44,7 +44,7 @@ export function renderNativeHandoff(
   out: (line: string) => void,
 ): void {
   const rows: NativeHandoff[] = agentIds.map((id) => {
-    const baseCommand = nativeInitCommand(ctx, ns, id);
+    const baseCommand = nativeWorkspaceKnowledgeCommand(ctx, ns, id);
     const command = baseCommand ? `${baseCommand} --scan full` : undefined;
     return {
       agent: String(ctx.adapterCatalog[id]?.product ?? id),

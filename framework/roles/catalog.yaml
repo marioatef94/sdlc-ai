@@ -87,7 +87,7 @@ roles:
     id: independent-reviewer
     type: core
     contract_path: independent-reviewer.md
-    applicable_workflows: [review]
+    applicable_workflows: [reviewer]
     binding: required
     activation_conditions: []
     incompatibilities: []
@@ -97,7 +97,7 @@ roles:
     id: ui-ux-designer
     type: specialist
     contract_path: ui-ux-designer.md
-    applicable_workflows: [requirements, clarification, plan, review]
+    applicable_workflows: [requirements, clarification, plan, reviewer]
     binding: additive
     activation_conditions:
       - { kind: explicit-selection, value: ui-ux-designer }
@@ -108,7 +108,7 @@ roles:
     id: security-reviewer
     type: specialist
     contract_path: security-reviewer.md
-    applicable_workflows: [analysis, plan, testing, review]
+    applicable_workflows: [analysis, plan, testing, reviewer]
     binding: additive
     activation_conditions:
       - { kind: explicit-selection, value: security-reviewer }
@@ -119,7 +119,7 @@ roles:
     id: code-reviewer
     type: specialist
     contract_path: code-reviewer.md
-    applicable_workflows: [review]
+    applicable_workflows: [reviewer]
     binding: additive
     activation_conditions:
       - { kind: explicit-selection, value: code-reviewer }
@@ -130,7 +130,7 @@ roles:
     id: architecture-reviewer
     type: specialist
     contract_path: architecture-reviewer.md
-    applicable_workflows: [review]
+    applicable_workflows: [reviewer]
     binding: additive
     activation_conditions:
       - { kind: explicit-selection, value: architecture-reviewer }
@@ -141,7 +141,7 @@ roles:
     id: test-reviewer
     type: specialist
     contract_path: test-reviewer.md
-    applicable_workflows: [review]
+    applicable_workflows: [reviewer]
     binding: additive
     activation_conditions:
       - { kind: explicit-selection, value: test-reviewer }

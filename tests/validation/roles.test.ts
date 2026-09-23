@@ -73,7 +73,7 @@ describe("role catalog validation", () => {
   it("a project role catalog accepts a valid additive custom role", () => {
     const ctx = loadFramework();
     expect(() =>
-      validateProjectRoleCatalog(ctx, { catalog_version: 1, roles: { "data-migration-reviewer": { id: "data-migration-reviewer", type: "specialist", binding: "additive", applicable_workflows: ["plan", "review"] } } }),
+      validateProjectRoleCatalog(ctx, { catalog_version: 1, roles: { "data-migration-reviewer": { id: "data-migration-reviewer", type: "specialist", binding: "additive", applicable_workflows: ["plan", "reviewer"] } } }),
     ).not.toThrow();
   });
 
@@ -124,7 +124,7 @@ describe("deterministic role selection", () => {
     const topicIgnored = selectRoles(ctx, "plan", ["accessibility"], [], [], now);
     expect(topicIgnored.find((r) => r.role_id === "ui-ux-designer")).toBeUndefined();
 
-    const pathIgnored = selectRoles(ctx, "review", [], ["web/components/Button.tsx"], [], now);
+    const pathIgnored = selectRoles(ctx, "reviewer", [], ["web/components/Button.tsx"], [], now);
     expect(pathIgnored.find((r) => r.role_id === "ui-ux-designer")).toBeUndefined();
 
     const explicit = selectRoles(ctx, "plan", ["accessibility"], ["web/components/Button.tsx"], ["ui-ux-designer"], now);
@@ -145,23 +145,23 @@ describe("deterministic role selection", () => {
   });
 
   it("explicit selection activates a specialist role with no topic/path match", () => {
-    const selection = selectRoles(ctx, "review", [], [], ["security-reviewer"], now);
+    const selection = selectRoles(ctx, "reviewer", [], [], ["security-reviewer"], now);
     expect(selection.find((r) => r.role_id === "security-reviewer")?.selection_reasons).toContain("explicit-selection");
   });
 
   for (const id of ["code-reviewer", "architecture-reviewer", "test-reviewer"]) {
     it(`${id} is never auto-activated by topics or paths and activates only by explicit selection`, () => {
-      const noMatch = selectRoles(ctx, "review", ["architecture", "testing"], ["src/anything.ts"], [], now);
+      const noMatch = selectRoles(ctx, "reviewer", ["architecture", "testing"], ["src/anything.ts"], [], now);
       expect(noMatch.find((r) => r.role_id === id)).toBeUndefined();
 
-      const selection = selectRoles(ctx, "review", [], [], [id], now);
+      const selection = selectRoles(ctx, "reviewer", [], [], [id], now);
       expect(selection.find((r) => r.role_id === id)?.selection_reasons).toContain("explicit-selection");
     });
   }
 
   it("records the selected roles and reasons into the task manifest without loading every role", () => {
     const manifest = { task: { id: "t" } };
-    const selection = selectRoles(ctx, "review", ["auth"], [], ["security-reviewer"], now);
+    const selection = selectRoles(ctx, "reviewer", ["auth"], [], ["security-reviewer"], now);
     const persisted = recordRoleSelection(manifest, selection);
     expect(persisted.roles.selected.map((r: any) => r.role_id).sort()).toEqual(["independent-reviewer", "security-reviewer"].sort());
     const schemas = new SchemaValidator(ctx);

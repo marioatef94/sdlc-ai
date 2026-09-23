@@ -38,7 +38,7 @@ export function renderClaudeSkill(ctx: FrameworkContext, ns: NamespaceContext, s
     `name: ${skillName}`,
     `description: ${JSON.stringify(description)}`,
     "disable-model-invocation: true",
-    ...(workflowId === "init"
+    ...(workflowId === "workspace-knowledge"
       ? ['argument-hint: "[repo --id <repo-id> | --here] --scan <mode> [mode options]"']
       : workflowId === "requirements"
         ? ['argument-hint: \'[--mode <manual|auto>] [--repo <repo-id> ...] ["<request>" | --file <path>]\'']
@@ -48,6 +48,8 @@ export function renderClaudeSkill(ctx: FrameworkContext, ns: NamespaceContext, s
         ? ['argument-hint: "--task <task-id>"']
       : ["add-guardrail", "add-role", "add-profile"].includes(workflowId)
         ? [`argument-hint: "${MAINTENANCE_ARGUMENT_HINT}"`]
+      : workflowId === "reviewer"
+        ? ['argument-hint: "[--reviewers full|auto|<id[,id...]>] [--resume | --cancel]"']
       : catalogEntry.kind === "delivery"
         ? ['argument-hint: "[--resume | --cancel]"']
       : workflowId === "knowledge-approve"

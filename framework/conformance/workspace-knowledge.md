@@ -1,6 +1,6 @@
-# Agent-native init conformance
+# Agent-native workspace-knowledge conformance
 
-The generated init skill must:
+The generated workspace-knowledge skill must:
 
 - Accept exactly one of `repo --id <registered-repo-id>` and `--here`, plus an explicit
   `--scan full|business|technical|feature|changed|paths`.

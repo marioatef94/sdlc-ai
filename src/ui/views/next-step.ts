@@ -2,7 +2,7 @@ import type { FrameworkContext } from "../../types/index.js";
 import type { NamespaceContext } from "../../framework/namespace.js";
 import { emitDataTable } from "../data-table.js";
 import { createTerminalPresentation } from "../terminal.js";
-import { nativeInitCommand } from "../native-handoff.js";
+import { nativeWorkspaceKnowledgeCommand } from "../native-handoff.js";
 
 /**
  * The one recommended-next-action block after configuration completes.
@@ -33,7 +33,7 @@ export function renderNextStep(
   const target = options.target ?? (options.repoId ? "registered" : "here");
   const rows: NextStepRow[] = Object.entries<any>(project?.ai_agents ?? {}).flatMap(([id, policy]) => {
     if (!policy?.enabled || ctx.adapterCatalog[id]?.release_support !== "beta") return [];
-    const base = nativeInitCommand(ctx, ns, id, target);
+    const base = nativeWorkspaceKnowledgeCommand(ctx, ns, id, target);
     if (!base) return [];
     return [{
       agent: String(ctx.adapterCatalog[id]?.product ?? id),
@@ -43,7 +43,7 @@ export function renderNextStep(
   out("Repo knowledge has not been initialized.");
   out("");
   out(terminal.heading("nextAction"));
-  out("Initialize repo knowledge from an enabled AI coding agent:");
+  out("Establish repo knowledge from an enabled AI coding agent:");
   out("");
   emitDataTable(rows, [
     { header: "AI CODING AGENT", value: (row) => row.agent },

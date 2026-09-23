@@ -18,7 +18,7 @@ distill findings into the task artifact.
 
 ## Permitted workflows or phases
 
-`analysis` · `plan` (verification reads) · `init` (multi-repo detection context).
+`analysis` · `plan` (verification reads) · `workspace-knowledge` (multi-repo detection context).
 
 ## Inputs
 

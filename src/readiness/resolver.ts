@@ -12,7 +12,7 @@ import { validateKnowledgeRoot } from "../knowledge/validator.js";
 import { RepositoryRouteError, resolveRepositoryFile, resolveRepositoryTarget } from "../context/repository-router.js";
 import { SchemaValidator } from "../validation/schema-validator.js";
 import type { FrameworkContext } from "../types/index.js";
-import { nativeInitCommand } from "../ui/native-handoff.js";
+import { nativeWorkspaceKnowledgeCommand } from "../ui/native-handoff.js";
 import { validateConfigurationState, type ConfigurationFinding } from "../commands/resource-commands.js";
 
 export type KnowledgeReadinessState = "absent" | "partial" | "draft" | "approved" | "stale" | "conflicted" | "invalid" | "unavailable";
@@ -44,7 +44,7 @@ export interface ActiveTaskReadiness {
 }
 
 export interface ReadinessNextAction {
-  kind: "setup" | "repair-config" | "repair-agent" | "add-repo" | "bind-repo" | "init" | "review-knowledge" | "refresh-knowledge" | "requirements" | "resume-task" | "human-review" | "none";
+  kind: "setup" | "repair-config" | "repair-agent" | "add-repo" | "bind-repo" | "workspace-knowledge" | "review-knowledge" | "refresh-knowledge" | "requirements" | "resume-task" | "human-review" | "none";
   title: string;
   detail: string;
   surface: "TERMINAL" | "AI CODING AGENT" | "HUMAN";
@@ -113,11 +113,11 @@ export function resolvePoimenReadiness(cwd: string): PoimenReadiness {
   const identity = readNormalizedOperatingIdentity(project);
   const enabledAgents = Object.entries<any>(project.ai_agents ?? {}).filter(([id, policy]) => policy?.enabled && ctx.adapterCatalog[id]?.release_support === "beta").map(([id]) => {
     const available = Boolean(local.agents?.[id]?.available);
-    return { id, product: String(ctx.adapterCatalog[id]?.product ?? id), available, materialized: initMaterialized(root, ctx, ns, id) };
+    return { id, product: String(ctx.adapterCatalog[id]?.product ?? id), available, materialized: workspaceKnowledgeMaterialized(root, ctx, ns, id) };
   });
   const usableAgents = enabledAgents.filter((agent) => agent.available && agent.materialized);
   const blockers = configuration.findings.filter((finding) => finding.status === "invalid").map((finding) => finding.message);
-  if (!usableAgents.length) blockers.push("No enabled coding agent is both locally available and materialized for Poimen Init.");
+  if (!usableAgents.length) blockers.push("No enabled coding agent is both locally available and materialized for Poimen Workspace Knowledge.");
 
   const repositories = resolveRepositories(root, ns, project, local, identity);
   const taskState = readActiveTasks(root, ns, ctx);
@@ -236,12 +236,12 @@ function resolveNext(ctx: FrameworkContext, ns: NamespaceContext, project: any, 
   if (!readyRepos.length) {
     const repo = enabledRepos.find((item) => item.binding !== "ready") ?? enabledRepos[0]!;
     const referenceOnly = repo.binding === "ready" && repo.knowledge === "unavailable";
-    return terminalNext("bind-repo", referenceOnly ? "Choose persistent knowledge placement" : "Repair repository binding", referenceOnly ? `Repository ${repo.id} is reference-only; select target-repo placement before persistent Init.` : `Repository ${repo.id} needs an available machine-local path before Init.`, referenceOnly ? `poimen repo update ${repo.id} --knowledge-placement target-repo` : `poimen repo update ${repo.id} --path <path>`);
+    return terminalNext("bind-repo", referenceOnly ? "Choose persistent knowledge placement" : "Repair repository binding", referenceOnly ? `Repository ${repo.id} is reference-only; select target-repo placement before persistent Workspace Knowledge.` : `Repository ${repo.id} needs an available machine-local path before Workspace Knowledge.`, referenceOnly ? `poimen repo update ${repo.id} --knowledge-placement target-repo` : `poimen repo update ${repo.id} --path <path>`);
   }
   const target = readyRepos.find((repo) => repo.knowledge === "absent") ?? readyRepos.find((repo) => ["invalid", "conflicted"].includes(repo.knowledge)) ?? readyRepos.find((repo) => ["draft", "partial"].includes(repo.knowledge)) ?? readyRepos.find((repo) => repo.knowledge === "stale") ?? readyRepos[0]!;
   const registered = identity?.mode === "workspace" && identity.workspaceRole === "root";
   if (target.knowledge === "absent") {
-    return { kind: "init", title: "Initialize repository knowledge", detail: `Choose ONE enabled coding agent for ${target.id}. Run one Init command, not all of them.`, surface: "AI CODING AGENT", commands: agents.map((agent) => ({ agentId: agent.id, agent: agent.product, command: `${nativeInitCommand(ctx, ns, agent.id, registered ? "registered" : "here")!.replace("<repo-id>", target.id)} --scan full` })) };
+    return { kind: "workspace-knowledge", title: "Establish repository knowledge", detail: `Choose ONE enabled coding agent for ${target.id}. Run one Workspace Knowledge command, not all of them.`, surface: "AI CODING AGENT", commands: agents.map((agent) => ({ agentId: agent.id, agent: agent.product, command: `${nativeWorkspaceKnowledgeCommand(ctx, ns, agent.id, registered ? "registered" : "here")!.replace("<repo-id>", target.id)} --scan full` })) };
   }
   if (["invalid", "conflicted"].includes(target.knowledge)) return terminalNext("review-knowledge", "Repair repository knowledge", `${target.id} knowledge is ${target.knowledge}; validate and revise it before approval.`, `poimen knowledge validate${registered ? ` --repository-id ${target.id}` : ""}`);
   if (["draft", "partial"].includes(target.knowledge)) return { kind: "review-knowledge", title: "Review draft repository knowledge", detail: `${target.id} knowledge is ${target.knowledgeLabel}${target.coverage ? `; coverage: ${target.coverage}` : ""}. Approve it, or start Requirements with an explicit draft-knowledge warning.`, warning: "Draft or partial knowledge is not human-approved; Requirements may continue but must preserve that warning.", surface: "AI CODING AGENT", commands: agents.flatMap((agent) => [nativeAction(ctx, ns, agent, "knowledge-approve", registered ? ` repo --id ${target.id}` : " --here"), nativeAction(ctx, ns, agent, "requirements", registered ? ` "<request>" --repo ${target.id}` : ' "<request>"')]) };
@@ -255,7 +255,7 @@ function requirementsNext(ctx: FrameworkContext, ns: NamespaceContext, agents: A
 
 function taskNext(ctx: FrameworkContext, ns: NamespaceContext, agents: Array<{ id: string; product: string }>, task: ActiveTaskReadiness): ReadinessNextAction {
   if (task.phase === "human-review") return { kind: "human-review", title: "Complete human review", detail: `Task ${task.id} is waiting for its final human decision.`, surface: "HUMAN", commands: agents.map((agent) => nativeAction(ctx, ns, agent, "approve", ` --task ${task.id}`)) };
-  const workflow: Record<string, string> = { requirements: "requirements", analysis: "analysis", clarification: "clarify", plan: "plan", tasks: "tasks", implementation: "implement", testing: "test", review: "review" };
+  const workflow: Record<string, string> = { requirements: "requirements", analysis: "analysis", clarification: "clarify", plan: "plan", tasks: "tasks", implementation: "implement", testing: "test", review: "reviewer" };
   const id = workflow[task.phase] ?? task.phase;
   const paused = task.mode === "auto" && task.autoStatus === "paused";
   return { kind: "resume-task", title: paused ? "Resume paused task" : "Continue active task", detail: `Task ${task.id} · ${task.mode} · ${task.phase}${task.pauseReason ? ` · ${task.pauseReason}` : ""}`, surface: "AI CODING AGENT", commands: agents.map((agent) => nativeAction(ctx, ns, agent, id, paused ? " --resume" : "")) };
@@ -266,11 +266,11 @@ function nativeAction(ctx: FrameworkContext, ns: NamespaceContext, agent: { id: 
   return { agentId: agent.id, agent: agent.product, command: `${prefix}${ns.skillPrefix}-${workflow}${suffix}` };
 }
 
-function initMaterialized(root: string, ctx: FrameworkContext, ns: NamespaceContext, agentId: string): boolean {
+function workspaceKnowledgeMaterialized(root: string, ctx: FrameworkContext, ns: NamespaceContext, agentId: string): boolean {
   try {
     const descriptor = loadAdapterDescriptor(ctx, agentId) as any;
-    const initFile = (descriptor.generated_files ?? []).find((entry: any) => typeof entry.path === "string" && /(?:^|[-/])init(?:[./-]|$)/.test(entry.path));
-    return Boolean(initFile && fs.existsSync(path.join(root, renderTokens(initFile.path, ns, `${agentId} init materialization`))));
+    const workflowFile = (descriptor.generated_files ?? []).find((entry: any) => typeof entry.path === "string" && entry.path.includes("workspace-knowledge"));
+    return Boolean(workflowFile && fs.existsSync(path.join(root, renderTokens(workflowFile.path, ns, `${agentId} workspace-knowledge materialization`))));
   } catch { return false; }
 }
 
@@ -282,8 +282,8 @@ function resolveOptional(project: any, local: any): PoimenReadiness["optional"] 
   let pending = 0;
   for (const [id, connection] of integrations) for (const agent of connection.allowed_agents ?? []) if (local.integration_readiness?.[id]?.agents?.[agent]?.status !== "verified") pending += 1;
   return {
-    modelMappings: mappings.length ? `${mappings.length} configured; ${verified} locally attested. Optional for Init.` : "Optional — not configured. Coding agents may use native model selection.",
-    integrations: integrations.length ? `${integrations.length} selected; ${pending} agent-specific native readiness item${pending === 1 ? "" : "s"} pending. Optional for Init.` : "Optional — none selected. Add later: poimen integration add",
+    modelMappings: mappings.length ? `${mappings.length} configured; ${verified} locally attested. Optional for Workspace Knowledge.` : "Optional — not configured. Coding agents may use native model selection.",
+    integrations: integrations.length ? `${integrations.length} selected; ${pending} agent-specific native readiness item${pending === 1 ? "" : "s"} pending. Optional for Workspace Knowledge.` : "Optional — none selected. Add later: poimen integration add",
     profiles: (project.profiles?.enabled ?? []).length ? `${project.profiles.enabled.length} active (advisory).` : "Optional — none active.",
     skills: "Optional customization — inspect with poimen skill list.",
     contextStrategy: `${project.context?.mode ?? "knowledge-aware"} — optional cross-cutting customization.`,

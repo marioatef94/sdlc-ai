@@ -21,7 +21,7 @@ changes are present; this is not a general security scanner.
 
 ## Permitted workflows or phases
 
-`analysis` · `plan` · `implementation` · `testing` · `review` · `goal`, conditionally for
+`analysis` · `plan` · `implementation` · `testing` · `reviewer` · `goal`, conditionally for
 authentication, authorization, sessions/tokens, secrets, sensitive data, cryptography,
 network exposure, integrations, infrastructure permissions, or supply-chain risk.
 

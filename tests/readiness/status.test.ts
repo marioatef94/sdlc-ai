@@ -87,13 +87,13 @@ describe("poimen status readiness", () => {
     expect(snapshotsEqual(before, snapshot(root))).toBe(true);
   });
 
-  it("shows fresh standalone setup with optional models/integrations and one-of-many Init choices", async () => {
+  it("shows fresh standalone setup with optional models/integrations and one-of-many Workspace Knowledge choices", async () => {
     const root = await configured("standalone", ["claude-code", "codex"]); const before = snapshot(root); const text = output(root);
     expect(text).toContain("Optional — not configured. Coding agents may use native model selection.");
     expect(text).toContain("Optional — none selected");
-    expect(text).toContain("/poimen-init --here --scan full");
-    expect(text).toContain("$poimen-init --here --scan full");
-    expect(text).toContain("Run one Init command, not all of them.");
+    expect(text).toContain("/poimen-workspace-knowledge --here --scan full");
+    expect(text).toContain("$poimen-workspace-knowledge --here --scan full");
+    expect(text).toContain("Run one Workspace Knowledge command, not all of them.");
     expect(snapshotsEqual(before, snapshot(root))).toBe(true);
   });
 

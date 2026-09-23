@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { assessMcpReadiness } from "../src/recommendations/mcp-readiness.js";
 import { validateScanRequest } from "../src/knowledge/scan-modes.js";
-import { recommendInitialization } from "../src/recommendations/next-step.js";
+import { recommendWorkspaceKnowledge } from "../src/recommendations/next-step.js";
 import { loadAdapterDescriptor, loadFramework } from "../src/config/framework-loader.js";
 import { buildNamespaceContext } from "../src/framework/namespace.js";
 import { renderTokens } from "../src/framework/paths.js";
@@ -78,7 +78,7 @@ describe("approved product-contract enhancements", () => {
 
   it("shows all suitable agents but only verified local model mappings", () => {
     const ctx = loadFramework();
-    const options = recommendInitialization(ctx, buildNamespaceContext("poimen"), {
+    const options = recommendWorkspaceKnowledge(ctx, buildNamespaceContext("poimen"), {
       ai_agents: { "claude-code": { enabled: true }, codex: { enabled: true } },
     }, {
       agents: {
@@ -101,17 +101,17 @@ describe("approved product-contract enhancements", () => {
     expect(options).toHaveLength(2);
     expect(options.map((option) => option.resolvedModel)).toEqual(["verified-local-model", "Unavailable"]);
     expect(options.map((option) => option.command)).toEqual([
-      "/poimen-init repo --id incrowd-api --scan full",
-      "$poimen-init repo --id incrowd-api --scan full",
+      "/poimen-workspace-knowledge repo --id incrowd-api --scan full",
+      "$poimen-workspace-knowledge repo --id incrowd-api --scan full",
     ]);
   });
 
-  it("materializes lifecycle-sensitive knowledge absence and the complete init decision", () => {
+  it("materializes lifecycle-sensitive knowledge absence and the complete workspace-knowledge decision", () => {
     const ctx = loadFramework();
     const ns = buildNamespaceContext("poimen");
-    const launcher = renderPortableSkill(ctx, ns, ".poimen/workflows/init.md");
-    const contract = renderTokens(ctx.readText("workflows/init.md"), ns, "workflows/init.md");
-    expect(launcher).toContain("Load `.poimen/workflows/init.md` at startup");
+    const launcher = renderPortableSkill(ctx, ns, ".poimen/workflows/workspace-knowledge.md");
+    const contract = renderTokens(ctx.readText("workflows/workspace-knowledge.md"), ns, "workflows/workspace-knowledge.md");
+    expect(launcher).toContain("Load `.poimen/workflows/workspace-knowledge.md` at startup");
     expect(launcher).not.toContain("Knowledge directory not created yet");
     expect(contract).toContain("Knowledge directory not created yet — expected before initialization");
     expect(contract).toContain("Knowledge output validation failed: the expected knowledge directory is missing");
@@ -121,7 +121,7 @@ describe("approved product-contract enhancements", () => {
     expect(contract).toContain("3. Request revisions");
     expect(contract).toContain("`repo-analyst` is a role, not an executable worker or subagent type");
     expect(contract).toContain("Never pass `repo-analyst` as an agent type");
-    expect(contract).toContain("The init analysis has no mandatory worker");
+    expect(contract).toContain("The workspace-knowledge analysis has no mandatory worker");
     expect(contract).toContain("native structured choice UI, never as a free-text question");
     expect(contract).toContain("`Yes` first (recommended and selected by default)");
     expect(contract).toContain("Ask whether to proceed with source-content");

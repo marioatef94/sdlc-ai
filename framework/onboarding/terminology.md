@@ -26,7 +26,7 @@ Locked vocabulary for all Poimen documentation and configuration. Do not use the
 | **Capability request** | A task-relevant neutral capability plus operations and reason, discovered before connection resolution. |
 | **Integration classification** | Trusted capability/default-policy metadata. The catalog is an enhancement layer, not an allowlist; unknown integrations begin conservatively. |
 | **Subagent / worker** | A bounded child agent with scoped context, such as a Claude subagent, Codex custom agent, Gemini CLI subagent, or Copilot custom agent. |
-| **Context strategy** | How lifecycle phases load existing project knowledge, stored at `project.yaml → context.mode`: `knowledge-aware` (default; completeness > relevance > trustworthiness > freshness > cost) or `cost-optimized` (optional context reduced; kernel-protected concerns never reduced). Set with `poimen config --context-strategy <value>`. Changes apply at the next explicit lifecycle execution, never to a running phase. Distinct from **knowledge scan scope** (what Init analyzes, e.g. `--scan full`) and **execution mode** (`manual`/`auto`, how phases are invoked). Avoid the ambiguous terms "context mode", "full mode", or "cost mode". |
+| **Context strategy** | How lifecycle phases load existing project knowledge, stored at `project.yaml → context.mode`: `knowledge-aware` (default; completeness > relevance > trustworthiness > freshness > cost) or `cost-optimized` (optional context reduced; kernel-protected concerns never reduced). Set with `poimen config --context-strategy <value>`. Changes apply at the next explicit lifecycle execution, never to a running phase. Distinct from **knowledge scan scope** (what Workspace Knowledge analyzes, e.g. `--scan full`) and **execution mode** (`manual`/`auto`, how phases are invoked). Avoid the ambiguous terms "context mode", "full mode", or "cost mode". |
 | **Mandatory / dynamic discovery** | The hybrid context-discovery split (`governance/context-discovery.md`): a small always-loaded mandatory set, plus dynamic candidate identification over indexes/manifests/metadata/headings/changed paths — never full documents. |
 | **Root knowledge index / feature metadata** | Canonical discovery uses `knowledge/index.md` followed by frontmatter from referenced `knowledge/<category>/<feature-id>.md` documents. A service index is a legacy compatibility hop only. |
 | **Trust** | First-class context attribute on every knowledge reference: `verified · approved · draft · stale · contradicted · external-untrusted` (integration-fetched content is always `external-untrusted`, PG-014). |
@@ -64,7 +64,7 @@ Neutral Poimen operations, in two groups that together form the complete Poimen 
 
 ```text
 Framework adoption (once per repo, not repeatable task phases):
-  poimen config - adapter-native init handoff
+  poimen config - adapter-native workspace-knowledge handoff
 
 Per-change delivery lifecycle (repeatable per software change):
   poimen requirements - poimen analysis - poimen clarify - poimen plan -
@@ -77,7 +77,7 @@ Project maintenance (human-invoked framework upkeep):
 | Neutral operation | Claude | OpenAI Codex | Gemini CLI | Antigravity CLI | GitHub Copilot |
 |---|---|---|---|---|---|
 | `poimen config` | `/{{commands.skill_prefix}}-config` | `${{commands.skill_prefix}}-config` | `/{{commands.skill_prefix}}-config` | shared skill guidance | shared skill guidance |
-| Native init | `/{{commands.skill_prefix}}-init` | `${{commands.skill_prefix}}-init` | `/{{commands.skill_prefix}}-init` | shared skill guidance | shared skill guidance |
+| Workspace Knowledge | `/{{commands.skill_prefix}}-workspace-knowledge` | `${{commands.skill_prefix}}-workspace-knowledge` | `/{{commands.skill_prefix}}-workspace-knowledge` | shared skill guidance | shared skill guidance |
 | `poimen skill add` | `poimen skill add` (CLI, no native launcher) | `poimen skill add` (CLI, no native launcher) | `poimen skill add` (CLI, no native launcher) | `poimen skill add` (CLI, no native launcher) | `poimen skill add` (CLI, no native launcher) |
 | `poimen add-guardrail` | `/{{commands.skill_prefix}}-add-guardrail` | `${{commands.skill_prefix}}-add-guardrail` | `/{{commands.skill_prefix}}-add-guardrail` | shared skill guidance | shared skill guidance |
 | `poimen requirements` | `/{{commands.skill_prefix}}-requirements` | `${{commands.skill_prefix}}-requirements` | `/{{commands.skill_prefix}}-requirements` | shared skill guidance | shared skill guidance |
@@ -157,8 +157,8 @@ Runtime validation is recorded per adopting repo/machine
 - **Initialization session:** a stable persisted record of an initial or refresh onboarding
   attempt, including source snapshot, scan controls, handoff, approvals, and results.
 - **Scan scope / scan depth:** independent controls for subject breadth and inspection
-  detail during Init (`poimen init --scan full|business|technical|feature|changed|paths`).
-  `--scan full` means Init analyzes the complete allowed repository scope; it is not a
+  detail during Workspace Knowledge (`<native-workspace-knowledge> --scan full|business|technical|feature|changed|paths`).
+  `--scan full` means Workspace Knowledge analyzes the complete allowed repository scope; it is not a
   context strategy, and a repository initialized with any scan scope may later use
   either context strategy.
 - **Knowledge ID:** stable identity independent of a knowledge item's current file path.

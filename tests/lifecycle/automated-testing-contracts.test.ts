@@ -49,7 +49,7 @@ describe("durable automated-test lifecycle contracts", () => {
 
   it("defines the governed testing order and review integrity checks", () => {
     const testing = compact(ctx.readText("workflows/testing.md"));
-    const review = compact(ctx.readText("workflows/review.md"));
+    const review = compact(ctx.readText("workflows/reviewer.md"));
     for (const invariant of [
       /Build the complete acceptance-criteria and blast-radius test matrix/,
       /Reconcile Plan durable-test decisions with the Implementation test diff/,

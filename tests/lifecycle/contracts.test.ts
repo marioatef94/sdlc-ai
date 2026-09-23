@@ -92,7 +92,7 @@ describe("automatic lifecycle contract", () => {
   });
 
   it("makes every delivery workflow mode-aware without duplicating the policy", () => {
-    for (const id of ["requirements", "analysis", "clarification", "plan", "tasks", "implementation", "testing", "review"]) {
+    for (const id of ["requirements", "analysis", "clarification", "plan", "tasks", "implementation", "testing", "reviewer"]) {
       const workflow = ctx.readText(`workflows/${id}.md`);
       expect(workflow, id).toMatch(/auto|Auto/);
       expect(workflow, id).toMatch(/Manual|manual/);
@@ -108,7 +108,7 @@ describe("automatic lifecycle contract", () => {
     expect(policy).toMatch(/phase-specific[\s\S]*captured, persisted, and rendered before that[\s\S]*transition/);
     expect(lifecycle).toMatch(/Manual phases always emit[\s\S]*phase-change review/);
     expect(policy).toContain("never merges one phase's attribution into the next phase's");
-    for (const id of ["requirements", "analysis", "clarification", "plan", "tasks", "implementation", "testing", "review"]) {
+    for (const id of ["requirements", "analysis", "clarification", "plan", "tasks", "implementation", "testing", "reviewer"]) {
       const launcher = renderPortableSkill(ctx, buildNamespaceContext("poimen"), `.poimen/workflows/${id}.md`);
       expect(launcher, id).toContain("poimen context phase-start");
       expect(launcher, id).toContain("poimen context phase-end");
@@ -145,7 +145,7 @@ describe("automatic lifecycle contract", () => {
     // Genuine gates remain: blocking clarification, plan approval, independent review, and human review authority.
     const clarification = ctx.readText("workflows/clarification.md");
     const plan = ctx.readText("workflows/plan.md");
-    const review = ctx.readText("workflows/review.md");
+    const review = ctx.readText("workflows/reviewer.md");
     expect(clarification.toLowerCase()).toContain("blocking");
     expect(plan).toContain("human plan approval");
     expect(review).toContain("Human review");
@@ -162,7 +162,7 @@ describe("automatic lifecycle contract", () => {
     expect(readiness).toContain("repository_knowledge_impact");
     expect(readiness).toContain("BLOCKED finding");
     const testing = ctx.readText("workflows/testing.md");
-    const reviewWorkflow = ctx.readText("workflows/review.md");
+    const reviewWorkflow = ctx.readText("workflows/reviewer.md");
     expect(testing).toContain("knowledge_reconciliation");
     expect(reviewWorkflow).toContain("knowledge_reconciliation");
     expect(reviewWorkflow).toMatch(/missing required update.*BLOCKED/i);

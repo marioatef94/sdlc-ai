@@ -97,5 +97,15 @@ export function planRuntimeSnapshot(
       entries.push(planFrameworkFile(ctx, target, ns, relFile, `runtime snapshot (enabled adapter ${adapterId}): ${relFile}`));
     }
   }
+  for (const retired of ["workflows/init.md", "workflows/review.md"]) {
+    const retiredPath = runtimePath(ns, retired);
+    const existing = readTextIfExists(path.join(target.root, retiredPath));
+    if (existing === undefined) continue;
+    const retiredId = path.basename(retired, ".md");
+    const managedFrontmatter = new RegExp(`^---\\r?\\n[\\s\\S]*?^workflow:\\s*${retiredId}\\s*$[\\s\\S]*?^---$`, "m");
+    entries.push(managedFrontmatter.test(existing)
+      ? { path: retiredPath, owner: "core", action: "DELETE", reason: `remove retired Poimen-managed ${retiredId} workflow contract` }
+      : { path: retiredPath, owner: "core", action: "CONFLICT", reason: `retired ${retiredId} workflow path is not a recognizable Poimen-managed contract; refusing to delete` });
+  }
   return entries;
 }

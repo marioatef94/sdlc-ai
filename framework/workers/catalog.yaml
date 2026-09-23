@@ -22,9 +22,9 @@ workers:
     group: core
     contract: .poimen/workers/context-validator.md
     default_capability: fast-bounded-worker
-    allowed_phases: [init, analysis]
+    allowed_phases: [workspace-knowledge, analysis]
     activation:
-      init: { mode: conditional, when: context is stale, contradicted, conflicting, or explicitly requires validation }
+      workspace-knowledge: { mode: conditional, when: context is stale, contradicted, conflicting, or explicitly requires validation }
       analysis: { mode: conditional, when: context is stale, contradicted, conflicting, or explicitly requires validation }
     await_policy: required
     parallelism: independent-read
@@ -54,11 +54,11 @@ workers:
     group: core
     contract: .poimen/workers/evidence-runner.md
     default_capability: fast-bounded-worker
-    allowed_phases: [implementation, testing, review]
+    allowed_phases: [implementation, testing, reviewer]
     activation:
       implementation: { mode: conditional, when: targeted validation is required }
       testing: { mode: mandatory, when: testing phase executes }
-      review: { mode: conditional, when: safe evidence must be re-verified }
+      reviewer: { mode: conditional, when: safe evidence must be re-verified }
     await_policy: required
     parallelism: not-parallel
     write_mode: designated-artifact
@@ -69,9 +69,9 @@ workers:
     group: core
     contract: .poimen/workers/independent-reviewer.md
     default_capability: deep-reasoning
-    allowed_phases: [review, goal]
+    allowed_phases: [reviewer, goal]
     activation:
-      review: { mode: mandatory, when: review phase executes }
+      reviewer: { mode: mandatory, when: reviewer phase executes }
       goal: { mode: conditional, when: Goal independent-review policy applies }
     await_policy: required
     parallelism: not-parallel
@@ -123,7 +123,7 @@ workers:
     group: integrations
     contract: .poimen/workers/integration-agent.md
     default_capability: fast-bounded-worker
-    allowed_phases: [requirements, analysis, clarification, plan, implementation, testing, review, goal, init]
+    allowed_phases: [requirements, analysis, clarification, plan, implementation, testing, reviewer, goal, workspace-knowledge]
     activation:
       requirements: &integration_activation { mode: conditional, when: a configured external integration is required }
       analysis: *integration_activation
@@ -131,9 +131,9 @@ workers:
       plan: *integration_activation
       implementation: *integration_activation
       testing: *integration_activation
-      review: *integration_activation
+      reviewer: *integration_activation
       goal: *integration_activation
-      init: *integration_activation
+      workspace-knowledge: *integration_activation
     await_policy: required
     parallelism: independent-read
     write_mode: invocation-binding
@@ -161,11 +161,11 @@ workers:
     group: core
     contract: .poimen/workers/test-failure-triager.md
     default_capability: balanced-engineering
-    allowed_phases: [implementation, testing, review, goal]
+    allowed_phases: [implementation, testing, reviewer, goal]
     activation:
       implementation: &triage_activation { mode: conditional, when: executed validation fails and diagnosis is required }
       testing: *triage_activation
-      review: *triage_activation
+      reviewer: *triage_activation
       goal: *triage_activation
     await_policy: required
     parallelism: not-parallel
@@ -177,13 +177,13 @@ workers:
     group: core
     contract: .poimen/workers/security-reviewer.md
     default_capability: deep-reasoning
-    allowed_phases: [analysis, plan, implementation, testing, review, goal]
+    allowed_phases: [analysis, plan, implementation, testing, reviewer, goal]
     activation:
       analysis: &security_activation { mode: conditional, when: selected guardrails or changed surfaces are security-sensitive }
       plan: *security_activation
       implementation: *security_activation
       testing: *security_activation
-      review: *security_activation
+      reviewer: *security_activation
       goal: *security_activation
     await_policy: required
     parallelism: independent-read
@@ -195,9 +195,9 @@ workers:
     group: core
     contract: .poimen/workers/code-reviewer.md
     default_capability: deep-reasoning
-    allowed_phases: [review]
+    allowed_phases: [reviewer]
     activation:
-      review: { mode: conditional, when: selected by governance/reviewer-routing.md (full, auto material source-code change, or explicit) }
+      reviewer: { mode: conditional, when: selected by governance/reviewer-routing.md (full, auto material source-code change, or explicit) }
     await_policy: required
     parallelism: independent-read
     write_mode: designated-artifact
@@ -208,9 +208,9 @@ workers:
     group: core
     contract: .poimen/workers/architecture-reviewer.md
     default_capability: deep-reasoning
-    allowed_phases: [review]
+    allowed_phases: [reviewer]
     activation:
-      review: { mode: conditional, when: selected by governance/reviewer-routing.md (full, mandatory for high or critical blast radius, or explicit) }
+      reviewer: { mode: conditional, when: selected by governance/reviewer-routing.md (full, mandatory for high or critical blast radius, or explicit) }
     await_policy: required
     parallelism: independent-read
     write_mode: designated-artifact
@@ -221,9 +221,9 @@ workers:
     group: core
     contract: .poimen/workers/test-reviewer.md
     default_capability: deep-reasoning
-    allowed_phases: [review]
+    allowed_phases: [reviewer]
     activation:
-      review: { mode: conditional, when: selected by governance/reviewer-routing.md (full, mandatory for high or critical blast radius, or explicit) }
+      reviewer: { mode: conditional, when: selected by governance/reviewer-routing.md (full, mandatory for high or critical blast radius, or explicit) }
     await_policy: required
     parallelism: independent-read
     write_mode: designated-artifact

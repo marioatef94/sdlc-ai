@@ -19,7 +19,7 @@ record only sanitized summaries in the source audit. Never store credentials.
 ## Evidence record
 
 For each adapter record: installed, authenticated/usable, version, setup, materialization,
-native init discovery, native init execution, manual lifecycle, failure-path checks, final
+native workspace-knowledge discovery, native workspace-knowledge execution, manual lifecycle, failure-path checks, final
 result (`PASS`, `FAIL`, `PARTIAL`, or `UNAVAILABLE`), and evidence location. A missing runtime,
 authentication barrier, unavailable interaction, or unexecuted phase cannot be PASS.
 
@@ -33,9 +33,9 @@ authentication barrier, unavailable interaction, or unexecuted phase cannot be P
    tracked/local/native files have the correct ownership, local state is ignored, no
    credentials exist, validation ran, and setup stopped without init.
 
-## Pilot B — native init
+## Pilot B — native workspace knowledge
 
-Invoke the descriptor/catalog-derived init workflow inside the actual coding-agent runtime.
+Invoke the descriptor/catalog-derived workspace-knowledge workflow inside the actual coding-agent runtime.
 Prove native discovery, correct target routing, declared scan scope, actual validation where
 available, human review/approval behavior, and that init did not start Requirements.
 

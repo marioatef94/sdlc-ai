@@ -50,7 +50,7 @@ poimen config
 ```
 
 Do not expose repo scanning, repo initialization, lifecycle execution, or semantic
-analysis as CLI commands. After setup, the CLI hands the user to the Poimen init skill
+analysis as CLI commands. After setup, the CLI hands the user to the Poimen workspace-knowledge skill
 inside an enabled AI coding agent.
 
 ## 3. Voice and terminology
@@ -310,18 +310,18 @@ Repos         2 registered, 2 locally available
 Repo knowledge has not been initialized.
 
 Next, open an enabled AI coding agent in this workspace and run:
-  <native Poimen init skill> repo --id apollo-external-api
+  <native Poimen workspace-knowledge skill> repo --id apollo-external-api
 
 To initialize the current repo instead:
-  <native Poimen init skill> --here
+  <native Poimen workspace-knowledge skill> --here
 ```
 
 If several agents are enabled, show a small native-command table:
 
 ```text
 AGENT          INIT A REGISTERED REPO
-Claude Code    /poimen-init repo --id <repo-id>
-OpenAI Codex   $poimen-init repo --id <repo-id>
+Claude Code    /poimen-workspace-knowledge repo --id <repo-id>
+OpenAI Codex   $poimen-workspace-knowledge repo --id <repo-id>
 ```
 
 The adapter owns exact syntax. Do not manufacture a command for an unverified adapter.

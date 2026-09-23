@@ -12,7 +12,7 @@ evidence: []
 
 <!-- Reusable framework template — defines the future generated file
      {{paths.project}}/knowledge/system/architecture.md (repo-feature-oriented
-     layout, SYSTEM level). Generated (draft) by the init workflow; approved
+     layout, SYSTEM level). Generated (draft) by the workspace-knowledge workflow; approved
      by a human. The generated instance does not exist at the framework-source
      stage.
 

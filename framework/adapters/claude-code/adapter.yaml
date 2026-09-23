@@ -176,7 +176,7 @@ model:
 
 # Future materialization outputs — produced only after this adapter is selected;
 # nothing exists or is generated at the framework-source stage.
-# Initial materialization: config workflow. Verification/reconciliation: init workflow.
+# Initial materialization: config workflow. Verification/reconciliation: workspace-knowledge workflow.
 # Every entry is one exact physical file (no brace/glob pseudo-paths) with:
 #   path · owner (this adapter — core-owned shared files like AGENTS.md are
 #   declared in .poimen/materialization/core.yaml, never here) ·
@@ -225,10 +225,10 @@ generated_files:
     verification:
       - 'frontmatter: disable-model-invocation: true'
       - semantics match the neutral workflow contract
-  - path: .claude/skills/{{commands.skill_prefix}}-init/SKILL.md
+  - path: .claude/skills/{{commands.skill_prefix}}-workspace-knowledge/SKILL.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/workflow-rendering.md
-    source_contract: .poimen/workflows/init.md
+    source_contract: .poimen/workflows/workspace-knowledge.md
     create_strategy: create
     reconcile_strategy: replace-managed-content
     conflict_strategy: report-conflict
@@ -356,7 +356,7 @@ generated_files:
   - path: .claude/skills/{{commands.skill_prefix}}-reviewer/SKILL.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/workflow-rendering.md
-    source_contract: .poimen/workflows/review.md
+    source_contract: .poimen/workflows/reviewer.md
     create_strategy: create
     reconcile_strategy: replace-managed-content
     conflict_strategy: report-conflict

@@ -38,6 +38,7 @@ import { runKnowledgeValidateCommand } from "./commands/knowledge-command.js";
 import { runKnowledgeRefreshCommand } from "./commands/knowledge-refresh-command.js";
 import { runKnowledgeStatusCommand } from "./commands/knowledge-status-command.js";
 import { runStatusCommand } from "./commands/status-command.js";
+import { runWorkspaceReadinessCommand, runTaskDashboardCommand } from "./commands/task-view-command.js";
 import { runContextResolveCommand } from "./commands/context-command.js";
 import { runPhaseChangeEndCommand, runPhaseChangeStartCommand } from "./commands/phase-change-command.js";
 import { runApproveCommand } from "./commands/approve-command.js";
@@ -85,6 +86,8 @@ program.addHelpText("after", `
 Command model:
   poimen setup             First-time configuration
   poimen status            Readiness and recommended next action
+  poimen workspace readiness  Operational task/workspace preflight
+  poimen task dashboard    Full read-only task view
   poimen config            Complete read-only configuration dashboard
   poimen config validate   Deterministic persisted-state validation
   poimen <resource> ...    Focused repo, agent, integration, model, profile, skill, or knowledge management
@@ -111,6 +114,24 @@ program.command("status")
   .description("Show readiness, blockers, optional items, current task, and the next action without writing")
   .addHelpText("after", "\nA successful inspection exits 0 even when the rendered state contains blockers or is not ready.\nUse poimen config validate for deterministic persisted-configuration validation.\n")
   .action(() => { process.exitCode = runStatusCommand(process.cwd(), deps); });
+
+const workspaceView = program.command("workspace").description("Inspect operational workspace state without lifecycle transitions");
+workspaceView.command("readiness")
+  .description("Check task repositories, knowledge, agent, integrations, and local state")
+  .option("--task <task-id>", "task to inspect; defaults to the sole active task")
+  .option("--json", "emit structured readiness", false)
+  .action((opts: { task?: string; json: boolean }) => { process.exitCode = runWorkspaceReadinessCommand(process.cwd(), opts.task, opts.json, deps); });
+
+const taskView = program.command("task").description("Read-only task views");
+taskView.command("dashboard")
+  .description("Render the full task dashboard from authoritative task artifacts")
+  .requiredOption("--task <task-id>", "task ID")
+  .option("--format <format>", "text, json, or html; defaults to text")
+  .action((opts: { task: string; format: string }) => {
+    const format = opts.format ?? "text";
+    if (!["text", "json", "html"].includes(format)) throw new CliError("Task dashboard format must be text, json, or html.");
+    process.exitCode = runTaskDashboardCommand(process.cwd(), opts.task, format as "text" | "json" | "html", deps);
+  });
 
 const repo = program.command("repo").description("Manage workspace repository registrations and local bindings");
 repo.command("list")
@@ -250,7 +271,7 @@ the exact mapping was locally verified. With all three arguments, records pendin
 it never infers that a model is available.
 
 Coding agent = the native execution/tool environment. Model = its reasoning engine.
-Mappings are optional for Init; the coding agent may use native model selection.`).action(async (agentId: string | undefined, capability: string | undefined, modelId: string | undefined, opts) => {
+Mappings are optional for Workspace Knowledge; the coding agent may use native model selection.`).action(async (agentId: string | undefined, capability: string | undefined, modelId: string | undefined, opts) => {
   const supplied = [agentId, capability, modelId].filter((value) => value !== undefined).length;
   if (supplied === 0) { process.exitCode = await runFocusedModelManagement(process.cwd(), opts, deps); return; }
   if (supplied !== 3) throw new CliError("Provide all three values—<agent-id> <capability> <model>—or omit all values for the interactive journey.");
