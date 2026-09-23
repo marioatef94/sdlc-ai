@@ -75,6 +75,13 @@ function validateNode(value, schema, root, location, errors) {
   if (typeof value === "number" && schema.minimum !== undefined && value < schema.minimum) errors.push(`${location} must be >= ${schema.minimum}`);
 }
 
+export function validateAgainstSchema(data, schema) {
+  const errors = [];
+  validateNode(data, schema, schema, "$", errors);
+  if (errors.length) throw new Error(`Invalid normalized testing report:\n- ${errors.join("\n- ")}`);
+  return data;
+}
+
 export function validateTestingResults(data, schema) {
   const errors = [];
   validateNode(data, schema, schema, "$", errors);
@@ -135,11 +142,11 @@ export function renderTestingReport(data) {
   const repos = data.impacted_repos.map((repo) => `<tr><td><strong>${escapeHtml(repo.display_name)}</strong><br><code>${escapeHtml(repo.id)}</code></td><td>${escapeHtml(repo.impact)}</td></tr>`).join("") || '<tr><td colspan="2" class="muted">No impacted repository recorded.</td></tr>';
 
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Poimen testing report — ${escapeHtml(data.task.id)}</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lifecycle Testing Report — ${escapeHtml(data.task.id)}</title>
 <style>
 :root{color-scheme:light dark;--bg:#111318;--panel:#1b1e25;--panel-2:#242832;--text:#f5f5f2;--muted:#a8a9ad;--border:#373b45;--gold:#ffaf00;--pass:#45c486;--fail:#ff6b6b;--warn:#f4c95d}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:1120px;margin:auto;padding:36px 22px 72px}header{border-left:5px solid var(--gold);padding-left:18px;margin-bottom:26px}h1{font-size:30px;margin:0 0 4px;text-transform:lowercase}h2{font-size:19px;margin:34px 0 12px}h3{font-size:15px;margin:0 0 10px;color:var(--gold)}p{margin:6px 0}.eyebrow,.label,dt{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.07em}.metrics,.severity-grid,.source-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.metric,.source-card,.test-case,.issue,.panel{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:16px}.metric strong{display:block;font-size:25px}.metric.overall{border-color:var(--gold)}.badge{display:inline-block;border:1px solid var(--border);border-radius:999px;padding:2px 8px;font-size:11px;white-space:nowrap}.executed-pass,.passed{border-color:var(--pass);color:var(--pass)}.executed-fail,.failed,.critical,.high{border-color:var(--fail);color:var(--fail)}.unavailable,.proposed,.inspected,.evidence-gaps,.medium{border-color:var(--warn);color:var(--warn)}.card-title{display:flex;justify-content:space-between;gap:12px;font-weight:650;margin-bottom:12px}.test-case,.issue{margin-bottom:10px}.failed-case{border-left:5px solid var(--fail)}dl{display:grid;grid-template-columns:minmax(110px,180px) 1fr;gap:5px 12px;margin:0}dt,dd{margin:0}.case-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:12px}ul{margin:4px 0;padding-left:20px}table{width:100%;border-collapse:collapse;background:var(--panel)}th,td{text-align:left;padding:10px 12px;border:1px solid var(--border);vertical-align:top}th{color:var(--muted)}code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--gold);overflow-wrap:anywhere}.muted{color:var(--muted)}footer{margin-top:36px;color:var(--muted);font-size:12px}@media(max-width:650px){.case-grid,dl{grid-template-columns:1fr}.card-title{align-items:flex-start;flex-direction:column}}
 </style></head><body><main>
-<header><div class="eyebrow">Poimen · testing evidence</div><h1>poimen</h1><p><strong>${escapeHtml(data.task.title)}</strong> · ${escapeHtml(data.task.id)}</p><p class="muted">Generated ${escapeHtml(data.generated_at)}</p></header>
+<header><div class="eyebrow">Poimen · testing evidence</div><h1>Lifecycle Testing Report</h1><p><strong>${escapeHtml(data.task.title)}</strong> · ${escapeHtml(data.task.id)}</p><p class="muted">Generated ${escapeHtml(data.generated_at)}</p></header>
 <section><h2>Overall</h2><div class="metrics"><div class="metric"><span>Total test cases</span><strong>${data.test_cases.length}</strong></div><div class="metric"><span>Passed</span><strong>${passed}</strong></div><div class="metric"><span>Failed</span><strong>${failed}</strong></div><div class="metric"><span>Evidence gaps</span><strong>${gaps}</strong></div><div class="metric overall"><span>Overall testing state</span><strong>${escapeHtml(overall)}</strong></div></div></section>
 <section><h2>Blast radius</h2><div class="panel"><h3>${escapeHtml(data.blast_radius.classification)}</h3>${itemList(data.blast_radius.reasons, "No reasons recorded")}</div></section>
 <section><h2>Impacted repositories</h2><table><thead><tr><th>Repository</th><th>Impact</th></tr></thead><tbody>${repos}</tbody></table></section>

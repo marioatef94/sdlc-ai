@@ -84,7 +84,7 @@ function withGeminiCatalogWorkflows(ctx: FrameworkContext, declared: GeneratedFi
     .filter(([, workflow]) => !existing.has(workflow.contract))
     .map(([id, workflow]): GeneratedFileDecl => ({
       ...prototype,
-      path: `.gemini/commands/{{commands.skill_prefix}}-${id}.toml`,
+      path: `.gemini/commands/${workflow.codex_invocation.replace(/^\$/, "")}.toml`,
       source_contract: workflow.contract,
       verification: ["explicit command", "semantics match the neutral workflow contract"],
     }));

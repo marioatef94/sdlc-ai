@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "run_id": "TEST-YYYYMMDD-NNN",
+  "type": "smoke",
+  "requested_scope": "Example scope",
+  "resolved_scope": "Example application",
+  "environment": "local",
+  "repositories": ["example-repo"],
+  "summary": "Replace with observed result",
+  "checks": [],
+  "exclusions": [],
+  "limitations": [],
+  "human_only_validation": []
+}

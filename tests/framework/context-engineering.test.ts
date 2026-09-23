@@ -60,6 +60,9 @@ describe("context-engineering conformance", () => {
           expect(skill).toContain("mandatory check block");
           if (entry.kind === "delivery") {
             expect(skill).toContain("authoritative execution-mode transition policy");
+          } else if (entry.kind === "router") {
+            expect(skill).toContain("selected workflow's");
+            expect(skill).toContain("no separate lifecycle authorization");
           } else {
             expect(skill).toContain("recommend—never start");
           }

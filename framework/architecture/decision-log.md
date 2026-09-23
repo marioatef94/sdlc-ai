@@ -2730,3 +2730,22 @@ source of truth. Aggregation and escaping add code and tests, optional manifest
 fields extend the schema, and native-agent and multi-repository E2E combinations
 still require validation. Manual phase invocation and Auto Mode's existing pause
 policy remain authoritative.
+
+## D-075 — Separate lifecycle Testing from standalone testing
+
+```yaml
+id: D-075
+category: testing-evidence
+type: behavioral
+status: accepted
+date: 2026-09-23
+implementation_status: local implementation; native-agent runtime unverified
+```
+
+**Decision:** Lifecycle Testing remains the task-aware phase under Poimen's governed lifecycle. It validates the current change against requirements, acceptance criteria, risk, implementation, and environment evidence. The existing `/poimen-test` (or `$poimen-test`) entry point retains that behavior. A separate agent-neutral `/test` utility accepts smoke, sanity, regression, feature, full, and custom intent, requires no lifecycle task, and cannot change phase state or unlock review.
+
+**Rationale:** Application or system testing is useful outside delivery tasks. Selecting a test type in lifecycle Testing would blur task completion semantics.
+
+**Evidence and reports:** Both orchestrators use `governance/testing-engine.md`, technology profiles, native test discovery, workers/integrations, and the evidence policy. Standalone evidence has its own local run artifact and HTML report; lifecycle evidence retains task artifacts and its dedicated report. Reuse across the boundary requires explicit relevance, freshness, matching code/environment/scope, and a cited reference.
+
+**Documentation and migration:** Lifecycle commands are grouped under the explicit `/workspace-lifecycle <command>` router (Codex `$workspace-lifecycle`); `/goal` and `/test` are standalone skills. The router forwards one human-selected command to its existing catalog contract and owns no phase state. Agent-native namespace-prefixed lifecycle entry points remain available for compatibility. Native runtime behavior requires validation before a stronger support claim.

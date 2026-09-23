@@ -11,6 +11,8 @@ load: skill
 
 # Workflow contract: testing (phase 7)
 
+This is **Lifecycle Testing**, selected through `/workspace-lifecycle testing` (Codex `$workspace-lifecycle testing`) or the existing task-aware `/{{commands.skill_prefix}}-test` (Claude/Gemini) and `${{commands.skill_prefix}}-test` (Codex) entry points. It validates the current task and its acceptance criteria. Standalone `/test <type>` is a separate utility (`workflows/standalone-test.md`) and cannot complete this phase. Shared capability and evidence rules are in `governance/testing-engine.md`.
+
 Neutral source contract for the future testing skill (Claude Code `/{{commands.skill_prefix}}-test`,
 Codex `${{commands.skill_prefix}}-test`). Lifecycle authority: `{{paths.runtime}}/governance/lifecycle.md`;
 evidence authority: `{{paths.runtime}}/governance/evidence-policy.md`.

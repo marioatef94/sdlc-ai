@@ -29,6 +29,10 @@ export function renderClaudeSkill(ctx: FrameworkContext, ns: NamespaceContext, s
         ? `${ns.displayName} bounded outcome (${workflowId})`
       : catalogEntry.kind === "maintenance"
         ? `${ns.displayName} project maintenance (${workflowId})`
+      : catalogEntry.kind === "utility"
+          ? `${ns.displayName} standalone utility (${workflowId})`
+        : catalogEntry.kind === "router"
+          ? `${ns.displayName} lifecycle command family`
         : `${ns.displayName} adoption (${workflowId})`;
   const description = `${label}: ${firstSentence(purpose)}`;
   const authoritativeContractPath = runtimePath(ns, sourceContract.replace(/^\.poimen\//, ""));
@@ -44,6 +48,10 @@ export function renderClaudeSkill(ctx: FrameworkContext, ns: NamespaceContext, s
         ? ['argument-hint: \'[--mode <manual|auto>] [--repo <repo-id> ...] ["<request>" | --file <path>]\'']
       : workflowId === "goal"
         ? ['argument-hint: "[<request> | --from-file <path> | --resume <goal-id>] [--dry-run] [--risk low|medium|high|critical]"']
+      : workflowId === "standalone-test"
+        ? ['argument-hint: "<smoke|sanity|regression|feature|full|custom> [--scope <area>] [--repo <id> ...] [custom objective]"']
+      : workflowId === "workspace-lifecycle"
+        ? ['argument-hint: "<command> [command arguments]"']
       : workflowId === "approve"
         ? ['argument-hint: "--task <task-id>"']
       : ["add-guardrail", "add-role", "add-profile"].includes(workflowId)
@@ -65,6 +73,7 @@ export function renderClaudeSkill(ctx: FrameworkContext, ns: NamespaceContext, s
       invocation: [`/${skillName}`],
       authoritativeContractPath,
       automaticEligible: catalogEntry.kind === "delivery",
+      lifecycleRouter: catalogEntry.kind === "router",
     }),
   ];
   return renderTokens(lines.join("\n"), ns, sourceContract);

@@ -8,6 +8,8 @@
 
 <h1 align="center">Poimen</h1>
 
+Poimen separates governed lifecycle commands from standalone skills. `/workspace-lifecycle <command>` (Codex `$workspace-lifecycle`) selects one governed command. The existing lifecycle Testing command (`/poimen-test` for Claude Code and Gemini CLI; `$poimen-test` for Codex) remains available and validates the current task. The standalone `/test <smoke|sanity|regression|feature|full|custom>` capability tests a selected application or scope without advancing lifecycle state. Codex uses `$test`; Claude Code and Gemini CLI use `/test` when the generated command is active. See [the lifecycle router](framework/workflows/workspace-lifecycle.md) and [standalone testing contract](framework/workflows/standalone-test.md).
+
 <p align="center">Agent-agnostic governance for AI-assisted engineering delivery.</p>
 
 ## What is Poimen?

@@ -63,6 +63,7 @@ export interface ThinWorkflowSkillOptions {
   invocation: string[];
   authoritativeContractPath: string;
   automaticEligible?: boolean;
+  lifecycleRouter?: boolean;
 }
 
 /**
@@ -77,6 +78,23 @@ export function renderThinWorkflowSkillBody(
 ): string[] {
   const contractUsage = getOptionalSection(contract, "Usage");
   const contextStrategy = getOptionalSection(contract, "Context strategy");
+  if (options.lifecycleRouter) return [
+    `# ${options.heading}`, "", "## Purpose", "", firstSentence(getSection(contract, "Purpose")),
+    "", "## Invocation ownership", "", getSection(contract, "Invocation ownership"),
+    "", "## Usage", "", ...options.invocation.map((value) => `- \`${value}\``),
+    ...(contractUsage ? ["", contractUsage] : []),
+    "", "## Authoritative workflow", "",
+    `Load \`${options.authoritativeContractPath}\` at startup. It is the sole authority for this router.`,
+    "", "## Startup action", "",
+    "1. Confirm the human invoked this router with one selected command.",
+    "2. Validate the selected command against the router's exact allowed list; stop before work if invalid.",
+    "3. Load only the selected command's catalog contract and forward its remaining arguments unchanged.",
+    "4. Follow the selected contract's context, effective guardrail set, mandatory check block, approvals, artifacts, transitions, and stop condition. The router creates no separate lifecycle authorization.",
+    "", "## Critical precondition summary", "", getSection(contract, "Preconditions"),
+    "", "## Output artifact", "", getSection(contract, "Artifact ownership"),
+    "", "## Stop condition", "", getSection(contract, "Stop condition"),
+    "", "## Failure behavior", "", getSection(contract, "Failure behavior"), "",
+  ];
   return [
     `# ${options.heading}`,
     "",

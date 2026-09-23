@@ -46,7 +46,7 @@ function withCatalogWorkflows(ctx: FrameworkContext, declared: GeneratedFileDecl
     .filter(([, workflow]) => !existing.has(workflow.contract))
     .map(([id, workflow]): GeneratedFileDecl => ({
       ...prototype,
-      path: `.claude/skills/{{commands.skill_prefix}}-${id}/SKILL.md`,
+      path: `.claude/skills/${workflow.claude_invocation.replace(/^\//, "")}/SKILL.md`,
       source_contract: workflow.contract,
       verification: ["frontmatter: disable-model-invocation: true", "semantics match the neutral workflow contract"],
     }));

@@ -23,6 +23,10 @@ export function renderPortableSkill(ctx: FrameworkContext, ns: NamespaceContext,
         ? `${ns.displayName} bounded outcome (${workflowId})`
       : catalogEntry.kind === "maintenance"
         ? `${ns.displayName} project maintenance (${workflowId})`
+        : catalogEntry.kind === "utility"
+          ? `${ns.displayName} standalone utility (${workflowId})`
+        : catalogEntry.kind === "router"
+          ? `${ns.displayName} lifecycle command family`
         : `${ns.displayName} adoption (${workflowId})`;
   const invocationRule = catalogEntry.kind === "delivery"
     ? "Use only when the human explicitly invokes this entry point, or when neutral orchestration continues a task already authorized with --mode auto. Never infer automatic authorization."
@@ -39,6 +43,10 @@ export function renderPortableSkill(ctx: FrameworkContext, ns: NamespaceContext,
           `Codex: $${skillName} ${MAINTENANCE_ARGUMENT_HINT}`,
           `Slash-command agents: /${skillName} ${MAINTENANCE_ARGUMENT_HINT}`,
         ]
+    : workflowId === "workspace-lifecycle"
+      ? [`Codex: $${skillName} <command> [command arguments]`, `Slash-command agents: /${skillName} <command> [command arguments]`]
+    : workflowId === "standalone-test"
+      ? [`Codex: $${skillName} <type> [--scope <area>] [--repo <id> ...]`, `Slash-command agents: /${skillName} <type> [--scope <area>] [--repo <id> ...]`]
     : workflowId === "reviewer"
       ? [
           `Codex: $${skillName} [--reviewers full|auto|<id[,id...]>] [--resume | --cancel]`,
@@ -63,6 +71,7 @@ export function renderPortableSkill(ctx: FrameworkContext, ns: NamespaceContext,
       invocation,
       authoritativeContractPath,
       automaticEligible: catalogEntry.kind === "delivery",
+      lifecycleRouter: catalogEntry.kind === "router",
     }),
   ];
   return renderTokens(lines.join("\n"), ns, sourceContract);

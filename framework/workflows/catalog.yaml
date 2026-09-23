@@ -15,6 +15,13 @@
 catalog_version: 1
 
 workflows:
+  workspace-lifecycle:
+    kind: router
+    contract: .poimen/workflows/workspace-lifecycle.md
+    neutral_command: "/workspace-lifecycle <command> [command arguments]"
+    claude_invocation: "/workspace-lifecycle"
+    codex_invocation: "$workspace-lifecycle"
+
   config:
     kind: adoption
     contract: .poimen/workflows/config.md
@@ -49,6 +56,13 @@ workflows:
     neutral_command: "<native-goal> [<request> | --from-file <path> | --resume <goal-id>] [--dry-run] [--risk <level>]"
     claude_invocation: "/{{commands.skill_prefix}}-goal"
     codex_invocation: "${{commands.skill_prefix}}-goal"
+
+  standalone-test:
+    kind: utility
+    contract: .poimen/workflows/standalone-test.md
+    neutral_command: "/test <smoke|sanity|regression|feature|full|custom> [--scope <area>] [--repo <id> ...]"
+    claude_invocation: "/test"
+    codex_invocation: "$test"
 
   requirements:
     kind: delivery

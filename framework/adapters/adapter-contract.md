@@ -94,6 +94,20 @@ captured version remain machine-local.
 
 ## Shared Semantic Contract
 
+### Standalone testing invocation and collisions
+
+The neutral standalone capability is `/test <type>`; the existing lifecycle Testing entry point remains namespace-prefixed (`/poimen-test` or `$poimen-test` for the default namespace). Generated file ownership is checked before materialization: an existing, different-content `test` skill or command is a conflict, never an overwrite. Runtime-level user, extension, and built-in precedence cannot be proven by file generation; inspect the active agent's command list before claiming a particular `/test` resolves to Poimen.
+
+| Adapter | Generated standalone surface | Current evidence and limitation |
+| --- | --- | --- |
+| Claude Code | `.claude/skills/test/SKILL.md`; `/test` | Generated skill has `disable-model-invocation: true`. A foreign project file blocks materialization. Native command resolution has not been runtime verified. |
+| OpenAI Codex | `.agents/skills/test/SKILL.md` plus `agents/openai.yaml`; `$test` | Codex skill invocation uses `$`, and policy disables implicit invocation. Native command resolution has not been runtime verified. |
+| Gemini CLI | `.gemini/commands/test.toml` plus shared skill; `/test` | Official custom-command documentation says a project `test.toml` becomes `/test` and project commands override user commands. This precedence is why a same-path project file blocks materialization. Native command resolution has not been runtime verified. |
+| Antigravity CLI | Shared skill; `/test` when available | Official Antigravity skill documentation describes slash-command conversion. Adapter release support remains deferred; native runtime unverified. Its built-in `/goal` is separate from Poimen Goal. |
+| GitHub Copilot | Shared skill; `/test` where the host exposes project skills | Copilot CLI documents slash invocation of skills; Copilot IDE's built-in `/tests` writes tests and is a different command. Adapter release support remains deferred; app/IDE/CLI behavior is not treated as interchangeable or runtime verified. |
+
+Official references reviewed 2026-09-23: [Gemini custom commands](https://geminicli.com/docs/cli/custom-commands/), [OpenAI skills](https://developers.openai.com/plugins/build/skills), [Antigravity skills](https://www.antigravity.google/docs/skills), [Copilot CLI skills](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference), and [Copilot IDE `/tests`](https://docs.github.com/en/copilot/how-tos/chat-with-copilot/get-started-with-chat-in-your-ide).
+
 Adapters preserve, but do not redefine, neutral semantics:
 
 - lifecycle order, entry authorization, approvals, and transitions:

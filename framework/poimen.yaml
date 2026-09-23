@@ -90,6 +90,7 @@ schemas:
   worker_result: "{{paths.runtime}}/schemas/worker-result.schema.json"
   guardrail_category: "{{paths.runtime}}/schemas/guardrail-category.schema.json"
   testing_report: "{{paths.runtime}}/schemas/testing-report.schema.json"
+  standalone_testing_report: "{{paths.runtime}}/schemas/standalone-testing-report.schema.json"
 
 paths:
   # framework tier (.poimen/) — committed, reusable
