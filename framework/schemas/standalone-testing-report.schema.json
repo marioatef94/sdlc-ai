@@ -17,6 +17,9 @@
     "generated_at": { "type": "string", "format": "date-time" },
     "duration_ms": { "type": "integer", "minimum": 0 },
     "summary": { "type": "string", "minLength": 1 },
+    "documentation_notice": { "type": "string", "minLength": 1 },
+    "selected_techniques": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "execution_sources": { "type": "array", "items": { "type": "string", "minLength": 1 } },
     "checks": { "type": "array", "items": { "$ref": "#/$defs/check" } },
     "exclusions": { "type": "array", "items": { "type": "string" } },
     "limitations": { "type": "array", "items": { "type": "string" } },
@@ -34,6 +37,8 @@
         "technique": { "type": "string", "minLength": 1 },
         "status": { "enum": ["EXECUTED-PASS", "EXECUTED-FAIL", "INSPECTED", "PROPOSED", "UNAVAILABLE"] },
         "summary": { "type": "string", "minLength": 1 },
+        "failure_classification": { "type": "string", "minLength": 1 },
+        "severity": { "enum": ["low", "medium", "high", "critical"] },
         "command": { "type": "string", "minLength": 1 },
         "duration_ms": { "type": "integer", "minimum": 0 },
         "evidence": { "type": "array", "items": { "type": "string" } }

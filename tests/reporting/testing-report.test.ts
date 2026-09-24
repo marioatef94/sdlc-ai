@@ -48,6 +48,21 @@ function reportFixture(): any {
 }
 
 describe("normalized testing report and deterministic dashboard", () => {
+  it("validates and renders the synthetic lifecycle showcase with review-first charts", async () => {
+    const fixture = JSON.parse(fs.readFileSync(path.join(FRAMEWORK_SRC, "reporting", "fixtures", "lifecycle-testing-demo.json"), "utf8"));
+    const schemas = new SchemaValidator(loadFramework());
+    expect(() => schemas.assertValid("testing-report.schema.json", fixture, "lifecycle demo")).not.toThrow();
+    const renderer = await import(pathToFileURL(path.join(FRAMEWORK_SRC, "reporting", "render-testing-report.mjs")).href);
+    const schema = JSON.parse(fs.readFileSync(path.join(FRAMEWORK_SRC, "schemas", "testing-report.schema.json"), "utf8"));
+    expect(() => renderer.validateTestingResults(fixture, schema)).not.toThrow();
+    const html = renderer.renderTestingReport(fixture);
+    expect(html).toContain("Evidence status distribution · 5 checks");
+    expect(html).toContain("Acceptance criteria: 3 evidenced; 1 gaps; 4 total");
+    expect(html).toContain("Synthetic documentation task for user-authentication");
+    expect(html).toContain('id="review-first"');
+    expect(html).not.toContain("Standalone Testing Report");
+  });
+
   it("validates the normalized contract and rejects unknown fields/statuses", () => {
     const ctx = loadFramework();
     const schemas = new SchemaValidator(ctx);
@@ -84,6 +99,10 @@ describe("normalized testing report and deterministic dashboard", () => {
     expect(first).not.toMatch(/<(script|link)[^>]+(?:https?:)?\/\//i);
     expect(first).toContain("<span>Evidence gaps</span><strong>3</strong>");
     expect(first).toContain("<span>Failed</span><strong>1</strong>");
+    expect(first).toContain("Evidence status distribution · 5 checks");
+    expect(first).toContain("Acceptance criteria: 3 evidenced; 1 gaps; 4 total");
+    expect(first).toContain('id="review-first"');
+    expect(first).toContain('href="#test-cases"');
   });
 
   it("rejects semantically inconsistent result data before writing HTML", async () => {

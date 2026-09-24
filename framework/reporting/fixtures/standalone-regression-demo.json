@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "run_id": "DOCS-REGRESSION-001",
+  "type": "regression",
+  "requested_scope": "user-authentication",
+  "resolved_scope": "user-authentication login, session refresh, password reset, and identity-provider handoff",
+  "environment": "staging (synthetic)",
+  "repositories": ["user-authentication"],
+  "summary": "Synthetic documentation run: 2 passes, 1 diagnosed failure, 1 unavailable check. No application was tested.",
+  "documentation_notice": "SYNTHETIC DOCUMENTATION DATA — not evidence from a real application or environment.",
+  "selected_techniques": ["Browser/E2E for login and password reset", "API for session refresh"],
+  "execution_sources": ["Synthetic browser scenario records", "Synthetic API scenario record"],
+  "checks": [
+    {
+      "id": "LOGIN-01",
+      "area": "Authentication",
+      "technique": "Browser/E2E",
+      "status": "EXECUTED-PASS",
+      "summary": "Example login reaches the account home page.",
+      "command": "example-browser-runner login",
+      "evidence": ["evidence/login.txt"]
+    },
+    {
+      "id": "SESSION-01",
+      "area": "Session refresh",
+      "technique": "API",
+      "status": "EXECUTED-PASS",
+      "summary": "Example refresh API returns a renewed session for a valid token.",
+      "command": "example-api-runner refresh-session",
+      "evidence": ["evidence/session.txt"]
+    },
+    {
+      "id": "RESET-01",
+      "area": "Password reset",
+      "technique": "Browser/E2E",
+      "status": "EXECUTED-FAIL",
+      "summary": "Example reset link redirects to an expired-link page on first use.",
+      "failure_classification": "PRODUCT_DEFECT",
+      "severity": "medium",
+      "command": "example-browser-runner password-reset",
+      "evidence": ["evidence/reset-browser.txt", "evidence/reset-network.txt"]
+    },
+    {
+      "id": "IDP-01",
+      "area": "Identity-provider handoff",
+      "technique": "API",
+      "status": "UNAVAILABLE",
+      "summary": "Example external identity-provider sandbox is unavailable; federated login was not verified.",
+      "evidence": []
+    }
+  ],
+  "exclusions": ["Production identity-provider traffic was excluded by environment policy."],
+  "limitations": ["Federated login remains an evidence gap.", "Synthetic records illustrate report structure only."],
+  "human_only_validation": ["A person would review identity-provider sandbox access before a real staging run."],
+  "follow_up_findings": ["Example finding: investigate password-reset redirect before release."]
+}

@@ -2,6 +2,7 @@ import { describe, expect, it } from "../test-api.js";
 import { parseStandaloneTestArgs, STANDALONE_TEST_TYPES } from "../../src/workflows/standalone-test.js";
 import { parseWorkspaceLifecycleArgs, WORKSPACE_LIFECYCLE_COMMANDS } from "../../src/workflows/workspace-lifecycle.js";
 import { loadFramework } from "../../src/config/framework-loader.js";
+import { SchemaValidator } from "../../src/validation/schema-validator.js";
 import { renderClaudeSkill } from "../../src/rendering/claude-workflow-renderer.js";
 import { renderPortableSkill } from "../../src/rendering/portable-skill-renderer.js";
 import { renderGeminiCommand } from "../../src/rendering/gemini-command-renderer.js";
@@ -19,10 +20,11 @@ describe("standalone testing", () => {
       expect(parseStandaloneTestArgs(args).type).toBe(type);
     }
     expect(parseStandaloneTestArgs(["custom", "Validate password reset", "--repo", "api"])).toMatchObject({ objective: "Validate password reset", repositories: ["api"] });
+    expect(parseStandaloneTestArgs(["regression", "--scope", "user-authentication", "--env", "staging"])).toMatchObject({ scope: "user-authentication", environment: "staging" });
   });
 
   it("rejects invalid or incomplete requests", () => {
-    for (const args of [[], ["unknown"], ["custom"], ["feature"], ["smoke", "--scope"], ["full", "--unexpected"]]) {
+    for (const args of [[], ["unknown"], ["custom"], ["feature"], ["smoke", "--scope"], ["full", "--unexpected"], ["smoke", "--env"], ["smoke", "--env", "staging", "--env", "prod"]]) {
       expect(() => parseStandaloneTestArgs(args)).toThrow();
     }
   });
@@ -58,6 +60,21 @@ describe("standalone testing", () => {
     expect(html).toContain("&lt;auth&gt;");
     expect(html).not.toContain("<auth>");
     expect(() => renderer.renderStandaloneTestingReport({ ...data, checks: [{ ...data.checks[0], status: "EXECUTED-PASS" }] })).toThrow();
+    const fixture = JSON.parse(fs.readFileSync(path.join(FRAMEWORK_SRC, "reporting", "fixtures", "standalone-regression-demo.json"), "utf8"));
+    const demo = renderer.renderStandaloneTestingReport(fixture);
+    expect(renderer.renderStandaloneTestingReport(fixture)).toBe(demo);
+    expect(() => new SchemaValidator(loadFramework()).assertValid("standalone-testing-report.schema.json", fixture, "demo fixture")).not.toThrow();
+    expect(demo).toContain("SYNTHETIC DOCUMENTATION DATA");
+    expect(demo).toContain("Failure classification");
+    expect(demo).toContain("Severity");
+    expect(demo).toContain("Selected techniques");
+    expect(demo).toContain("Evidence status distribution · 4 checks");
+    expect(demo).toContain("Review first");
+    expect(demo).toContain("Failures need review");
+    expect(demo).toContain('href="#check-RESET-01"');
+    expect(demo).toContain("href=\"evidence/reset-browser.txt\"");
+    expect(demo).not.toContain("Lifecycle Testing Report");
+    expect(JSON.stringify(fixture)).not.toMatch(/[A-Z]:\\\\Users\\\\|\/Users\/|BEGIN PRIVATE KEY/);
     expect(fs.existsSync(path.join(FRAMEWORK_SRC, "schemas", "standalone-testing-report.schema.json"))).toBe(true);
   });
 

@@ -24,7 +24,7 @@ A discoverable configured Poimen repository or workspace and a valid test reques
 
 ## Invocation
 
-Neutral `/test <smoke|sanity|regression|feature|full|custom> [--scope <area>] [--repo <id> ...] [objective for custom]`. Parse with the shared standalone-test argument contract before discovery. A missing or invalid type, missing custom objective, missing feature scope, duplicate repository, or unknown option stops before execution. Adapter-native invocations may differ.
+Neutral `/test <smoke|sanity|regression|feature|full|custom> [--scope <area>] [--env <environment>] [--repo <id> ...] [objective for custom]`. Parse with the shared standalone-test argument contract before discovery. A missing or invalid type, missing custom objective, missing feature scope, duplicate repository, or unknown option stops before execution. A named environment still requires project policy and authorization before deployed-environment checks. Adapter-native invocations may differ.
 
 ## Test types
 

@@ -5,6 +5,7 @@ export interface StandaloneTestRequest {
   type: StandaloneTestType;
   objective?: string;
   scope?: string;
+  environment?: string;
   repositories: string[];
 }
 
@@ -15,16 +16,20 @@ export function parseStandaloneTestArgs(args: readonly string[]): StandaloneTest
     throw new Error(`Invalid test type. Use: ${STANDALONE_TEST_TYPES.join(", ")}.`);
   }
   let scope: string | undefined;
+  let environment: string | undefined;
   const repositories: string[] = [];
   const words: string[] = [];
   for (let i = 0; i < rest.length; i++) {
     const token = rest[i]!;
-    if (token === "--scope" || token === "--repo") {
+    if (token === "--scope" || token === "--repo" || token === "--env") {
       const value = rest[++i];
       if (!value || value.startsWith("--")) throw new Error(`${token} requires a value.`);
       if (token === "--scope") {
         if (scope) throw new Error("--scope may be specified only once.");
         scope = value;
+      } else if (token === "--env") {
+        if (environment) throw new Error("--env may be specified only once.");
+        environment = value;
       } else {
         if (repositories.includes(value)) throw new Error(`Duplicate repository: ${value}.`);
         repositories.push(value);
@@ -38,5 +43,5 @@ export function parseStandaloneTestArgs(args: readonly string[]): StandaloneTest
   if (type === "custom" && !words.join(" ").trim()) throw new Error("custom requires a testing objective.");
   if (type !== "custom" && words.length) throw new Error("Free-form objective is valid only with custom.");
   if (type === "feature" && !scope) throw new Error("feature requires --scope <feature>.");
-  return { type: type as StandaloneTestType, ...(scope ? { scope } : {}), ...(words.length ? { objective: words.join(" ") } : {}), repositories };
+  return { type: type as StandaloneTestType, ...(scope ? { scope } : {}), ...(environment ? { environment } : {}), ...(words.length ? { objective: words.join(" ") } : {}), repositories };
 }

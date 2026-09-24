@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "task": { "id": "DOCS-TASK-001", "title": "Synthetic documentation task for user-authentication" },
+  "generated_at": "2026-09-23T12:00:00.000Z",
+  "blast_radius": { "classification": "medium", "reasons": ["Example shared login flow"] },
+  "impacted_repos": [{ "id": "user-authentication", "display_name": "User Authentication", "impact": "Example login and reset flows" }],
+  "acceptance_criteria": { "total": 4, "evidenced": 3, "gaps": 1 },
+  "execution_sources": {
+    "native_runners": [{ "id": "native-demo", "runner": "node:test", "command": "npm test", "status": "EXECUTED-FAIL", "summary": "Synthetic fixture: one reset assertion failed; no command was actually run.", "evidence": ["synthetic/native.txt"] }],
+    "integrations": [{ "id": "browser-demo", "capability": "browser-testing", "provider": "example-browser-runner", "status": "EXECUTED-PASS", "summary": "Synthetic fixture: login scenario passed; no browser test was actually run.", "evidence": ["synthetic/browser.txt"] }]
+  },
+  "test_cases": [
+    { "id": "TC-LOGIN", "scenario": "Login reaches account home", "traces_to": ["AC-1"], "source": "browser-integration", "classification": "AUTOMATABLE_NOW", "status": "EXECUTED-PASS", "failure_classification": "NONE", "severity": null, "duration_ms": 120, "summary": "Synthetic executed-pass example.", "evidence": ["synthetic/browser.txt"] },
+    { "id": "TC-RESET", "scenario": "Reset link redirects correctly", "traces_to": ["AC-2"], "source": "native-runner:npm-test", "classification": "AUTOMATABLE_NOW", "status": "EXECUTED-FAIL", "failure_classification": "PRODUCT_DEFECT", "severity": "medium", "duration_ms": 35, "summary": "Synthetic executed-fail example: expired-link page appears.", "evidence": ["synthetic/native.txt"] },
+    { "id": "TC-SESSION", "scenario": "Session refresh response", "traces_to": ["AC-3"], "source": "inspection", "classification": "PARTIALLY_AUTOMATABLE", "status": "INSPECTED", "failure_classification": "NONE", "severity": null, "duration_ms": null, "summary": "Synthetic inspection example; no execution occurred.", "evidence": ["synthetic/session.txt"] },
+    { "id": "TC-RATE", "scenario": "Rate-limit boundary", "traces_to": ["AC-4"], "source": "plan", "classification": "AUTOMATABLE_WITH_SETUP", "status": "PROPOSED", "failure_classification": "NONE", "severity": null, "duration_ms": null, "summary": "Synthetic proposal; no execution occurred.", "evidence": [] },
+    { "id": "TC-IDP", "scenario": "Identity-provider handoff", "traces_to": ["AC-4"], "source": "browser-integration", "classification": "AUTOMATABLE_WITH_SETUP", "status": "UNAVAILABLE", "failure_classification": "NONE", "severity": null, "duration_ms": null, "summary": "Synthetic provider sandbox is unavailable.", "evidence": [] }
+  ],
+  "issues": [{ "id": "ISSUE-RESET", "title": "Reset redirect example", "classification": "PRODUCT_DEFECT", "severity": "medium", "test_case_ids": ["TC-RESET"], "summary": "Synthetic issue for layout demonstration.", "evidence": ["synthetic/native.txt"] }],
+  "limitations": ["Synthetic documentation data only; not evidence from an application or environment."],
+  "human_only_validation": ["A person would review the identity-provider sandbox policy before a real test."]
+}

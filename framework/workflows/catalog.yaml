@@ -60,7 +60,7 @@ workflows:
   standalone-test:
     kind: utility
     contract: .poimen/workflows/standalone-test.md
-    neutral_command: "/test <smoke|sanity|regression|feature|full|custom> [--scope <area>] [--repo <id> ...]"
+    neutral_command: "/test <smoke|sanity|regression|feature|full|custom> [--scope <area>] [--env <environment>] [--repo <id> ...]"
     claude_invocation: "/test"
     codex_invocation: "$test"
 
