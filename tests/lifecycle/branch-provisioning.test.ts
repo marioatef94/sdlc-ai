@@ -49,7 +49,7 @@ function repo(name: string): string {
   return root;
 }
 
-function options(root: string, resolutions: Record<string, "carry" | "isolated-worktree" | "manual-clean"> = {}) {
+function options(root: string, resolutions: Record<string, "carry" | "stage-and-carry" | "discard" | "manual-clean"> = {}) {
   return {
     taskId: "TASK-42",
     worktreeRoot: path.join(root, ".poimen-local", "worktrees"),
@@ -130,8 +130,8 @@ describe("dirty-worktree planning", () => {
       { staged: 0, modified: 1, untracked: 0 },
       { staged: 0, modified: 0, untracked: 1 },
     ]);
-    expect(formatDirtyWorktreePrompt(plan.prompts[0]!)).toContain("No Git changes will be made until you select an option.");
-    expect(formatDirtyWorktreePrompt(plan.prompts[0]!)).toContain("2. Keep the current worktree unchanged (Recommended)");
+    expect(formatDirtyWorktreePrompt(plan.prompts[0]!)).toContain("No option is selected or recommended automatically.");
+    expect(formatDirtyWorktreePrompt(plan.prompts[0]!)).toContain("2. Stage current changes and move to the new branch");
     expect(() => applyBranchProvisioningPlan(plan)).toThrow(DirtyWorktreeResolutionRequired);
     expect([state(first), state(second)]).toEqual(before);
     expect(git(first, "branch", "--list", "TASK-42")).toBe("");
@@ -210,115 +210,82 @@ describe("carry resolution", () => {
     let caught: unknown;
     try { applyBranchProvisioningPlan(plan); } catch (error) { caught = error; }
     expect(caught).toBeInstanceOf(CarryChangesError);
-    expect((caught as CarryChangesError).alternatives).toEqual(["isolated-worktree", "manual-clean"]);
+    expect((caught as CarryChangesError).alternatives).toEqual(["stage-and-carry", "discard", "manual-clean"]);
     expect(state(root)).toEqual(before);
     expect(git(root, "branch", "--list", "TASK-42")).toBe("");
   });
 });
 
-describe("isolated-worktree resolution", () => {
-  it("leaves the original state unchanged and starts the isolated branch at the configured base revision", () => {
-    const root = repo("isolated path with spaces");
-    git(root, "branch", "develop");
-    const baseRevision = git(root, "rev-parse", "develop");
-    fs.writeFileSync(path.join(root, "tracked.txt"), "dirty\n");
-    git(root, "add", "tracked.txt");
-    fs.writeFileSync(path.join(root, "untracked.txt"), "untracked\n");
-    const before = state(root);
-    const plan = planTaskBranchProvisioning("TASK-42", [
-      { repoId: "web-app", path: root, baseBranch: "develop" },
-    ], options(root, { "web-app": "isolated-worktree" }));
+describe("stage, discard, and multi-repository decisions", () => {
+  it("stages tracked and untracked changes only after switching, without committing", () => {
+    const root = repo("stage changes");
+    fs.writeFileSync(path.join(root, "README.md"), "staged\n");
+    git(root, "add", "README.md");
+    fs.writeFileSync(path.join(root, "tracked.txt"), "modified\n");
+    fs.writeFileSync(path.join(root, "new.txt"), "untracked\n");
+    const head = git(root, "rev-parse", "HEAD");
+    const result = applyBranchProvisioningPlan(planTaskBranchProvisioning("TASK-42", [
+      { repoId: "app", path: root },
+    ], options(root, { app: "stage-and-carry" })));
+    expect(result[0]?.dirty_resolution).toBe("staged-and-carried");
+    expect(git(root, "branch", "--show-current")).toBe("TASK-42");
+    expect(git(root, "rev-parse", "HEAD")).toBe(head);
+    expect(git(root, "diff")).toBe("");
+    expect(git(root, "diff", "--cached", "--name-only").split(/\r?\n/).sort()).toEqual(["README.md", "new.txt", "tracked.txt"]);
+  });
+
+  it("discards staged, unstaged, and untracked changes after explicit selection", () => {
+    const root = repo("discard changes");
+    fs.writeFileSync(path.join(root, "README.md"), "staged\n");
+    git(root, "add", "README.md");
+    fs.writeFileSync(path.join(root, "tracked.txt"), "modified\n");
+    fs.writeFileSync(path.join(root, "new.txt"), "untracked\n");
+    const head = git(root, "rev-parse", "HEAD");
+    const plan = planTaskBranchProvisioning("TASK-42", [{ repoId: "app", path: root }], options(root, { app: "discard" }));
+    expect(formatDirtyWorktreePrompt(plan.prompts[0]!)).toContain("WARNING: This is irreversible");
     const result = applyBranchProvisioningPlan(plan);
-    const linked = path.join(root, ".poimen-local", "worktrees", "TASK-42", "web-app");
-    expect(state(root)).toEqual(before);
-    expect(git(linked, "branch", "--show-current")).toBe("TASK-42");
-    expect(git(linked, "rev-parse", "HEAD")).toBe(baseRevision);
-    expect(result[0]).toMatchObject({
-      dirty_resolution: "isolated-worktree",
-      worktree_path: ".poimen-local/worktrees/TASK-42/web-app",
-    });
-    expect(branchResultsForRuntime(result)).toEqual([
-      { repo_id: "web-app", branch: "TASK-42", path: ".poimen-local/worktrees/TASK-42/web-app" },
-    ]);
-    expect(branchResultsForManifest(result)[0]).not.toHaveProperty("worktree_path");
-    const persisted = recordBranchProvisioning({ task: { id: "TASK-42" } }, { schema_version: 1, task_id: "TASK-42", phase_executions: [] }, result);
-    expect(JSON.stringify(persisted.manifest)).not.toContain(".poimen-local/worktrees");
-    expect(persisted.manifest.source_control.repositories[0].dirty_resolution).toBe("isolated-worktree");
-    expect(persisted.runtime.worktrees).toEqual(branchResultsForRuntime(result));
-    const freshSessionRoute = resolveRepositoryRoutes({
-      controlRoot: root,
-      namespace: "poimen",
-      project: { repo: { id: "control" }, workspace: { repos: [{ id: "web-app", knowledge: { placement_policy: "target-repo" } }] } },
-      local: { repo_connections: { "web-app": { path: root } } },
-      taskRuntime: { worktrees: branchResultsForRuntime(result) },
-      repositories: { primary: "web-app" },
-    });
-    expect(freshSessionRoute.routes[0]?.root).toBe(fs.realpathSync.native(linked));
-    const standaloneRoute = resolveRepositoryRoutes({
-      controlRoot: root,
-      namespace: "poimen",
-      project: { repo: { id: "web-app" } },
-      local: {},
-      taskRuntime: { worktrees: branchResultsForRuntime(result) },
-      repositories: { primary: "web-app" },
-    });
-    expect(standaloneRoute.routes[0]?.root).toBe(fs.realpathSync.native(linked));
+    expect(result[0]?.dirty_resolution).toBe("discarded-before-switch");
+    expect(git(root, "branch", "--show-current")).toBe("TASK-42");
+    expect(git(root, "rev-parse", "HEAD")).toBe(head);
+    expect(git(root, "status", "--porcelain=v1")).toBe("");
+    expect(fs.existsSync(path.join(root, "new.txt"))).toBe(false);
   });
 
-  it("collects different per-repository resolutions before a mixed transaction mutates anything", () => {
-    const control = repo("mixed control");
-    const carry = repo("mixed carry");
-    const isolated = repo("mixed isolated");
-    fs.writeFileSync(path.join(carry, "tracked.txt"), "carry\n");
-    fs.writeFileSync(path.join(isolated, "tracked.txt"), "isolate\n");
-    const beforeIsolated = state(isolated);
-    const incomplete = planTaskBranchProvisioning("TASK-42", [
-      { repoId: "control", path: control }, { repoId: "carry", path: carry }, { repoId: "isolated", path: isolated },
-    ], options(control, { carry: "carry" }));
-    expect(incomplete.status).toBe("waiting-for-human");
-    expect(git(control, "branch", "--list", "TASK-42")).toBe("");
-    const complete = planTaskBranchProvisioning("TASK-42", [
-      { repoId: "control", path: control }, { repoId: "carry", path: carry }, { repoId: "isolated", path: isolated },
-    ], options(control, { carry: "carry", isolated: "isolated-worktree" }));
-    const result = applyBranchProvisioningPlan(complete);
-    expect(result.map((entry) => entry.dirty_resolution)).toEqual(["none", "carried-to-task-branch", "isolated-worktree"]);
-    expect(state(isolated)).toEqual(beforeIsolated);
+  it("gathers every decision before mutation, including manual cleanup", () => {
+    const first = repo("multi first");
+    const second = repo("multi second");
+    fs.writeFileSync(path.join(first, "tracked.txt"), "carry\n");
+    fs.writeFileSync(path.join(second, "new.txt"), "stage\n");
+    const before = [state(first), state(second)];
+    const targets = [{ repoId: "first", path: first }, { repoId: "second", path: second }];
+    const waiting = planTaskBranchProvisioning("TASK-42", targets, options(first, { first: "carry", second: "manual-clean" }));
+    expect(waiting.waiting_reason).toBe("manual-clean");
+    expect(() => applyBranchProvisioningPlan(waiting)).toThrow(DirtyWorktreeResolutionRequired);
+    expect([state(first), state(second)]).toEqual(before);
+    const ready = planTaskBranchProvisioning("TASK-42", targets, options(first, { first: "carry", second: "stage-and-carry" }));
+    expect(applyBranchProvisioningPlan(ready).map((item) => item.dirty_resolution)).toEqual(["carried-to-task-branch", "staged-and-carried"]);
+    expect(git(second, "diff", "--cached", "--name-only")).toBe("new.txt");
   });
 
-  it("rolls back only resources created by the failed attempt and uses no prohibited Git operations", () => {
-    const first = repo("rollback isolated");
-    const second = repo("rollback failure");
-    fs.writeFileSync(path.join(first, "tracked.txt"), "dirty\n");
-    const plan = planTaskBranchProvisioning("TASK-42", [
-      { repoId: "first", path: first }, { repoId: "second", path: second },
-    ], options(first, { first: "isolated-worktree" }));
-    const commands: string[][] = [];
+  it("reports discarded data honestly when a later switch fails", () => {
+    const root = repo("discard failure");
+    fs.writeFileSync(path.join(root, "new.txt"), "lost by explicit discard\n");
+    const plan = planTaskBranchProvisioning("TASK-42", [{ repoId: "app", path: root }], options(root, { app: "discard" }));
     const runner: GitRunner = (cwd, args) => {
-      commands.push([...args]);
-      if (cwd === second && args[0] === "switch") return { status: 1, stdout: "", stderr: "injected failure" };
+      if (args[0] === "switch") return { status: 1, stdout: "", stderr: "injected switch failure" };
       const result = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", shell: false });
       return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
     };
-    expect(() => applyBranchProvisioningPlan(plan, runner)).toThrow(/injected failure/);
-    expect(fs.existsSync(path.join(first, ".poimen-local", "worktrees", "TASK-42", "first"))).toBe(false);
-    expect(git(first, "branch", "--list", "TASK-42")).toBe("");
-    const prohibited = new Set(["fetch", "pull", "push", "commit", "stash", "reset", "clean", "merge"]);
-    expect(commands.some((args) => prohibited.has(args[0]!) || args.includes("--force") || args.includes("-D") || args.includes("--track"))).toBe(false);
+    expect(() => applyBranchProvisioningPlan(plan, runner)).toThrow(/Those effects were not restored.*app: branch=master, status=0 staged, 0 modified, 0 untracked/);
+    expect(fs.existsSync(path.join(root, "new.txt"))).toBe(false);
+    expect(git(root, "branch", "--show-current")).toBe("master");
   });
 
-  it("never removes a pre-existing authorized branch after a later failure", () => {
-    const first = repo("preexisting branch");
-    const second = repo("later failure");
-    git(first, "branch", "TASK-42");
-    const runner: GitRunner = (cwd, args) => {
-      if (cwd === second && args[0] === "switch") return { status: 1, stdout: "", stderr: "injected failure" };
-      const result = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", shell: false });
-      return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
-    };
-    const plan = planTaskBranchProvisioning("TASK-42", [
-      { repoId: "first", path: first, reuseAllowed: true }, { repoId: "second", path: second },
-    ], options(first), runner);
-    expect(() => applyBranchProvisioningPlan(plan, runner)).toThrow(/injected failure/);
-    expect(git(first, "branch", "--list", "TASK-42")).toContain("TASK-42");
+  it("retains legacy runtime routing without allowing new isolated worktrees", () => {
+    const root = repo("legacy routing");
+    fs.writeFileSync(path.join(root, "new.txt"), "dirty\n");
+    expect(() => planTaskBranchProvisioning("TASK-42", [{ repoId: "app", path: root }],
+      options(root, { app: "isolated-worktree" as any }))).toThrow(/Unknown dirty resolution/);
+    expect(branchResultsForRuntime([{ repo_id: "app", branch: "TASK-42", base_branch: "master", base_revision: "abc", outcome: "created", dirty_resolution: "isolated-worktree", worktree_path: ".poimen-local/worktrees/TASK-42/app" }])).toHaveLength(1);
   });
 });

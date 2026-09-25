@@ -137,7 +137,7 @@ availability, relevant capabilities, and local task state. It is distinct from
 Plan's independent readiness validation. It creates no phase or approval.
 Mandatory blockers use the existing Manual stop / Auto Mode pause policy;
 warnings retain their existing policy classification. A dirty repository still
-requires the explicit carry, isolated-worktree, or manual-clean choice below.
+requires one of the four explicit choices below.
 
 Resolve the source, task ID/title, namespace, complete repo set, branch name, and every
 base entirely in memory before any write. A canonical Jira-style external ID such as
@@ -158,19 +158,24 @@ An uncommitted status is a resumable `WAITING_FOR_HUMAN` condition, not terminal
 `BLOCKED`. Present every dirty repository separately with its name, path, current branch,
 target branch, configured base, and staged/modified/untracked counts. Require an explicit
 selection; pressing Enter selects nothing. The choices are:
+Use the active agent's native structured-choice UI where available. Present all four
+choices without a default, recommendation, or automatic selection in either mode.
 
-1. **Carry changes to the task branch.** Use normal safe `git switch -c <target> <base>`
+1. **Carry current changes to the new branch.** Use normal safe `git switch -c <target> <base>`
    behavior in the current working directory. Preserve the index, unstaged changes, and
    untracked files. Never force, merge, stash, commit, reset, clean, discard, or rewrite.
    Disable this choice for unresolved conflicts or another unsafe Git operation state. If
    Git rejects the carry, retain or restore the original branch and exact working state,
-   write no task artifacts, explain the failure, and offer choices 2 and 3 again.
-2. **Keep the current worktree unchanged (recommended).** Create the task branch from the
-   resolved base revision in a linked Git worktree under
-   `{{paths.local}}/worktrees/<task-id>/<repo-id>/`. Leave the original branch, index,
-   unstaged changes, and untracked files unchanged. Continue Requirements and every later
-   phase in this resolved worktree.
-3. **Clean manually and retry.** Make no Git, worktree, manifest, requirements, or other
+   write no task artifacts, explain the failure, and return control to the human.
+2. **Stage current changes and move to the new branch.** Preserve the current state while
+   switching with normal Git behavior, then run `git add -A` on the task branch. This
+   stages tracked and untracked changes but never commits them. Unsafe carry conditions
+   also make this option unavailable.
+3. **Discard current changes and switch to the new branch.** Irreversibly remove staged,
+   modified, and untracked changes in this repository, verify the worktree is clean, then
+   switch to the task branch. Display a clear destructive warning and the repository and
+   change counts before the human selects it. Selection authorizes only this local cleanup.
+4. **Let me clean up the current branch manually.** Make no Git, manifest, requirements, or other
    lifecycle-artifact writes. Stay `WAITING_FOR_HUMAN`; after confirmation rerun the
    complete preflight and present the choices again if the repository remains dirty.
 
@@ -180,24 +185,23 @@ Mode pauses for the same explicit choices. In the manifest this uses the canonic
 is reported as `WAITING_FOR_HUMAN`, avoiding a competing persisted status vocabulary.
 
 After every preflight and every required human choice is validated, create the same local
-branch independently in every repo or its selected isolated worktree. Use `--no-track`
+branch independently in every repo. Use `--no-track`
 for an origin ref. Reuse an existing local/origin branch only when the current task
 manifest at `{{paths.tasks}}/<task-id>/manifest.yaml` already records the same source,
 branch, and repo mapping. In workspace mode, never inspect or fall back to
 `{{paths.project}}/tasks`; legacy tracked workspace task files are not task state. On any
-mid-transaction failure, restore working directories switched by this attempt, preserve
-their exact dirty state, and remove only clean worktrees and uncommitted local branches
-created by this attempt using normal non-force Git operations. Never remove a pre-existing
-or dirty linked worktree. An incomplete rollback is CRITICAL and reports exact repo state.
+mid-transaction failure, restore working directories when their original state can be
+preserved, and report every staging or discard already performed without claiming it was
+undone. An incomplete rollback is CRITICAL and reports exact repo state.
 Record branch, repo ID, base, base revision, `created | reused`, and
-`none | carried-to-task-branch | isolated-worktree` in `manifest.yaml -> source_control`.
-Record the namespace-relative isolated execution path only in
-`{{paths.local}}/tasks/<task-id>/runtime.yaml -> worktrees`; never put an absolute or
-machine-specific path in committed task artifacts. No source or implementation write may
+`none | carried-to-task-branch | staged-and-carried | discarded-before-switch` in
+`manifest.yaml -> source_control`. Historical `isolated-worktree` manifests and runtime
+paths remain readable for existing tasks only; new tasks never generate them. No source or implementation write may
 begin until every repo is on the recorded branch at its resolved execution path.
 
 This authorization is local-only. Never fetch, pull, push, publish, create a PR, configure
-tracking, merge, commit, stash, reset, clean, delete a user branch, or mutate a remote.
+tracking, merge, commit, stash, delete a user branch, or mutate a remote. Only the stage
+choice permits `git add -A`; only the discard choice permits reset and clean.
 Missing base/binding, unresolved repo set, invalid name, or unrelated collision remains
 BLOCKED before any branch is changed; a dirty repository follows the human-waiting flow.
 

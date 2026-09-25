@@ -46,9 +46,9 @@ describe("automatic lifecycle contract", () => {
     const requirements = ctx.readText("workflows/requirements.md");
     expect(requirements).toContain("`WAITING_FOR_HUMAN` condition, not terminal");
     expect(requirements).toContain("pressing Enter selects nothing");
-    expect(requirements).toContain("Carry changes to the task branch");
-    expect(requirements).toContain("Keep the current worktree unchanged (recommended)");
-    expect(requirements).toContain("Clean manually and retry");
+    expect(requirements).toContain("Carry current changes to the new branch");
+    expect(requirements).toContain("Stage current changes and move to the new branch");
+    expect(requirements).toContain("Let me clean up the current branch manually");
     expect(requirements).toContain("Collect a separate decision for every dirty target before applying any decision");
     expect(policy).toContain("No choice has a");
     expect(policy).toContain("Auto Mode cannot select one");
