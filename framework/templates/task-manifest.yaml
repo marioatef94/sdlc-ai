@@ -33,8 +33,7 @@ source_control:
   #   base_branch: master
   #   base_revision: ""              # full commit SHA
   #   outcome: created                # created | reused
-  #   dirty_resolution: none          # none | carried-to-task-branch | staged-and-carried | discarded-before-switch
-  #                                   # isolated-worktree is read-only legacy compatibility
+  #   dirty_resolution: none          # none | carried-to-task-branch | isolated-worktree
   #                                    # optional only for manifests created before this field;
   #                                    # machine-specific worktree paths never belong here
 

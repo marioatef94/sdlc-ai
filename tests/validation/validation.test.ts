@@ -274,12 +274,6 @@ describe("task lifecycle execution state", () => {
     };
     expect(schemas.isValid("task-manifest.schema.json", current)).toBe(true);
 
-    for (const resolution of ["none", "carried-to-task-branch", "staged-and-carried", "discarded-before-switch"]) {
-      current.source_control.repositories[0].dirty_resolution = resolution;
-      expect(schemas.isValid("task-manifest.schema.json", current)).toBe(true);
-    }
-    current.source_control.repositories[0].dirty_resolution = "isolated-worktree";
-
     const preDirtyResolution = structuredClone(current);
     delete preDirtyResolution.source_control.repositories[0].dirty_resolution;
     expect(schemas.isValid("task-manifest.schema.json", preDirtyResolution)).toBe(true);

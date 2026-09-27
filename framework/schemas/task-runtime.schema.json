@@ -17,7 +17,7 @@
     },
     "worktrees": {
       "type": "array",
-      "description": "Legacy machine-local namespace-relative execution paths for existing isolated-worktree tasks only; new Requirements tasks do not generate them.",
+      "description": "Optional for records created before isolated-worktree routing. Machine-local namespace-relative execution paths only.",
       "items": {
         "type": "object",
         "additionalProperties": false,

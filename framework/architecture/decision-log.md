@@ -1144,11 +1144,10 @@ foundation, not a change to the decision itself.
 id: D-048
 category: lifecycle
 type: behavioral
-status: superseded
+status: accepted
 date: 2026-08-06
 implementation_status: implemented
 supersedes: D-038-dirty-worktree-clause-only
-superseded_by: D-076
 ```
 
 **Context:** D-038 correctly made Requirements branch provisioning an all-target local
@@ -2754,19 +2753,3 @@ implementation_status: local implementation; native-agent runtime unverified
 **Documentation example:** Smoke, sanity, regression, feature, full, and custom now have explicit intent, scope, examples, and limits; testing types remain distinct from unit, API, browser, and other techniques. The standalone report example is a deterministic synthetic fixture rendered by the production renderer. Documentation screenshots derive from that fixture and are decision-support examples, never evidence of an application test or private customer/project data.
 
 **Report presentation:** Both report renderers use labeled, count-based evidence charts and place failures and verification gaps ahead of detail. The lifecycle report also charts evidenced versus missing acceptance criteria. Charts summarize recorded evidence only; they do not infer release approval or turn inspected, proposed, or unavailable checks into passes.
-
-## D-076 — Dirty working-tree handling before task branch provisioning
-
-```yaml
-id: D-076
-category: lifecycle
-type: behavioral
-status: accepted
-date: 2026-09-25
-implementation_status: implemented
-supersedes: D-048
-```
-
-When Requirements encounters a dirty changing repository, Poimen presents exactly four human-selected options: carry current changes to the new branch; stage current changes and move to the new branch; discard current changes and switch to the new branch; or stop for manual cleanup. No option is recommended, preselected, or chosen automatically, including in Auto Mode. Decisions for all dirty repositories are gathered before mutation.
-
-The isolated-worktree strategy is unavailable for new tasks. Historical manifest and machine-local runtime mappings remain readable for existing tasks. Discard is explicitly destructive and requires human selection for each affected repository. Stage-and-carry authorizes staging after a safe branch switch, never a commit. Manual cleanup performs zero Git and task-artifact mutation. All choices grant only local Git authority and no remote Git permissions. If a later operation fails after staging or discard, Poimen reports the resulting state honestly without claiming those effects were undone.

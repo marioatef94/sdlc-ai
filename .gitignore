@@ -15,3 +15,5 @@ logs/
 # TypeScript build output (produced by `npm run build`; shipped via npm "files", not git)
 dist/
 .test-dist/
+
+.claude/

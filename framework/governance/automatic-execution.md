@@ -144,7 +144,7 @@ Pause, persist the exact blocker, and request the required human action when any
 conditions exists:
 
 0. Requirements finds an uncommitted changing repository and needs its explicit,
-   per-repository carry, stage-and-carry, discard, or manual-clean decision. No choice has a
+   per-repository carry, isolated-worktree, or manual-clean decision. No choice has a
    default, and Auto Mode cannot select one.
 1. A `BLOCKING` clarification or `ASSUMPTION_REQUIRING_APPROVAL` exists.
 2. Requirements, intended behavior, or scope contradict one another.
