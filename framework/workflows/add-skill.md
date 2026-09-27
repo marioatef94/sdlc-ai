@@ -10,7 +10,7 @@ load: skill
 
 # Workflow contract: add-skill (superseded)
 
-Superseded by decision D-059: custom-skill management is CLI-only. This workflow is
+Superseded by decision D-060: custom-skill management is CLI-only. This workflow is
 no longer present in `framework/workflows/catalog.yaml`, is no longer catalogued for
 any adapter, and is no longer materialized into any native launcher
 (`/poimen-add-skill`, `$poimen-add-skill`, or equivalent) for newly configured

@@ -8,6 +8,14 @@
 
 <h1 align="center">Poimen</h1>
 
+Custom skills: `poimen skill add` imports a Markdown skill or directory with bounded
+UTF-8 supporting files and asks for Global or Project ownership. By default the
+installed skill is available to the agent on demand. `--policy suggest --phase plan
+--topic browser` adds a project-local mapping, evaluated by `poimen context resolve`.
+Use `poimen skill map list|set|remove` to inspect or change mappings independently
+of the skill. A phase match is a suggestion, not evidence of invocation. `require`
+is unavailable because native invocation cannot currently be verified.
+
 Poimen separates governed lifecycle commands from standalone skills. `/workspace-lifecycle <command>` (Codex `$workspace-lifecycle`) selects one governed command. The existing lifecycle Testing command (`/poimen-test` for Claude Code and Gemini CLI; `$poimen-test` for Codex) remains available and validates the current task. The standalone `/test <smoke|sanity|regression|feature|full|custom>` capability tests a selected application or scope without advancing lifecycle state. Codex uses `$test`; Claude Code and Gemini CLI use `/test` when the generated command is active. See [the lifecycle router](framework/workflows/workspace-lifecycle.md) and [standalone testing contract](framework/workflows/standalone-test.md).
 
 <p align="center">Agent-agnostic governance for AI-assisted engineering delivery.</p>

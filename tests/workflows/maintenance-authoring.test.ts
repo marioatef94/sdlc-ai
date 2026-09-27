@@ -42,7 +42,7 @@ describe("scope-aware maintenance authoring", () => {
   it("retains framework/workflows/add-skill.md only as a deprecated historical contract", () => {
     const text = ctx.readText("workflows/add-skill.md");
     expect(text).toContain("status: deprecated");
-    expect(text).toContain("Superseded by decision D-059");
+    expect(text).toContain("Superseded by decision D-060");
     expect(text).toContain("poimen skill add|list|remove");
   });
 

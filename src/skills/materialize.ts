@@ -38,6 +38,16 @@ function nativeSkillPath(adapter: SupportedSkillAdapter, id: string): string {
   return PORTABLE_ADAPTERS.has(adapter) ? `.agents/skills/${id}/SKILL.md` : `.claude/skills/${id}/SKILL.md`;
 }
 
+function hasSymlinkComponent(root: string, relative: string): boolean {
+  let current = root;
+  for (const part of relative.split("/")) {
+    current = path.join(current, part);
+    try { if (fs.lstatSync(current).isSymbolicLink()) return true; }
+    catch (error: any) { if (error?.code !== "ENOENT") throw error; }
+  }
+  return false;
+}
+
 function renderNativeSkillMd(skill: CanonicalSkill): string {
   const { meta } = skill;
   const lines = [
@@ -68,17 +78,31 @@ export function planSkillMaterialization(root: string, ns: NamespaceContext, ski
   const rendered = renderNativeSkillMd(skill);
   return adapterIds
     .filter((id): id is SupportedSkillAdapter => (SUPPORTED_ADAPTERS as readonly string[]).includes(id))
-    .map((adapter): PlanEntry => {
+    .flatMap((adapter): PlanEntry[] => {
       const relPath = nativeSkillPath(adapter, skill.meta.id);
-      const existing = readTextIfExists(path.join(root, relPath));
-      if (existing === undefined) {
-        return { path: relPath, owner: adapter, action: "CREATE", reason: `materialize skill ${skill.meta.id} to ${adapter}`, desiredContent: rendered };
+      const unsafe = hasSymlinkComponent(root, relPath);
+      const existing = unsafe ? undefined : readTextIfExists(path.join(root, relPath));
+      const main: PlanEntry = unsafe
+        ? { path: relPath, owner: adapter, action: "CONFLICT", reason: "native skill path contains a symlink" }
+        : existing === undefined
+        ? { path: relPath, owner: adapter, action: "CREATE", reason: `materialize skill ${skill.meta.id} to ${adapter}`, desiredContent: rendered }
+        : existing === rendered
+          ? { path: relPath, owner: adapter, action: "NO_CHANGE", reason: "already materialized" }
+          : existing.startsWith("---") && existing.includes(`${MARKER_PREFIX} id=${skill.meta.id}`)
+            ? { path: relPath, owner: adapter, action: "UPDATE", reason: `update Poimen-managed materialization for ${adapter}`, desiredContent: rendered }
+            : { path: relPath, owner: adapter, action: "CONFLICT", reason: `existing ${relPath} was not written by Poimen (or drifted); refusing to overwrite` };
+      const entries = [main];
+      for (const [relative, encoded] of Object.entries(skill.files ?? {})) {
+        const data = Buffer.from(encoded, "base64");
+        const content = data.toString("utf8");
+        if (!Buffer.from(content, "utf8").equals(data) || content.includes("\0")) throw new CliError(`Supporting file ${relative} is not UTF-8 text; adapter materialization cannot preserve it.`);
+        const supportPath = path.posix.join(path.posix.dirname(relPath), relative);
+        const unsafeSupport = hasSymlinkComponent(root, supportPath);
+        const present = unsafeSupport ? undefined : readTextIfExists(path.join(root, supportPath));
+        const action = unsafeSupport ? "CONFLICT" : present === undefined ? "CREATE" : present === content ? "NO_CHANGE" : "CONFLICT";
+        entries.push({ path: supportPath, owner: adapter, action, reason: `supporting file for ${skill.meta.id}; existing differing files or symlinks are protected`, ...(action === "CREATE" ? { desiredContent: content } : {}) });
       }
-      if (existing === rendered) return { path: relPath, owner: adapter, action: "NO_CHANGE", reason: "already materialized" };
-      if (existing.startsWith("---") && existing.includes(`${MARKER_PREFIX} id=${skill.meta.id}`)) {
-        return { path: relPath, owner: adapter, action: "UPDATE", reason: `update Poimen-managed materialization for ${adapter}`, desiredContent: rendered };
-      }
-      return { path: relPath, owner: adapter, action: "CONFLICT", reason: `existing ${relPath} was not written by Poimen (or drifted); refusing to overwrite` };
+      return entries;
     });
 }
 
@@ -96,17 +120,26 @@ export function applySkillMaterialization(root: string, plan: PlanEntry[]): { wr
   return { written, conflicts: [] };
 }
 
-export function planSkillRemovalMaterialization(root: string, skillId: string, adapterIds: readonly string[]): PlanEntry[] {
+export function planSkillRemovalMaterialization(root: string, skillId: string, adapterIds: readonly string[], skill?: CanonicalSkill): PlanEntry[] {
   return adapterIds
     .filter((id): id is SupportedSkillAdapter => (SUPPORTED_ADAPTERS as readonly string[]).includes(id))
-    .map((adapter): PlanEntry => {
+    .flatMap((adapter): PlanEntry[] => {
       const relPath = nativeSkillPath(adapter, skillId);
+      if (hasSymlinkComponent(root, relPath)) return [{ path: relPath, owner: adapter, action: "PRESERVE", reason: "native skill path contains a symlink" }];
       const existing = readTextIfExists(path.join(root, relPath));
-      if (existing === undefined) return { path: relPath, owner: adapter, action: "NO_CHANGE", reason: "nothing materialized" };
+      if (existing === undefined) return [{ path: relPath, owner: adapter, action: "NO_CHANGE", reason: "nothing materialized" }];
       if (existing.includes(`${MARKER_PREFIX} id=${skillId}`)) {
-        return { path: relPath, owner: adapter, action: "DELETE", reason: `remove Poimen-managed materialization for ${adapter}` };
+        const entries: PlanEntry[] = [{ path: relPath, owner: adapter, action: "DELETE", reason: `remove Poimen-managed materialization for ${adapter}` }];
+        for (const [relative, encoded] of Object.entries(skill?.files ?? {})) {
+          const supportPath = path.posix.join(path.posix.dirname(relPath), relative);
+          const unsafe = hasSymlinkComponent(root, supportPath);
+          const present = unsafe ? undefined : readTextIfExists(path.join(root, supportPath));
+          const expected = Buffer.from(encoded, "base64").toString("utf8");
+          entries.push({ path: supportPath, owner: adapter, action: unsafe ? "PRESERVE" : present === undefined ? "NO_CHANGE" : present === expected ? "DELETE" : "PRESERVE", reason: present === expected && !unsafe ? "remove unchanged supporting file" : "supporting file drifted or is a symlink; preserve" });
+        }
+        return entries;
       }
-      return { path: relPath, owner: adapter, action: "PRESERVE", reason: "file is not Poimen-managed; never deleted automatically" };
+      return [{ path: relPath, owner: adapter, action: "PRESERVE", reason: "file is not Poimen-managed; never deleted automatically" }];
     });
 }
 

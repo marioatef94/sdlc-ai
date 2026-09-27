@@ -234,10 +234,18 @@ describe("structured persistence and bounded worker generation", () => {
     task.lifecycle.current_phase = "analysis";
     const taskDir = path.join(fixture.control, ns.tasksDir, "TASK-42"); fs.mkdirSync(taskDir, { recursive: true });
     fs.writeFileSync(path.join(taskDir, "manifest.yaml"), stringifyYaml(task));
+    const skillDir = path.join(fixture.control, ns.projectDir, "skills", "refund-skill");
+    fs.mkdirSync(skillDir, { recursive: true });
+    fs.writeFileSync(path.join(skillDir, "skill.yaml"), "id: refund-skill\nname: Refund Skill\ndescription: Refund guidance\nscope: project\nstatus: active\ninvocation: { explicit_only: false }\n");
+    fs.writeFileSync(path.join(skillDir, "instructions.md"), "Review refund behavior.\n");
+    fs.writeFileSync(path.join(fixture.control, ns.projectDir, "skill-mappings.yaml"), "version: 1\nmappings:\n  - skill_id: refund-skill\n    scope: project\n    policy: suggest\n    phases: [analysis]\n    path_prefixes: [src/payments]\n    topics: []\n");
     const output: string[] = [];
     const deps = { out: (line: string) => output.push(line), now: () => "2026-08-04T12:00:00.000Z" };
     const options = { task: "TASK-42", phase: "analysis", topic: ["refunds"], changedPath: ["src/payments/RefundService.ts"], worker: "context-validator", objective: "Validate refund context", artifact: "artifacts/context.md", read: ["src/payments/**"], write: ["artifacts/context.md"], json: true };
     expect(runContextResolveCommand(fixture.control, options, deps)).toBe(0);
+    expect(JSON.parse(output[0]!).skill_suggestions).toMatchObject([{ skill_id: "refund-skill", status: "suggested; invocation unverified" }]);
+    const routing = JSON.parse(fs.readFileSync(path.join(fixture.control, ns.localDir, "tasks", "TASK-42", "skill-routing.jsonl"), "utf8").trim());
+    expect(routing).toMatchObject({ phase: "analysis", selection: "suggested", invocation: "unverified", outcome: "candidate" });
     const persisted = parseYaml(fs.readFileSync(path.join(taskDir, "manifest.yaml"), "utf8")) as any;
     expect(persisted.context.selected_context).toHaveLength(2);
     expect(fs.readdirSync(path.join(fixture.control, ns.localDir, "tasks", "TASK-42", "envelopes"))).toHaveLength(1);

@@ -40,6 +40,8 @@ export interface CanonicalSkill {
   meta: CanonicalSkillMeta;
   /** Skill body (agent-neutral instructions), plus any preserved --request notes. */
   instructions: string;
+  /** Bounded imported files, keyed by safe POSIX relative path; encoded to preserve binary assets. */
+  files?: Record<string, string>;
 }
 
 export function isSkillScope(value: unknown): value is SkillScope {

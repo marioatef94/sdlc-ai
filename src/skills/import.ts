@@ -11,6 +11,7 @@ export interface ImportedSkillSource {
   body: string;
   /** Absolute path that was imported, for `source.imported_from` provenance. */
   importedFrom: string;
+  files: Record<string, string>;
 }
 
 /**
@@ -43,6 +44,7 @@ function splitFrontmatter(text: string): { frontmatter: Record<string, unknown>;
 export function readImportSource(inputPath: string): ImportedSkillSource {
   const resolved = path.resolve(inputPath);
   if (!fs.existsSync(resolved)) throw new CliError(`Skill import path does not exist: ${inputPath}`);
+  if (fs.lstatSync(resolved).isSymbolicLink()) throw new CliError("Skill import symlinks are not supported.");
   const stat = fs.statSync(resolved);
   let filePath: string;
   if (stat.isDirectory()) {
@@ -62,8 +64,39 @@ export function readImportSource(inputPath: string): ImportedSkillSource {
     filePath = resolved;
   }
   const raw = fs.readFileSync(filePath, "utf8");
+  if (fs.lstatSync(filePath).isSymbolicLink()) throw new CliError("Skill import symlinks are not supported.");
   const { frontmatter, body } = splitFrontmatter(raw);
   const name = typeof frontmatter.name === "string" ? frontmatter.name : undefined;
   const description = typeof frontmatter.description === "string" ? frontmatter.description : undefined;
-  return { name, description, body: body.trim(), importedFrom: filePath };
+  const files: Record<string, string> = {};
+  if (stat.isDirectory()) {
+    let count = 0;
+    let bytes = 0;
+    const walk = (dir: string): void => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const absolute = path.join(dir, entry.name);
+        const relative = path.relative(resolved, absolute).replaceAll("\\", "/");
+        if (entry.isSymbolicLink()) throw new CliError(`Skill import symlink is unsafe: ${relative}`);
+        if (entry.isDirectory()) { walk(absolute); continue; }
+        if (!entry.isFile()) throw new CliError(`Unsupported skill import entry: ${relative}`);
+        if (absolute === filePath) continue;
+        if (++count > 100) throw new CliError("Skill import exceeds 100 supporting files.");
+        const data = fs.readFileSync(absolute);
+        bytes += data.length;
+        if (bytes > 5_000_000) throw new CliError("Skill import exceeds 5 MB of supporting files.");
+        if (!Buffer.from(data.toString("utf8"), "utf8").equals(data) || data.includes(0)) throw new CliError(`Supporting file ${relative} is not UTF-8 text and cannot be materialized faithfully.`);
+        files[relative] = data.toString("base64");
+      }
+    };
+    walk(resolved);
+    // Check references in the main skill and supporting Markdown files relative to each file.
+    const markdown: Array<[string, string]> = [[path.relative(resolved, filePath).replaceAll("\\", "/"), raw], ...Object.entries(files).filter(([name]) => name.toLowerCase().endsWith(".md")).map(([name, encoded]): [string, string] => [name, Buffer.from(encoded, "base64").toString("utf8")])];
+    for (const [source, content] of markdown) for (const match of content.matchAll(/\]\((?!https?:|#|mailto:)([^)#]+)(?:#[^)]*)?\)/g)) {
+      const ref = decodeURIComponent(match[1]!).replaceAll("\\", "/");
+      const target = path.posix.normalize(path.posix.join(path.posix.dirname(source), ref));
+      if (/^(?:\/|[A-Za-z]:)/.test(ref) || target === ".." || target.startsWith("../")) throw new CliError(`Unsafe skill reference: ${ref}`);
+      if (!fs.existsSync(path.join(resolved, target)) || !fs.statSync(path.join(resolved, target)).isFile()) throw new CliError(`Missing skill reference: ${ref}`);
+    }
+  }
+  return { name, description, body: body.trim(), importedFrom: filePath, files };
 }

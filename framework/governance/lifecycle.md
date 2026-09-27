@@ -308,6 +308,14 @@ single implementation both `approve.md` and `requirements.md` share.
 
 ## Phase Change Review (required for every executed delivery phase)
 
+Project custom-skill mappings are evaluated during `poimen context resolve` for the
+active delivery phase. A matching `suggest` mapping exposes the skill ID and match
+reason to the agent, and writes compact candidate evidence under the machine-local
+task directory. The agent may still discover installed skills natively. A suggestion
+does not prove selection, invocation, or a result; it grants no phase transition,
+scope expansion, approval, deployment, or merge authority. Manual and Auto Mode
+continue to follow their existing authorization and pause rules.
+
 Every delivery phase execution establishes a content-identity baseline before its first
 file write and prominently renders `Human Review — File Changes` before transition
 behavior is applied. Requirements may normalize its task/repository identity in memory,

@@ -2753,3 +2753,26 @@ implementation_status: local implementation; native-agent runtime unverified
 **Documentation example:** Smoke, sanity, regression, feature, full, and custom now have explicit intent, scope, examples, and limits; testing types remain distinct from unit, API, browser, and other techniques. The standalone report example is a deterministic synthetic fixture rendered by the production renderer. Documentation screenshots derive from that fixture and are decision-support examples, never evidence of an application test or private customer/project data.
 
 **Report presentation:** Both report renderers use labeled, count-based evidence charts and place failures and verification gaps ahead of detail. The lifecycle report also charts evidenced versus missing acceptance criteria. Charts summarize recorded evidence only; they do not infer release approval or turn inspected, proposed, or unavailable checks into passes.
+
+## Proposed decision — Project-local custom-skill suggestions
+
+```yaml
+category: skills
+type: extension
+status: proposed
+date: 2026-09-27
+implementation_status: implemented-for-review
+```
+
+**Proposal:** Preserve global or project ownership of canonical skills and keep
+agent-native contextual discovery. Store routing separately in each configured
+project's `skill-mappings.yaml`. The default is on-demand. A mapping may suggest a
+skill in selected delivery phases when an exact task topic or repository-relative
+path prefix matches. `poimen context resolve` reports a matching candidate and
+records local candidate evidence; it does not invoke a skill or advance a phase.
+Require remains unavailable because current native adapters cannot reliably attest
+that an agent invoked a particular custom skill or verified its result.
+
+**Trade-offs:** Deterministic conditions are auditable and portable, but depend on
+the phase context inputs supplied by the caller. Native invocation remains under
+the agent's control. This proposal does not change Manual or Auto Mode authority.

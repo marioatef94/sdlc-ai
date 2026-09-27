@@ -42,7 +42,7 @@ import { runWorkspaceReadinessCommand, runTaskDashboardCommand } from "./command
 import { runContextResolveCommand } from "./commands/context-command.js";
 import { runPhaseChangeEndCommand, runPhaseChangeStartCommand } from "./commands/phase-change-command.js";
 import { runApproveCommand } from "./commands/approve-command.js";
-import { runSkillAddCommand, runSkillListCommand, runSkillRemoveCommand } from "./skills/skill-commands.js";
+import { runSkillAddCommand, runSkillListCommand, runSkillRemoveCommand, runSkillMapSetCommand, runSkillMapRemoveCommand, runSkillMapListCommand } from "./skills/skill-commands.js";
 import { interactiveSkillAddPrompts } from "./skills/prompts.js";
 
 // A closed pipe (e.g. `poimen config --dry-run | head`) is a normal way to
@@ -292,14 +292,32 @@ skill.command("add")
   .option("--path <path>", "path to a skill directory or SKILL.md/Markdown file")
   .option("--name <name>", "skill name")
   .option("--request <notes>", "optional notes to preserve alongside the skill")
+  .option("--policy <on-demand|suggest>", "project routing policy; Require is unavailable")
+  .option("--phase <phase>", "suggest in a lifecycle phase; repeatable", (value: string, previous: string[]) => [...previous, value], [])
+  .option("--path-prefix <path>", "match a repository-relative path prefix; repeatable", (value: string, previous: string[]) => [...previous, value], [])
+  .option("--topic <topic>", "match an exact task topic; repeatable", (value: string, previous: string[]) => [...previous, value], [])
   .option("--dry-run", "preview changes without writing", false)
   .option("--yes", "approve the reviewed change", false)
-  .action(async (opts: { scope?: string; path?: string; name?: string; request?: string; dryRun: boolean; yes: boolean }) => {
+  .action(async (opts: { scope?: string; path?: string; name?: string; request?: string; policy?: string; phase: string[]; pathPrefix: string[]; topic: string[]; dryRun: boolean; yes: boolean }) => {
     process.exitCode = await runSkillAddCommand(process.cwd(), opts, deps, interactiveSkillAddPrompts);
   });
 skill.command("list").description("List global and project custom skills").action(() => {
   process.exitCode = runSkillListCommand(process.cwd(), deps);
 });
+const skillMap = skill.command("map").description("Inspect or change this project's custom-skill suggestions");
+skillMap.command("list").description("List project skill mappings").action(() => { process.exitCode = runSkillMapListCommand(process.cwd(), deps); });
+skillMap.command("set").description("Suggest an installed skill in matching phases")
+  .argument("<skill-id>")
+  .requiredOption("--scope <global|project>", "skill ownership")
+  .option("--phase <phase>", "delivery phase; repeatable (required)", (value: string, previous: string[]) => [...previous, value], [])
+  .option("--path-prefix <path>", "repository-relative path prefix; repeatable", (value: string, previous: string[]) => [...previous, value], [])
+  .option("--topic <topic>", "exact task topic; repeatable", (value: string, previous: string[]) => [...previous, value], [])
+  .option("--dry-run", "preview mapping", false).option("--yes", "approve reviewed mapping", false)
+  .action(async (id, opts) => { process.exitCode = await runSkillMapSetCommand(process.cwd(), id, opts, deps); });
+skillMap.command("remove").description("Remove a project mapping without deleting the skill")
+  .argument("<skill-id>").requiredOption("--scope <global|project>", "skill ownership")
+  .option("--dry-run", "preview removal", false).option("--yes", "approve reviewed removal", false)
+  .action(async (id, opts) => { process.exitCode = await runSkillMapRemoveCommand(process.cwd(), id, opts.scope, opts.dryRun, opts.yes, deps); });
 skill.command("remove")
   .description("Remove a custom skill and its native materializations")
   .argument("<skill-id>")

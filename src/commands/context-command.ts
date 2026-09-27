@@ -15,6 +15,7 @@ import { CliError } from "../types/index.js";
 import { applyStaged } from "../utils/filesystem.js";
 import { SchemaValidator } from "../validation/schema-validator.js";
 import { generateWorkerEnvelope } from "../workers/envelope-generator.js";
+import { matchMappings } from "../skills/mapping.js";
 
 export interface ContextResolveOptions {
   task: string;
@@ -91,6 +92,7 @@ export function runContextResolveCommand(cwd: string, opts: ContextResolveOption
   const knowledgeCheck = lifecycleKnowledgeCheck(manifest, phase);
   const lifecycleBlocked = phase === "implementation" && knowledgeCheck?.status === "invalid";
   const roleSelection = selectRoles(ctx, phase, opts.topic, opts.changedPath, opts.role ?? [], now);
+  const skillSuggestions = matchMappings(root, phase, opts.topic, opts.changedPath);
   const persisted = recordRoleSelection(recordContextSelection(manifest, result), roleSelection);
   new SchemaValidator(ctx).assertValid("task-manifest.schema.json", persisted, taskManifestRel);
   const telemetryRel = `${ns.localDir}/tasks/${opts.task}/context-telemetry.jsonl`;
@@ -115,18 +117,26 @@ export function runContextResolveCommand(cwd: string, opts: ContextResolveOption
     writes.push({ relPath: envelopePath, content: stringifyYaml(envelope, { lineWidth: 120 }) });
   }
   applyStaged(root, writes);
+  if (skillSuggestions.length) {
+    const evidenceFile = path.join(root, localPath(ns, `tasks/${opts.task}/skill-routing.jsonl`));
+    fs.mkdirSync(path.dirname(evidenceFile), { recursive: true });
+    for (const suggestion of skillSuggestions) {
+      fs.appendFileSync(evidenceFile, JSON.stringify({ at: now, phase, skill_id: suggestion.mapping.skill_id, scope: suggestion.mapping.scope, content_identity: suggestion.content_identity, matched_rule: suggestion.reason, selection: "suggested", invocation: "unverified", outcome: "candidate" }) + "\n");
+    }
+  }
   const output = {
     status: lifecycleBlocked ? "blocked" : result.status, task_id: opts.task, phase, context_strategy: result.telemetry.context_mode,
     selected_context: result.selected_context.map((entry) => ({ repo_id: entry.repo_id, path: entry.relative_path, reasons: entry.selection_reasons })),
     mandatory_context: result.mandatory_context, diagnostics: result.diagnostics,
     knowledge_reconciliation_check: knowledgeCheck ?? null, envelope: envelopePath ?? null,
-    selected_roles: roleSelection, agent_reported_context: result.agent_reported_context,
+    selected_roles: roleSelection, skill_suggestions: skillSuggestions.map(({ mapping, reason, content_identity }) => ({ skill_id: mapping.skill_id, scope: mapping.scope, reason, content_identity, status: "suggested; invocation unverified" })), agent_reported_context: result.agent_reported_context,
   };
   if (opts.json) deps.out(JSON.stringify(output, null, 2));
   else {
     deps.out(`Context resolution: ${result.status}`);
     for (const entry of output.selected_context) deps.out(`  ${entry.repo_id}:${entry.path} <- ${entry.reasons.join(", ")}`);
     for (const role of roleSelection) deps.out(`  role ${role.role_id} (${role.binding}) <- ${role.selection_reasons.join(", ")}`);
+    for (const suggestion of output.skill_suggestions) deps.out(`  suggest skill ${suggestion.skill_id} (${suggestion.scope}) <- ${suggestion.reason}; invocation unverified`);
     if (envelopePath) deps.out(`Worker envelope: ${envelopePath}`);
   }
   return result.status === "resolved" && !lifecycleBlocked ? 0 : 1;

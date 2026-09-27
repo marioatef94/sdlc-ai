@@ -36,7 +36,20 @@ export function readSkill(scope: SkillScope, id: string, projectRoot: string, ns
   if (!fs.existsSync(metaPath(dir))) return undefined;
   const meta = parseYaml(fs.readFileSync(metaPath(dir), "utf8")) as CanonicalSkillMeta;
   const instructions = fs.existsSync(instructionsPath(dir)) ? fs.readFileSync(instructionsPath(dir), "utf8") : "";
-  return { meta, instructions };
+  const files: Record<string, string> = {};
+  const support = path.join(dir, "files");
+  if (fs.existsSync(support)) {
+    const walk = (current: string): void => {
+      for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+        const absolute = path.join(current, entry.name);
+        if (entry.isSymbolicLink()) throw new CliError(`Unsafe stored skill symlink: ${absolute}`);
+        if (entry.isDirectory()) walk(absolute);
+        else files[path.relative(support, absolute).replaceAll("\\", "/")] = fs.readFileSync(absolute).toString("base64");
+      }
+    };
+    walk(support);
+  }
+  return { meta, instructions, files };
 }
 
 export function listSkillIds(scope: SkillScope, projectRoot: string, ns: NamespaceContext | undefined, env?: NodeJS.ProcessEnv): string[] {
@@ -63,6 +76,12 @@ export function writeSkill(scope: SkillScope, skill: CanonicalSkill, projectRoot
   fs.mkdirSync(dir, { recursive: true });
   atomicWrite(metaPath(dir), stringifyYaml(skill.meta));
   atomicWrite(instructionsPath(dir), skill.instructions.endsWith("\n") ? skill.instructions : `${skill.instructions}\n`);
+  for (const [relative, encoded] of Object.entries(skill.files ?? {})) {
+    if (relative.startsWith("/") || relative.split("/").some((part) => !part || part === "." || part === "..")) throw new CliError(`Unsafe skill file: ${relative}`);
+    const target = path.join(dir, "files", relative);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, Buffer.from(encoded, "base64"));
+  }
 }
 
 export function removeSkillFiles(scope: SkillScope, id: string, projectRoot: string, ns: NamespaceContext | undefined, env?: NodeJS.ProcessEnv): void {
@@ -86,5 +105,6 @@ export function skillsAreIdentical(a: CanonicalSkill, b: CanonicalSkill): boolea
     && a.meta.description === b.meta.description
     && a.meta.status === b.meta.status
     && (a.meta.request ?? "") === (b.meta.request ?? "")
-    && a.meta.invocation.explicit_only === b.meta.invocation.explicit_only;
+    && a.meta.invocation.explicit_only === b.meta.invocation.explicit_only
+    && JSON.stringify(a.files ?? {}) === JSON.stringify(b.files ?? {});
 }

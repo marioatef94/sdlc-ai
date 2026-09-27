@@ -4,7 +4,8 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { cleanup, makeDeps, makeRepo } from "../helpers.js";
 import { runConfigCommand } from "../../src/commands/config-command.js";
-import { runSkillAddCommand, runSkillListCommand, runSkillRemoveCommand } from "../../src/skills/skill-commands.js";
+import { runSkillAddCommand, runSkillListCommand, runSkillRemoveCommand, runSkillMapSetCommand, runSkillMapRemoveCommand } from "../../src/skills/skill-commands.js";
+import { matchMappings, readMappings } from "../../src/skills/mapping.js";
 import { resolvePoimenHome } from "../../src/framework/global-home.js";
 import { readSkill } from "../../src/skills/store.js";
 
@@ -291,5 +292,66 @@ describe("global skill reconciliation on later agent configuration", () => {
       Object.assign(process.env, originalEnv);
     }
     expect(fs.existsSync(path.join(r, ".agents/skills/reconcile-skill/SKILL.md"))).toBe(true);
+  });
+});
+
+describe("project skill routing and complete imports", () => {
+  it("keeps a global skill on demand, then maps it independently in two projects", async () => {
+    const one = repo(); const two = repo();
+    await configureClaude(one); await configureClaude(two);
+    const source = writeSkillFixture(fs.mkdtempSync(path.join(os.tmpdir(), "poimen-skill-src-")));
+    dirs.push(source);
+    const { env } = isolatedHome();
+    await runSkillAddCommand(one, { scope: "global", path: source, name: "Shared Skill", dryRun: false, yes: true }, makeDeps().deps, noPrompts, env);
+    expect(readMappings(one)).toEqual([]);
+    await runSkillMapSetCommand(one, "shared-skill", { scope: "global", phase: ["plan"], pathPrefix: [], topic: ["browser"], dryRun: false, yes: true }, makeDeps().deps, env);
+    await runSkillMapSetCommand(two, "shared-skill", { scope: "global", phase: ["testing"], pathPrefix: ["tests"], topic: [], dryRun: false, yes: true }, makeDeps().deps, env);
+    expect(matchMappings(one, "plan", ["browser"], [], env)).toHaveLength(1);
+    expect(matchMappings(one, "testing", [], ["tests/ui.test.ts"], env)).toHaveLength(0);
+    expect(matchMappings(two, "testing", [], ["tests/ui.test.ts"], env)).toHaveLength(1);
+    expect(matchMappings(two, "testing", [], ["tests-other/ui.test.ts"], env)).toHaveLength(0);
+    await runSkillMapSetCommand(one, "shared-skill", { scope: "global", phase: ["analysis"], pathPrefix: ["src"], topic: [], dryRun: false, yes: true }, makeDeps().deps, env);
+    expect(matchMappings(one, "plan", ["browser"], [], env)).toHaveLength(0);
+    expect(matchMappings(one, "analysis", [], ["src/main.ts"], env)).toHaveLength(1);
+    await runSkillMapRemoveCommand(one, "shared-skill", "global", false, true, makeDeps().deps);
+    expect(readSkill("global", "shared-skill", one, undefined, env)).toBeDefined();
+    expect(readMappings(one)).toEqual([]);
+    expect(readMappings(two)).toHaveLength(1);
+  });
+
+  it("refuses Require because invocation cannot be verified", async () => {
+    const r = repo();
+    const source = writeSkillFixture(fs.mkdtempSync(path.join(os.tmpdir(), "poimen-skill-src-")));
+    dirs.push(source);
+    const { env } = isolatedHome();
+    await expect(runSkillAddCommand(r, { scope: "global", path: source, name: "Cannot Require", policy: "require", dryRun: false, yes: true }, makeDeps().deps, noPrompts, env)).rejects.toThrow(/Require is unavailable/);
+    expect(readSkill("global", "cannot-require", r, undefined, env)).toBeUndefined();
+  });
+
+  it("preserves supporting files and rejects missing references, traversal, symlinks, and collisions", async () => {
+    const r = repo(); await configureClaude(r);
+    const source = writeSkillFixture(fs.mkdtempSync(path.join(os.tmpdir(), "poimen-skill-src-")), "Read [reference](references/guide.md).\n");
+    dirs.push(source);
+    fs.mkdirSync(path.join(source, "references"));
+    fs.writeFileSync(path.join(source, "references", "guide.md"), "Guide text\n");
+    const { env } = isolatedHome();
+    await runSkillAddCommand(r, { scope: "project", path: source, name: "Full Skill", policy: "suggest", phase: ["implementation"], pathPrefix: ["src"], dryRun: false, yes: true }, makeDeps().deps, noPrompts, env);
+    expect(fs.readFileSync(path.join(r, ".poimen-project/skills/full-skill/files/references/guide.md"), "utf8")).toBe("Guide text\n");
+    expect(fs.readFileSync(path.join(r, ".claude/skills/full-skill/references/guide.md"), "utf8")).toBe("Guide text\n");
+    expect(matchMappings(r, "implementation", [], ["src/main.ts"], env)[0]?.reason).toContain("src");
+    expect(matchMappings(r, "testing", [], ["src/main.ts"], env)).toHaveLength(0);
+    fs.writeFileSync(path.join(source, "SKILL.md"), "Read [missing](references/nope.md).\n");
+    await expect(runSkillAddCommand(r, { scope: "project", path: source, name: "Missing Skill", dryRun: true, yes: false }, makeDeps().deps, noPrompts, env)).rejects.toThrow(/Missing skill reference/);
+    fs.writeFileSync(path.join(source, "SKILL.md"), "Read [escape](../outside.md).\n");
+    await expect(runSkillAddCommand(r, { scope: "project", path: source, name: "Escape Skill", dryRun: true, yes: false }, makeDeps().deps, noPrompts, env)).rejects.toThrow(/Unsafe skill reference/);
+    fs.writeFileSync(path.join(source, "SKILL.md"), "Skill body\n");
+    try {
+      fs.symlinkSync(path.join(source, "references", "guide.md"), path.join(source, "linked.md"));
+      await expect(runSkillAddCommand(r, { scope: "project", path: source, name: "Linked Skill", dryRun: true, yes: false }, makeDeps().deps, noPrompts, env)).rejects.toThrow(/symlink/);
+      fs.unlinkSync(path.join(source, "linked.md"));
+    } catch (error: any) { if (error?.code !== "EPERM") throw error; }
+    fs.mkdirSync(path.join(r, ".claude/skills/collision-skill/references"), { recursive: true });
+    fs.writeFileSync(path.join(r, ".claude/skills/collision-skill/references/guide.md"), "different");
+    await expect(runSkillAddCommand(r, { scope: "project", path: source, name: "Collision Skill", dryRun: false, yes: true }, makeDeps().deps, noPrompts, env)).rejects.toThrow(/materialized/);
   });
 });

@@ -1,4 +1,5 @@
 import * as path from "node:path";
+import * as fs from "node:fs";
 import { CliError, type Deps } from "../types/index.js";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
 import {
@@ -6,6 +7,7 @@ import {
   readSkill,
   removeSkillFiles,
   skillsAreIdentical,
+  skillsRootForScope,
   validateSkillId,
   writeSkill,
 } from "./store.js";
@@ -18,6 +20,7 @@ import {
 } from "./materialize.js";
 import { CanonicalSkill, SkillScope, isSkillScope } from "./types.js";
 import { NamespaceContext } from "../framework/namespace.js";
+import { mappingFile, readMappings, writeMappings, validateMapping } from "./mapping.js";
 
 export interface SkillAddOptions {
   scope?: string;
@@ -26,6 +29,10 @@ export interface SkillAddOptions {
   request?: string;
   dryRun: boolean;
   yes: boolean;
+  policy?: string;
+  phase?: string[];
+  pathPrefix?: string[];
+  topic?: string[];
 }
 
 export interface SkillAddPrompts {
@@ -34,6 +41,9 @@ export interface SkillAddPrompts {
   /** Global listed first, Project second — no default is silently chosen. */
   scope(): Promise<SkillScope>;
   notes(): Promise<string>;
+  policy?(): Promise<"on-demand" | "suggest">;
+  phases?(): Promise<string[]>;
+  conditions?(): Promise<{ pathPrefix: string[]; topic: string[] }>;
 }
 
 function resolveNamespace(root: string): NamespaceContext | undefined {
@@ -87,6 +97,11 @@ export async function runSkillAddCommand(
   const name = opts.name ?? await prompts.name(imported.name);
   if (!name.trim()) throw new CliError("Skill name is required.");
   const request = opts.request !== undefined ? opts.request : (deps.isInteractive() ? await prompts.notes() : "");
+  const policy = opts.policy ?? (deps.isInteractive() && prompts.policy ? await prompts.policy() : "on-demand");
+  if (policy === "on-demand" && (opts.phase?.length || opts.pathPrefix?.length || opts.topic?.length)) throw new CliError("Mapping conditions require --policy suggest.");
+  if (policy !== "on-demand" && policy !== "suggest") throw new CliError("Require is unavailable: native invocation cannot be verified. Use on-demand or suggest.");
+  const phases = policy === "suggest" ? (opts.phase?.length ? opts.phase : await prompts.phases?.() ?? []) : [];
+  const conditions = policy === "suggest" ? (opts.pathPrefix?.length || opts.topic?.length ? { pathPrefix: opts.pathPrefix ?? [], topic: opts.topic ?? [] } : await prompts.conditions?.() ?? { pathPrefix: [], topic: [] }) : { pathPrefix: [], topic: [] };
 
   const ns = scope === "project" ? resolveNamespace(root) : undefined;
   if (scope === "project" && !ns) {
@@ -109,8 +124,11 @@ export async function runSkillAddCommand(
       source: { imported_from: imported.importedFrom, imported_at: new Date().toISOString() },
     },
     instructions,
+    files: imported.files,
   };
 
+  const canonicalDir = path.join(skillsRootForScope(scope, root, ns, env), id);
+  if (fs.existsSync(canonicalDir) && fs.lstatSync(canonicalDir).isSymbolicLink()) throw new CliError(`Canonical skill path is a symlink: ${canonicalDir}`);
   const existing = readSkill(scope, id, root, ns, env);
   if (existing) {
     if (skillsAreIdentical(existing, candidate)) {
@@ -122,14 +140,28 @@ export async function runSkillAddCommand(
       "Remove it first (poimen skill remove) or choose a different name before re-adding.",
     );
   }
+  if (fs.existsSync(canonicalDir) || fs.existsSync(path.dirname(canonicalDir)) && fs.readdirSync(path.dirname(canonicalDir)).includes(id)) {
+    throw new CliError(`Canonical skill path ${canonicalDir} already exists without a valid Poimen skill; refusing to overwrite it.`);
+  }
 
   const adapterIds = configuredAdapterIds(root, ns ?? resolveNamespace(root) ?? ({ projectDir: "" } as NamespaceContext));
   const effectiveNs = ns ?? resolveNamespace(root);
   const plan = effectiveNs ? planSkillMaterialization(root, effectiveNs, candidate, adapterIds) : [];
+  const mapping = policy === "suggest" ? validateMapping({ skill_id: id, scope, policy, phases, path_prefixes: conditions.pathPrefix, topics: conditions.topic }) : undefined;
+  if (mapping && !effectiveNs) throw new CliError("A project must be configured before a skill can be mapped.");
+  const mappings = mapping ? readMappings(root) : [];
+  if (mapping && mappings.some((item) => item.skill_id === id && item.scope === scope)) throw new CliError("A mapping for this skill already exists; use poimen skill map set.");
   const conflicts = plan.filter((entry) => entry.action === "CONFLICT");
 
   deps.out(`Skill: ${candidate.meta.name} (${id}), scope: ${scope}`);
   deps.out(`Canonical storage: ${scope === "global" ? "global Poimen home" : `${effectiveNs?.projectDir}/skills/${id}`}`);
+  deps.out(`  CREATE skill.yaml`);
+  deps.out(`  CREATE instructions.md\n${candidate.instructions}`);
+  for (const [file, encoded] of Object.entries(candidate.files ?? {})) deps.out(`  CREATE files/${file}\n${Buffer.from(encoded, "base64").toString("utf8")}`);
+  deps.out(`Project use: ${mapping ? `suggest in ${mapping.phases.join(", ")} when ${[...mapping.path_prefixes.map((p) => `path ${p}`), ...mapping.topics.map((t) => `topic ${t}`)].join(" or ")}` : "available on demand; no mapping"}`);
+  if (mapping) deps.out(`  UPDATE ${effectiveNs?.projectDir}/skill-mappings.yaml`);
+  deps.out(`Native adapters: ${adapterIds.length ? adapterIds.join(", ") : "none configured"}`);
+  deps.out("Limitation: native skill availability is materialized; actual agent invocation is not verified.");
   for (const entry of plan) {
     if (entry.action === "CREATE" || entry.action === "UPDATE") deps.out(`  ${entry.action} ${entry.path} (${entry.owner})`);
   }
@@ -149,6 +181,7 @@ export async function runSkillAddCommand(
 
   writeSkill(scope, candidate, root, ns, env);
   if (effectiveNs && plan.length) applySkillMaterialization(root, plan);
+  if (mapping) writeMappings(root, [...mappings, mapping]);
   deps.out(`Added skill "${id}" (${scope}).`);
   return 0;
 }
@@ -166,14 +199,14 @@ export function runSkillListCommand(cwd: string, deps: Pick<Deps, "out">, env: N
     deps.out("GLOBAL (cross-project):");
     for (const id of globalIds) {
       const skill = readSkill("global", id, root, undefined, env)!;
-      deps.out(`  ${id}  ${skill.meta.name}  [${skill.meta.status}]`);
+      deps.out(`  ${id}  ${skill.meta.name}  [${skill.meta.status}]  ${ns ? readMappings(root).find((m) => m.scope === "global" && m.skill_id === id)?.policy ?? "on-demand" : "on-demand"}`);
     }
   }
   if (projectIds.length) {
     deps.out("PROJECT (this repository):");
     for (const id of projectIds) {
       const skill = readSkill("project", id, root, ns, env)!;
-      deps.out(`  ${id}  ${skill.meta.name}  [${skill.meta.status}]`);
+      deps.out(`  ${id}  ${skill.meta.name}  [${skill.meta.status}]  ${readMappings(root).find((m) => m.scope === "project" && m.skill_id === id)?.policy ?? "on-demand"}`);
     }
   }
   return 0;
@@ -212,11 +245,15 @@ export async function runSkillRemoveCommand(
   }
 
   const adapterIds = configuredAdapterIds(root, ns ?? ({ projectDir: "" } as NamespaceContext));
-  const removalPlan = planSkillRemovalMaterialization(root, id, adapterIds);
+  const skill = readSkill(scope, id, root, scope === "project" ? ns : undefined, env)!;
+  const removalPlan = planSkillRemovalMaterialization(root, id, adapterIds, skill);
+  const currentMappings = ns ? readMappings(root) : [];
+  const mapped = currentMappings.some((m) => m.skill_id === id && m.scope === scope);
   const toDelete = removalPlan.filter((entry) => entry.action === "DELETE");
 
   deps.out(`Skill: ${id}, scope: ${scope}`);
   deps.out(`Canonical: ${scope === "global" ? "global Poimen home" : `${ns?.projectDir}/skills/${id}`} (will be deleted)`);
+  if (mapped) deps.out(`  REMOVE ${ns?.projectDir}/skill-mappings.yaml entry for ${id}`);
   for (const entry of toDelete) deps.out(`  DELETE ${entry.path} (${entry.owner})`);
   for (const entry of removalPlan.filter((entry) => entry.action === "PRESERVE")) {
     deps.out(`  PRESERVE ${entry.path} (${entry.owner}): not Poimen-managed`);
@@ -233,6 +270,44 @@ export async function runSkillRemoveCommand(
 
   if (toDelete.length) applySkillMaterialization(root, toDelete);
   removeSkillFiles(scope, id, root, scope === "project" ? ns : undefined, env);
+  if (mapped) writeMappings(root, currentMappings.filter((m) => !(m.skill_id === id && m.scope === scope)));
   deps.out(`Removed skill "${id}" (${scope}).`);
+  return 0;
+}
+
+export interface SkillMapOptions { scope: SkillScope; phase: string[]; pathPrefix: string[]; topic: string[]; dryRun: boolean; yes: boolean }
+
+export async function runSkillMapSetCommand(cwd: string, id: string, opts: SkillMapOptions, deps: Pick<Deps, "out" | "confirm">, env: NodeJS.ProcessEnv = process.env): Promise<number> {
+  const root = path.resolve(cwd);
+  if (!isSkillScope(opts.scope)) throw new CliError("Mapping --scope must be global or project.");
+  const ns = resolveNamespace(root);
+  if (!ns) throw new CliError("Skill mapping requires a configured project.");
+  if (!readSkill(opts.scope, id, root, opts.scope === "project" ? ns : undefined, env)) throw new CliError(`Skill ${id} (${opts.scope}) is not installed.`);
+  const mapping = validateMapping({ skill_id: id, scope: opts.scope, policy: "suggest", phases: opts.phase, path_prefixes: opts.pathPrefix, topics: opts.topic });
+  const previous = readMappings(root);
+  deps.out(`Mapping ${id} (${opts.scope}): suggest in ${mapping.phases.join(", ")}; paths=${mapping.path_prefixes.join(",")}; topics=${mapping.topics.join(",")}`);
+  deps.out(`UPDATE ${path.relative(root, mappingFile(root))}; canonical skill remains installed.`);
+  if (opts.dryRun) { deps.out("Dry run: no files were changed."); return 0; }
+  if (!opts.yes && !await deps.confirm(`Set mapping for ${id}?`)) return 1;
+  writeMappings(root, [...previous.filter((item) => item.skill_id !== id || item.scope !== opts.scope), mapping]);
+  return 0;
+}
+
+export async function runSkillMapRemoveCommand(cwd: string, id: string, scope: SkillScope, dryRun: boolean, yes: boolean, deps: Pick<Deps, "out" | "confirm">): Promise<number> {
+  const root = path.resolve(cwd);
+  if (!isSkillScope(scope)) throw new CliError("Mapping --scope must be global or project.");
+  const previous = readMappings(root);
+  if (!previous.some((m) => m.skill_id === id && m.scope === scope)) throw new CliError(`No mapping for ${id} (${scope}).`);
+  deps.out(`REMOVE mapping ${id} (${scope}); canonical skill remains installed.`);
+  if (dryRun) { deps.out("Dry run: no files were changed."); return 0; }
+  if (!yes && !await deps.confirm(`Remove mapping for ${id}?`)) return 1;
+  writeMappings(root, previous.filter((m) => m.skill_id !== id || m.scope !== scope));
+  return 0;
+}
+
+export function runSkillMapListCommand(cwd: string, deps: Pick<Deps, "out">): number {
+  const mappings = readMappings(path.resolve(cwd));
+  if (!mappings.length) deps.out("No project skill mappings.");
+  for (const m of mappings) deps.out(`${m.skill_id} (${m.scope}): ${m.policy}; phases=${m.phases.join(",")}; paths=${m.path_prefixes.join(",")}; topics=${m.topics.join(",")}`);
   return 0;
 }
