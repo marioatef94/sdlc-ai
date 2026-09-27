@@ -2776,3 +2776,37 @@ that an agent invoked a particular custom skill or verified its result.
 **Trade-offs:** Deterministic conditions are auditable and portable, but depend on
 the phase context inputs supplied by the caller. Native invocation remains under
 the agent's control. This proposal does not change Manual or Auto Mode authority.
+
+## D-076 — Human-selected custom delivery lifecycle
+
+```yaml
+id: D-076
+category: delivery-lifecycle
+type: behavioral
+status: accepted
+date: 2026-09-27
+implementation_status: implemented locally; native-agent runtime unverified
+```
+
+**Decision:** Requirements accepts `--phase full|custom`; full is the default and
+manual remains the mode default. Custom is selected interactively and previewed before
+task creation. A provider-neutral validator requires Requirements first and lifecycle
+order. Tasks requires Plan. Implementation requires Plan and independent readiness
+validation, plus independent AI and final human review. Testing requires Implementation.
+Selection confirmation decides workflow shape only. Blocking questions, material scope
+changes, failed checks, and final code review retain their human decisions.
+
+**Authority:** D-001's human-invoked phase rule remains for manual selection. The
+explicitly authorized Auto Mode exception follows only selected phases and the existing
+mandatory pause policy. Native adapters own interaction; provider-neutral TypeScript,
+manifest schema, and semantic validation own selection rules and persisted state. Agent
+contracts still depend on agents following them; validation cannot intercept every
+native prompt or tool call.
+
+**Migration and trade-offs:** Old manifests without `workflow_selection` read as full
+without rewriting history. New manifests record selection status and append-only human
+amendments. Omitted phases have no artifact and are never reported completed. Skipping
+Analysis or Testing reduces lifecycle artifacts but does not waive implementation
+inspection, relevant checks, or independent review of actual evidence. Requiring Plan
+for implementation limits some short custom paths but preserves scope, approval, and
+readiness gates. Requirements-only work may close without claiming a code change.

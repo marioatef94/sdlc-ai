@@ -221,6 +221,7 @@ describe("task lifecycle execution state", () => {
   const validAuto = () => {
     const value = manifest();
     value.lifecycle.execution_mode = "auto";
+    value.lifecycle.workflow_selection.mode = "auto";
     value.lifecycle.auto_run = {
       status: "running", authorized_by: "human:mario",
       authorized_at: "2026-08-01T10:00:00+02:00", source_reference: "conversation:7177",

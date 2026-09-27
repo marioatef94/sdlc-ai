@@ -10,13 +10,14 @@ describe("lifecycle execution arguments", () => {
   it("accepts auto with request or bounded file as the single source", () => {
     expect(parseRequirementsInvocation(["--mode", "auto", "fix"]).mode).toBe("auto");
     expect(parseRequirementsInvocation(["--mode", "auto", "--file", "docs/request.md"]))
-      .toEqual({ mode: "auto", source: { kind: "file", value: "docs/request.md" }, repos: [] });
+      .toEqual({ mode: "auto", phase: "full", source: { kind: "file", value: "docs/request.md" }, repos: [] });
   });
 
   it("accepts unique repeatable changing-repo selections", () => {
     expect(parseRequirementsInvocation(["--repo", "api-service", "--repo", "web-app", "EXAMPLE-123"]))
       .toEqual({
         mode: "manual",
+        phase: "full",
         source: { kind: "request", value: "EXAMPLE-123" },
         repos: ["api-service", "web-app"],
       });
@@ -30,6 +31,9 @@ describe("lifecycle execution arguments", () => {
     [["--repo"], /requires a repo ID/],
     [["--repo", "api", "--repo", "api", "fix"], /only once/],
     [[], /Usage: <native-requirements> \[--mode <manual\|auto>\].*manual \(default\).*auto \(explicit opt-in\)/],
+    [["--phase"], /requires full or custom/],
+    [["--phase", "maybe", "fix"], /Unknown lifecycle phase selection/],
+    [["--phase", "custom", "--phase", "full", "fix"], /only once/],
   ] as const)("rejects invalid arguments %#", (args, message) => {
     expect(() => parseRequirementsInvocation(args)).toThrow(message);
   });

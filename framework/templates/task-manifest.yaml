@@ -73,6 +73,21 @@ lifecycle:
   current_phase: ""                 # requirements | analysis | clarification | plan |
                                     # tasks | implementation | testing | review | human-review | done
   execution_mode: manual            # manual | auto
+  workflow_selection:               # confirmed at Requirements; optional on older manifests
+    kind: full                       # full | custom
+    mode: manual                     # must equal execution_mode
+    selected: [requirements, analysis, clarification, plan, tasks, implementation, testing, ai_review, human_review]
+    status:                          # pending | in-progress | completed | skipped | blocked
+      requirements: pending
+      analysis: pending
+      clarification: pending
+      plan: pending
+      tasks: pending
+      implementation: pending
+      testing: pending
+      ai_review: pending
+      human_review: pending
+    amendments: []                   # append-only human decisions; never erase completed work
   auto_run:
     status: not-requested            # not-requested | running | paused | completed | cancelled
     authorized_by: null              # initiating human; never an AI identity

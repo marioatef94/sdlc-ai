@@ -151,7 +151,7 @@ describe("poimen config", () => {
     expect(workspaceKnowledgeSkill).toContain("begin requirements");
     expect(workspaceKnowledgeSkill).not.toContain("## MCP readiness");
     const requirementsSkill = fs.readFileSync(path.join(r, ".claude/skills/poimen-requirements/SKILL.md"), "utf8");
-    expect(requirementsSkill).toContain('argument-hint: \'[--mode <manual|auto>] [--repo <repo-id> ...] ["<request>" | --file <path>]\'');
+    expect(requirementsSkill).toContain('argument-hint: \'[--mode <manual|auto>] [--phase <full|custom>] [--repo <repo-id> ...] ["<request>" | --file <path>]\'');
     expect(requirementsSkill).toContain("manual` — default when `--mode` is omitted");
     expect(requirementsSkill).toContain("auto` — explicit task-local opt-in");
     expect(requirementsSkill).toContain("render the complete agent-facing progress checklist");

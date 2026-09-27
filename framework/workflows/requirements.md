@@ -11,8 +11,8 @@ load: skill
 
 # Workflow contract: requirements (phase 1)
 
-Native invocation: Claude Code `/{{commands.skill_prefix}}-requirements [--mode manual|auto] [--repo <repo-id> ...] [request | --file <path>]`;
-Codex `${{commands.skill_prefix}}-requirements [--mode manual|auto] [--repo <repo-id> ...] [request | --file <path>]`.
+Native invocation: Claude Code `/{{commands.skill_prefix}}-requirements [--mode manual|auto] [--phase full|custom] [--repo <repo-id> ...] [request | --file <path>]`;
+Codex `${{commands.skill_prefix}}-requirements [--mode manual|auto] [--phase full|custom] [--repo <repo-id> ...] [request | --file <path>]`.
 Lifecycle authorities: `{{paths.runtime}}/governance/lifecycle.md` and
 `{{paths.runtime}}/governance/automatic-execution.md`.
 
@@ -32,8 +32,8 @@ authorized transitions.
 ## Usage
 
 ```text
-/<namespace>-requirements [--mode <manual|auto>] [--repo <repo-id> ...] "<request>"
-/<namespace>-requirements [--mode <manual|auto>] [--repo <repo-id> ...] --file <path>
+/<namespace>-requirements [--mode <manual|auto>] [--phase <full|custom>] [--repo <repo-id> ...] "<request>"
+/<namespace>-requirements [--mode <manual|auto>] [--phase <full|custom>] [--repo <repo-id> ...] --file <path>
 ```
 
 Mode options:
@@ -51,6 +51,28 @@ standalone repo the active repo is implicit. In a workspace, infer the complete 
 set only from explicit arguments, trusted source metadata, document content, and indexed
 repo-routing knowledge. If confidence is insufficient, pause once for a consolidated repo
 selection; never guess or defer branch discovery to Analysis.
+
+### Custom lifecycle selector
+
+Omitted `--phase` means `full`. `--phase custom` is valid with either mode. Reject
+`--phases`, duplicate `--phase`, unknown values, and any attempt to pass phase IDs as
+command arguments. Before Requirements preflight, task creation, or branch mutation,
+show the ordered lifecycle list from `src/lifecycle/selection.ts`. Use the agent's
+native multi-select when available; otherwise show a numbered interactive menu with
+keyboard-operable selection. The terminal fallback is `poimen lifecycle select
+--mode <manual|auto> --phase custom`. If the session has no interactive input,
+explain that custom selection needs an interactive session and stop unchanged.
+
+Validate the choice with `validateSelection`. Preview selected and omitted phases,
+required approvals and checks with `previewSelection`; offer **Confirm**, **Edit**,
+and **Cancel**. A cancel leaves no new task or branch. Do not treat selection
+confirmation as requirements, scope, plan, or code approval. Persist the confirmed
+`workflow_selection` and matching `execution_mode` in the initial manifest before
+any phase transition. `workflow_selection.status` records selected pending phases,
+omitted skipped phases, the active phase, completion, and blockers. Keep the existing
+`phases` and approval fields for legacy reporting and gates. Initialize omitted phase
+results as `skipped` via `phaseResultsForSelection`, including readiness validation when
+Plan is omitted; never mark an omitted phase passed or create its artifact.
 
 ## Preconditions
 

@@ -5,6 +5,7 @@ export type AutoRunStatus = "not-requested" | "running" | "paused" | "completed"
 
 export interface RequirementsInvocation {
   mode: LifecycleExecutionMode;
+  phase: "full" | "custom";
   source: { kind: "request"; value: string } | { kind: "file"; value: string };
   repos: string[];
 }
@@ -13,6 +14,8 @@ export interface RequirementsInvocation {
 export function parseRequirementsInvocation(args: readonly string[]): RequirementsInvocation {
   let mode: LifecycleExecutionMode = "manual";
   let sawMode = false;
+  let phase: "full" | "custom" = "full";
+  let sawPhase = false;
   let file: string | undefined;
   const repos: string[] = [];
   const request: string[] = [];
@@ -26,6 +29,13 @@ export function parseRequirementsInvocation(args: readonly string[]): Requiremen
       if (selected === undefined || selected.startsWith("--")) throw new CliError("--mode requires manual or auto.");
       if (selected !== "manual" && selected !== "auto") throw new CliError(`Unknown lifecycle mode: ${selected}. Use manual or auto.`);
       mode = selected;
+    } else if (value === "--phase") {
+      if (sawPhase) throw new CliError("--phase may be supplied only once.");
+      sawPhase = true;
+      const selected = args[++index];
+      if (selected === undefined || selected.startsWith("--")) throw new CliError("--phase requires full or custom.");
+      if (selected !== "full" && selected !== "custom") throw new CliError(`Unknown lifecycle phase selection: ${selected}. Use full or custom.`);
+      phase = selected;
     } else if (value === "--file") {
       if (file !== undefined) throw new CliError("--file may be supplied only once.");
       const selected = args[++index];
@@ -45,12 +55,12 @@ export function parseRequirementsInvocation(args: readonly string[]): Requiremen
 
   if ((file === undefined) === (request.length === 0)) {
     throw new CliError(
-      "Provide exactly one requirements source. Usage: <native-requirements> [--mode <manual|auto>] (\"<request>\" | --file <path>). Mode: manual (default) | auto (explicit opt-in).",
+      "Provide exactly one requirements source. Usage: <native-requirements> [--mode <manual|auto>] [--phase <full|custom>] (\"<request>\" | --file <path>). Mode: manual (default) | auto (explicit opt-in). Phase: full (default) | custom (interactive).",
     );
   }
   return file === undefined
-    ? { mode, source: { kind: "request", value: request.join(" ") }, repos }
-    : { mode, source: { kind: "file", value: file }, repos };
+    ? { mode, phase, source: { kind: "request", value: request.join(" ") }, repos }
+    : { mode, phase, source: { kind: "file", value: file }, repos };
 }
 
 export interface LifecycleState {

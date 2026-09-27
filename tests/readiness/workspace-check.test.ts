@@ -22,6 +22,7 @@ async function configured(mode: "standalone" | "workspace" = "standalone") {
 function task(root: string, id = "TASK-1", mode: "manual" | "auto" = "manual") {
   const manifest: any = parseYaml(fs.readFileSync(path.join(process.cwd(), "framework", "templates", "task-manifest.yaml"), "utf8"));
   manifest.task = { id, title: id }; manifest.lifecycle.current_phase = "analysis"; manifest.lifecycle.execution_mode = mode;
+  delete manifest.lifecycle.workflow_selection; // Exercise legacy full-workflow compatibility.
   if (mode === "auto") manifest.lifecycle.auto_run = { status: "paused", authorized_by: "Human", authorized_at: "2026-09-20T00:00:00Z", source_reference: "request", paused_at_phase: "analysis", pause_reason: "required input", resumed_by: null, resumed_at: null };
   const dir = path.join(root, ".poimen-local", "tasks", id); fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, "manifest.yaml"), stringifyYaml(manifest));
