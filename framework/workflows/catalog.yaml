@@ -68,7 +68,7 @@ workflows:
     kind: delivery
     phase: 1
     contract: .poimen/workflows/requirements.md
-    neutral_command: "<native-requirements> [[--mode manual|auto] [request | --file <path>] | --resume | --cancel]"
+    neutral_command: "<native-requirements> [[--mode manual|auto] [--phase full|custom] [request | --file <path>] | --resume | --cancel]"
     claude_invocation: "/{{commands.skill_prefix}}-requirements"
     codex_invocation: "${{commands.skill_prefix}}-requirements"
 

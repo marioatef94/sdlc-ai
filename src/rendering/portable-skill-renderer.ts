@@ -35,8 +35,8 @@ export function renderPortableSkill(ctx: FrameworkContext, ns: NamespaceContext,
   const authoritativeContractPath = runtimePath(ns, sourceContract.replace(/^\.poimen\//, ""));
   const invocation = workflowId === "requirements"
     ? [
-        `Codex: $${skillName} [--mode <manual|auto>] [--repo <repo-id> ...] ["<request>" | --file <path>]`,
-        `Slash-command agents: /${skillName} [--mode <manual|auto>] [--repo <repo-id> ...] ["<request>" | --file <path>]`,
+        `Codex: $${skillName} [--mode <manual|auto>] [--phase <full|custom>] [--repo <repo-id> ...] ["<request>" | --file <path>]`,
+        `Slash-command agents: /${skillName} [--mode <manual|auto>] [--phase <full|custom>] [--repo <repo-id> ...] ["<request>" | --file <path>]`,
       ]
     : ["add-guardrail", "add-role", "add-profile"].includes(workflowId)
       ? [

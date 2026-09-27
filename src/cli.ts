@@ -43,6 +43,8 @@ import { runContextResolveCommand } from "./commands/context-command.js";
 import { runPhaseChangeEndCommand, runPhaseChangeStartCommand } from "./commands/phase-change-command.js";
 import { runApproveCommand } from "./commands/approve-command.js";
 import { runSkillAddCommand, runSkillListCommand, runSkillRemoveCommand, runSkillMapSetCommand, runSkillMapRemoveCommand, runSkillMapListCommand } from "./skills/skill-commands.js";
+import { runInteractiveSelection, terminalSelectionPrompts } from "./lifecycle/interactive-selection.js";
+import { createWorkflowSelection } from "./lifecycle/selection.js";
 import { interactiveSkillAddPrompts } from "./skills/prompts.js";
 
 // A closed pipe (e.g. `poimen config --dry-run | head`) is a normal way to
@@ -88,6 +90,7 @@ Command model:
   poimen status            Readiness and recommended next action
   poimen workspace readiness  Operational task/workspace preflight
   poimen task dashboard    Full read-only task view
+  poimen lifecycle select  Interactive custom phase selector (returns confirmed JSON)
   poimen config            Complete read-only configuration dashboard
   poimen config validate   Deterministic persisted-state validation
   poimen <resource> ...    Focused repo, agent, integration, model, profile, skill, or knowledge management
@@ -114,6 +117,24 @@ program.command("status")
   .description("Show readiness, blockers, optional items, current task, and the next action without writing")
   .addHelpText("after", "\nA successful inspection exits 0 even when the rendered state contains blockers or is not ready.\nUse poimen config validate for deterministic persisted-configuration validation.\n")
   .action(() => { process.exitCode = runStatusCommand(process.cwd(), deps); });
+
+program.command("lifecycle")
+  .description("Provider-neutral lifecycle selection tools")
+  .command("select")
+  .description("Preview and confirm a full or interactive custom workflow; print the selection as JSON")
+  .option("--mode <mode>", "manual or auto")
+  .option("--phase <phase>", "full or custom")
+  .action(async (opts: { mode?: string; phase?: string }) => {
+    const mode = opts.mode ?? "manual";
+    const phase = opts.phase ?? "full";
+    if (mode !== "manual" && mode !== "auto") throw new CliError("--mode requires manual or auto.");
+    if (phase !== "full" && phase !== "custom") throw new CliError("--phase requires full or custom.");
+    const selection = phase === "custom"
+      ? await runInteractiveSelection(mode, deps.isInteractive(), terminalSelectionPrompts, deps.out)
+      : createWorkflowSelection("full", mode);
+    if (selection) deps.out(JSON.stringify(selection));
+    else deps.out("Cancelled. No task was started.");
+  });
 
 const workspaceView = program.command("workspace").description("Inspect operational workspace state without lifecycle transitions");
 workspaceView.command("readiness")

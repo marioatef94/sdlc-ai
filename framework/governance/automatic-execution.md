@@ -14,17 +14,18 @@ contracts reference this policy instead of reproducing its orchestration rules.
 ## Entry and argument contract
 
 Only an explicit human invocation of the requirements entry point can select automatic
-execution. The requirements arguments accept exactly one request source and at most one
-`--mode manual|auto`. Omitted mode means `manual`. Unknown values, a missing value, and
+execution. The requirements arguments accept exactly one request source, at most one
+`--mode manual|auto`, and at most one `--phase full|custom`. Omitted mode means `manual`;
+omitted phase means `full`. Unknown values, a missing value, and
 duplicate `--mode` options are invalid and must produce a concise native error before a
 task is created or changed. `--file <path>` retains its bounded-reader rules.
 
 Native examples (the configured namespace replaces `poimen`):
 
-- Claude Code: `/poimen-requirements --mode manual "<request>"`,
+- Claude Code: `/poimen-requirements --mode manual --phase custom "<request>"`,
   `/poimen-requirements --mode auto "<request>"`, or
   `/poimen-requirements --mode auto --file docs/request.md`.
-- Codex: `$poimen-requirements --mode manual "<request>"`,
+- Codex: `$poimen-requirements --mode manual --phase custom "<request>"`,
   `$poimen-requirements --mode auto "<request>"`, or
   `$poimen-requirements --mode auto --file docs/request.md`.
 
@@ -44,6 +45,23 @@ scope, plan, and final-review gates, and stop-after-phase behavior.
 for a small, sufficiently explicit plan) -> implementation -> testing -> independent AI
 review -> stop for human review`.
 
+For `--phase custom`, the chain is the confirmed ordered subset in
+`manifest.lifecycle.workflow_selection.selected`, validated by
+`src/lifecycle/selection.ts`. Requirements is always first. Tasks requires Plan;
+Implementation requires Plan and independent readiness validation. Testing requires
+Implementation. Any implementation selection requires independent AI review and final
+human review. A requirements-only task can finish without a code-review claim.
+`--phase full` uses the full chain and is also the compatibility interpretation for
+manifests without `workflow_selection`.
+
+The selector is interactive and previewed before task creation. Persist the confirmed
+selection and mode before starting Requirements. Selection confirmation authorizes the
+workflow shape only; it does not answer unknown requirements or approve scope changes,
+implementation, or final code. The shared parser, selection validator, manifest schema,
+and semantic validator reject malformed persisted state. Native agent prompts and phase
+orchestration still execute inside the agent; these validators cannot physically prevent
+an agent from ignoring a contract or bypassing validation.
+
 ### Continuous orchestration contract
 
 The requirements invocation owns the complete authorized Auto Mode run. After each
@@ -58,10 +76,35 @@ policy may be created by orchestration without returning control to the human. P
 only when the environment cannot satisfy that requirement safely or another mandatory
 pause condition applies. The first routine human hand-off is final human review.
 
-Auto runs Tasks by default. A skip must be persisted before Implementation with the
+Auto runs Tasks by default in a full workflow. A skip must be persisted before Implementation with the
 reason and `phases.tasks: skipped`; it is not an approval and does not waive plan
 readiness or the plan gate. Manual mode offers Tasks as the recommended next phase while
 still allowing a human to invoke Implementation directly.
+
+In custom mode, an omitted phase stays `skipped` and produces no phase artifact. If
+Analysis is omitted, Implementation still inspects affected behavior. If Clarification
+is omitted, unresolved blocking questions still pause and scope decisions are captured
+at Plan. If Testing is omitted, Implementation runs and records relevant checks, and
+independent review inspects actual verification evidence. These are minimum obligations,
+not execution or completion of an omitted lifecycle phase. Plan's independent readiness
+validation remains mandatory; an omitted Plan cannot lead to implementation.
+
+At each boundary, update `workflow_selection.status` to `completed`, `blocked`, or
+`in-progress` with the legacy `phases` result. Manual always stops and names the next
+selected phase and its native invocation (`nextSelectedInvocation` maps Clarification to
+`clarify`, Implementation to `implement`, independent review to `reviewer`, and final
+human review to `approve --task <task-id>`). Auto proceeds to the next selected phase unless
+the mandatory pause policy applies; it always stops before final human review. A resume
+loads the persisted selection, not the invocation's default. If risk or scope requires
+more phases, pause, show evidence and a proposed amendment, obtain the human's decision,
+append an audit record to `workflow_selection.amendments`, and preserve completed work.
+An amendment cannot erase a completed phase. Cancellation preserves the selection and
+artifacts.
+
+When the final selected phase is non-code work (for example Requirements alone), persist
+its completed result and `current_phase: done`. Record the requirements, scope, and plan
+decisions that applied; leave omitted code-review and human-review results `skipped`.
+This is terminal non-code work, never a claim that a code change passed review.
 
 Before crossing a phase boundary, orchestration atomically persists the phase result,
 manifest, next `current_phase`, and auto-run state. The next phase resolves its own role,

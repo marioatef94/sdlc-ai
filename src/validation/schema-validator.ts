@@ -1,5 +1,7 @@
 import { createRequire } from "node:module";
 import { FrameworkContext, ValidationFailure } from "../types/index.js";
+import { DELIVERY_PHASES, validateSelection } from "../lifecycle/selection.js";
+import { isAiIdentity } from "../lifecycle/task-closure.js";
 
 interface StandaloneError {
   instancePath?: string;
@@ -43,14 +45,34 @@ export class SchemaValidator {
       const problems = (validate.errors ?? []).map((e) => `${e.instancePath || "/"} ${e.message ?? "invalid"}`);
       throw new ValidationFailure(problems, context);
     }
-    const semanticProblems = schemaName === "task-manifest.schema.json" ? taskCapabilityContextProblems(doc as any) : [];
+    const semanticProblems = schemaName === "task-manifest.schema.json" ? [...taskCapabilityContextProblems(doc as any), ...taskSelectionProblems(doc as any)] : [];
     if (semanticProblems.length) throw new ValidationFailure(semanticProblems, context);
   }
 
   isValid(schemaName: string, doc: unknown): boolean {
     const validate = this.getValidator(schemaName);
-    return !!validate && !!validate(doc) && (schemaName !== "task-manifest.schema.json" || taskCapabilityContextProblems(doc as any).length === 0);
+    return !!validate && !!validate(doc) && (schemaName !== "task-manifest.schema.json" || [...taskCapabilityContextProblems(doc as any), ...taskSelectionProblems(doc as any)].length === 0);
   }
+}
+
+function taskSelectionProblems(manifest: any): string[] {
+  const selection = manifest?.lifecycle?.workflow_selection;
+  if (!selection) return []; // Legacy manifests keep the full workflow and their existing state.
+  const problems: string[] = [];
+  try { validateSelection(selection.selected); }
+  catch (error) { problems.push(`workflow_selection: ${(error as Error).message}`); }
+  if (selection.mode !== manifest.lifecycle.execution_mode) problems.push("workflow_selection.mode must match lifecycle.execution_mode");
+  if (selection.kind === "full" && selection.selected.join(",") !== DELIVERY_PHASES.join(",")) problems.push("full workflow must select every lifecycle phase");
+  for (const phase of DELIVERY_PHASES) {
+    const selected = selection.selected.includes(phase);
+    if (selected && selection.status[phase] === "skipped") problems.push(`selected phase ${phase} cannot be skipped`);
+    if (!selected && selection.status[phase] !== "skipped") problems.push(`omitted phase ${phase} must be skipped`);
+    if (!selected && manifest.phases?.[phase] !== "skipped") problems.push(`omitted phase ${phase} must have skipped phase result`);
+  }
+  for (const [index, amendment] of selection.amendments.entries()) {
+    if (isAiIdentity(amendment.decided_by)) problems.push(`workflow_selection.amendments[${index}] requires a human actor`);
+  }
+  return problems;
 }
 
 /** Dynamic key/equality invariants that JSON Schema cannot express without custom vocabulary. */

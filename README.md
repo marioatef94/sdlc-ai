@@ -163,6 +163,13 @@ $poimen-requirements --mode auto "<request>"
 
 Auto Mode remains policy-constrained and always stops for final human review.
 
+Add `--phase custom` to either Requirements invocation to choose phases interactively;
+omitting it uses the full lifecycle. Claude Code and Gemini CLI use
+`/poimen-requirements --mode manual --phase custom "ZOE-123"`; Codex uses
+`$poimen-requirements --mode auto --phase custom "ZOE-123"`. The ordered selection is
+previewed for confirmation, editing, or cancellation before the task starts. No
+`--phases` list is accepted. Custom selection requires an interactive session.
+
 ## Supported AI Coding Agents
 
 The current beta supports the following agent-native workflow surfaces:

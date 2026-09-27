@@ -156,6 +156,46 @@
           ]
         },
         "execution_mode": { "enum": ["manual", "auto"] },
+        "workflow_selection": {
+          "type": "object",
+          "description": "Optional for pre-selection manifests. The selection is confirmed before task creation; amendments require human decision records.",
+          "additionalProperties": false,
+          "required": ["kind", "mode", "selected", "status", "amendments"],
+          "properties": {
+            "kind": { "enum": ["full", "custom"] },
+            "mode": { "enum": ["manual", "auto"] },
+            "selected": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/deliveryPhase" } },
+            "status": {
+              "type": "object", "additionalProperties": false,
+              "required": ["requirements", "analysis", "clarification", "plan", "tasks", "implementation", "testing", "ai_review", "human_review"],
+              "properties": {
+                "requirements": { "$ref": "#/$defs/selectionStatus" },
+                "analysis": { "$ref": "#/$defs/selectionStatus" },
+                "clarification": { "$ref": "#/$defs/selectionStatus" },
+                "plan": { "$ref": "#/$defs/selectionStatus" },
+                "tasks": { "$ref": "#/$defs/selectionStatus" },
+                "implementation": { "$ref": "#/$defs/selectionStatus" },
+                "testing": { "$ref": "#/$defs/selectionStatus" },
+                "ai_review": { "$ref": "#/$defs/selectionStatus" },
+                "human_review": { "$ref": "#/$defs/selectionStatus" }
+              }
+            },
+            "amendments": { "type": "array", "items": {
+              "type": "object", "additionalProperties": false,
+              "required": ["previous", "selected", "reopened", "reason", "evidence", "decided_by", "decided_at", "source_reference"],
+              "properties": {
+                "previous": { "type": "array", "items": { "$ref": "#/$defs/deliveryPhase" } },
+                "selected": { "type": "array", "items": { "$ref": "#/$defs/deliveryPhase" } },
+                "reopened": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/deliveryPhase" } },
+                "reason": { "type": "string", "minLength": 1 },
+                "evidence": { "type": "string", "minLength": 1 },
+                "decided_by": { "type": "string", "minLength": 1 },
+                "decided_at": { "$ref": "#/$defs/iso8601Timestamp" },
+                "source_reference": { "type": "string", "minLength": 1 }
+              }
+            } }
+          }
+        },
         "auto_run": {
           "type": "object",
           "additionalProperties": false,
@@ -606,6 +646,8 @@
     }
   ],
   "$defs": {
+    "deliveryPhase": { "enum": ["requirements", "analysis", "clarification", "plan", "tasks", "implementation", "testing", "ai_review", "human_review"] },
+    "selectionStatus": { "enum": ["pending", "in-progress", "completed", "skipped", "blocked"] },
     "capabilityRequest": {
       "type": "object", "additionalProperties": false,
       "required": ["capability", "operations", "reason"],
@@ -676,7 +718,7 @@
       }
     },
     "phaseStatus": {
-      "enum": ["pending", "passed", "failed", "conditionally-passed", "waived-by-human"]
+      "enum": ["pending", "passed", "failed", "conditionally-passed", "waived-by-human", "skipped"]
     },
     "capabilityProfile": {
       "description": "Poimen capability profile; empty only in the unfilled template.",

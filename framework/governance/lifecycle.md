@@ -35,6 +35,18 @@ argument, eligibility, pause, resume, cancel, and safety contract is
 `{{paths.runtime}}/governance/automatic-execution.md`. `config` and `workspace-knowledge` are adoption
 workflows and never enter auto mode.
 
+`--phase full` is the default. `--phase custom` asks the human to select an ordered
+subset at Requirements, before task creation, in either execution mode. The confirmed
+selection lives in `manifest.lifecycle.workflow_selection`; its status values distinguish
+pending, in-progress, completed, skipped, and blocked. `phases` remains the existing
+result/gate record. Omitted phases never become passed or receive fabricated artifacts.
+Every manually invoked selected phase stops and names the next selected native command;
+Auto Mode follows the confirmed sequence under `automatic-execution.md`. The workflow
+shape can change only through a human-decided, evidence-backed, append-only amendment.
+Existing manifests without `workflow_selection` retain their full workflow and original
+phase/approval history. A requirements-only task may end without a code change. Every
+completed code change still requires independent AI review and final human review.
+
 ## Document maturity is not a phase gate
 
 Generated lifecycle artifacts (`requirements.md`, `analysis.md`, `clarification.md`,

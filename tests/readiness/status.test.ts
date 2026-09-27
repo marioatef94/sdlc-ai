@@ -66,6 +66,7 @@ function writeTaskManifest(root: string, directory: string, values: { id: string
   manifest.task = { id: values.id, title: values.id };
   manifest.lifecycle.current_phase = values.phase;
   manifest.lifecycle.execution_mode = values.mode;
+  delete manifest.lifecycle.workflow_selection; // Fixture represents a pre-selection task.
   manifest.lifecycle.auto_run = values.mode === "manual" ? {
     status: "not-requested", authorized_by: null, authorized_at: null, source_reference: null,
     paused_at_phase: null, pause_reason: null, resumed_by: null, resumed_at: null,
