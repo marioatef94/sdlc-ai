@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse as parseYaml } from "yaml";
-import { probeRepo } from "../workspace/repo-binding.js";
+import { probeRepo, sameCanonicalPath } from "../workspace/repo-binding.js";
 import { resolveRepositoryTarget } from "../context/repository-router.js";
 import { localPath } from "../framework/paths.js";
 import { resolvePoimenReadiness, type KnowledgeReadinessState } from "./resolver.js";
@@ -25,6 +25,7 @@ export function checkWorkspace(cwd: string, taskId?: string): WorkspaceCheck {
   const readiness = resolvePoimenReadiness(cwd);
   if (!readiness.configured || !readiness.ns || !readiness.project) throw new CliError(readiness.blockers.join("; "));
   const { ns, project, local = {}, root } = readiness;
+  const controlCanonicalRoot = fs.realpathSync.native(root);
   const active = readiness.activeTasks.map((task) => task.id);
   const selected = taskId ?? (active.length === 1 ? active[0] : undefined);
   if (selected && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(selected)) throw new CliError("Invalid task ID.");
@@ -58,7 +59,7 @@ export function checkWorkspace(cwd: string, taskId?: string): WorkspaceCheck {
       dirty = Boolean(probe.gitStatus?.length);
       if (dirty) warnings.push(`${id}: working tree is dirty; a human resolution is required before mutation.`);
       const identityFile = path.join(route.root, `.${ns.id}-project`, "project.yaml");
-      if (route.root !== root && fs.existsSync(identityFile)) {
+      if (!sameCanonicalPath(route.root, controlCanonicalRoot) && fs.existsSync(identityFile)) {
         const member: any = parseYaml(fs.readFileSync(identityFile, "utf8"));
         if (member?.repo?.id !== id || (member?.workspace?.id && member.workspace.id !== project?.workspace?.id) || member?.workspace?.role !== "member") {
           state = "identity-mismatch"; blockers.push(`${id}: bound repository identity does not match registration.`);

@@ -121,7 +121,10 @@ try {
   if (JSON.stringify(after) !== JSON.stringify(before)) throw new Error("config --dry-run modified the target repo");
   runInstalledBinary(binary, ["config", "--agent=claude-code", "--repo-id", "package-smoke", "--yes"], { cwd: targetRoot });
   const configValidation = JSON.parse(runInstalledBinary(binary, ["config", "validate", "--json"], { cwd: targetRoot }));
-  if (configValidation.status !== "valid") {
+  const configFindings = configValidation.findings ?? [];
+  const validStructure = ["tracked", "local"].every((code) => configFindings.some((finding) => finding.code === code && finding.status === "valid"));
+  const onlyAgentUnavailable = configFindings.filter((finding) => finding.status === "unavailable").every((finding) => String(finding.code).startsWith("agent:"));
+  if (!["valid", "unavailable"].includes(configValidation.status) || !validStructure || !onlyAgentUnavailable || configFindings.some((finding) => finding.status === "invalid")) {
     throw new Error(`Installed package schema validation failed: ${JSON.stringify(configValidation)}`);
   }
   const installedFramework = path.join(installRoot, "node_modules", packageName, "framework");

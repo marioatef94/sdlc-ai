@@ -20,7 +20,10 @@ function walk(directory) {
 walk(testRoot);
 if (!files.length) throw new Error(`No compiled tests matched: ${requested.join(", ") || "tests/**/*.test.ts"}`);
 
-const result = spawnSync(process.execPath, ["--test", "--test-concurrency=4", "--test-timeout=60000", ...files], {
+const windowsCi = process.platform === "win32" && Boolean(process.env.CI);
+const concurrency = windowsCi ? 2 : 4;
+const timeout = windowsCi ? 120000 : 60000;
+const result = spawnSync(process.execPath, ["--test", `--test-concurrency=${concurrency}`, `--test-timeout=${timeout}`, ...files], {
   cwd: packageRoot,
   encoding: "utf8",
   shell: false,

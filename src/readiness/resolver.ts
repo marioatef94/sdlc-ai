@@ -10,6 +10,7 @@ import { withProjectIntegrationCatalog } from "../integrations/project-catalog.j
 import { isTaskTerminal } from "../lifecycle/task-closure.js";
 import { validateKnowledgeRoot } from "../knowledge/validator.js";
 import { RepositoryRouteError, resolveRepositoryFile, resolveRepositoryTarget } from "../context/repository-router.js";
+import { sameCanonicalPath } from "../workspace/repo-binding.js";
 import { SchemaValidator } from "../validation/schema-validator.js";
 import type { FrameworkContext } from "../types/index.js";
 import { nativeWorkspaceKnowledgeCommand } from "../ui/native-handoff.js";
@@ -148,7 +149,7 @@ function repositoryReadinessFromRoute(root: string, ns: NamespaceContext, projec
       return { id: repoId, registration: "ready", binding: "ready", ...(configuredPath ? { bindingPath: configuredPath } : {}), knowledge: "unavailable", knowledgeLabel: "Reference only", detail: "Persistent knowledge is not stored in this repository." };
     }
     const knowledgeRoot = path.dirname(resolveRepositoryFile(route.root, route.indexRelativePath));
-    return { ...knowledgeForRoot(repoId, knowledgeRoot, route.root === root ? "not-applicable" : "ready"), ...(configuredPath ? { bindingPath: configuredPath } : {}) };
+    return { ...knowledgeForRoot(repoId, knowledgeRoot, sameCanonicalPath(route.root, fs.realpathSync.native(root)) ? "not-applicable" : "ready"), ...(configuredPath ? { bindingPath: configuredPath } : {}) };
   } catch (error) {
     if (error instanceof RepositoryRouteError) {
       const disabled = error.code === "disabled";

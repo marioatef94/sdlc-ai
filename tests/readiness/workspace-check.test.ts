@@ -55,6 +55,14 @@ describe("workspace operational readiness", () => {
     expect(result.warnings.some((warning) => warning.includes("dirty"))).toBe(true);
     expect(snapshotsEqual(before, snapshot(root))).toBe(true);
   });
+  it("recognizes the control repository through an alias path", async () => {
+    const root = await configured();
+    const parent = makeRepo(); dirs.push(parent);
+    const alias = path.join(parent, "alias");
+    fs.symlinkSync(root, alias, process.platform === "win32" ? "junction" : "dir");
+    const result = checkWorkspace(alias);
+    expect(result.repositories[0]?.state).toBe("available");
+  });
   it("reports stale knowledge as a warning without approving or refreshing it", async () => {
     const root = await configured();
     const project: any = parseYaml(fs.readFileSync(path.join(root, ".poimen-project", "project.yaml"), "utf8"));
