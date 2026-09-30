@@ -20,6 +20,19 @@ export function resolvePoimenHome(env: NodeJS.ProcessEnv = process.env): string 
   return path.join(os.homedir(), ".poimen");
 }
 
+/**
+ * The user's home directory, where coding agents read *user-level* native
+ * skills (Claude Code `~/.claude/skills`, the portable `~/.agents/skills`).
+ * Global custom skills are materialized here so every project on the machine
+ * can use them without per-repository copies. `POIMEN_USER_HOME` overrides it,
+ * primarily so tests never write into the real home directory.
+ */
+export function resolveUserHome(env: NodeJS.ProcessEnv = process.env): string {
+  const override = env.POIMEN_USER_HOME?.trim();
+  if (override) return path.resolve(override);
+  return os.homedir();
+}
+
 /** Absolute root of the global (cross-project) skills store. */
 export function globalSkillsRoot(env: NodeJS.ProcessEnv = process.env): string {
   return path.join(resolvePoimenHome(env), "skills");

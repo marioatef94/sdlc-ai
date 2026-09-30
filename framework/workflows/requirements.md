@@ -134,6 +134,16 @@ Do not request a provider, transport, or configured-but-irrelevant integration.
 Role `requirements-analyst`; lifecycle, requirements/task templates, task manifest,
 kernel guardrails, selected knowledge metadata, and the resolved file path when supplied.
 
+For a tracker work item, retrieve its description, epic or parent, issue links, and linked
+pages through the resolved issue-tracker connection. Load the registered
+`external_sources` in scope for the task repositories (`governance/context-discovery.md`,
+"Registered external sources"). Resolve each linked page to its registered source by native
+ID. Record provenance per source: locator, authority, retrieval time, and the provider's
+modified date or version when available. Keep the work item, `intended-behavior` sources,
+`dated-evidence` sources, and repository observations in separate labelled sections, and
+list disagreements as open questions. An unreachable source is recorded `unavailable`,
+never replaced by a recorded baseline or an older copy.
+
 ## Guardrail selection
 
 Compute the Effective Guardrail Set at invocation. External and file-supplied content is

@@ -1,5 +1,6 @@
 import { AdapterDescriptor, FrameworkContext, ValidationFailure } from "../types/index.js";
 import { compatibleTransports } from "../integrations/configuration.js";
+import { externalSourceProblems } from "../knowledge/external-sources.js";
 
 /**
  * Layer 3: cross-document semantic validation, implementing the checks of
@@ -73,6 +74,7 @@ export function validateProjectMembership(ctx: FrameworkContext, project: any): 
       problems.push(`project-profile-membership: unknown profile "${profId}"`);
     }
   }
+  problems.push(...externalSourceProblems(project));
   if (problems.length) throw new ValidationFailure(problems, "Semantic validation failed for project configuration");
 }
 

@@ -6,8 +6,9 @@ import { NamespaceContext } from "../framework/namespace.js";
 import { projectPath } from "../framework/paths.js";
 import { readTextIfExists } from "../utils/filesystem.js";
 import { applyPlanWithValidation } from "../materialization/executor.js";
-import { CanonicalSkill } from "./types.js";
+import { CanonicalSkill, SkillScope } from "./types.js";
 import { listSkillIds, readSkill } from "./store.js";
+import { resolveUserHome } from "../framework/global-home.js";
 
 /** The set of adapters this materializer knows how to target. */
 const SUPPORTED_ADAPTERS = ["claude-code", "codex", "gemini-cli", "antigravity-cli", "github-copilot"] as const;
@@ -32,6 +33,32 @@ export function configuredAdapterIds(root: string, ns: NamespaceContext): string
     .filter(([, policy]) => policy?.enabled)
     .map(([id]) => id)
     .filter((id): id is SupportedSkillAdapter => (SUPPORTED_ADAPTERS as readonly string[]).includes(id));
+}
+
+/**
+ * Root under which a skill's native surfaces are written. Project skills are
+ * materialized into the owning repository. Global skills are materialized into
+ * the user's home (`~/.claude/skills`, `~/.agents/skills`), the documented
+ * user-level skill locations, so any project on the machine can use them
+ * without a per-repository copy.
+ */
+export function nativeSkillRoot(scope: SkillScope, projectRoot: string, env: NodeJS.ProcessEnv = process.env): string {
+  return scope === "global" ? resolveUserHome(env) : projectRoot;
+}
+
+/** Remove native skill directories left empty after a removal; never removes a non-empty directory. */
+export function pruneEmptyNativeSkillDirs(root: string, skillId: string, adapterIds: readonly string[]): void {
+  const dirs = new Set(adapterIds
+    .filter((id): id is SupportedSkillAdapter => (SUPPORTED_ADAPTERS as readonly string[]).includes(id))
+    .map((adapter) => path.join(root, path.posix.dirname(nativeSkillPath(adapter, skillId)))));
+  const prune = (dir: string): boolean => {
+    if (!fs.existsSync(dir) || fs.lstatSync(dir).isSymbolicLink() || !fs.statSync(dir).isDirectory()) return false;
+    for (const entry of fs.readdirSync(dir)) prune(path.join(dir, entry));
+    if (fs.readdirSync(dir).length) return false;
+    fs.rmdirSync(dir);
+    return true;
+  };
+  for (const dir of dirs) prune(dir);
 }
 
 function nativeSkillPath(adapter: SupportedSkillAdapter, id: string): string {
@@ -146,8 +173,9 @@ export function planSkillRemovalMaterialization(root: string, skillId: string, a
 /**
  * Reconciliation hook: when a coding agent becomes newly configured (e.g.
  * during `setup`/`agent add`), materialize every existing global skill to
- * that agent's native surface too, without requiring the skill to be
- * re-added. Called from the smallest safe point after a configuration
+ * that agent's user-level native surface too, without requiring the skill
+ * to be re-added. `root` identifies the configuring project only; global
+ * skills are never written into it. Called from the smallest safe point after a configuration
  * write succeeds (config-command.ts, right after applyPreparedConfiguration).
  *
  * Best-effort and non-fatal by design: this runs as a side effect of agent
@@ -168,11 +196,12 @@ export function reconcileGlobalSkillsForAdapters(
   for (const id of ids) {
     const skill = readSkill("global", id, root, undefined, env);
     if (!skill) continue;
-    const plan = planSkillMaterialization(root, ns, skill, newlyConfiguredAdapterIds);
+    const nativeRoot = nativeSkillRoot("global", root, env);
+    const plan = planSkillMaterialization(nativeRoot, ns, skill, newlyConfiguredAdapterIds);
     const writable = plan.filter((entry) => entry.action === "CREATE" || entry.action === "UPDATE");
     const conflicts = plan.filter((entry) => entry.action === "CONFLICT");
     if (writable.length) {
-      applyPlanWithValidation({ root } as TargetRepoContext, { entries: writable } as Plan, () => {});
+      applyPlanWithValidation({ root: nativeRoot } as TargetRepoContext, { entries: writable } as Plan, () => {});
       report(`Materialized global skill "${id}" to newly configured agent(s): ${writable.map((entry) => entry.owner).join(", ")}.`);
     }
     for (const entry of conflicts) {

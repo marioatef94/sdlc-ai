@@ -8,6 +8,7 @@ import { resolvePoimenReadiness, type KnowledgeReadinessState } from "./resolver
 import { CliError } from "../types/index.js";
 import { safeDisplayText } from "../utils/public-text.js";
 import { SchemaValidator } from "../validation/schema-validator.js";
+import { effectiveReadiness } from "../integrations/capability-resolution.js";
 
 export interface WorkspaceCheck {
   overall: "READY" | "READY WITH WARNINGS" | "BLOCKED";
@@ -91,7 +92,7 @@ export function checkWorkspace(cwd: string, taskId?: string): WorkspaceCheck {
     const resolution = manifest?.capability_context?.resolution?.[capability];
     const connectionId = resolution?.connection;
     const connection = connectionId ? project.integrations?.connections?.[connectionId] : undefined;
-    const native = connectionId && requestedAgent ? local.integration_readiness?.[connectionId]?.agents?.[requestedAgent]?.status : undefined;
+    const native: string = connectionId && requestedAgent ? effectiveReadiness(local, connectionId, requestedAgent, capability) : "";
     const denied = (request.operations ?? []).some((operation: string) => ["prohibited", "approval-required"].includes(connection?.permissions?.[operation]));
     const state = !connection || !connection.enabled || connection.activation === "disabled" || !connection.capabilities?.includes(capability) || (requestedAgent && !connection.allowed_agents?.includes(requestedAgent)) || ["unavailable", "unsupported"].includes(native) ? "unavailable"
       : denied ? "permission-insufficient"

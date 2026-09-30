@@ -35,6 +35,8 @@ reads and search allowed; writes prohibited.
 
 When the provider is unavailable or unconfigured: accept documentation content
 supplied directly by a human, record `traceability_status: partial|missing`.
+A registered source (`project.yaml → external_sources`) that cannot be retrieved is
+reported `unavailable` with the reason; its recorded baseline is never used as content.
 
 ## Context-loading policy
 

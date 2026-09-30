@@ -272,6 +272,53 @@
         "committed_artifacts": { "type": "boolean" }
       }
     },
+    "external_sources": {
+      "type": "array",
+      "description": "Human-owned registry of externally hosted sources of truth (D-078). Each entry names the logical connection that retrieves it, its authority class, and the registered repositories it applies to. Poimen never stores the source's content here — only its canonical locator and the metadata recorded when it was registered.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "connection", "capability", "locator", "native_id", "role", "authority", "repos"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,63}$" },
+          "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "connection": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "description": "Logical connection id under integrations.connections." },
+          "capability": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+          "locator": { "type": "string", "pattern": "^https://[^\\s]+$", "maxLength": 512, "description": "Canonical URL of the current authoritative page or project." },
+          "native_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Provider-native stable identifier (for example a Confluence page ID or a Jira project key)." },
+          "role": { "enum": ["requirements", "decisions", "architecture", "implementation-snapshot", "known-issues", "work-tracking", "reference"] },
+          "authority": {
+            "enum": ["intended-behavior", "dated-evidence", "work-management", "reference"],
+            "description": "intended-behavior: governs what the software should do. dated-evidence: a point-in-time observation that must be re-verified against the repository. work-management: status, ownership, priority, estimates, and sprint only. reference: shared context that never becomes a repository's requirements."
+          },
+          "repos": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "description": "Registered repository ids this source applies to, or the single value \"*\" for every enabled registered repository.",
+            "items": { "type": "string", "pattern": "^(\\*|[a-z][a-z0-9-]{1,31})$" }
+          },
+          "recorded": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["recorded_at"],
+            "description": "Provider metadata observed when the source was registered. It is a staleness baseline, never a cached copy of the content.",
+            "properties": {
+              "recorded_at": { "type": "string", "format": "date-time" },
+              "last_modified": { "type": ["string", "null"], "maxLength": 64 },
+              "version": { "type": ["string", "null"], "maxLength": 64 },
+              "evidence_as_of": { "type": ["string", "null"], "maxLength": 64, "description": "For dated-evidence: the date the observation describes." },
+              "evidence_commits": {
+                "type": "object",
+                "description": "For dated-evidence: the repository commit each observation was made against, keyed by registered repository id.",
+                "additionalProperties": false,
+                "patternProperties": { "^[a-z][a-z0-9-]{1,31}$": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" } }
+              }
+            }
+          }
+        }
+      }
+    },
     "environment_policy": {
       "type": "object",
       "description": "Policy classes only — never account IDs, environment identifiers, endpoints, or credentials.",

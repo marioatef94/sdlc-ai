@@ -106,5 +106,7 @@ export function skillsAreIdentical(a: CanonicalSkill, b: CanonicalSkill): boolea
     && a.meta.status === b.meta.status
     && (a.meta.request ?? "") === (b.meta.request ?? "")
     && a.meta.invocation.explicit_only === b.meta.invocation.explicit_only
+    && (a.meta.source?.upstream_url ?? "") === (b.meta.source?.upstream_url ?? "")
+    && (a.meta.source?.revision ?? "") === (b.meta.source?.revision ?? "")
     && JSON.stringify(a.files ?? {}) === JSON.stringify(b.files ?? {});
 }

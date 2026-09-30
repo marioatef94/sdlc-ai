@@ -35,6 +35,27 @@ function splitFrontmatter(text: string): { frontmatter: Record<string, unknown>;
 }
 
 /**
+ * Remove fenced code blocks and inline code spans, which Markdown renders
+ * literally: a link-shaped template such as `[ADR](0001-title.md)` inside
+ * them is example text, not a file reference that must exist.
+ */
+function withoutCode(markdown: string): string {
+  const lines = markdown.replace(/\r\n/g, "\n").split("\n");
+  let fence: string | undefined;
+  const kept: string[] = [];
+  for (const line of lines) {
+    const marker = /^\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (fence) {
+      if (marker && marker[0] === fence[0] && marker.length >= fence.length && !line.trim().slice(marker.length).trim()) fence = undefined;
+      continue;
+    }
+    if (marker) { fence = marker; continue; }
+    kept.push(line.replace(/(`+)[^`]*?\1/g, ""));
+  }
+  return kept.join("\n");
+}
+
+/**
  * Import a skill from either a skill directory (containing SKILL.md or an
  * arbitrary single Markdown file) or a direct path to a Markdown file.
  * Content is read as untrusted, inert text throughout: nothing here
@@ -91,7 +112,7 @@ export function readImportSource(inputPath: string): ImportedSkillSource {
     walk(resolved);
     // Check references in the main skill and supporting Markdown files relative to each file.
     const markdown: Array<[string, string]> = [[path.relative(resolved, filePath).replaceAll("\\", "/"), raw], ...Object.entries(files).filter(([name]) => name.toLowerCase().endsWith(".md")).map(([name, encoded]): [string, string] => [name, Buffer.from(encoded, "base64").toString("utf8")])];
-    for (const [source, content] of markdown) for (const match of content.matchAll(/\]\((?!https?:|#|mailto:)([^)#]+)(?:#[^)]*)?\)/g)) {
+    for (const [source, content] of markdown) for (const match of withoutCode(content).matchAll(/\]\((?!https?:|#|mailto:)([^)#]+)(?:#[^)]*)?\)/g)) {
       const ref = decodeURIComponent(match[1]!).replaceAll("\\", "/");
       const target = path.posix.normalize(path.posix.join(path.posix.dirname(source), ref));
       if (/^(?:\/|[A-Za-z]:)/.test(ref) || target === ".." || target.startsWith("../")) throw new CliError(`Unsafe skill reference: ${ref}`);

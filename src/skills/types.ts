@@ -33,6 +33,10 @@ export interface CanonicalSkillMeta {
   source?: {
     imported_from: string;
     imported_at: string;
+    /** Optional upstream location the imported copy was taken from (e.g. a catalog or repository URL). */
+    upstream_url?: string;
+    /** Optional pinned upstream version or source revision of the imported copy. */
+    revision?: string;
   };
 }
 

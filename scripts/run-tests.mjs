@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 
 const packageRoot = path.resolve(import.meta.dirname, "..");
@@ -20,6 +21,9 @@ function walk(directory) {
 walk(testRoot);
 if (!files.length) throw new Error(`No compiled tests matched: ${requested.join(", ") || "tests/**/*.test.ts"}`);
 
+// Isolate per-user state: tests must never read or write the developer's real global
+// skill store (POIMEN_HOME) or user-level native agent skill directories (POIMEN_USER_HOME).
+const isolated = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-test-env-"));
 const windowsCi = process.platform === "win32" && Boolean(process.env.CI);
 const concurrency = windowsCi ? 2 : 4;
 const timeout = windowsCi ? 120000 : 60000;
@@ -28,5 +32,7 @@ const result = spawnSync(process.execPath, ["--test", `--test-concurrency=${conc
   encoding: "utf8",
   shell: false,
   stdio: "inherit",
+  env: { ...process.env, POIMEN_HOME: path.join(isolated, "poimen-home"), POIMEN_USER_HOME: path.join(isolated, "user-home") },
 });
+fs.rmSync(isolated, { recursive: true, force: true });
 process.exitCode = result.status ?? 1;

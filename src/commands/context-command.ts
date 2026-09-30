@@ -16,6 +16,7 @@ import { applyStaged } from "../utils/filesystem.js";
 import { SchemaValidator } from "../validation/schema-validator.js";
 import { generateWorkerEnvelope } from "../workers/envelope-generator.js";
 import { matchMappings } from "../skills/mapping.js";
+import { selectExternalSources } from "../knowledge/external-sources.js";
 
 export interface ContextResolveOptions {
   task: string;
@@ -128,6 +129,7 @@ export function runContextResolveCommand(cwd: string, opts: ContextResolveOption
     status: lifecycleBlocked ? "blocked" : result.status, task_id: opts.task, phase, context_strategy: result.telemetry.context_mode,
     selected_context: result.selected_context.map((entry) => ({ repo_id: entry.repo_id, path: entry.relative_path, reasons: entry.selection_reasons })),
     mandatory_context: result.mandatory_context, diagnostics: result.diagnostics,
+    external_sources: selectExternalSources(project, [manifest.repos?.primary, ...supporting].filter(Boolean)).selected,
     knowledge_reconciliation_check: knowledgeCheck ?? null, envelope: envelopePath ?? null,
     selected_roles: roleSelection, skill_suggestions: skillSuggestions.map(({ mapping, reason, content_identity }) => ({ skill_id: mapping.skill_id, scope: mapping.scope, reason, content_identity, status: "suggested; invocation unverified" })), agent_reported_context: result.agent_reported_context,
   };
@@ -135,6 +137,7 @@ export function runContextResolveCommand(cwd: string, opts: ContextResolveOption
   else {
     deps.out(`Context resolution: ${result.status}`);
     for (const entry of output.selected_context) deps.out(`  ${entry.repo_id}:${entry.path} <- ${entry.reasons.join(", ")}`);
+    for (const source of output.external_sources) deps.out(`  external ${source.authority} ${source.id} -> ${source.locator} (${source.freshness})`);
     for (const role of roleSelection) deps.out(`  role ${role.role_id} (${role.binding}) <- ${role.selection_reasons.join(", ")}`);
     for (const suggestion of output.skill_suggestions) deps.out(`  suggest skill ${suggestion.skill_id} (${suggestion.scope}) <- ${suggestion.reason}; invocation unverified`);
     if (envelopePath) deps.out(`Worker envelope: ${envelopePath}`);

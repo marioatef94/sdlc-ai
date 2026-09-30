@@ -9,8 +9,12 @@
 <h1 align="center">Poimen</h1>
 
 Custom skills: `poimen skill add` imports a Markdown skill or directory with bounded
-UTF-8 supporting files and asks for Global or Project ownership. By default the
-installed skill is available to the agent on demand. `--policy suggest --phase plan
+UTF-8 supporting files and asks for Global or Project ownership. Global skills are
+copied to `~/.poimen/skills` and materialized to user-level agent directories
+(`~/.claude/skills`, `~/.agents/skills`), so every project can use them without
+repository copies. `--source-url` and `--source-revision` record the pinned upstream
+source shown by `poimen skill list`; to update, remove and re-add from the source. By
+default the installed skill is available to the agent on demand. `--policy suggest --phase plan
 --topic browser` adds a project-local mapping, evaluated by `poimen context resolve`.
 Use `poimen skill map list|set|remove` to inspect or change mappings independently
 of the skill. A phase match is a suggestion, not evidence of invocation. `require`

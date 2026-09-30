@@ -83,6 +83,39 @@ Distinct from Workspace Knowledge's scan scope and the manual/auto execution mod
 Conflicted candidates are rejected. Stale selections and all rejected, blocked,
 unavailable, or proposed candidates retain explicit diagnostic reasons.
 
+## Registered external sources
+
+`project.yaml → external_sources[]` registers externally hosted sources of truth: the
+canonical locator and provider-native ID, the logical connection and capability that
+retrieve it, its role, its authority class, and the registered repository IDs it applies
+to (`"*"` means every enabled registered repository). It is human-owned tracked policy,
+validated by `poimen config validate`. It never holds source content.
+
+`poimen context resolve` returns `external_sources` for the task's primary and supporting
+repositories; `poimen knowledge sources [--repo <repo-id>]` shows the same selection
+read-only. A source scoped to other repositories is never selected, so repository-specific
+requirements never become another repository's requirements. A workspace-wide source uses
+authority `reference`: it informs, it does not define that repository's requirements.
+
+Keep the authority classes distinct in every artifact and never merge them silently:
+
+| Authority | Defines | Freshness rule |
+|---|---|---|
+| `intended-behavior` | What the software should do (requirements, resolved decisions) | Retrieve live; compare with `recorded.last_modified`/`version` |
+| `dated-evidence` | What was observed at `recorded.evidence_as_of` | Re-verify against the repository; `evidence_commits` shows drift |
+| `work-management` | Status, ownership, priority, estimates, sprint | Retrieve live |
+| `reference` | Shared context only | Retrieve live when relevant |
+
+Repository source and approved repository knowledge define observed current behavior. When
+a work item, an `intended-behavior` source, and the repository disagree, record each
+position with its source and retrieval time as a conflict for the human; never rewrite one
+to match another. When a work item links a page, resolve it to the registered source by
+native ID; an unregistered or differently titled copy is labelled unregistered and never
+treated as authoritative. When the connection is unavailable, record the source as
+`unavailable` with the exact reason. The recorded baseline is metadata, not a cached copy:
+never present it, or an older retrieval, as current content, and never invent a missing
+requirement.
+
 ## Persistence, replay, and telemetry
 
 Selections are persisted as `context.selected_context[]` in the task manifest with repo and

@@ -2810,3 +2810,106 @@ Analysis or Testing reduces lifecycle artifacts but does not waive implementatio
 inspection, relevant checks, or independent review of actual evidence. Requiring Plan
 for implementation limits some short custom paths but preserves scope, approval, and
 readiness gates. Requirements-only work may close without claiming a code change.
+
+## D-077 — Global custom skills materialize to user-level native directories
+
+```yaml
+id: D-077
+category: extensibility-boundary
+type: behavioral
+status: accepted
+date: 2026-09-27
+implementation_status: implemented-and-tested
+supersedes_in_part: D-058 (native materialization root for global scope)
+```
+
+**Context:** D-058 stored global skills canonically under `POIMEN_HOME` but
+materialized their native surfaces into the repository that ran `poimen skill add`.
+A global skill therefore appeared only in that repository (as tracked-looking files),
+and D-058 recorded cross-project propagation as out of scope. Claude Code reads
+user-level skills from `~/.claude/skills`, and Codex documents `$HOME/.agents/skills`
+as its USER skill scope, so no cross-project registry is needed.
+
+**Decision:** Global-scope native materialization targets the user's home directory:
+`~/.claude/skills/<skill-id>/` for Claude Code and `~/.agents/skills/<skill-id>/` for
+the portable adapters, with the same marker, supporting-file, drift, and atomic
+CREATE/UPDATE/NO_CHANGE/CONFLICT semantics. Project scope is unchanged. Adapter
+selection still uses the enabled agents of the invoking project; outside a configured
+project only the canonical copy is written. Agent reconciliation materializes global
+skills at the user level. Removal deletes Poimen-marked user-level files for every
+supported surface, cleans Poimen-marked copies that earlier releases wrote into the
+invoking repository, prunes empty skill directories, and preserves foreign files.
+`poimen skill add --source-url <url> --source-revision <revision>` records optional
+inert provenance in `skill.yaml` (`source.upstream_url`, `source.revision`) beside
+`source.imported_from`; `poimen skill list` shows it. Import remains a copy: updating
+the source does not change the installed skill until it is removed and re-added.
+`POIMEN_USER_HOME` overrides the user home for tests and advanced setups; the test
+runner isolates both `POIMEN_HOME` and `POIMEN_USER_HOME`. The import reference check
+ignores link-shaped text inside fenced code blocks and inline code spans, which Markdown
+renders literally (for example an ADR index template); real links elsewhere must still
+resolve inside the skill package.
+
+**Consequences:**
++ A global skill is available in every project on the machine without repository copies.
++ Installed skills carry a visible link to their source copy and pinned revision.
+- Adapters without a documented user-level location would need their own path before
+  this guarantee extends to them; the portable path is documented for Codex only.
+- Global skills written by earlier releases into other repositories are cleaned only
+  when removal runs from that repository.
+
+**Affected sources:** `src/framework/global-home.ts`, `src/skills/materialize.ts`,
+`src/skills/skill-commands.ts`, `src/skills/store.ts`, `src/skills/types.ts`, `src/skills/import.ts`,
+`src/cli.ts`, `scripts/run-tests.mjs`, `tests/skills/skill-commands.test.ts`,
+`README.md`.
+
+## D-078 — Registered external sources of truth and per-capability readiness
+
+```yaml
+id: D-078
+category: integration-boundary
+type: behavioral
+status: accepted
+date: 2026-09-28
+implementation_status: implemented-and-tested
+```
+
+**Context:** Workspace-knowledge and knowledge-approve assign "authoritative-reference
+records" to the control repository, but nothing defined or read them. Context resolution
+reads only repository `knowledge/index.md` trees, so an externally hosted requirements page
+could reach an agent only as an unlabelled paste or as a copy inside repository knowledge.
+Such a copy loses its authority class, cannot be scoped to repositories, and silently goes
+stale. Separately, readiness was stored per connection and agent, so a connection whose
+documentation capability works while its work-tracker capability is not installed could
+only be recorded as fully verified or fully unverified.
+
+**Decision:** `project.yaml → external_sources[]` is a human-owned registry of canonical
+locators. Each entry records the provider-native ID, retrieving connection and capability,
+role, authority (`intended-behavior`, `dated-evidence`, `work-management`, `reference`),
+repository scope (registered IDs or `"*"`), and an optional recorded baseline (modified
+date, version, evidence date, evidence commits). Schema and semantic validation reject
+unknown connections, unadvertised capabilities, unregistered repositories, duplicate IDs,
+and non-HTTPS locators. `poimen context resolve` returns the sources scoped to the task
+repositories, and the read-only `poimen knowledge sources` command reports them with stored
+readiness and evidence-commit drift. Agents retrieve sources live; the baseline is
+staleness metadata, never content. Readiness records may carry an optional per-capability
+map that replaces the connection-level status for that capability only.
+
+**Consequences:**
++ Repository-specific requirements stay scoped; workspace-wide sources are reference-only.
++ Requirements can separate intended behavior, dated evidence, work status, and repository
+  observations, and name the current page for a linked copy.
++ A partially working connection is represented honestly and still resolves the working
+  capability.
+- Registration is a direct, validated edit of tracked policy; there is no mutation command.
+- Poimen cannot itself detect a remote change; staleness depends on live retrieval by the
+  agent and on the recorded baseline.
+
+**Affected sources:** `framework/schemas/project.schema.json`,
+`framework/schemas/local-config.schema.json`, `src/knowledge/external-sources.ts`,
+`src/commands/knowledge-sources-command.ts`, `src/commands/context-command.ts`,
+`src/integrations/capability-resolution.ts`, `src/readiness/workspace-check.ts`,
+`src/validation/semantic-validator.ts`, `src/cli.ts`,
+`framework/governance/context-discovery.md`, `framework/governance/capability-resolution.md`,
+`framework/workflows/requirements.md`,
+`framework/integrations/documentation-knowledge/capability.md`,
+`tests/knowledge/external-sources.test.ts`.

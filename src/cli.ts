@@ -37,6 +37,7 @@ import {
 import { runKnowledgeValidateCommand } from "./commands/knowledge-command.js";
 import { runKnowledgeRefreshCommand } from "./commands/knowledge-refresh-command.js";
 import { runKnowledgeStatusCommand } from "./commands/knowledge-status-command.js";
+import { runKnowledgeSourcesCommand } from "./commands/knowledge-sources-command.js";
 import { runStatusCommand } from "./commands/status-command.js";
 import { runWorkspaceReadinessCommand, runTaskDashboardCommand } from "./commands/task-view-command.js";
 import { runContextResolveCommand } from "./commands/context-command.js";
@@ -317,9 +318,11 @@ skill.command("add")
   .option("--phase <phase>", "suggest in a lifecycle phase; repeatable", (value: string, previous: string[]) => [...previous, value], [])
   .option("--path-prefix <path>", "match a repository-relative path prefix; repeatable", (value: string, previous: string[]) => [...previous, value], [])
   .option("--topic <topic>", "match an exact task topic; repeatable", (value: string, previous: string[]) => [...previous, value], [])
+  .option("--source-url <url>", "optional upstream URL recorded as provenance")
+  .option("--source-revision <revision>", "optional pinned upstream version or revision recorded as provenance")
   .option("--dry-run", "preview changes without writing", false)
   .option("--yes", "approve the reviewed change", false)
-  .action(async (opts: { scope?: string; path?: string; name?: string; request?: string; policy?: string; phase: string[]; pathPrefix: string[]; topic: string[]; dryRun: boolean; yes: boolean }) => {
+  .action(async (opts: { scope?: string; path?: string; name?: string; request?: string; policy?: string; phase: string[]; pathPrefix: string[]; topic: string[]; sourceUrl?: string; sourceRevision?: string; dryRun: boolean; yes: boolean }) => {
     process.exitCode = await runSkillAddCommand(process.cwd(), opts, deps, interactiveSkillAddPrompts);
   });
 skill.command("list").description("List global and project custom skills").action(() => {
@@ -384,6 +387,19 @@ knowledge.command("status")
   .option("--json", "emit a stable machine-readable status result", false)
   .action((opts: { repo?: string; all: boolean; json: boolean }) => {
     process.exitCode = runKnowledgeStatusCommand(process.cwd(), { repositoryId: opts.repo, all: opts.all, json: opts.json }, deps);
+  });
+
+knowledge.command("sources")
+  .description("Show which registered external sources of truth apply to each repository, without contacting providers")
+  .option("--repo <registered-repository-id>", "report a single registered repository by stable ID")
+  .option("--all", "report every enabled registered repository (the default)", false)
+  .option("--json", "emit a stable machine-readable result", false)
+  .addHelpText("after", `
+Sources are registered in project.yaml external_sources and validated by poimen config validate.
+The command reads only local configuration and Git HEADs. Coding agents retrieve each source
+live through its logical connection; a recorded baseline is never a cached copy.`)
+  .action((opts: { repo?: string; all: boolean; json: boolean }) => {
+    process.exitCode = runKnowledgeSourcesCommand(process.cwd(), { repositoryId: opts.repo, all: opts.all, json: opts.json }, deps);
   });
 
 const context = program.command("context").description("Resolve deterministic task context without executing a lifecycle phase");

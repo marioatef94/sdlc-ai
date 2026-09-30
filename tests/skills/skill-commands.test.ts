@@ -20,10 +20,11 @@ function repo(): string {
   return r;
 }
 
-function isolatedHome(): { env: NodeJS.ProcessEnv; home: string } {
+function isolatedHome(): { env: NodeJS.ProcessEnv; home: string; userHome: string } {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-home-"));
-  dirs.push(home);
-  return { env: { ...process.env, POIMEN_HOME: home }, home };
+  const userHome = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-user-home-"));
+  dirs.push(home, userHome);
+  return { env: { ...process.env, POIMEN_HOME: home, POIMEN_USER_HOME: userHome }, home, userHome };
 }
 
 function writeSkillFixture(dir: string, body = "Do the thing.\n"): string {
@@ -274,12 +275,12 @@ describe("global skill reconciliation on later agent configuration", () => {
     const r = repo();
     const skillDir = writeSkillFixture(fs.mkdtempSync(path.join(os.tmpdir(), "poimen-skill-src-")));
     dirs.push(skillDir);
-    const { env } = isolatedHome();
+    const { env, userHome } = isolatedHome();
     await configureClaude(r);
     const addCode = await runSkillAddCommand(r, { scope: "global", path: skillDir, name: "Reconcile Skill", dryRun: false, yes: true }, makeDeps().deps, noPrompts, env);
     expect(addCode).toBe(0);
-    expect(fs.existsSync(path.join(r, ".claude/skills/reconcile-skill/SKILL.md"))).toBe(true);
-    expect(fs.existsSync(path.join(r, ".agents/skills/reconcile-skill/SKILL.md"))).toBe(false);
+    expect(fs.existsSync(path.join(userHome, ".claude/skills/reconcile-skill/SKILL.md"))).toBe(true);
+    expect(fs.existsSync(path.join(userHome, ".agents/skills/reconcile-skill/SKILL.md"))).toBe(false);
 
     const originalEnv = { ...process.env };
     Object.assign(process.env, env);
@@ -291,7 +292,82 @@ describe("global skill reconciliation on later agent configuration", () => {
       for (const key of Object.keys(process.env)) delete (process.env as any)[key];
       Object.assign(process.env, originalEnv);
     }
-    expect(fs.existsSync(path.join(r, ".agents/skills/reconcile-skill/SKILL.md"))).toBe(true);
+    expect(fs.existsSync(path.join(userHome, ".agents/skills/reconcile-skill/SKILL.md"))).toBe(true);
+    expect(fs.existsSync(path.join(r, ".agents/skills/reconcile-skill"))).toBe(false);
+    expect(fs.existsSync(path.join(r, ".claude/skills/reconcile-skill"))).toBe(false);
+  });
+});
+
+describe("global skills are user-level and cross-project", () => {
+  it("materializes global skills (with supporting files) into user-level native directories, never into a repository", async () => {
+    const one = repo(); const two = repo();
+    await configureClaude(one);
+    const source = writeSkillFixture(fs.mkdtempSync(path.join(os.tmpdir(), "poimen-skill-src-")), "Read [guide](references/guide.md).\n");
+    dirs.push(source);
+    fs.mkdirSync(path.join(source, "references"));
+    fs.writeFileSync(path.join(source, "references", "guide.md"), "Guide text\n");
+    const { env, userHome } = isolatedHome();
+    const { deps, output } = makeDeps();
+    expect(await runSkillAddCommand(one, { scope: "global", path: source, name: "User Level", dryRun: false, yes: true }, deps, noPrompts, env)).toBe(0);
+    expect(output.join("\n")).toContain("user-level");
+    expect(fs.readFileSync(path.join(userHome, ".claude/skills/user-level/SKILL.md"), "utf8")).toContain("<!-- poimen:skill id=user-level scope=global -->");
+    expect(fs.readFileSync(path.join(userHome, ".claude/skills/user-level/references/guide.md"), "utf8")).toBe("Guide text\n");
+    // Neither the invoking project nor any other project receives repository copies.
+    for (const project of [one, two]) {
+      expect(fs.existsSync(path.join(project, ".claude/skills/user-level"))).toBe(false);
+      expect(fs.existsSync(path.join(project, ".agents/skills/user-level"))).toBe(false);
+    }
+    const list = makeDeps();
+    runSkillListCommand(two, list.deps, env);
+    expect(list.output.join("\n")).toContain("user-level");
+  });
+
+  it("records pinned upstream provenance and lists it", async () => {
+    const r = repo();
+    const source = writeSkillFixture(fs.mkdtempSync(path.join(os.tmpdir(), "poimen-skill-src-")));
+    dirs.push(source);
+    const { env } = isolatedHome();
+    await expect(runSkillAddCommand(r, { scope: "global", path: source, name: "Bad Provenance", sourceRevision: "v1\nv2", dryRun: true, yes: false }, makeDeps().deps, noPrompts, env)).rejects.toThrow(/--source-revision/);
+    expect(await runSkillAddCommand(r, { scope: "global", path: source, name: "Pinned Skill", sourceUrl: "https://example.test/skills/pinned", sourceRevision: "1.2.3 (abc123)", dryRun: false, yes: true }, makeDeps().deps, noPrompts, env)).toBe(0);
+    const skill = readSkill("global", "pinned-skill", r, undefined, env)!;
+    expect(skill.meta.source?.upstream_url).toBe("https://example.test/skills/pinned");
+    expect(skill.meta.source?.revision).toBe("1.2.3 (abc123)");
+    expect(skill.meta.source?.imported_from).toBe(path.join(path.resolve(source), "SKILL.md"));
+    const list = makeDeps();
+    runSkillListCommand(r, list.deps, env);
+    expect(list.output.join("\n")).toContain("revision: 1.2.3 (abc123)");
+    // Re-adding identical content with a different pinned revision is a real change, not a no-op.
+    await expect(runSkillAddCommand(r, { scope: "global", path: source, name: "Pinned Skill", sourceUrl: "https://example.test/skills/pinned", sourceRevision: "1.2.4", dryRun: true, yes: false }, makeDeps().deps, noPrompts, env)).rejects.toThrow(/different content/);
+  });
+
+  it("removes user-level and legacy repository materializations, prunes empty directories, and preserves foreign files", async () => {
+    const r = repo();
+    await configureClaude(r);
+    const source = writeSkillFixture(fs.mkdtempSync(path.join(os.tmpdir(), "poimen-skill-src-")), "Read [guide](references/guide.md).\n");
+    dirs.push(source);
+    fs.mkdirSync(path.join(source, "references"));
+    fs.writeFileSync(path.join(source, "references", "guide.md"), "Guide text\n");
+    const { env, userHome } = isolatedHome();
+    await runSkillAddCommand(r, { scope: "global", path: source, name: "Gone Skill", dryRun: false, yes: true }, makeDeps().deps, noPrompts, env);
+    // Simulate a copy materialized into the repository by an earlier release.
+    fs.mkdirSync(path.join(r, ".claude/skills/gone-skill"), { recursive: true });
+    fs.copyFileSync(path.join(userHome, ".claude/skills/gone-skill/SKILL.md"), path.join(r, ".claude/skills/gone-skill/SKILL.md"));
+    fs.writeFileSync(path.join(userHome, ".claude/skills/gone-skill/NOTES.md"), "user file\n");
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-unconfigured-"));
+    dirs.push(outside);
+    // Removal from a directory without Poimen configuration still cleans user-level surfaces.
+    expect(await runSkillRemoveCommand(outside, "gone-skill", { dryRun: false, yes: true }, makeDeps().deps, env)).toBe(0);
+    expect(fs.existsSync(path.join(userHome, ".claude/skills/gone-skill/SKILL.md"))).toBe(false);
+    expect(fs.existsSync(path.join(userHome, ".claude/skills/gone-skill/references"))).toBe(false);
+    expect(fs.readFileSync(path.join(userHome, ".claude/skills/gone-skill/NOTES.md"), "utf8")).toBe("user file\n");
+    expect(readSkill("global", "gone-skill", r, undefined, env)).toBeUndefined();
+
+    await runSkillAddCommand(r, { scope: "global", path: source, name: "Legacy Skill", dryRun: false, yes: true }, makeDeps().deps, noPrompts, env);
+    fs.mkdirSync(path.join(r, ".claude/skills/legacy-skill"), { recursive: true });
+    fs.copyFileSync(path.join(userHome, ".claude/skills/legacy-skill/SKILL.md"), path.join(r, ".claude/skills/legacy-skill/SKILL.md"));
+    expect(await runSkillRemoveCommand(r, "legacy-skill", { dryRun: false, yes: true }, makeDeps().deps, env)).toBe(0);
+    expect(fs.existsSync(path.join(r, ".claude/skills/legacy-skill"))).toBe(false);
+    expect(fs.existsSync(path.join(userHome, ".claude/skills/legacy-skill"))).toBe(false);
   });
 });
 
@@ -317,6 +393,28 @@ describe("project skill routing and complete imports", () => {
     expect(readSkill("global", "shared-skill", one, undefined, env)).toBeDefined();
     expect(readMappings(one)).toEqual([]);
     expect(readMappings(two)).toHaveLength(1);
+  });
+
+  it("treats link-shaped text in fenced or inline code as literal, while still checking real references", async () => {
+    const r = repo();
+    const { env } = isolatedHome();
+    const body = [
+      "Template:",
+      "```markdown",
+      "**Status:** superseded by [ADR-0002](0002-title.md)",
+      "```",
+      "~~~",
+      "| [0001](0001-title.md) | Title |",
+      "~~~",
+      "Inline `[x](not-a-file.md)` stays literal.",
+      "",
+    ].join("\n");
+    const source = writeSkillFixture(fs.mkdtempSync(path.join(os.tmpdir(), "poimen-skill-src-")), body);
+    dirs.push(source);
+    fs.writeFileSync(path.join(source, "notes.md"), "Support file\n");
+    expect(await runSkillAddCommand(r, { scope: "global", path: source, name: "Template Skill", dryRun: true, yes: false }, makeDeps().deps, noPrompts, env)).toBe(0);
+    fs.writeFileSync(path.join(source, "SKILL.md"), `---\nname: fixture\ndescription: A fixture skill\n---\n${body}See [real](missing.md).\n`);
+    await expect(runSkillAddCommand(r, { scope: "global", path: source, name: "Template Skill", dryRun: true, yes: false }, makeDeps().deps, noPrompts, env)).rejects.toThrow(/Missing skill reference: missing\.md/);
   });
 
   it("refuses Require because invocation cannot be verified", async () => {

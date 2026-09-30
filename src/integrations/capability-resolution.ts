@@ -10,7 +10,8 @@ export interface CapabilityConnection {
 }
 export interface CapabilityPreference { default_connection?: string; agents?: Record<string, { connection: string }> }
 export interface CapabilityProjectModel { integrations?: { connections?: Record<string, CapabilityConnection>; capability_preferences?: Record<string, CapabilityPreference> } }
-export interface CapabilityLocalModel { integration_readiness?: Record<string, { agents?: Record<string, { status: CapabilityReadinessStatus; verified_at?: string | null; evidence?: string | null }> }> }
+export interface CapabilityReadinessRecord { status: CapabilityReadinessStatus; verified_at?: string | null; evidence?: string | null }
+export interface CapabilityLocalModel { integration_readiness?: Record<string, { agents?: Record<string, CapabilityReadinessRecord & { capabilities?: Record<string, CapabilityReadinessRecord> }> }> }
 export interface CapabilityDiscoveryInput {
   phase: string; commandInput?: string; taskText?: string; artifactText?: string; approvedPlanText?: string; riskSignals?: string[];
   capabilityCatalog?: Record<string, { phase_affinity?: Record<string, "high" | "contextual"> }>;
@@ -143,12 +144,17 @@ function ineligibilityReason(id: string, connection: CapabilityConnection | unde
   if (!connection.allowed_agents.includes(agentId)) return `Requested connection "${id}" is ineligible: not-allowed-for-agent (${agentId}).`;
   const prohibited = request.operations.filter((operation) => connection.permissions[operation] === "prohibited");
   if (prohibited.length) return `Requested connection "${id}" is ineligible: prohibited operation(s): ${prohibited.join(", ")}.`;
-  const readiness = local.integration_readiness?.[id]?.agents?.[agentId]?.status ?? "pending";
+  const readiness = effectiveReadiness(local, id, agentId, request.capability);
   if (readiness !== "verified") {
     const label = readiness === "unavailable" ? "readiness-unavailable" : readiness === "unsupported" ? "readiness-unsupported" : "readiness-pending";
     return `Requested connection "${id}" is ineligible: ${label}.`;
   }
   return undefined;
+}
+/** A per-capability readiness record (D-078) replaces the connection-level status for that capability only. */
+export function effectiveReadiness(local: CapabilityLocalModel, connectionId: string, agentId: string, capability: string): CapabilityReadinessStatus {
+  const agent = local.integration_readiness?.[connectionId]?.agents?.[agentId];
+  return agent?.capabilities?.[capability]?.status ?? agent?.status ?? "pending";
 }
 function resolved(capability: string, id: string, connection: CapabilityConnection, agent: string, precedence: string, operations: string[]): CapabilityResolution {
   return { status: "resolved", capability, connection: id, provider: connection.provider, agent, precedence, approval_required: operations.filter((operation) => connection.permissions[operation] === "approval-required") };

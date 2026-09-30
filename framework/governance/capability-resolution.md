@@ -45,6 +45,13 @@ agent-native observation but is not verification. A native integration can be co
 Poimen project use is disabled. Disabling or removing Poimen intent never changes native
 configuration, authentication, credentials, or global availability.
 
+When one connection advertises several capabilities whose native access differs (for
+example documentation readable but the work tracker not installed), the agent-native
+config workflow may record `integration_readiness.<connection>.agents.<agent>.capabilities.<capability>`
+with the same status vocabulary and evidence rules. A capability record replaces the
+connection-level status for that capability only; other capabilities keep the
+connection-level status.
+
 When a required capability cannot resolve, offer a contract-compatible human fallback,
 configuration handoff, prompt-only continuation where safe, or stop. Configuration never
 restarts or advances a lifecycle phase.

@@ -15,8 +15,11 @@ import { readImportSource } from "./import.js";
 import {
   applySkillMaterialization,
   configuredAdapterIds,
+  nativeSkillRoot,
   planSkillMaterialization,
   planSkillRemovalMaterialization,
+  pruneEmptyNativeSkillDirs,
+  SUPPORTED_ADAPTERS,
 } from "./materialize.js";
 import { CanonicalSkill, SkillScope, isSkillScope } from "./types.js";
 import { NamespaceContext } from "../framework/namespace.js";
@@ -33,6 +36,16 @@ export interface SkillAddOptions {
   phase?: string[];
   pathPrefix?: string[];
   topic?: string[];
+  sourceUrl?: string;
+  sourceRevision?: string;
+}
+
+/** Optional single-line provenance values; stored as inert metadata, never fetched or executed. */
+function provenanceValue(label: string, value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 500 || /[\r\n\0]/.test(trimmed)) throw new CliError(`Invalid ${label}: provide a non-empty single-line value of at most 500 characters.`);
+  return trimmed;
 }
 
 export interface SkillAddPrompts {
@@ -110,6 +123,8 @@ export async function runSkillAddCommand(
 
   const id = deriveIdFromName(name);
   validateSkillId(id);
+  const upstreamUrl = provenanceValue("--source-url", opts.sourceUrl);
+  const revision = provenanceValue("--source-revision", opts.sourceRevision);
 
   const instructions = imported.body || `${name.trim()}\n`;
   const candidate: CanonicalSkill = {
@@ -121,7 +136,12 @@ export async function runSkillAddCommand(
       status: "active",
       ...(request?.trim() ? { request: request.trim() } : {}),
       invocation: { explicit_only: false },
-      source: { imported_from: imported.importedFrom, imported_at: new Date().toISOString() },
+      source: {
+        imported_from: imported.importedFrom,
+        imported_at: new Date().toISOString(),
+        ...(upstreamUrl ? { upstream_url: upstreamUrl } : {}),
+        ...(revision ? { revision } : {}),
+      },
     },
     instructions,
     files: imported.files,
@@ -146,7 +166,8 @@ export async function runSkillAddCommand(
 
   const adapterIds = configuredAdapterIds(root, ns ?? resolveNamespace(root) ?? ({ projectDir: "" } as NamespaceContext));
   const effectiveNs = ns ?? resolveNamespace(root);
-  const plan = effectiveNs ? planSkillMaterialization(root, effectiveNs, candidate, adapterIds) : [];
+  const nativeRoot = nativeSkillRoot(scope, root, env);
+  const plan = effectiveNs ? planSkillMaterialization(nativeRoot, effectiveNs, candidate, adapterIds) : [];
   const mapping = policy === "suggest" ? validateMapping({ skill_id: id, scope, policy, phases, path_prefixes: conditions.pathPrefix, topics: conditions.topic }) : undefined;
   if (mapping && !effectiveNs) throw new CliError("A project must be configured before a skill can be mapped.");
   const mappings = mapping ? readMappings(root) : [];
@@ -160,7 +181,9 @@ export async function runSkillAddCommand(
   for (const [file, encoded] of Object.entries(candidate.files ?? {})) deps.out(`  CREATE files/${file}\n${Buffer.from(encoded, "base64").toString("utf8")}`);
   deps.out(`Project use: ${mapping ? `suggest in ${mapping.phases.join(", ")} when ${[...mapping.path_prefixes.map((p) => `path ${p}`), ...mapping.topics.map((t) => `topic ${t}`)].join(" or ")}` : "available on demand; no mapping"}`);
   if (mapping) deps.out(`  UPDATE ${effectiveNs?.projectDir}/skill-mappings.yaml`);
+  deps.out(`Source: ${imported.importedFrom}${upstreamUrl ? `; upstream ${upstreamUrl}` : ""}${revision ? `; revision ${revision}` : ""}`);
   deps.out(`Native adapters: ${adapterIds.length ? adapterIds.join(", ") : "none configured"}`);
+  if (scope === "global" && plan.length) deps.out(`Native surfaces: user-level (${nativeRoot}); available to every project without repository copies.`);
   deps.out("Limitation: native skill availability is materialized; actual agent invocation is not verified.");
   for (const entry of plan) {
     if (entry.action === "CREATE" || entry.action === "UPDATE") deps.out(`  ${entry.action} ${entry.path} (${entry.owner})`);
@@ -180,7 +203,7 @@ export async function runSkillAddCommand(
   }
 
   writeSkill(scope, candidate, root, ns, env);
-  if (effectiveNs && plan.length) applySkillMaterialization(root, plan);
+  if (effectiveNs && plan.length) applySkillMaterialization(nativeRoot, plan);
   if (mapping) writeMappings(root, [...mappings, mapping]);
   deps.out(`Added skill "${id}" (${scope}).`);
   return 0;
@@ -200,6 +223,8 @@ export function runSkillListCommand(cwd: string, deps: Pick<Deps, "out">, env: N
     for (const id of globalIds) {
       const skill = readSkill("global", id, root, undefined, env)!;
       deps.out(`  ${id}  ${skill.meta.name}  [${skill.meta.status}]  ${ns ? readMappings(root).find((m) => m.scope === "global" && m.skill_id === id)?.policy ?? "on-demand" : "on-demand"}`);
+      const provenance = describeSource(skill.meta.source);
+      if (provenance) deps.out(`      ${provenance}`);
     }
   }
   if (projectIds.length) {
@@ -207,9 +232,20 @@ export function runSkillListCommand(cwd: string, deps: Pick<Deps, "out">, env: N
     for (const id of projectIds) {
       const skill = readSkill("project", id, root, ns, env)!;
       deps.out(`  ${id}  ${skill.meta.name}  [${skill.meta.status}]  ${readMappings(root).find((m) => m.scope === "project" && m.skill_id === id)?.policy ?? "on-demand"}`);
+      const provenance = describeSource(skill.meta.source);
+      if (provenance) deps.out(`      ${provenance}`);
     }
   }
   return 0;
+}
+
+function describeSource(source: CanonicalSkill["meta"]["source"]): string | undefined {
+  if (!source) return undefined;
+  return [
+    `source: ${source.imported_from}`,
+    ...(source.upstream_url ? [`upstream: ${source.upstream_url}`] : []),
+    ...(source.revision ? [`revision: ${source.revision}`] : []),
+  ].join("; ");
 }
 
 export interface SkillRemoveOptions {
@@ -246,7 +282,15 @@ export async function runSkillRemoveCommand(
 
   const adapterIds = configuredAdapterIds(root, ns ?? ({ projectDir: "" } as NamespaceContext));
   const skill = readSkill(scope, id, root, scope === "project" ? ns : undefined, env)!;
-  const removalPlan = planSkillRemovalMaterialization(root, id, adapterIds, skill);
+  const nativeRoot = nativeSkillRoot(scope, root, env);
+  // Global skills live at the user level; earlier releases materialized them into the
+  // invoking repository, so Poimen-managed copies there are cleaned up too (foreign files are preserved).
+  const roots = scope === "global" && path.resolve(nativeRoot) !== root ? [nativeRoot, root] : [nativeRoot];
+  // User-level cleanup checks every supported surface: removal only deletes Poimen-marked files,
+  // and the adapters configured in the invoking project may differ from those that received the skill.
+  const adaptersFor = (target: string): readonly string[] => scope === "global" && target === nativeRoot ? SUPPORTED_ADAPTERS : adapterIds;
+  const removalPlans = roots.map((target) => ({ target, adapters: adaptersFor(target), plan: planSkillRemovalMaterialization(target, id, adaptersFor(target), skill) }));
+  const removalPlan = removalPlans.flatMap((entry) => entry.plan.map((item) => ({ ...item, path: roots.length > 1 ? path.join(entry.target, item.path) : item.path })));
   const currentMappings = ns ? readMappings(root) : [];
   const mapped = currentMappings.some((m) => m.skill_id === id && m.scope === scope);
   const toDelete = removalPlan.filter((entry) => entry.action === "DELETE");
@@ -268,7 +312,11 @@ export async function runSkillRemoveCommand(
     return 1;
   }
 
-  if (toDelete.length) applySkillMaterialization(root, toDelete);
+  for (const { target, adapters, plan } of removalPlans) {
+    const deletions = plan.filter((entry) => entry.action === "DELETE");
+    if (deletions.length) applySkillMaterialization(target, deletions);
+    pruneEmptyNativeSkillDirs(target, id, adapters);
+  }
   removeSkillFiles(scope, id, root, scope === "project" ? ns : undefined, env);
   if (mapped) writeMappings(root, currentMappings.filter((m) => !(m.skill_id === id && m.scope === scope)));
   deps.out(`Removed skill "${id}" (${scope}).`);

@@ -208,7 +208,24 @@
                   "properties": {
                     "status": { "enum": ["pending", "configured", "verified", "unavailable", "unsupported"] },
                     "verified_at": { "$ref": "#/$defs/nullableTimestamp" },
-                    "evidence": { "type": ["string", "null"], "maxLength": 240 }
+                    "evidence": { "type": ["string", "null"], "maxLength": 240 },
+                    "capabilities": {
+                      "type": "object",
+                      "description": "Optional per-capability readiness for a connection that advertises several capabilities whose native access differs (D-078). A listed capability's status replaces the connection-level status for that capability only.",
+                      "additionalProperties": false,
+                      "patternProperties": {
+                        "^[a-z][a-z0-9-]*$": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": ["status", "verified_at", "evidence"],
+                          "properties": {
+                            "status": { "enum": ["pending", "configured", "verified", "unavailable", "unsupported"] },
+                            "verified_at": { "$ref": "#/$defs/nullableTimestamp" },
+                            "evidence": { "type": ["string", "null"], "maxLength": 240 }
+                          }
+                        }
+                      }
+                    }
                   }
                 }
               }
