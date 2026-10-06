@@ -497,3 +497,51 @@ describe("adapter coverage and customize flow", () => {
     expect(resolved.output.join("\n")).toMatch(/jira-sprint-starter \(Required when applicable\)[\s\S]*jira-sprint-starter → relevant when sprint planning \(lifecycle-independent\)/);
   });
 });
+
+describe("review fixes", () => {
+  it("interactive model set edits persisted routes instead of diverging from them", async () => {
+    const root = await configured();
+    writeLocal(root, withModelRoutes(readLocal(root), { "deep-reasoning": [{ agent: "codex", model: "first", origin: "user" }, { agent: "claude-code", model: "second", origin: "user" }] }));
+    const { runFocusedModelManagement } = await import("../../src/commands/config-command.js");
+    const answers = ["claude-code", "deep-reasoning", "second-b"];
+    const prompts = {
+      agent: async () => answers[0]!, capability: async () => answers[1] as any, model: async () => answers[2]!,
+      verified: async () => false, addAnother: async () => false,
+    };
+    expect(await runFocusedModelManagement(root, { dryRun: false, yes: true }, makeDeps().deps, undefined, prompts)).toBe(0);
+    const local = readLocal(root);
+    expect(local.model_routing.capabilities["deep-reasoning"].map((route: any) => `${route.agent}:${route.model}`)).toEqual(["codex:first", "claude-code:second-b"]);
+    expect(local.agents["claude-code"].model_mapping["deep-reasoning"]).toBe("second-b");
+  });
+
+  it("interactive model set on a legacy workspace keeps writing only the legacy mapping", async () => {
+    const root = await configured();
+    const { runFocusedModelManagement } = await import("../../src/commands/config-command.js");
+    const prompts = { agent: async () => "codex", capability: async () => "deep-reasoning" as any, model: async () => "m", verified: async () => false, addAnother: async () => false };
+    expect(await runFocusedModelManagement(root, { dryRun: false, yes: true }, makeDeps().deps, undefined, prompts)).toBe(0);
+    expect(readLocal(root).model_routing).toBeUndefined();
+    expect(readLocal(root).agents.codex.model_mapping).toEqual({ "deep-reasoning": "m" });
+  });
+
+  it("skill resolution uses technology and applicable profiles as context", () => {
+    const ctx = loadFramework();
+    const mappings = [
+      { skill_id: "cdk-review", scope: "project" as const, policy: "suggest" as const, phases: [], path_prefixes: [], topics: ["aws-typescript-cdk"] },
+      { skill_id: "react-review", scope: "project" as const, policy: "suggest" as const, phases: [], path_prefixes: [], topics: ["react"] },
+    ];
+    const result = resolveRouting({ phase: "implementation", technology: ["React"] }, {
+      ctx, project: { ai_agents: {}, profiles: { enabled: ["aws-typescript-cdk"] } }, local: {}, mappings,
+      installedSkills: mappings.map((m) => ({ id: m.skill_id, scope: m.scope, active: true })), projectGuardrails: false, now: "2026-10-01T00:00:00Z",
+    });
+    expect(result.skills.map((skill) => skill.id)).toEqual(["cdk-review", "react-review"]);
+  });
+
+  it("interactive skill add never silently drops condition flags", async () => {
+    const root = await configured(["claude-code"]);
+    const source = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-route-skill-")); dirs.push(source);
+    fs.writeFileSync(path.join(source, "SKILL.md"), "---\nname: x\ndescription: Playwright browser tests\n---\nRun tests.\n");
+    const prompts = { path: async () => source, name: async () => "x", scope: async () => "project" as const, notes: async () => "", routing: async () => "accept" as const };
+    await expect(runSkillAddCommand(root, { scope: "project", path: source, name: "flagged", topic: ["payments"], dryRun: false, yes: true }, makeDeps().deps, prompts)).rejects.toThrow(/Mapping conditions require --policy suggest or required/);
+    expect(readMappings(root)).toEqual([]);
+  });
+});

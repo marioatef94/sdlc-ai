@@ -125,6 +125,8 @@ export function resolveRouting(context: RoutingContext, inputs: ResolverInputs):
       return { id, reason: matched.length ? `enabled for this project; technology ${matched.join(", ")} matches` : "enabled for this project" };
     });
 
+  // Skills may match on topic, technology, or an applicable profile, as well as phase and paths.
+  const skillContext = [...new Set([...topics, ...technology.map((value) => value.replace(/[^a-z0-9]+/g, "-")), ...profiles.map((profile) => profile.id)])];
   const active = new Map(inputs.installedSkills.filter((skill) => skill.active).map((skill) => [`${skill.scope}:${skill.id}`, skill]));
   const skills: RoutingDecision[] = [];
   const seen = new Set<string>();
@@ -136,7 +138,7 @@ export function resolveRouting(context: RoutingContext, inputs: ResolverInputs):
   }
   for (const mapping of inputs.mappings) {
     if (seen.has(mapping.skill_id) || !active.has(`${mapping.scope}:${mapping.skill_id}`)) continue;
-    const reason = mappingMatch(mapping, SKILL_PHASE[phase] ?? phase, topics, paths);
+    const reason = mappingMatch(mapping, SKILL_PHASE[phase] ?? phase, skillContext, paths);
     if (!reason) continue;
     seen.add(mapping.skill_id);
     skills.push({ id: mapping.skill_id, detail: SKILL_ACTIVATION_LABELS[mapping.policy], reason: `${reason}${mapping.phases.length ? "" : " (lifecycle-independent)"}` });

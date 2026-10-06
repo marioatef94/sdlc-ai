@@ -117,6 +117,8 @@ export async function runSkillAddCommand(
   const request = opts.request !== undefined ? opts.request : (deps.isInteractive() ? await prompts.notes() : "");
   const suggestion = suggestSkillRouting({ meta: { name: name.trim(), description: imported.description ?? "" } as CanonicalSkill["meta"], instructions: imported.body ?? "" });
   let routingDecision: "accept" | "customize" | "manual" | undefined;
+  const conditionFlags = Boolean(opts.phase?.length || opts.pathPrefix?.length || opts.topic?.length || opts.relevantWhen?.length);
+  if (opts.policy === undefined && conditionFlags) throw new CliError("Mapping conditions require --policy suggest or required.");
   if (opts.policy === undefined && deps.isInteractive() && prompts.routing) {
     deps.out(`Skill imported: ${name.trim()}`);
     deps.out("Recommended routing:");

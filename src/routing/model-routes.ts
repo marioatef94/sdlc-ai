@@ -197,6 +197,27 @@ export function removeModelRoute(routes: CapabilityRoutes, capability: string, p
   return next;
 }
 
+/**
+ * Scripted single-mapping change (`model set`): replace the agent's highest-priority
+ * route for the capability, or append a new lowest-priority route.
+ */
+export function upsertAgentRoute(routes: CapabilityRoutes, capability: string, agent: string, model: string, verified = false, now?: string): CapabilityRoutes {
+  const cap = requireCapability(capability);
+  const index = (routes[cap] ?? []).findIndex((route) => route.agent === agent);
+  return index >= 0
+    ? editModelRoute(routes, cap, index + 1, { model, verified }, [agent], now)
+    : addModelRoute(routes, cap, { agent, model, verified }, [agent], undefined, now);
+}
+
+/**
+ * Keep persisted routes authoritative when a legacy write path changes mappings.
+ * Workspaces that never confirmed routing keep the exact legacy write behavior.
+ */
+export function syncPersistedRoutes(project: any, local: any, next: any, change: (routes: CapabilityRoutes) => CapabilityRoutes): any {
+  if (!local?.model_routing) return next;
+  return withModelRoutes(next, change(effectiveModelRouting(project, local).capabilities));
+}
+
 /** Mark every migrated route as confirmed by the user (Review migration → Accept). */
 export function confirmMigratedRoutes(routes: CapabilityRoutes): CapabilityRoutes {
   const next = cloneRoutes(routes);
