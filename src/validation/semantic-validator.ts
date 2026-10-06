@@ -131,6 +131,16 @@ export function validateLocalMembership(ctx: FrameworkContext, local: any): void
       if (!profiles.has(key)) problems.push(`local-model-mapping-profile-membership: unknown capability profile "${key}"`);
     }
   }
+  for (const [capability, routes] of Object.entries<any>(local?.model_routing?.capabilities ?? {})) {
+    if (!profiles.has(capability)) problems.push(`local-model-routing-capability-membership: unknown capability profile "${capability}"`);
+    const seen = new Set<string>();
+    for (const route of Array.isArray(routes) ? routes : []) {
+      if (!ctx.adapterCatalog[route?.agent]) problems.push(`local-model-routing-agent-membership: unknown agent "${route?.agent}" in ${capability} routes`);
+      const key = `${route?.agent}\u0000${route?.model}`;
+      if (seen.has(key)) problems.push(`local-model-routing-duplicate: ${route?.agent} → ${route?.model} appears twice in ${capability} routes`);
+      seen.add(key);
+    }
+  }
   for (const [capId, integration] of Object.entries<any>(local?.integrations ?? {})) {
     const capability = ctx.integrationCatalog[capId];
     if (!capability) {

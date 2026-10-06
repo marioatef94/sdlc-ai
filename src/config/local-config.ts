@@ -71,6 +71,7 @@ export function reconcileLocalConfig(
     agents,
     ...(existing.mcp_discovery !== undefined ? { mcp_discovery: existing.mcp_discovery as Json } : {}),
     ...(existing.integrations !== undefined ? { integrations: existing.integrations as Json } : {}),
+    ...(existing.model_routing !== undefined ? { model_routing: existing.model_routing as Json } : {}),
     integration_readiness: (existing.integration_readiness as Json) ?? {},
     workspace_connections: (existing.workspace_connections as Json) ?? {},
     repo_connections: (existing.repo_connections as Json) ?? {},
