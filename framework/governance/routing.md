@@ -56,7 +56,9 @@ for that agent on this machine, plus free entry; the agent checks availability a
 **Fallback** moves to the next route only for objective reasons: `agent-unavailable`,
 `model-unavailable`, `provider-error`, `unsupported-configuration`,
 `policy-restriction`. A poor-quality answer is **never** a fallback reason; escalation and
-review handle quality.
+review handle quality. During a phase, an agent reports an observed objective failure with
+`poimen route resolve --phase <phase> --agent <id> --failed <agent>:<model>:<reason> --json`
+and receives the next usable route.
 
 Routes whose agent is later removed are kept and shown as **Unavailable** with the reason,
 so nothing the user configured is silently deleted. Legacy `agents.<id>.model_mapping`
@@ -96,7 +98,8 @@ authority is reported and ignored.
 A skill may be **lifecycle-independent**: `phases: []` with `relevant_when` contexts such
 as `sprint planning`, `backlog preparation`, or `capacity planning`. It may apply inside
 any active phase, or outside one, when its context matches. Conditions are topics,
-repository path prefixes, contexts, or explicit user invocation.
+repository path prefixes, contexts, technology, enabled profile ids, task risk
+(`risk-high`, `risk-critical`, …), or explicit user invocation.
 
 ## Profiles
 
@@ -119,7 +122,8 @@ disables or weakens one.
 Integration routing reuses connection intent (`project.yaml → integrations.connections`)
 and capability resolution (`capability-resolution.md`). It shows capability, provider,
 activation (`on-demand`, `manual-only`, `disabled`), relevant phases, configured and
-enabled state, per-agent readiness, and — separately — that invocation is recorded only
+enabled state, per-agent readiness, connected/authenticated/verified state where a
+capability binding records it, and — separately — that invocation is recorded only
 with execution evidence.
 
 ## Resolved routing

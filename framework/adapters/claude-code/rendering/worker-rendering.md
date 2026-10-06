@@ -63,7 +63,11 @@ The `model` frontmatter field is **never emitted with a concrete model id**. The
 worker's neutral capability profile (`.poimen/workers/catalog.yaml
 workers.<id>.default_capability`) is recorded in the body; concrete mapping is
 machine-local (`.poimen-local/config.yaml → agents.claude-code.model_mapping`) and
-resolved at runtime, never at materialization.
+resolved at runtime, never at materialization. When the mapped model fails for an
+objective reason only (agent or model unavailable, provider error, unsupported
+configuration, policy restriction), the next route comes from
+`poimen route resolve --phase <phase> --agent claude-code --failed claude-code:<model>:<reason> --json`;
+a poor-quality result is never a fallback reason and goes to escalation and review.
 
 ## Body structure (fixed order, verbatim from the contract)
 

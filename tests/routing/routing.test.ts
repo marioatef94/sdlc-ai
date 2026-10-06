@@ -545,3 +545,39 @@ describe("review fixes", () => {
     expect(readMappings(root)).toEqual([]);
   });
 });
+
+describe("follow-up gaps", () => {
+  it("route resolve --failed returns the next route for objective failures only", async () => {
+    const root = await configured(); markAvailable(root, ["claude-code", "codex"]);
+    writeLocal(root, withModelRoutes(readLocal(root), { "deep-reasoning": [
+      { agent: "claude-code", model: "a", origin: "user" }, { agent: "codex", model: "b", origin: "user" }, { agent: "claude-code", model: "c", origin: "user" },
+    ] }));
+    const t = makeDeps();
+    expect(runRouteResolveCommand(root, { phase: "plan", failed: ["claude-code:a:model-unavailable"], json: true }, t.deps)).toBe(0);
+    const selection = JSON.parse(t.output.join("\n")).model.selection;
+    expect(selection.selected.route.model).toBe("b");
+    expect(selection.skipped[0]).toMatchObject({ priority: 1, reason: "model-unavailable" });
+    expect(() => runRouteResolveCommand(root, { phase: "plan", failed: ["claude-code:a:poor-quality"] }, makeDeps().deps)).toThrow(/not an objective fallback reason/);
+    expect(() => runRouteResolveCommand(root, { phase: "plan", failed: ["bad"] }, makeDeps().deps)).toThrow(/Invalid --failed/);
+  });
+
+  it("task risk is a skill-matching context", () => {
+    const mappings = [{ skill_id: "threat-model", scope: "project" as const, policy: "suggest" as const, phases: [], path_prefixes: [], topics: ["risk-high"] }];
+    const run = (risk: "low" | "high") => resolveRouting({ phase: "plan", risk }, {
+      ctx: loadFramework(), project: { ai_agents: {} }, local: {}, mappings,
+      installedSkills: [{ id: "threat-model", scope: "project", active: true }], projectGuardrails: false, now: "2026-10-01T00:00:00Z",
+    }).skills.map((skill) => skill.id);
+    expect(run("high")).toEqual(["threat-model"]);
+    expect(run("low")).toEqual([]);
+  });
+
+  it("integration routing shows binding connectivity/authentication where recorded", async () => {
+    const { integrationRoutingRows } = await import("../../src/routing/assets.js");
+    const ctx = loadFramework();
+    const project = { integrations: { connections: { github: { provider: "github", capabilities: ["source-control"], allowed_agents: ["codex"], activation: "on-demand", enabled: true } } }, capabilities: { "source-control": { configured: true, enabled: true, activation: "on-demand", providers: ["github"] } } };
+    const local = { integrations: { "source-control": { bindings: { codex: { provider: "github", transport: "cli", connected: true } } } } };
+    const [row] = integrationRoutingRows(ctx, project, local);
+    expect(row!.bindingStates["source-control/codex"]).toMatch(/connected: connected; authenticated: .*; verified: .*; runtime: /);
+    expect(integrationRoutingRows(ctx, project, {})[0]!.bindingStates).toEqual({});
+  });
+});

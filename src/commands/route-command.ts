@@ -192,6 +192,7 @@ function renderIntegrationTable(state: RoutingState, out: (line: string) => void
     ["Enabled", row.enabled ? "Yes" : "No"],
     ["Allowed agents", row.allowedAgents.join(", ") || "—"],
     ...Object.entries(row.readiness).map(([agent, value]) => [`Readiness (${agent})`, value] as [string, string]),
+    ...Object.entries(row.bindingStates).map(([key, value]) => [`Binding (${key})`, value] as [string, string]),
     ["Invocation", row.invocation],
     ["Status", row.status], ["Evidence", row.evidence],
   ] })), out);
@@ -418,7 +419,7 @@ export async function runIntegrationRouteCommand(cwd: string, deps: RouteDeps, p
 
 // ------------------------------------------------------------------ resolve
 
-export interface RouteResolveOptions { task?: string; phase?: string; risk?: string; topic?: string[]; path?: string[]; technology?: string[]; skill?: string[]; role?: string[]; agent?: string; json?: boolean }
+export interface RouteResolveOptions { task?: string; phase?: string; risk?: string; topic?: string[]; path?: string[]; technology?: string[]; skill?: string[]; role?: string[]; agent?: string; failed?: string[]; json?: boolean }
 
 export function buildRoutingContext(state: RoutingState, opts: RouteResolveOptions): RoutingContext {
   const manifest = opts.task ? readManifest(state.root, state.ns, opts.task) : undefined;
@@ -430,7 +431,17 @@ export function buildRoutingContext(state: RoutingState, opts: RouteResolveOptio
     phase, taskId: opts.task, risk, selectedPhases: manifest?.selectedPhases,
     topics: opts.topic ?? [], paths: opts.path ?? [], technology: opts.technology ?? [],
     explicitSkills: opts.skill ?? [], explicitRoles: opts.role ?? [], agent: opts.agent,
+    failures: (opts.failed ?? []).map(parseFailure),
   };
+}
+
+/** `--failed <agent>:<model>:<reason>` — an observed objective failure of one route. */
+function parseFailure(value: string) {
+  const parts = value.split(":");
+  if (parts.length < 3 || parts.some((part) => !part.trim())) throw new CliError(`Invalid --failed "${value}". Use <agent>:<model>:<reason>.`);
+  const reason = parts.pop()!.trim();
+  const agent = parts.shift()!.trim();
+  return { agent, model: parts.join(":").trim(), reason };
 }
 
 export function resolveForState(state: RoutingState, context: RoutingContext, now: string) {

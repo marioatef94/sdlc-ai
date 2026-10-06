@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import type { FrameworkContext } from "../types/index.js";
 import { effectiveReadiness } from "../integrations/capability-resolution.js";
+import { deriveIntegrationStatus } from "../integrations/status-view.js";
 import type { RoutingStatus } from "./status.js";
 
 /**
@@ -103,6 +104,8 @@ export interface IntegrationRoutingRow {
   enabled: boolean;
   allowedAgents: string[];
   readiness: Record<string, string>;
+  /** Connected/authenticated/verified dimensions, only where a capability binding records them. */
+  bindingStates: Record<string, string>;
   invocation: string;
   status: RoutingStatus;
   evidence: string;
@@ -116,6 +119,15 @@ export function integrationRoutingRows(ctx: FrameworkContext, project: any, loca
     for (const agent of connection.allowed_agents ?? []) {
       readiness[agent] = capabilities.map((capability) => `${capability}: ${effectiveReadiness(local ?? {}, id, agent, capability)}`).join(", ");
     }
+    const bindingStates: Record<string, string> = {};
+    for (const capability of capabilities) {
+      if (!project?.capabilities?.[capability]) continue;
+      for (const agent of connection.allowed_agents ?? []) {
+        if (!local?.integrations?.[capability]?.bindings?.[agent]) continue;
+        const dims = deriveIntegrationStatus(ctx, project, local, capability, agent);
+        bindingStates[`${capability}/${agent}`] = `connected: ${dims.connectivity}; authenticated: ${dims.authentication}; verified: ${dims.conformance}; runtime: ${dims.runtime}`;
+      }
+    }
     const unknownCapabilities = capabilities.filter((capability) => !ctx.integrationCatalog[capability]);
     return {
       id,
@@ -127,6 +139,7 @@ export function integrationRoutingRows(ctx: FrameworkContext, project: any, loca
       enabled: connection.enabled !== false && connection.activation !== "disabled",
       allowedAgents: connection.allowed_agents ?? [],
       readiness,
+      bindingStates,
       invocation: "Not recorded here (usage requires execution evidence)",
       status: (unknownCapabilities.length ? "Invalid" : "Configured") as RoutingStatus,
       evidence: unknownCapabilities.length ? `Unknown capability: ${unknownCapabilities.join(", ")}` : "Existing project activation rules",

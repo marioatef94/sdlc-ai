@@ -126,7 +126,7 @@ export function resolveRouting(context: RoutingContext, inputs: ResolverInputs):
     });
 
   // Skills may match on topic, technology, or an applicable profile, as well as phase and paths.
-  const skillContext = [...new Set([...topics, ...technology.map((value) => value.replace(/[^a-z0-9]+/g, "-")), ...profiles.map((profile) => profile.id)])];
+  const skillContext = [...new Set([...topics, ...technology.map((value) => value.replace(/[^a-z0-9]+/g, "-")), ...profiles.map((profile) => profile.id), ...(context.risk ? [`risk-${context.risk}`] : [])])];
   const active = new Map(inputs.installedSkills.filter((skill) => skill.active).map((skill) => [`${skill.scope}:${skill.id}`, skill]));
   const skills: RoutingDecision[] = [];
   const seen = new Set<string>();

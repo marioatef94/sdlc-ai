@@ -319,6 +319,7 @@ route.command("resolve")
   .option("--skill <skill-id>", "explicitly invoked skill (repeatable)", collectRouteValues, [])
   .option("--role <role-id>", "explicitly selected specialist role (repeatable)", collectRouteValues, [])
   .option("--agent <agent-id>", "active AI coding agent for integration eligibility")
+  .option("--failed <agent:model:reason>", "objective route failure (agent-unavailable, model-unavailable, provider-error, unsupported-configuration, policy-restriction); repeatable", collectRouteValues, [])
   .option("--json", "emit machine-readable output", false)
   .action((opts) => { process.exitCode = runRouteResolveCommand(process.cwd(), opts, deps); });
 
