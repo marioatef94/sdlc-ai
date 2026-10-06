@@ -7,7 +7,7 @@ import { applyResourceMutation, readState, runProfileStateCommand, runIntegratio
 import { recommendProfiles } from "../discovery/profile-detection.js";
 import { readTextIfExists } from "../utils/filesystem.js";
 import { listSkillIds, readSkill } from "../skills/store.js";
-import { readMappings, writeMappings, validateMapping, mappingFile, SKILL_ACTIVATION_LABELS, type SkillMapping } from "../skills/mapping.js";
+import { DELIVERY_PHASES, readMappings, writeMappings, validateMapping, mappingFile, SKILL_ACTIVATION_LABELS, type SkillMapping } from "../skills/mapping.js";
 import type { CanonicalSkill, SkillScope } from "../skills/types.js";
 import {
   addModelRoute, CAPABILITY_LABELS, capabilitySummary, confirmMigratedRoutes, describeModelRoute, editModelRoute,
@@ -282,10 +282,6 @@ async function chooseModel(state: RoutingState, agent: string, prompts: RoutePro
 
 // ------------------------------------------------------------------ skills
 
-export interface SkillRoutingDecisionPrompts {
-  decision(suggestion: SkillRoutingSuggestion): Promise<"accept" | "customize" | "manual" | "back">;
-}
-
 export async function customizeSkillMapping(prompts: RoutePrompts, skillId: string, scope: SkillScope, base: Omit<SkillMapping, "skill_id" | "scope">): Promise<SkillMapping> {
   const policy = await prompts.choose("Activation", [
     { value: "manual" as const, name: SKILL_ACTIVATION_LABELS.manual },
@@ -293,7 +289,6 @@ export async function customizeSkillMapping(prompts: RoutePrompts, skillId: stri
     { value: "required" as const, name: `${SKILL_ACTIVATION_LABELS.required} (invocation not attested)` },
   ]);
   if (policy === "manual") return validateMapping({ skill_id: skillId, scope, policy, phases: [], path_prefixes: [], topics: [] });
-  const { DELIVERY_PHASES } = await import("../skills/mapping.js");
   const phases = await prompts.checkbox("Lifecycle phases (select none for a lifecycle-independent skill)", DELIVERY_PHASES.map((phase) => ({ value: phase, name: phase })), base.phases);
   const split = (value: string) => value.split(",").map((item) => item.trim()).filter(Boolean);
   const topics = split(await prompts.text("Topics (comma-separated, e.g. frontend, security)", base.topics.join(", ")));
