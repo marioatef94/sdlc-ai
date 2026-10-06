@@ -77,7 +77,9 @@ agent-selection precedence exists.
 An AI coding agent is the installed tool that hosts Poimen workflows. A model is an
 optional machine-local capability mapping used by that agent. `poimen model set` with no
 arguments opens the focused interactive mapping journey; fully specified arguments remain
-available for scripting. Missing mappings do not block native workflow execution.
+available for scripting. `poimen model route` (or `poimen route` → Models) manages several
+prioritized routes per capability; see `{{paths.runtime}}/governance/routing.md`. Missing
+mappings do not block native workflow execution.
 
 Config never scans source, generates semantic knowledge, starts a lifecycle phase, stores
 credentials, or invokes an AI coding agent. On successful changes it renders only
