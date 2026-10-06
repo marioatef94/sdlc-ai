@@ -122,7 +122,7 @@ export function runContextResolveCommand(cwd: string, opts: ContextResolveOption
     const evidenceFile = path.join(root, localPath(ns, `tasks/${opts.task}/skill-routing.jsonl`));
     fs.mkdirSync(path.dirname(evidenceFile), { recursive: true });
     for (const suggestion of skillSuggestions) {
-      fs.appendFileSync(evidenceFile, JSON.stringify({ at: now, phase, skill_id: suggestion.mapping.skill_id, scope: suggestion.mapping.scope, content_identity: suggestion.content_identity, matched_rule: suggestion.reason, selection: "suggested", invocation: "unverified", outcome: "candidate" }) + "\n");
+      fs.appendFileSync(evidenceFile, JSON.stringify({ at: now, phase, skill_id: suggestion.mapping.skill_id, scope: suggestion.mapping.scope, content_identity: suggestion.content_identity, matched_rule: suggestion.reason, selection: suggestion.mapping.policy === "required" ? "required" : "suggested", invocation: "unverified", outcome: "candidate" }) + "\n");
     }
   }
   const output = {
@@ -131,7 +131,7 @@ export function runContextResolveCommand(cwd: string, opts: ContextResolveOption
     mandatory_context: result.mandatory_context, diagnostics: result.diagnostics,
     external_sources: selectExternalSources(project, [manifest.repos?.primary, ...supporting].filter(Boolean)).selected,
     knowledge_reconciliation_check: knowledgeCheck ?? null, envelope: envelopePath ?? null,
-    selected_roles: roleSelection, skill_suggestions: skillSuggestions.map(({ mapping, reason, content_identity }) => ({ skill_id: mapping.skill_id, scope: mapping.scope, reason, content_identity, status: "suggested; invocation unverified" })), agent_reported_context: result.agent_reported_context,
+    selected_roles: roleSelection, skill_suggestions: skillSuggestions.map(({ mapping, reason, content_identity }) => ({ skill_id: mapping.skill_id, scope: mapping.scope, reason, content_identity, activation: mapping.policy, status: `${mapping.policy === "required" ? "required" : "suggested"}; invocation unverified` })), agent_reported_context: result.agent_reported_context,
   };
   if (opts.json) deps.out(JSON.stringify(output, null, 2));
   else {

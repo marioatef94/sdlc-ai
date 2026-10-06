@@ -23,7 +23,8 @@ import {
 } from "./materialize.js";
 import { CanonicalSkill, SkillScope, isSkillScope } from "./types.js";
 import { NamespaceContext } from "../framework/namespace.js";
-import { mappingFile, readMappings, writeMappings, validateMapping } from "./mapping.js";
+import { mappingFile, readMappings, writeMappings, validateMapping, type SkillMapping } from "./mapping.js";
+import { describeSkillRouting, suggestSkillRouting, type SkillRoutingSuggestion } from "../routing/skill-routing.js";
 
 export interface SkillAddOptions {
   scope?: string;
@@ -38,6 +39,7 @@ export interface SkillAddOptions {
   topic?: string[];
   sourceUrl?: string;
   sourceRevision?: string;
+  relevantWhen?: string[];
 }
 
 /** Optional single-line provenance values; stored as inert metadata, never fetched or executed. */
@@ -57,6 +59,9 @@ export interface SkillAddPrompts {
   policy?(): Promise<"on-demand" | "suggest">;
   phases?(): Promise<string[]>;
   conditions?(): Promise<{ pathPrefix: string[]; topic: string[] }>;
+  /** Unified Routing: show the recommended routing and ask Accept / Customize / Manual only. */
+  routing?(suggestion: SkillRoutingSuggestion): Promise<"accept" | "customize" | "manual">;
+  customize?(skillId: string, scope: SkillScope, suggestion: SkillRoutingSuggestion): Promise<SkillMapping>;
 }
 
 function resolveNamespace(root: string): NamespaceContext | undefined {
@@ -110,11 +115,30 @@ export async function runSkillAddCommand(
   const name = opts.name ?? await prompts.name(imported.name);
   if (!name.trim()) throw new CliError("Skill name is required.");
   const request = opts.request !== undefined ? opts.request : (deps.isInteractive() ? await prompts.notes() : "");
-  const policy = opts.policy ?? (deps.isInteractive() && prompts.policy ? await prompts.policy() : "on-demand");
-  if (policy === "on-demand" && (opts.phase?.length || opts.pathPrefix?.length || opts.topic?.length)) throw new CliError("Mapping conditions require --policy suggest.");
-  if (policy !== "on-demand" && policy !== "suggest") throw new CliError("Require is unavailable: native invocation cannot be verified. Use on-demand or suggest.");
-  const phases = policy === "suggest" ? (opts.phase?.length ? opts.phase : await prompts.phases?.() ?? []) : [];
-  const conditions = policy === "suggest" ? (opts.pathPrefix?.length || opts.topic?.length ? { pathPrefix: opts.pathPrefix ?? [], topic: opts.topic ?? [] } : await prompts.conditions?.() ?? { pathPrefix: [], topic: [] }) : { pathPrefix: [], topic: [] };
+  const suggestion = suggestSkillRouting({ meta: { name: name.trim(), description: imported.description ?? "" } as CanonicalSkill["meta"], instructions: imported.body ?? "" });
+  let routingDecision: "accept" | "customize" | "manual" | undefined;
+  const conditionFlags = Boolean(opts.phase?.length || opts.pathPrefix?.length || opts.topic?.length || opts.relevantWhen?.length);
+  if (opts.policy === undefined && conditionFlags) throw new CliError("Mapping conditions require --policy suggest or required.");
+  if (opts.policy === undefined && deps.isInteractive() && prompts.routing) {
+    deps.out(`Skill imported: ${name.trim()}`);
+    deps.out("Recommended routing:");
+    for (const line of describeSkillRouting({ policy: suggestion.activation, phases: suggestion.phases, topics: suggestion.topics, path_prefixes: [], relevant_when: suggestion.relevant_when })) deps.out(`  ${line}`);
+    for (const note of suggestion.notes) deps.out(`  Note: ${note}`);
+    routingDecision = await prompts.routing(suggestion);
+  }
+  const policy = routingDecision === "accept" ? (suggestion.activation === "manual" ? "manual" : suggestion.activation)
+    : routingDecision === "manual" ? "manual"
+      : routingDecision === "customize" && prompts.customize ? "custom"
+        : opts.policy ?? (deps.isInteractive() && prompts.policy && !prompts.routing ? await prompts.policy() : "on-demand");
+  if ((policy === "on-demand" || policy === "manual") && (opts.phase?.length || opts.pathPrefix?.length || opts.topic?.length || opts.relevantWhen?.length)) throw new CliError("Mapping conditions require --policy suggest or required.");
+  if (!["on-demand", "manual", "suggest", "required", "custom"].includes(policy)) throw new CliError(`Invalid --policy "${policy}". Valid: on-demand, manual, suggest, required.`);
+  const conditional = policy === "suggest" || policy === "required";
+  const fromSuggestion = routingDecision === "accept";
+  const phases = conditional ? (fromSuggestion ? suggestion.phases : opts.phase?.length ? opts.phase : await prompts.phases?.() ?? []) : [];
+  const conditions = conditional
+    ? fromSuggestion ? { pathPrefix: [], topic: suggestion.topics, relevantWhen: suggestion.relevant_when }
+      : opts.pathPrefix?.length || opts.topic?.length || opts.relevantWhen?.length ? { pathPrefix: opts.pathPrefix ?? [], topic: opts.topic ?? [], relevantWhen: opts.relevantWhen ?? [] } : { relevantWhen: [], ...await prompts.conditions?.() ?? { pathPrefix: [], topic: [] } }
+    : { pathPrefix: [], topic: [], relevantWhen: [] };
 
   const ns = scope === "project" ? resolveNamespace(root) : undefined;
   if (scope === "project" && !ns) {
@@ -168,7 +192,11 @@ export async function runSkillAddCommand(
   const effectiveNs = ns ?? resolveNamespace(root);
   const nativeRoot = nativeSkillRoot(scope, root, env);
   const plan = effectiveNs ? planSkillMaterialization(nativeRoot, effectiveNs, candidate, adapterIds) : [];
-  const mapping = policy === "suggest" ? validateMapping({ skill_id: id, scope, policy, phases, path_prefixes: conditions.pathPrefix, topics: conditions.topic }) : undefined;
+  const mapping = policy === "custom"
+    ? await prompts.customize!(id, scope, suggestion)
+    : conditional || policy === "manual"
+      ? validateMapping({ skill_id: id, scope, policy, phases, path_prefixes: conditions.pathPrefix, topics: conditions.topic, relevant_when: conditions.relevantWhen })
+      : undefined;
   if (mapping && !effectiveNs) throw new CliError("A project must be configured before a skill can be mapped.");
   const mappings = mapping ? readMappings(root) : [];
   if (mapping && mappings.some((item) => item.skill_id === id && item.scope === scope)) throw new CliError("A mapping for this skill already exists; use poimen skill map set.");
@@ -179,7 +207,11 @@ export async function runSkillAddCommand(
   deps.out(`  CREATE skill.yaml`);
   deps.out(`  CREATE instructions.md\n${candidate.instructions}`);
   for (const [file, encoded] of Object.entries(candidate.files ?? {})) deps.out(`  CREATE files/${file}\n${Buffer.from(encoded, "base64").toString("utf8")}`);
-  deps.out(`Project use: ${mapping ? `suggest in ${mapping.phases.join(", ")} when ${[...mapping.path_prefixes.map((p) => `path ${p}`), ...mapping.topics.map((t) => `topic ${t}`)].join(" or ")}` : "available on demand; no mapping"}`);
+  if (mapping) { deps.out("Project routing (saved with this skill):"); for (const line of describeSkillRouting(mapping)) deps.out(`  ${line}`); }
+  else {
+    deps.out("Project use: available on demand; no mapping");
+    if (effectiveNs) deps.out(`Recommended routing (not saved; confirm with poimen skill route): ${describeSkillRouting({ policy: suggestion.activation, phases: suggestion.phases, topics: suggestion.topics, path_prefixes: [], relevant_when: suggestion.relevant_when }).join("; ")}`);
+  }
   if (mapping) deps.out(`  UPDATE ${effectiveNs?.projectDir}/skill-mappings.yaml`);
   deps.out(`Source: ${imported.importedFrom}${upstreamUrl ? `; upstream ${upstreamUrl}` : ""}${revision ? `; revision ${revision}` : ""}`);
   deps.out(`Native adapters: ${adapterIds.length ? adapterIds.join(", ") : "none configured"}`);
@@ -323,7 +355,7 @@ export async function runSkillRemoveCommand(
   return 0;
 }
 
-export interface SkillMapOptions { scope: SkillScope; phase: string[]; pathPrefix: string[]; topic: string[]; dryRun: boolean; yes: boolean }
+export interface SkillMapOptions { scope: SkillScope; phase: string[]; pathPrefix: string[]; topic: string[]; relevantWhen?: string[]; activation?: string; dryRun: boolean; yes: boolean }
 
 export async function runSkillMapSetCommand(cwd: string, id: string, opts: SkillMapOptions, deps: Pick<Deps, "out" | "confirm">, env: NodeJS.ProcessEnv = process.env): Promise<number> {
   const root = path.resolve(cwd);
@@ -331,9 +363,9 @@ export async function runSkillMapSetCommand(cwd: string, id: string, opts: Skill
   const ns = resolveNamespace(root);
   if (!ns) throw new CliError("Skill mapping requires a configured project.");
   if (!readSkill(opts.scope, id, root, opts.scope === "project" ? ns : undefined, env)) throw new CliError(`Skill ${id} (${opts.scope}) is not installed.`);
-  const mapping = validateMapping({ skill_id: id, scope: opts.scope, policy: "suggest", phases: opts.phase, path_prefixes: opts.pathPrefix, topics: opts.topic });
+  const mapping = validateMapping({ skill_id: id, scope: opts.scope, policy: opts.activation ?? "suggest", phases: opts.phase, path_prefixes: opts.pathPrefix, topics: opts.topic, relevant_when: opts.relevantWhen ?? [] });
   const previous = readMappings(root);
-  deps.out(`Mapping ${id} (${opts.scope}): suggest in ${mapping.phases.join(", ")}; paths=${mapping.path_prefixes.join(",")}; topics=${mapping.topics.join(",")}`);
+  deps.out(`Mapping ${id} (${opts.scope}): ${mapping.policy} in ${mapping.phases.join(", ") || "any phase (lifecycle-independent)"}; paths=${mapping.path_prefixes.join(",")}; topics=${mapping.topics.join(",")}${mapping.relevant_when?.length ? `; relevant when=${mapping.relevant_when.join(",")}` : ""}`);
   deps.out(`UPDATE ${path.relative(root, mappingFile(root))}; canonical skill remains installed.`);
   if (opts.dryRun) { deps.out("Dry run: no files were changed."); return 0; }
   if (!opts.yes && !await deps.confirm(`Set mapping for ${id}?`)) return 1;
@@ -356,6 +388,6 @@ export async function runSkillMapRemoveCommand(cwd: string, id: string, scope: S
 export function runSkillMapListCommand(cwd: string, deps: Pick<Deps, "out">): number {
   const mappings = readMappings(path.resolve(cwd));
   if (!mappings.length) deps.out("No project skill mappings.");
-  for (const m of mappings) deps.out(`${m.skill_id} (${m.scope}): ${m.policy}; phases=${m.phases.join(",")}; paths=${m.path_prefixes.join(",")}; topics=${m.topics.join(",")}`);
+  for (const m of mappings) deps.out(`${m.skill_id} (${m.scope}): ${m.policy}; phases=${m.phases.join(",") || "none"}; paths=${m.path_prefixes.join(",")}; topics=${m.topics.join(",")}${m.relevant_when?.length ? `; relevant when=${m.relevant_when.join(",")}` : ""}`);
   return 0;
 }

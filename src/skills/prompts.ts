@@ -3,6 +3,9 @@ import { poimenPromptTheme, question, selection } from "../ui/prompt-theme.js";
 import { SkillAddPrompts } from "./skill-commands.js";
 import { SkillScope } from "./types.js";
 import { DELIVERY_PHASES } from "./mapping.js";
+import { customizeSkillMapping } from "../commands/route-command.js";
+import { interactiveRoutePrompts } from "../ui/route-prompts.js";
+import { suggestionToMapping } from "../routing/skill-routing.js";
 
 /**
  * Interactive `poimen skill add` prompts. Scope lists Global first, then
@@ -34,15 +37,16 @@ export const interactiveSkillAddPrompts: SkillAddPrompts = {
     default: "",
     theme: poimenPromptTheme,
   }),
-  policy: () => select({
-    message: selection("How should Poimen use this skill in this project?"),
+  routing: () => select({
+    message: selection("Recommended routing"),
     choices: [
-      { value: "on-demand" as const, name: "Available on demand (default)" },
-      { value: "suggest" as const, name: "Suggest when task conditions match" },
-      { value: "unavailable" as const, name: "Require when task conditions match (unavailable: invocation cannot be verified)", disabled: true },
+      { value: "accept" as const, name: "Accept" },
+      { value: "customize" as const, name: "Customize" },
+      { value: "manual" as const, name: "Manual only" },
     ],
     theme: poimenPromptTheme,
-  }) as Promise<"on-demand" | "suggest">,
+  }),
+  customize: (skillId, scope, suggestion) => customizeSkillMapping(interactiveRoutePrompts, skillId, scope, suggestionToMapping(skillId, scope, { ...suggestion, activation: suggestion.activation === "manual" ? "suggest" : suggestion.activation })),
   phases: () => checkbox({
     message: selection("Applicable lifecycle phases"),
     choices: DELIVERY_PHASES.map((phase) => ({ value: phase, name: phase })),

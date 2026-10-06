@@ -417,13 +417,17 @@ describe("project skill routing and complete imports", () => {
     await expect(runSkillAddCommand(r, { scope: "global", path: source, name: "Template Skill", dryRun: true, yes: false }, makeDeps().deps, noPrompts, env)).rejects.toThrow(/Missing skill reference: missing\.md/);
   });
 
-  it("refuses Require because invocation cannot be verified", async () => {
-    const r = repo();
+  it("rejects an unknown policy spelling and labels Required honestly as unattested", async () => {
+    const r = repo(); await configureClaude(r);
     const source = writeSkillFixture(fs.mkdtempSync(path.join(os.tmpdir(), "poimen-skill-src-")));
     dirs.push(source);
     const { env } = isolatedHome();
-    await expect(runSkillAddCommand(r, { scope: "global", path: source, name: "Cannot Require", policy: "require", dryRun: false, yes: true }, makeDeps().deps, noPrompts, env)).rejects.toThrow(/Require is unavailable/);
+    await expect(runSkillAddCommand(r, { scope: "global", path: source, name: "Cannot Require", policy: "require", dryRun: false, yes: true }, makeDeps().deps, noPrompts, env)).rejects.toThrow(/Invalid --policy "require"/);
     expect(readSkill("global", "cannot-require", r, undefined, env)).toBeUndefined();
+    const t = makeDeps();
+    expect(await runSkillAddCommand(r, { scope: "project", path: source, name: "Required Skill", policy: "required", topic: ["security"], dryRun: false, yes: true }, t.deps, noPrompts, env)).toBe(0);
+    expect(t.output.join("\n")).toMatch(/Required when applicable[\s\S]*native invocation is not attested/);
+    expect(readMappings(r).find((m) => m.skill_id === "required-skill")).toMatchObject({ policy: "required", phases: [], topics: ["security"] });
   });
 
   it("preserves supporting files and rejects missing references, traversal, symlinks, and collisions", async () => {

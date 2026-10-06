@@ -121,6 +121,27 @@ checks:
     notes: mapping VALUES are concrete model ids and stay machine-local;
       membership applies to the capability-profile keys only.
 
+  - id: local-model-routing-capability-membership
+    kind: membership
+    document: "{{paths.local}}/config.yaml"
+    value_path: model_routing.capabilities.<key>
+    allowed_values:
+      - frontier-long-horizon
+      - deep-reasoning
+      - balanced-engineering
+      - fast-bounded-worker
+    notes: prioritized routes (array order = priority); values stay machine-local.
+
+  - id: local-model-routing-agent-membership
+    kind: membership
+    document: "{{paths.local}}/config.yaml"
+    value_path: model_routing.capabilities.<key>[].agent
+    allowed_catalog: .poimen/adapters/catalog.yaml
+    allowed_path: adapters.<key>
+    notes: a route may name an agent that is not currently enabled; it is kept and
+      reported Unavailable rather than deleted. Duplicate agent/model pairs within one
+      capability are rejected (local-model-routing-duplicate).
+
   # ---- resolved task manifest (tracked standalone; local workspace) -------
   - id: task-guardrail-category-membership
     kind: membership

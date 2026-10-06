@@ -234,6 +234,42 @@
         }
       }
     },
+    "model_routing": {
+      "type": "object",
+      "description": "Prioritized capability -> model routes (Unified Routing). Machine-local only; never committed. Array order is priority (first = 1). Capability keys and agent ids are enforced by semantic validation (checks: local-model-routing-capability-membership, local-model-routing-agent-membership). Absent on workspaces that have not confirmed routing: legacy agents.<id>.model_mapping entries are then read as migrated priority routes without rewriting this file.",
+      "additionalProperties": false,
+      "required": ["capabilities"],
+      "properties": {
+        "capabilities": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z][a-z0-9-]*$": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["agent", "model", "origin"],
+                "properties": {
+                  "agent": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+                  "model": { "type": "string", "minLength": 1 },
+                  "origin": { "enum": ["user", "migrated"] },
+                  "verification": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["status", "verified_at"],
+                    "properties": {
+                      "status": { "enum": ["pending", "passed", "failed"] },
+                      "verified_at": { "$ref": "#/$defs/nullableTimestamp" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "workspace_connections": { "$ref": "#/$defs/connections" },
     "repo_connections": { "$ref": "#/$defs/connections" },
     "runtime": {

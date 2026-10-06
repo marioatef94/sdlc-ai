@@ -264,6 +264,16 @@ describe("structured persistence and bounded worker generation", () => {
     expect(blocked.knowledge_reconciliation_check).toMatchObject({ status: "invalid", stage: "plan" });
     expect(blocked.knowledge_reconciliation_check.findings.join(" ")).toMatch(/reason/i);
     expect(fs.readdirSync(path.join(fixture.control, ns.localDir, "tasks", "TASK-42", "envelopes"))).toHaveLength(1);
+
+    // A "Required when applicable" mapping keeps its activation in runtime evidence (still unverified).
+    persisted.lifecycle.current_phase = "analysis";
+    fs.writeFileSync(path.join(taskDir, "manifest.yaml"), stringifyYaml(persisted));
+    fs.writeFileSync(path.join(fixture.control, ns.projectDir, "skill-mappings.yaml"), "version: 1\nmappings:\n  - skill_id: refund-skill\n    scope: project\n    policy: required\n    phases: [analysis]\n    path_prefixes: [src/payments]\n    topics: []\n");
+    output.length = 0;
+    expect(runContextResolveCommand(fixture.control, { ...options, worker: undefined, objective: undefined, artifact: undefined }, deps)).toBe(0);
+    expect(JSON.parse(output.join("\n")).skill_suggestions).toMatchObject([{ skill_id: "refund-skill", activation: "required", status: "required; invocation unverified" }]);
+    const lines = fs.readFileSync(path.join(fixture.control, ns.localDir, "tasks", "TASK-42", "skill-routing.jsonl"), "utf8").trim().split("\n");
+    expect(JSON.parse(lines[lines.length - 1]!)).toMatchObject({ selection: "required", invocation: "unverified" });
   });
 
   it("persists blocked diagnostics without generating a worker envelope", () => {

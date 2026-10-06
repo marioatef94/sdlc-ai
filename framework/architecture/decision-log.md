@@ -2913,3 +2913,155 @@ map that replaces the connection-level status for that capability only.
 `framework/workflows/requirements.md`,
 `framework/integrations/documentation-knowledge/capability.md`,
 `tests/knowledge/external-sources.test.ts`.
+
+## D-079 — Unified Routing UX
+
+```yaml
+id: D-079
+category: routing
+type: architectural
+status: approved
+date: 2026-10-06
+approved_by: human task request (Unified Routing, 2026-10-06); final human review pending
+implementation_status: implemented-and-tested locally; native-agent runtime unverified
+```
+
+**Decision:** `poimen route` is one umbrella experience (Models, Skills, Profiles,
+Guardrails, Integrations, View resolved routing) with direct shortcuts `poimen
+model|skill|profile|guardrail|integration route`. `route` is interactive configuration,
+`set` is scripted mutation (existing `model set`, `skill map set`), and `resolve` is a
+read-only explanation (`poimen route resolve`). One neutral resolver
+(`src/routing/resolver.ts`) produces role, capability and prioritized model routes,
+profiles, skills, guardrails, and integrations with a reason for each; asset-specific
+rules stay in their own modules. A new read-only `poimen guardrail` command group hosts
+`guardrail route`.
+
+**Conflict surfaced and reconciled:** the request illustrated profile activation as
+"Automatic when technology matches". The profile catalog and D-047 require a human to
+enable a profile; detection only recommends. Profile routing keeps human activation and
+labels detected-but-disabled profiles "Recommended — enable to activate".
+
+**Affected sources:** `src/routing/*`, `src/commands/route-command.ts`,
+`src/commands/route-task.ts`, `src/ui/route-prompts.ts`, `src/cli.ts`,
+`framework/governance/routing.md`, `tests/routing/routing.test.ts`.
+
+## D-080 — Multiple prioritized model routes per capability
+
+```yaml
+id: D-080
+category: model-routing
+type: behavioral
+status: approved
+date: 2026-10-06
+refines: model-routing governance (capability profiles)
+implementation_status: implemented-and-tested
+```
+
+**Decision:** each capability profile holds an ordered list of `{agent, model}` routes in
+machine-local `model_routing.capabilities` (array order = priority). Only agents enabled in
+Poimen configuration are offered. Poimen ships no provider model list; it offers models
+already configured for the agent plus free entry. Status (Verified, Configured, Migrated,
+Invalid), evidence, and availability are reported separately; "Verified" means
+user-attested, because Poimen does not probe models. Routes of a removed agent are kept and
+reported Unavailable. Legacy `agents.<id>.model_mapping` remains a projection of each
+agent's highest-priority route, and `model set`/`model remove` change the same routes once
+they are persisted. Schema and semantic validation cover capability keys, agent ids, and
+duplicate routes.
+
+## D-081 — Objective-only model fallback
+
+```yaml
+id: D-081
+category: model-routing
+type: behavioral
+status: approved
+date: 2026-10-06
+implementation_status: implemented-and-tested (resolver); native runtime unverified
+```
+
+**Decision:** a lower-priority route is selected only for `agent-unavailable`,
+`model-unavailable`, `provider-error`, `unsupported-configuration`, or
+`policy-restriction`. Any other reason (for example, poor output quality) is rejected:
+quality failures are handled by escalation and review, never by silent model fallback.
+
+## D-082 — Skill activation with "Suggest when relevant" as the confirmed new-skill default
+
+```yaml
+id: D-082
+category: skills
+type: behavioral
+status: approved
+date: 2026-10-06
+supersedes_in_part: "Proposed decision — Project-local custom-skill suggestions" (Require unavailable)
+implementation_status: implemented-and-tested
+```
+
+**Decision:** project skill mappings carry an activation: `manual` (Manual only),
+`suggest` (Suggest when relevant), or `required` (Required when applicable). After
+`poimen skill add`, Poimen recommends routing from the skill's name, description, and body
+— normally Suggest when relevant — and saves it only after Accept, Customize, or Manual
+only. Non-interactive adds keep the on-demand default and print the recommendation without
+saving it.
+
+**Conflict surfaced and reconciled:** the earlier proposal kept Require unavailable because
+native invocation cannot be attested. The request requires "Required when applicable".
+It is now accepted as routing intent only: resolution lists the skill as required, and
+every surface states that Poimen does not attest native invocation. The unknown spelling
+`require` is rejected.
+
+## D-083 — Lifecycle-independent skills
+
+```yaml
+id: D-083
+category: skills
+type: behavioral
+status: approved
+date: 2026-10-06
+implementation_status: implemented-and-tested
+```
+
+**Decision:** a skill mapping may have no lifecycle phase. `phases: []` plus topics, path
+prefixes, or `relevant_when` contexts (for example `sprint planning`) makes a skill
+applicable inside any active phase, or outside one, when the context matches. Skills are
+never forced into a delivery phase. A skill's own content cannot grant itself lifecycle
+authority: recommendations are capped at Suggest when relevant and authority claims in
+skill text are reported and ignored.
+
+## D-084 — Backward-compatible, idempotent routing migration
+
+```yaml
+id: D-084
+category: routing
+type: migration
+status: approved
+date: 2026-10-06
+implementation_status: implemented-and-tested
+```
+
+**Decision:** upgrading changes no runtime behavior and runs no wizard. Legacy model
+mappings are read as priority routes (configured-agent order) with status Migrated and are
+persisted only after **Review migration** in `poimen route`. Skills without routing show
+Needs Review and keep on-demand behavior until a recommendation is confirmed. Profiles,
+guardrails, and integration activation are read without rewriting. Inspection never
+writes; re-running after migration changes nothing. Setup re-runs preserve
+`model_routing`, and no configuration moves between tiers.
+
+## D-085 — Routing never weakens guardrails or lifecycle human authority
+
+```yaml
+id: D-085
+category: governance
+type: boundary
+status: approved
+date: 2026-10-06
+reaffirms: [PG-001, PG-003, PG-005, PG-012, PG-013, D-076]
+implementation_status: implemented-and-tested
+```
+
+**Decision:** routing resolves applicable assets only inside an active, selected lifecycle
+phase. It never adds a phase (a phase outside the Manual/Auto/Custom selection is
+refused), satisfies an approval, advances a phase, expands locked scope, or authorizes a
+merge or deploy. Guardrail routing is read-only: it shows rule, minimum and recommended
+enforcement, and actual enforcement (not verified by Poimen without evidence); the most
+restrictive applicable guardrail wins and there is no action that disables or weakens a
+guardrail.

@@ -125,3 +125,18 @@ again after status persistence. The semantic revision must remain stable across 
   fixes are previewed, not silently applied.
 - Conflicts between repo state and framework expectations: preserve valid existing
   behavior, record the conflict, make the smallest safe correction.
+
+## Routing migration (Unified Routing)
+
+Upgrading Poimen never rewrites routing. The next `poimen route` shows **Migration
+available** when existing model mappings or unrouted skills exist and offers **Review
+migration** or **Continue with existing behavior**:
+
+- existing `agents.<id>.model_mapping` entries are read as priority routes (Migrated) and
+  persisted to `model_routing` only after review;
+- installed skills without routing show **Needs Review** and keep on-demand behavior until
+  a recommendation is accepted, customized, or set to Manual only;
+- profiles, guardrails, and integration activation are preserved exactly.
+
+Re-running `poimen route` after migration writes nothing. See
+`{{paths.runtime}}/governance/routing.md`.

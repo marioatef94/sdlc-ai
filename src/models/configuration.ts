@@ -6,6 +6,7 @@ import type { NamespaceContext } from "../framework/namespace.js";
 import { localPath, projectPath } from "../framework/paths.js";
 import { serializeLocalConfig } from "../config/local-config.js";
 import { readTextIfExists } from "../utils/filesystem.js";
+import { syncPersistedRoutes, upsertAgentRoute } from "../routing/model-routes.js";
 
 export const capabilityProfiles = [
   "frontier-long-horizon", "deep-reasoning", "balanced-engineering", "fast-bounded-worker",
@@ -42,10 +43,13 @@ export function composeModelMappings(
       verified_at: input.verified ? now : null,
     };
   }
-  const desired = serializeLocalConfig(local);
+  // Once routing is confirmed, this interactive journey edits the same routes as `poimen model route`.
+  const routed = syncPersistedRoutes(project, effective(target, plan, localRel), local, (routes) => inputs.reduce(
+    (current, input) => upsertAgentRoute(current, input.capability, input.agent, input.model.trim(), input.verified, now), routes));
+  const desired = serializeLocalConfig(routed);
   return {
     project,
-    local,
+    local: routed,
     plan: { entries: plan.entries.map((entry) => entry.path === localRel
       ? update(target, entry, desired)
       : entry) },

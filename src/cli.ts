@@ -11,6 +11,16 @@ import { POIMEN_VERSION } from "./version.js";
 import { probeVersion } from "./utils/process-detection.js";
 import { isoNow } from "./utils/timestamps.js";
 import { interactiveIntegrationPrompts } from "./ui/integration-prompts.js";
+import { interactiveRoutePrompts } from "./ui/route-prompts.js";
+import {
+  runGuardrailRouteCommand,
+  runIntegrationRouteCommand,
+  runModelRouteCommand,
+  runProfileRouteCommand,
+  runRouteCommand,
+  runRouteResolveCommand,
+  runSkillRouteCommand,
+} from "./commands/route-command.js";
 import {
   runAgentListCommand,
   runAgentRemoveCommand,
@@ -92,6 +102,8 @@ Command model:
   poimen workspace readiness  Operational task/workspace preflight
   poimen task dashboard    Full read-only task view
   poimen lifecycle select  Interactive custom phase selector (returns confirmed JSON)
+  poimen route             Unified routing (models, skills, profiles, guardrails, integrations)
+  poimen route resolve     Read-only routing explanation for one phase
   poimen config            Complete read-only configuration dashboard
   poimen config validate   Deterministic persisted-state validation
   poimen <resource> ...    Focused repo, agent, integration, model, profile, skill, or knowledge management
@@ -234,6 +246,7 @@ integration.command("status")
       ? runIntegrationDetailStatusCommand(process.cwd(), integrationId, deps)
       : runIntegrationStatusCommand(process.cwd(), integrationId, deps);
   });
+integration.command("route").description("Integration routing: capability, provider, activation, phases, and readiness").action(async () => { process.exitCode = await runIntegrationRouteCommand(process.cwd(), deps, interactiveRoutePrompts); });
 integration.command("enable").description("Enable existing Poimen integration intent").argument("<integration-id>").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed change", false).action(async (id, opts) => { process.exitCode = await runIntegrationStateCommand(process.cwd(), id, true, opts, deps); });
 integration.command("disable").description("Disable existing Poimen integration intent").argument("<integration-id>").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed change", false).action(async (id, opts) => { process.exitCode = await runIntegrationStateCommand(process.cwd(), id, false, opts, deps); });
 
@@ -285,6 +298,31 @@ const config = program
   });
 config.command("validate").description("Validate persisted tracked and machine-local configuration without writing").option("--json", "emit deterministic machine-readable output", false).action((opts: { json: boolean }) => { process.exitCode = runConfigValidateCommand(process.cwd(), opts.json, deps); });
 
+const collectRouteValues = (value: string, previous: string[]): string[] => [...previous, value];
+const route = program.command("route")
+  .description("Unified routing: models, skills, profiles, guardrails, integrations, and resolved routing")
+  .addHelpText("after", `
+With no command, opens the interactive Routing menu (Models, Skills, Profiles, Guardrails,
+Integrations, View resolved routing). Without a terminal it prints the routing overview.
+Shortcuts: poimen model|skill|profile|guardrail|integration route.
+route = interactive configuration; set = scripted mutation; resolve = read-only explanation.
+Routing never selects lifecycle phases; Manual/Auto/Custom selection stays authoritative.`)
+  .action(async () => { process.exitCode = await runRouteCommand(process.cwd(), deps, interactiveRoutePrompts); });
+route.command("resolve")
+  .description("Read-only: explain the role, model routes, profiles, skills, guardrails, and integrations for one phase")
+  .option("--task <task-id>", "read current phase, risk, and selected lifecycle from a task manifest")
+  .option("--phase <phase>", "lifecycle phase inside which routing is resolved")
+  .option("--risk <risk>", "low, medium, high, or critical")
+  .option("--topic <topic>", "task topic (repeatable)", collectRouteValues, [])
+  .option("--path <path>", "affected repository-relative path (repeatable)", collectRouteValues, [])
+  .option("--technology <technology>", "technology signal (repeatable)", collectRouteValues, [])
+  .option("--skill <skill-id>", "explicitly invoked skill (repeatable)", collectRouteValues, [])
+  .option("--role <role-id>", "explicitly selected specialist role (repeatable)", collectRouteValues, [])
+  .option("--agent <agent-id>", "active AI coding agent for integration eligibility")
+  .option("--failed <agent:model:reason>", "objective route failure (agent-unavailable, model-unavailable, provider-error, unsupported-configuration, policy-restriction); repeatable", collectRouteValues, [])
+  .option("--json", "emit machine-readable output", false)
+  .action((opts) => { process.exitCode = runRouteResolveCommand(process.cwd(), opts, deps); });
+
 const model = program.command("model").description("Manage optional machine-local capability-to-model mappings (models are not coding agents)");
 model.command("list").description("List mappings and evidence state").action(() => { process.exitCode = runModelListCommand(process.cwd(), deps); });
 model.command("set").description("Interactively map a capability to a model, or set a pending mapping with all arguments").argument("[agent-id]").argument("[capability]").argument("[model]").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed change", false).addHelpText("after", `
@@ -299,10 +337,15 @@ Mappings are optional for Workspace Knowledge; the coding agent may use native m
   if (supplied !== 3) throw new CliError("Provide all three values—<agent-id> <capability> <model>—or omit all values for the interactive journey.");
   process.exitCode = await runModelSetCommand(process.cwd(), agentId!, capability!, modelId!, opts, deps);
 });
+model.command("route").description("Interactive prioritized model routing per capability").action(async () => { process.exitCode = await runModelRouteCommand(process.cwd(), deps, interactiveRoutePrompts); });
 model.command("remove").description("Remove one or all machine-local mappings for an agent").argument("<agent-id>").argument("[capability]").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed removal", false).action(async (agentId, capability, opts) => { process.exitCode = await runModelRemoveCommand(process.cwd(), agentId, capability, opts, deps); });
+
+const guardrail = program.command("guardrail").description("Inspect guardrail applicability and enforcement (read-only; guardrails cannot be weakened)");
+guardrail.command("route").description("Guardrail routing: scope, applicability, and minimum vs actual enforcement").action(async () => { process.exitCode = await runGuardrailRouteCommand(process.cwd(), deps, interactiveRoutePrompts); });
 
 const profile = program.command("profile").description("Inspect and activate technology profiles");
 profile.command("list").description("List catalog profiles and activation state").action(() => { process.exitCode = runProfileListCommand(process.cwd(), deps); });
+profile.command("route").description("Profile routing: detection, applicable phases, and activation").action(async () => { process.exitCode = await runProfileRouteCommand(process.cwd(), deps, interactiveRoutePrompts); });
 profile.command("recommend").description("Read-only evidence-based profile recommendation").action(() => { process.exitCode = runProfileRecommendCommand(process.cwd(), deps); });
 profile.command("enable").description("Enable tracked profile activation").argument("<profile-id>").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed change", false).action(async (id, opts) => { process.exitCode = await runProfileStateCommand(process.cwd(), id, true, opts, deps); });
 profile.command("disable").description("Disable tracked profile activation").argument("<profile-id>").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed change", false).action(async (id, opts) => { process.exitCode = await runProfileStateCommand(process.cwd(), id, false, opts, deps); });
@@ -314,26 +357,30 @@ skill.command("add")
   .option("--path <path>", "path to a skill directory or SKILL.md/Markdown file")
   .option("--name <name>", "skill name")
   .option("--request <notes>", "optional notes to preserve alongside the skill")
-  .option("--policy <on-demand|suggest>", "project routing policy; Require is unavailable")
+  .option("--policy <on-demand|manual|suggest|required>", "project routing activation; omit to review the recommended routing interactively")
   .option("--phase <phase>", "suggest in a lifecycle phase; repeatable", (value: string, previous: string[]) => [...previous, value], [])
   .option("--path-prefix <path>", "match a repository-relative path prefix; repeatable", (value: string, previous: string[]) => [...previous, value], [])
   .option("--topic <topic>", "match an exact task topic; repeatable", (value: string, previous: string[]) => [...previous, value], [])
+  .option("--relevant-when <context>", "lifecycle-independent context (e.g. \"sprint planning\"); repeatable", (value: string, previous: string[]) => [...previous, value], [])
   .option("--source-url <url>", "optional upstream URL recorded as provenance")
   .option("--source-revision <revision>", "optional pinned upstream version or revision recorded as provenance")
   .option("--dry-run", "preview changes without writing", false)
   .option("--yes", "approve the reviewed change", false)
-  .action(async (opts: { scope?: string; path?: string; name?: string; request?: string; policy?: string; phase: string[]; pathPrefix: string[]; topic: string[]; sourceUrl?: string; sourceRevision?: string; dryRun: boolean; yes: boolean }) => {
+  .action(async (opts: { scope?: string; path?: string; name?: string; request?: string; policy?: string; phase: string[]; pathPrefix: string[]; topic: string[]; relevantWhen: string[]; sourceUrl?: string; sourceRevision?: string; dryRun: boolean; yes: boolean }) => {
     process.exitCode = await runSkillAddCommand(process.cwd(), opts, deps, interactiveSkillAddPrompts);
   });
 skill.command("list").description("List global and project custom skills").action(() => {
   process.exitCode = runSkillListCommand(process.cwd(), deps);
 });
+skill.command("route").description("Review and confirm skill routing (activation, lifecycle, topics, contexts)").action(async () => { process.exitCode = await runSkillRouteCommand(process.cwd(), deps, interactiveRoutePrompts); });
 const skillMap = skill.command("map").description("Inspect or change this project's custom-skill suggestions");
 skillMap.command("list").description("List project skill mappings").action(() => { process.exitCode = runSkillMapListCommand(process.cwd(), deps); });
-skillMap.command("set").description("Suggest an installed skill in matching phases")
+skillMap.command("set").description("Set an installed skill's project routing (scripted form of poimen skill route)")
   .argument("<skill-id>")
   .requiredOption("--scope <global|project>", "skill ownership")
-  .option("--phase <phase>", "delivery phase; repeatable (required)", (value: string, previous: string[]) => [...previous, value], [])
+  .option("--activation <manual|suggest|required>", "activation (default: suggest)")
+  .option("--phase <phase>", "delivery phase; repeatable (omit for a lifecycle-independent skill)", (value: string, previous: string[]) => [...previous, value], [])
+  .option("--relevant-when <context>", "lifecycle-independent context; repeatable", (value: string, previous: string[]) => [...previous, value], [])
   .option("--path-prefix <path>", "repository-relative path prefix; repeatable", (value: string, previous: string[]) => [...previous, value], [])
   .option("--topic <topic>", "exact task topic; repeatable", (value: string, previous: string[]) => [...previous, value], [])
   .option("--dry-run", "preview mapping", false).option("--yes", "approve reviewed mapping", false)

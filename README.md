@@ -14,11 +14,14 @@ copied to `~/.poimen/skills` and materialized to user-level agent directories
 (`~/.claude/skills`, `~/.agents/skills`), so every project can use them without
 repository copies. `--source-url` and `--source-revision` record the pinned upstream
 source shown by `poimen skill list`; to update, remove and re-add from the source. By
-default the installed skill is available to the agent on demand. `--policy suggest --phase plan
---topic browser` adds a project-local mapping, evaluated by `poimen context resolve`.
-Use `poimen skill map list|set|remove` to inspect or change mappings independently
-of the skill. A phase match is a suggestion, not evidence of invocation. `require`
-is unavailable because native invocation cannot currently be verified.
+default the installed skill is available to the agent on demand. Interactively, `poimen skill add`
+shows a recommended routing (normally **Suggest when relevant**) and saves it only after you
+choose Accept, Customize, or Manual only. `--policy suggest --phase plan --topic browser`
+adds the same project-local mapping non-interactively; `--relevant-when "sprint planning"`
+routes a skill that is not tied to any lifecycle phase. Use `poimen skill map list|set|remove`
+to inspect or change mappings independently of the skill. A match is a suggestion, not
+evidence of invocation; `--policy required` marks a skill as required when applicable, but
+Poimen still cannot attest that the agent invoked it.
 
 Poimen separates governed lifecycle commands from standalone skills. `/workspace-lifecycle <command>` (Codex `$workspace-lifecycle`) selects one governed command. The existing lifecycle Testing command (`/poimen-test` for Claude Code and Gemini CLI; `$poimen-test` for Codex) remains available and validates the current task. The standalone `/test <smoke|sanity|regression|feature|full|custom>` capability tests a selected application or scope without advancing lifecycle state. Codex uses `$test`; Claude Code and Gemini CLI use `/test` when the generated command is active. See [the lifecycle router](framework/workflows/workspace-lifecycle.md) and [standalone testing contract](framework/workflows/standalone-test.md).
 
@@ -68,6 +71,7 @@ Install Poimen → poimen setup → poimen status → run Workspace Knowledge on
 - [Installation](#installation)
 - [Setup](#setup)
 - [After Setup](#after-setup)
+- [Routing](#routing)
 - [Start Your First Task](#start-your-first-task)
 - [Supported AI Coding Agents](#supported-ai-coding-agents)
 - [Documentation](#documentation)
@@ -147,6 +151,30 @@ For a workspace repository, status substitutes the registered repository ID. Wor
 before semantic analysis and again before writing evidence-supported knowledge. Review
 the generated knowledge and choose approval, review later, or scoped revisions, then run
 `poimen status` again.
+
+## Routing
+
+`poimen route` opens one menu for **Models, Skills, Profiles, Guardrails, Integrations**,
+and **View resolved routing**. Shortcuts: `poimen model route`, `poimen skill route`,
+`poimen profile route`, `poimen guardrail route`, `poimen integration route`.
+
+- **Models** route by capability (`frontier-long-horizon`, `deep-reasoning`,
+  `balanced-engineering`, `fast-bounded-worker`). Each capability can hold several
+  prioritized routes (agent + model) for agents configured through setup. Fallback to the
+  next route happens only for objective reasons (agent/model unavailable, provider error,
+  unsupported configuration, policy restriction), never because an answer was poor.
+- **Skills** use Manual only, Suggest when relevant, or Required when applicable, with
+  optional lifecycle phases, topics, paths, or contexts such as `sprint planning`.
+- **Profiles**, **Guardrails**, and **Integrations** show their existing activation,
+  applicability, and readiness. Guardrails are read-only: the most restrictive applicable
+  guardrail wins and routing cannot weaken one.
+- `poimen route resolve --phase plan --risk high --topic authentication` explains what
+  applies and why, without writing. Routing never selects lifecycle phases.
+
+Existing workspaces keep working unchanged after upgrading: `poimen route` offers
+**Review migration** (existing model mappings become priority routes; unrouted skills show
+Needs Review) or **Continue with existing behavior**. See
+[routing governance](framework/governance/routing.md).
 
 ## Start Your First Task
 

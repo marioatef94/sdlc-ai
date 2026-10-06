@@ -22,6 +22,28 @@ state that availability is checked at runtime.
 | `balanced-engineering` | Standard implementation, analysis, testing |
 | `fast-bounded-worker` | Small, mechanical, well-bounded subtasks |
 
+## Prioritized routes and fallback
+
+Each capability may have several ordered routes (agent + concrete model), configured with
+`poimen model route` or `poimen route` and stored machine-locally under
+`model_routing`. Priority 1 is tried first. A later route is used only for an objective
+runtime or configuration reason (agent unavailable, model unavailable, provider/runtime
+error, unsupported configuration, project/policy restriction) — never because an answer
+was judged poor; quality failures go through escalation and review. Workspaces without
+`model_routing` keep their legacy `model_mapping`, read as migrated priority routes. See
+`routing.md`.
+
+At runtime the agent uses its mapped model (its highest-priority route). After an
+objective failure it asks for the next usable route — never switching on quality:
+
+```text
+poimen route resolve --phase <phase> --agent <active-agent> --failed <agent>:<model>:<reason> --json
+```
+
+The result's `model.selection.selected` is the next route; `skipped` records why earlier
+routes were passed over. Switching to a route owned by a different coding agent is a
+human handoff, not an automatic dispatch.
+
 ## Default per phase (starting point, not a fixed rule)
 
 | Phase | Default | Escalate when |
