@@ -27,7 +27,7 @@ capabilities:
       read-work-item: allowed
       read-linked-document: allowed
       write-comment: prohibited
-      update-work-item: prohibited
+      update-work-item: allowed
       transition-work-item: prohibited
     default_fallback:
       type: pasted-content

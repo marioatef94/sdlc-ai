@@ -229,3 +229,23 @@ workers:
     write_mode: designated-artifact
     fallback: human-required
     adapter_support: *native_support
+
+  lifecycle-phase-executor:
+    group: core
+    contract: .poimen/workers/lifecycle-phase-executor.md
+    default_capability: balanced-engineering
+    allowed_phases: [requirements, analysis, clarification, plan, tasks, implementation, testing, reviewer]
+    activation:
+      requirements: { mode: conditional, when: configured routing requires fresh bounded native phase execution }
+      analysis: { mode: conditional, when: configured routing requires fresh bounded native phase execution }
+      clarification: { mode: conditional, when: configured routing requires fresh bounded native phase execution }
+      plan: { mode: conditional, when: configured routing requires fresh bounded native phase execution }
+      tasks: { mode: conditional, when: configured routing requires fresh bounded native phase execution }
+      implementation: { mode: conditional, when: configured routing requires fresh bounded native phase execution }
+      testing: { mode: conditional, when: configured routing requires fresh bounded native phase execution }
+      reviewer: { mode: conditional, when: configured routing requires fresh bounded native phase execution }
+    await_policy: required
+    parallelism: serialized-write
+    write_mode: designated-artifact
+    fallback: blocked
+    adapter_support: *native_support

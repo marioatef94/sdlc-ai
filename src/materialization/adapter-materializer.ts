@@ -20,7 +20,7 @@ export function planAdapterFiles(ctx: FrameworkContext, target: TargetRepoContex
   const shared = PORTABLE_SKILL_ADAPTERS.has(descriptor.adapter.id) ? planSharedPortableSkills(ctx, target, ns) : [];
   const legacy = planLegacyWorkerCleanup(ctx, target, String(descriptor.adapter.id));
   if (descriptor.adapter.id === "claude-code") return [...planClaudeFiles(ctx, target, ns, descriptor, documents), ...legacy];
-  if (descriptor.adapter.id === "codex") return [...shared, ...generatedFiles.map((decl) => planCodexFile(ctx, target, ns, decl)), ...legacy];
+  if (descriptor.adapter.id === "codex") return [...shared, ...generatedFiles.map((decl) => planCodexFile(ctx, target, ns, decl, documents)), ...legacy];
   if (descriptor.adapter.id === "gemini-cli") return [...shared, ...withGeminiCatalogWorkflows(ctx, generatedFiles).map((decl) => planGeminiFile(ctx, target, ns, decl)), ...legacy];
   if (descriptor.adapter.id === "antigravity-cli") return [...shared, ...generatedFiles.map((decl) => planAntigravityFile(ctx, target, ns, decl))];
   if (descriptor.adapter.id === "github-copilot") return [...shared, ...generatedFiles.map((decl) => planCopilotFile(ctx, target, ns, decl)), ...legacy];
@@ -100,7 +100,7 @@ function planSharedPortableSkills(ctx: FrameworkContext, target: TargetRepoConte
   });
 }
 
-function planCodexFile(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext, decl: GeneratedFileDecl): PlanEntry {
+function planCodexFile(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext, decl: GeneratedFileDecl, documents: WorkerMaterializationDocuments = {}): PlanEntry {
   const resolvedPath = renderTokens(decl.path, ns, `adapter descriptor entry ${decl.path}`);
   const base = { path: resolvedPath, owner: "codex" };
   const existing = readTextIfExists(path.join(target.root, resolvedPath));
@@ -111,7 +111,14 @@ function planCodexFile(ctx: FrameworkContext, target: TargetRepoContext, ns: Nam
   }
 
   if (rendererName === "worker-rendering.md") {
-    return planExactRendered(base, existing, renderCodexWorker(ctx, ns, decl.source_contract), decl.source_contract, rendererName);
+    const rendered = renderCodexWorker(ctx, ns, decl.source_contract, documents);
+    // A routing configuration change may remove our own compatibility effort pin.
+    // Only an exact known render is safe to migrate; preserve drift conflicts.
+    const compatibilityRender = renderCodexWorker(ctx, ns, decl.source_contract);
+    if (existing === compatibilityRender && existing !== rendered) {
+      return { ...base, action: "UPDATE", reason: "remove managed compatibility effort pin for configured runtime routing", desiredContent: rendered };
+    }
+    return planExactRendered(base, existing, rendered, decl.source_contract, rendererName);
   }
 
   if (rendererName === "config-rendering.md") {

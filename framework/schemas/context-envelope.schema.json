@@ -22,6 +22,96 @@
     "provenance"
   ],
   "properties": {
+    "model_routing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "invocation_id",
+        "agent",
+        "phase",
+        "worker",
+        "capability",
+        "reason",
+        "mapping_source",
+        "status",
+        "requested_model",
+        "verification",
+        "escalation_recommendation",
+        "diagnostics"
+      ],
+      "properties": {
+        "invocation_id": {
+          "type": "string",
+          "minLength": 8
+        },
+        "agent": {
+          "type": "string"
+        },
+        "phase": {
+          "type": "string"
+        },
+        "worker": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "capability": {
+          "enum": [
+            "frontier-long-horizon",
+            "deep-reasoning",
+            "balanced-engineering",
+            "fast-bounded-worker"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "mapping_source": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "configured",
+            "compatibility",
+            "blocked"
+          ]
+        },
+        "requested_model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "verification": {
+          "enum": [
+            "attested",
+            "pending",
+            "failed",
+            "unmapped"
+          ]
+        },
+        "escalation_recommendation": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "frontier-long-horizon",
+            "deep-reasoning",
+            "balanced-engineering",
+            "fast-bounded-worker",
+            null
+          ]
+        },
+        "diagnostics": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
     "schema_version": { "type": "integer", "enum": [1, 2] },
     "invocation_id": { "type": "string", "pattern": "^[a-zA-Z0-9._:-]{8,160}$" },
     "sequence": { "type": "integer", "minimum": 1 },

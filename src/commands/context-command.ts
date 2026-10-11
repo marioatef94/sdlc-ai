@@ -14,9 +14,11 @@ import type { Deps } from "../types/index.js";
 import { CliError } from "../types/index.js";
 import { applyStaged } from "../utils/filesystem.js";
 import { SchemaValidator } from "../validation/schema-validator.js";
-import { generateWorkerEnvelope } from "../workers/envelope-generator.js";
+import { generateWorkerEnvelope, validateEnvelopePersistence } from "../workers/envelope-generator.js";
 import { matchMappings } from "../skills/mapping.js";
 import { selectExternalSources } from "../knowledge/external-sources.js";
+import { resolveTaskRouting } from "../models/runtime.js";
+import { canonicalPhase } from "../models/routing.js";
 
 export interface ContextResolveOptions {
   task: string;
@@ -31,6 +33,9 @@ export interface ContextResolveOptions {
   role?: string[];
   agentContext?: string[];
   json: boolean;
+  activeAgent?: string;
+  acceptRoutingEscalation?: boolean;
+  sourceInput?: "file" | "pasted" | "external";
 }
 
 /** Parses repeatable `--agent-context repo_id:relative_path:reason` flags. */
@@ -74,13 +79,19 @@ export function runContextResolveCommand(cwd: string, opts: ContextResolveOption
       }
     }
   }
-  const phase = opts.phase ?? manifest.lifecycle?.current_phase;
+  const logicalPhase = canonicalPhase(opts.phase ?? manifest.lifecycle?.current_phase ?? "");
+  const phase = logicalPhase === "reviewer" ? "review" : logicalPhase;
   if (!phase || phase === "done" || phase === "human-review") throw new CliError("Context resolution requires an active semantic lifecycle phase.");
   const supporting = manifest.repos?.supporting ?? (manifest.repos?.affected ?? []).map((repo: any) => repo.name).filter((id: string) => id !== manifest.repos?.primary);
   const now = deps.now();
+  const routing = resolveTaskRouting(root, opts.task, phase, opts.worker, opts.activeAgent, opts.acceptRoutingEscalation, opts.sourceInput);
+  if (routing.status === "blocked") {
+    deps.out(JSON.stringify({ status: "blocked", task_id: opts.task, phase, model_routing: routing }, null, 2));
+    return 1;
+  }
   const mandatoryContext = [
     { kind: "lifecycle" as const, id: "lifecycle", relative_path: `${ns.runtimeDir}/governance/lifecycle.md` },
-    { kind: "lifecycle" as const, id: phase, relative_path: `${ns.runtimeDir}/workflows/${phase}.md` },
+    { kind: "lifecycle" as const, id: logicalPhase, relative_path: `${ns.runtimeDir}/workflows/${logicalPhase}.md` },
     { kind: "guardrail" as const, id: "core", relative_path: `${ns.runtimeDir}/guardrails/core.yaml` },
   ];
   const result = resolveTaskContext({
@@ -92,8 +103,8 @@ export function runContextResolveCommand(cwd: string, opts: ContextResolveOption
   });
   const knowledgeCheck = lifecycleKnowledgeCheck(manifest, phase);
   const lifecycleBlocked = phase === "implementation" && knowledgeCheck?.status === "invalid";
-  const roleSelection = selectRoles(ctx, phase, opts.topic, opts.changedPath, opts.role ?? [], now);
-  const skillSuggestions = matchMappings(root, phase, opts.topic, opts.changedPath);
+  const roleSelection = selectRoles(ctx, logicalPhase, opts.topic, opts.changedPath, opts.role ?? [], now);
+  const skillSuggestions = matchMappings(root, logicalPhase, opts.topic, opts.changedPath);
   const persisted = recordRoleSelection(recordContextSelection(manifest, result), roleSelection);
   new SchemaValidator(ctx).assertValid("task-manifest.schema.json", persisted, taskManifestRel);
   const telemetryRel = `${ns.localDir}/tasks/${opts.task}/context-telemetry.jsonl`;
@@ -103,18 +114,27 @@ export function runContextResolveCommand(cwd: string, opts: ContextResolveOption
     { relPath: telemetryRel, content: (fs.existsSync(telemetryFile) ? fs.readFileSync(telemetryFile, "utf8") : "") + serializeContextTelemetry(result.telemetry) },
   ];
   let envelopePath: string | undefined;
-  if (opts.worker && result.status === "resolved" && !lifecycleBlocked) {
-    if (!opts.objective?.trim() || !opts.artifact?.trim()) throw new CliError("--worker requires --objective and --artifact.");
+  const routedWorker = opts.worker ?? (routing.status === "configured" ? "lifecycle-phase-executor" : undefined);
+  if (routedWorker && result.status === "resolved" && !lifecycleBlocked) {
+    if (!opts.objective?.trim() || !opts.artifact?.trim()) throw new CliError("Configured phase/worker routing requires a bounded --objective and --artifact plus approved --read/--write scope.");
     const envelopeDir = path.join(root, ns.localDir, "tasks", opts.task, "envelopes");
     const sequence = fs.existsSync(envelopeDir) ? fs.readdirSync(envelopeDir).filter((entry) => entry.endsWith(".yaml")).length + 1 : 1;
     const envelope = generateWorkerEnvelope(ctx, {
-      worker: opts.worker, taskId: opts.task, phase, objective: opts.objective,
+      worker: routedWorker, taskId: opts.task, phase: logicalPhase, objective: opts.objective,
       approvedRepositoryIds: [manifest.repos.primary, ...supporting], selectedContext: result.selected_context,
       allowedReadPaths: opts.read, allowedWritePaths: [...new Set([...opts.write, opts.artifact])], requiredOutputArtifact: opts.artifact,
       guardrailRuleIds: manifest.guardrails?.selected_rules ?? [], contextMode: result.telemetry.context_mode,
       generatedAt: now, sequence,
     });
-    envelopePath = `${ns.localDir}/tasks/${opts.task}/envelopes/${opts.worker}-${sequence}.yaml`;
+    envelopePath = `${ns.localDir}/tasks/${opts.task}/envelopes/${routedWorker}-${sequence}.yaml`;
+    if (routing.decision) Object.assign(envelope, { model_routing: routing.decision });
+    validateEnvelopePersistence(root, envelopePath, envelope);
+    if (routing.native_dispatch?.status === "ready") {
+      const parameters = routing.native_dispatch.parameters;
+      const boundedPrompt = `Read CONTEXT ENVELOPE ${envelopePath}. ${opts.objective}. Use only the envelope's approved read/write boundaries. Return STATUS / SUMMARY / DETAILS and required artifacts. Parent alone owns approvals, lifecycle state and next-phase selection.`;
+      if (routing.native_dispatch.tool === "spawn_agent") parameters.message = boundedPrompt;
+      else parameters.prompt = boundedPrompt;
+    }
     writes.push({ relPath: envelopePath, content: stringifyYaml(envelope, { lineWidth: 120 }) });
   }
   applyStaged(root, writes);
@@ -132,10 +152,12 @@ export function runContextResolveCommand(cwd: string, opts: ContextResolveOption
     external_sources: selectExternalSources(project, [manifest.repos?.primary, ...supporting].filter(Boolean)).selected,
     knowledge_reconciliation_check: knowledgeCheck ?? null, envelope: envelopePath ?? null,
     selected_roles: roleSelection, skill_suggestions: skillSuggestions.map(({ mapping, reason, content_identity }) => ({ skill_id: mapping.skill_id, scope: mapping.scope, reason, content_identity, status: "suggested; invocation unverified" })), agent_reported_context: result.agent_reported_context,
+    model_routing: routing,
   };
   if (opts.json) deps.out(JSON.stringify(output, null, 2));
   else {
     deps.out(`Context resolution: ${result.status}`);
+    for (const diagnostic of routing.diagnostics) deps.out(`Model routing: ${diagnostic}`);
     for (const entry of output.selected_context) deps.out(`  ${entry.repo_id}:${entry.path} <- ${entry.reasons.join(", ")}`);
     for (const source of output.external_sources) deps.out(`  external ${source.authority} ${source.id} -> ${source.locator} (${source.freshness})`);
     for (const role of roleSelection) deps.out(`  role ${role.role_id} (${role.binding}) <- ${role.selection_reasons.join(", ")}`);

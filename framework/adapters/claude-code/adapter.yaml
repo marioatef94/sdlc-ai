@@ -35,6 +35,12 @@ integration_workflow:
   cli_discovery: prohibited
   readiness_location: "{{paths.local}}/config.yaml"
 
+model_discovery:
+  supported: false
+  manual_guidance: Automatic account-aware model listing is not supported by this CLI adapter. Run /model in Claude Code to see native choices and restrictions, then enter the chosen model name or alias manually. Selection does not verify execution access.
+  official_source: https://code.claude.com/docs/en/model-config
+  evidence_boundary: No private caches, credentials, or fabricated model catalog are read.
+
 requirements_file_input:
   invocation: "/{{commands.skill_prefix}}-requirements --file <path>"
   worker: requirements-source-reader

@@ -23,6 +23,13 @@ integration_workflow:
   cli_discovery: prohibited
   readiness_location: "{{paths.local}}/config.yaml"
 
+model_discovery:
+  supported: true
+  mechanism: codex-app-server
+  manual_guidance: Use the native model picker if app-server model/list is unavailable. Catalog membership is not account access verification.
+  official_source: https://learn.chatgpt.com/docs/app-server
+  evidence_boundary: Catalog discovery only; no thread or inference turn is started.
+
 requirements_file_input:
   invocation: "${{commands.skill_prefix}}-requirements --file <path>"
   worker: requirements-source-reader

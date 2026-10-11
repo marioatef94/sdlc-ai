@@ -66,6 +66,11 @@ export interface AdapterDescriptor {
     /** Regular expression whose first capture group is the runtime version. */
     version_pattern: string;
   };
+  model_discovery?: {
+    supported: boolean;
+    mechanism?: string;
+    manual_guidance?: string;
+  };
   mcp_discovery?: {
     supported: boolean;
     command?: string;
@@ -257,6 +262,8 @@ export interface DiscoveryResult {
 
 /** Injected side-effect boundary so planners/materializers stay pure and testable. */
 export interface Deps {
+  /** Optional injected native catalog boundary; tests do not exercise real accounts. */
+  discoverModels?: (descriptor: AdapterDescriptor, state: { installed?: boolean; available?: boolean }, cwd: string) => Promise<import("../models/discovery.js").ModelDiscoveryReport>;
   /** Ask the human for explicit approval; normal binary confirmations default to Yes. */
   confirm(message: string): Promise<boolean>;
   /** True when an interactive terminal is attached. */

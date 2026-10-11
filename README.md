@@ -203,3 +203,9 @@ deployment is live and verified.
 ## License
 
 Poimen is licensed under the [MIT License](LICENSE).
+
+### Capability-based Runtime Model Routing
+
+`poimen model set` configures existing machine-local per-agent capability mappings. `poimen model resolve --task <id> --agent <active-agent> --phase <phase> --json` prepares native intent; `context resolve --active-agent <id>` integrates it with bounded local worker envelopes. Zero mappings retain native inheritance with a warning; partial or unverified mappings block required work. Parents dispatch configured work through native Claude Agent or Codex spawn_agent, await artifacts, and record trustworthy observed metadata using `poimen model record`. Unknown or substituted models preserve work and pause before PASS. Attestation, rendering and tests never prove a live model ran. V1 stays inside the active adapter; core manifests remain capability-neutral. See `framework/governance/model-routing.md`.
+
+`poimen model set` now guides agent → capability → native candidates or manual fallback → local save. Codex uses its installed app-server catalog; Claude Code offers native `/model` guidance and manual entry. Selection remains unverified until explicit attestation. Existing mappings offer Change, Verify, Remove and Back. Continue across capabilities or agents; Esc goes back and Ctrl+C preserves earlier saved mappings. `poimen model list` shows every enabled capability and its status.

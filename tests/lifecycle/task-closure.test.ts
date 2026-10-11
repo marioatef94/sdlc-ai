@@ -115,8 +115,9 @@ describe("task-closure: applyApprove", () => {
     expect(next.lifecycle.current_phase).toBe("done");
     expect(next.approvals.human_review.status).toBe("approved");
     expect(next.approvals.human_review.decided_by).toBe("mario.atef");
-    expect(next.approvals.human_review.history).toHaveLength(1);
-    expect(next.approvals.human_review.history[0]).toMatchObject({ status: "pending" });
+    // The prior record was an undecided pending placeholder, not a decision, so
+    // approval history (decisions only, per the schema) stays empty.
+    expect(next.approvals.human_review.history).toHaveLength(0);
     // original object is untouched (pure function)
     expect(manifest.lifecycle.current_phase).toBe("human-review");
   });

@@ -210,7 +210,7 @@ describe("approved product-contract enhancements", () => {
     fs.writeFileSync(legacyPath, "# poimen:generated source=.poimen/workers/atlassian-context-agent.md renderer=codex/worker-rendering\n");
     const managed = planAdapterFiles(ctx, { root }, ns, loadAdapterDescriptor(ctx, "codex"));
     expect(managed.find((entry) => entry.path.endsWith("atlassian-context-agent.toml"))?.action).toBe("DELETE");
-    expect(managed.filter((entry) => /^\.codex\/agents\/[^/]+\.toml$/.test(entry.path) && entry.action === "CREATE")).toHaveLength(14);
+    expect(managed.filter((entry) => /^\.codex\/agents\/[^/]+\.toml$/.test(entry.path) && entry.action === "CREATE")).toHaveLength(15);
     expect(managed.find((entry) => entry.path.endsWith("integration-agent.toml"))?.desiredContent).toContain("mcp_servers = {}");
     fs.writeFileSync(legacyPath, "# user-owned custom agent\n");
     const unmanaged = planAdapterFiles(ctx, { root }, ns, loadAdapterDescriptor(ctx, "codex"));

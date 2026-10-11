@@ -632,7 +632,10 @@
       } } } }
     },
     {
-      "if": { "properties": { "lifecycle": { "properties": { "auto_run": { "properties": { "status": { "const": "completed" } } } } } } },
+      "if": { "properties": { "lifecycle": { "properties": {
+        "auto_run": { "properties": { "status": { "const": "completed" } } },
+        "current_phase": { "not": { "const": "done" } }
+      } } } },
       "then": { "properties": {
         "lifecycle": { "properties": { "current_phase": { "const": "human-review" } } },
         "phases": { "properties": { "ai_review": { "const": "passed" } } },

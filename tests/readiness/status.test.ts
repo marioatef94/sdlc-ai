@@ -188,13 +188,16 @@ describe("poimen status readiness", () => {
     expect(runStatusCommand(ready, makeDeps().deps)).toBe(0);
   });
 
-  it("focused interactive model set records attested and pending evidence honestly", async () => {
+  it("focused interactive model set records only explicit attestation as verified", async () => {
     const root = await configured();
     const prompts = (verified: boolean): ModelMappingPrompts => ({
       agent: async () => "claude-code", capability: async () => "deep-reasoning", model: async () => verified ? "model-attested" : "model-pending", verified: async () => verified, addAnother: async () => false,
     });
     expect(await runFocusedModelManagement(root, { dryRun: false, yes: true }, availableDeps().deps, undefined, prompts(true))).toBe(0);
     let local: any = parseYaml(fs.readFileSync(path.join(root, ".poimen-local", "config.yaml"), "utf8"));
+    expect(local.agents["claude-code"].model_mapping_verification["deep-reasoning"].status).toBe("pending");
+    expect(await runFocusedModelManagement(root, { dryRun: false, yes: true }, availableDeps().deps, undefined, { ...prompts(true), existing: async () => "verify" })).toBe(0);
+    local = parseYaml(fs.readFileSync(path.join(root, ".poimen-local", "config.yaml"), "utf8"));
     expect(local.agents["claude-code"].model_mapping_verification["deep-reasoning"].status).toBe("passed");
     expect(await runFocusedModelManagement(root, { dryRun: false, yes: true }, availableDeps().deps, undefined, prompts(false))).toBe(0);
     local = parseYaml(fs.readFileSync(path.join(root, ".poimen-local", "config.yaml"), "utf8"));

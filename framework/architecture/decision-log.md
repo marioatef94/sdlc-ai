@@ -2913,3 +2913,28 @@ map that replaces the connection-level status for that capability only.
 `framework/workflows/requirements.md`,
 `framework/integrations/documentation-knowledge/capability.md`,
 `tests/knowledge/external-sources.test.ts`.
+
+## D-079 — Capability-based runtime model routing inside the active adapter
+
+```yaml
+id: D-079
+category: runtime-routing
+type: behavioral
+status: accepted
+date: 2026-10-04
+implementation_status: implemented-and-tested
+```
+
+**Context:** Optional local mappings existed, but native phases/workers inherited their invoking model. Codex compatibility effort pins could shadow explicit invocation settings. Resolution and requested models were not evidence of actual execution.
+
+**Decision:** Core resolves neutral phase/catalog capability through the active agent's existing local mapping. Context preflight returns bounded native dispatch intent and local envelopes. Native parent dispatches/awaits and validates artifacts; it alone owns lifecycle gates. Concrete requested and nullable observed metadata live in ignored routing_decisions; only trustworthy verified actual provider/model execution enters phase_executions. Unknown or substituted configured execution preserves work and pauses without retries. Unconfigured zero mappings retain inheritance; configured partial/pending/failed mappings block. Reconciliation preserves verification, and exact known Codex compatibility renders migrate to neutral definitions.
+
+**Alternatives:** Prompt-only recommendations fail execution binding; static concrete model defaults become stale and leak into reusable files; a shared subprocess/fake runtime obscures native semantics.
+
+**Consequences:** Native versions/tools/precedence/full-ID/nesting and observation availability are checked by the parent, never inferred from generated definitions. Local attestation is distinct from live probing. Strict configured users may need a supported fresh native session/evidence before PASS. CLI preparation never executes a lifecycle. No account discovery is invented, credentials stored, billing API accessed or cross-agent switch performed.
+
+**Migration:** Existing schema_version 1 config and empty mappings remain readable. Optional local runtime evidence is additive. User-modified native definitions still require explicit resolution. Removing all mappings is an intentional compatibility choice; removing one can leave blocking partial state.
+
+**Future extension:** Capability-to-agent-to-model selection requires a separate reviewed boundary; V1 resolves only within the explicitly active coding agent.
+
+**Affected sources:** src/models/, src/commands/context-command.ts, src/cli.ts, src/config/local-config.ts, src/rendering/, src/materialization/adapter-materializer.ts, framework/governance/model-routing.md, framework/workers/catalog.yaml, local runtime/envelope schemas, tests/models/routing.test.ts and dedicated poimen-docs content.

@@ -14,8 +14,8 @@ afterEach(() => { while (dirs.length) fs.rmSync(dirs.pop()!, { recursive: true, 
 
 describe("worker catalog v2", () => {
   const ctx = loadFramework();
-  it("has exactly fourteen active logical workers and only one integration worker", () => {
-    expect(Object.keys(ctx.workerCatalog)).toHaveLength(14);
+  it("has exactly fifteen active logical workers and only one integration worker", () => {
+    expect(Object.keys(ctx.workerCatalog)).toHaveLength(15);
     expect(ctx.workerCatalog).toHaveProperty("task-structure-validator");
     expect(ctx.workerCatalog).toHaveProperty("test-failure-triager");
     expect(ctx.workerCatalog).toHaveProperty("security-reviewer");

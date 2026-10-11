@@ -71,3 +71,6 @@ phase_executions: []
 # responsibility classifications, concise review rationale, and content identities.
 # They never contain absolute paths, credentials, raw evidence, diffs, or file contents.
 phase_change_reviews: []
+
+# Optional local routing intent and nullable native observations; never approvals.
+routing_decisions: []

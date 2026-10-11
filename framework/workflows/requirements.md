@@ -233,6 +233,29 @@ tracking, merge, commit, stash, reset, clean, delete a user branch, or mutate a 
 Missing base/binding, unresolved repo set, invalid name, or unrelated collision remains
 BLOCKED before any branch is changed; a dirty repository follows the human-waiting flow.
 
+## Requirements routing bootstrap
+
+For a brand-new task, the parent first performs only administrative intake: validate
+the single source and lifecycle selection, identify task ID/title (from explicit
+metadata or a bounded reading of the supplied source), namespace, complete changing
+repository set and every base. Preserve every readiness, preflight, dirty-choice and
+branch-provisioning prerequisite above before any task artifact write. Source-derived
+identification is not acceptance-criteria normalization or substantive discovery.
+If repository selection or another required value remains unresolved, pause before
+writing; never create a provisional manifest or defer branch discovery to a child.
+
+After all prerequisites and branch transactions succeed, create the existing initial
+neutral pending manifest with resolved source/repositories/branch records and selected
+lifecycle. Then run context resolve with --source-input file, pasted or external,
+the active agent, phase requirements and bounded executor scope before substantive
+normalization/discovery. For file input the parent separately resolves, dispatches and
+awaits requirements-source-reader, then supplies its designated source artifact to the
+configured phase executor for substantive normalization. Executors never spawn nested
+workers. The parent remains responsible for administrative state and gates. Pasted
+and external requests do not activate the file reader. Intake kind is persisted only
+as local routing evidence; concrete identifiers never enter the manifest. This ordering
+uses the existing Requirements manifest boundary, not a separate bootstrap runner.
+
 ## Rename the current task session
 
 After branch provisioning completes and task summary context is available, and only

@@ -1899,3 +1899,11 @@ sibling-repository access was performed.
 
 No commit, push, merge, publish, deployment, credential write, production execution, or
 remote Git action was performed.
+
+## Capability-based runtime routing audit (2026-10-04)
+
+Existing optional per-agent mappings, attestation UX and neutral worker catalog were reused. No legacy alternate configuration tier was found in bounded active source inspection. Core policy remains capability-based; V1 dispatch stays within the active Claude Code/Codex adapter. Configured native definition pin conflicts and unknown/substituted execution metadata block with work preserved. Model resolve/record and production context output distinguish preparation, attestation and actual observed execution.
+
+Executed local evidence: TypeScript build passed, full CLI suite 801/801 passed, and docs build/validate/9 tests passed. Full/package final evidence is in the task record. Native Agent/spawn_agent parameter preparation and rendering were tested; live native model identity and remote CI were not observed. Official native precedence/version/full-ID/nesting limitations were inspected during Plan and remain explicit prerequisite checks. No generated native file or local suite is presented as proof of a hosted model execution.
+
+Dedicated documentation remains in poimen-docs site/index.html and its standalone/embedded catalogs, copied to dist/index.html. No alternative documentation output was introduced. Changed project knowledge is draft; human knowledge approval remains separate.

@@ -62,6 +62,7 @@ import {
   type ModelMappingPrompts,
 } from "../ui/model-prompts.js";
 import { composeModelMappings, type ModelMappingInput } from "../models/configuration.js";
+import { runModelMappingSession } from "../models/management.js";
 import { withProjectIntegrationCatalog } from "../integrations/project-catalog.js";
 import { composeCustomCapability, composeCustomProvider } from "../integrations/custom-authoring.js";
 import {
@@ -162,10 +163,9 @@ export function runFocusedModelManagement(
   ctxOverride?: FrameworkContext,
   modelPrompts: ModelMappingPrompts = interactiveModelMappingPrompts,
 ): Promise<number> {
-  return runNavigableConfig(deps, "models", modelPrompts,
-    (promptSet, journeyDeps) => runModelManagement(cwd, {
+  return runModelManagement(cwd, {
       agent: [], manageRepos: false, integration: false, manageModels: true, ...opts,
-    }, journeyDeps, ctxOverride, promptSet));
+    }, deps, ctxOverride, modelPrompts);
 }
 
 async function runNavigableConfig<T extends object>(
@@ -198,57 +198,7 @@ async function runModelManagement(
   ctxOverride: FrameworkContext | undefined,
   prompts: ModelMappingPrompts,
 ): Promise<number> {
-  if (!deps.isInteractive()) {
-    renderError(deps, { what: "Model mapping management requires an interactive terminal" });
-    return 1;
-  }
-  let ctx = ctxOverride ?? loadFramework();
-  const target: TargetRepoContext = { root: path.resolve(cwd) };
-  const discovery = discoverNamespace(target.root);
-  if (discovery.status !== "configured") {
-    renderNotConfigured(deps);
-    return 1;
-  }
-  const ns = discovery.ns;
-  ctx = withProjectIntegrationCatalog(ctx, target.root, ns);
-  const projectRel = projectPath(ns, "project.yaml");
-  const localRel = localPath(ns, "config.yaml");
-  const project = parseYaml(fs.readFileSync(path.join(target.root, projectRel), "utf8")) as any;
-  const local = parseYaml(fs.readFileSync(path.join(target.root, localRel), "utf8")) as any;
-  const agents = Object.entries<any>(project.ai_agents ?? {}).filter(([id, state]) => state?.enabled && ctx.adapterCatalog[id]?.release_support === "beta").map(([id]) => id);
-  deps.out("Poimen configuration — model mappings");
-  deps.out(promptNavigationInstructions());
-  deps.out("");
-  deps.out("Current state");
-  renderModelsTable(ctx, project, local, deps.out);
-  const inputs: ModelMappingInput[] = [];
-  do {
-    inputs.push(await collectModelMapping(agents, prompts));
-  } while (await prompts.addAnother(false));
-  const base: Plan = { entries: [
-    { path: projectRel, action: "NO_CHANGE", owner: "core", reason: "tracked agent policy" },
-    { path: localRel, action: "NO_CHANGE", owner: "core", reason: "machine-local model mappings" },
-  ] };
-  const composition = composeModelMappings(target, ns, base, inputs, deps.now());
-  deps.out("");
-  deps.out("Preview");
-  renderModelsTable(ctx, composition.project, composition.local, deps.out);
-  deps.out("");
-  await renderPreviewWithDisclosure(composition.plan, ns, deps, {
-    forceDetail: opts.dryRun || opts.yes,
-    interactive: !opts.dryRun && !opts.yes,
-  });
-  if (opts.dryRun) return (deps.out("Dry run: no files were changed."), 0);
-  const approved = opts.yes
-    ? (deps.out("Confirmation skipped via --yes; no model availability is inferred."), true)
-    : await deps.confirm("Save these configuration changes? [Y/n]");
-  if (!approved) return (renderCancelled(deps, "Configuration"), 1);
-  const written = applyPlan(target, composition.plan);
-  deps.out(`Applied ${count(written, "machine-local file change")}.`);
-  deps.out("");
-  deps.out("Next");
-  deps.out("Use only mappings marked Verified (attested) in Poimen recommendations.");
-  return 0;
+  return runModelMappingSession(cwd, opts, deps, ctxOverride, prompts);
 }
 
 async function runIntegrationManagement(

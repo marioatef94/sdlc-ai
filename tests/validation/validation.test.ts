@@ -14,6 +14,7 @@ import {
 import { runConfigCommand } from "../../src/commands/config-command.js";
 import { ValidationFailure } from "../../src/types/index.js";
 import { parseTasksArtifact } from "../../src/lifecycle/tasks.js";
+import { applyAbandon, applyApprove } from "../../src/lifecycle/task-closure.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -249,6 +250,35 @@ describe("task lifecycle execution state", () => {
     const completedTooEarly = validAuto();
     completedTooEarly.lifecycle.auto_run.status = "completed";
     expect(schemas.isValid("task-manifest.schema.json", completedTooEarly)).toBe(false);
+  });
+
+  it("keeps a completed auto task schema-valid after human approve or abandon closes it", () => {
+    const schemas = new SchemaValidator(loadFramework());
+    const awaitingReview = () => {
+      const value = validAuto();
+      value.lifecycle.auto_run.status = "completed";
+      value.lifecycle.current_phase = "human-review";
+      for (const gate of ["requirements", "scope", "plan"]) {
+        value.approvals[gate].status = "not-required";
+        value.approvals[gate].reason = "auto authorization; no pause condition applied";
+      }
+      for (const phase of Object.keys(value.phases)) value.phases[phase] = "passed";
+      value.phases.human_review = "pending";
+      return value;
+    };
+    expect(schemas.isValid("task-manifest.schema.json", awaitingReview())).toBe(true);
+
+    const decision = { decidedBy: "human:mario", decidedAt: "2026-08-02T10:00:00Z", sourceReference: "conversation:7177" };
+    const approved = applyApprove(awaitingReview(), decision) as any;
+    expect(approved.lifecycle.current_phase).toBe("done");
+    expect(schemas.isValid("task-manifest.schema.json", approved)).toBe(true);
+
+    const abandoned = applyAbandon(awaitingReview(), decision);
+    expect(schemas.isValid("task-manifest.schema.json", abandoned)).toBe(true);
+
+    const approvedButNotClosed = awaitingReview();
+    approvedButNotClosed.approvals.human_review = { ...approved.approvals.human_review };
+    expect(schemas.isValid("task-manifest.schema.json", approvedButNotClosed)).toBe(false);
   });
 
   it("keeps pre-Tasks manifests schema-valid for normal upgrade reconciliation", () => {
