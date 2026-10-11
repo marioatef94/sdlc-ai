@@ -63,6 +63,7 @@ export function reconcileLocalConfig(
         ...(det.version ? { version: det.version } : {}),
         verified_at: det.verificationStatus === "pending" ? null : now,
         model_mapping: (prev.model_mapping as Json) ?? {},
+        ...(prev.model_mapping_verification ? { model_mapping_verification: prev.model_mapping_verification } : {}),
       };
   }
   return {

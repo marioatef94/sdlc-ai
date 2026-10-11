@@ -295,6 +295,13 @@ describe("global skill reconciliation on later agent configuration", () => {
     expect(fs.existsSync(path.join(userHome, ".agents/skills/reconcile-skill/SKILL.md"))).toBe(true);
     expect(fs.existsSync(path.join(r, ".agents/skills/reconcile-skill"))).toBe(false);
     expect(fs.existsSync(path.join(r, ".claude/skills/reconcile-skill"))).toBe(false);
+
+    // Several adapters share .agents/skills; removal must delete each shared file once, not fail on the second.
+    const { deps, output } = makeDeps();
+    expect(await runSkillRemoveCommand(r, "reconcile-skill", { scope: "global", dryRun: false, yes: true }, deps, env)).toBe(0);
+    expect(output.join("\n").match(/DELETE .*\.agents.*reconcile-skill.*SKILL\.md/g)).toHaveLength(1);
+    expect(fs.existsSync(path.join(userHome, ".agents/skills/reconcile-skill"))).toBe(false);
+    expect(fs.existsSync(path.join(userHome, ".claude/skills/reconcile-skill"))).toBe(false);
   });
 });
 

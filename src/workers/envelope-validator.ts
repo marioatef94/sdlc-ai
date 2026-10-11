@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { FrameworkContext, ValidationFailure } from "../types/index.js";
 import { ResolvedIntegrationBinding } from "../integrations/binding-resolver.js";
 import type { SelectedContextEntry } from "../context/types.js";
+import { containsCredentialMaterial } from "../models/metadata.js";
+import type { RoutingDecision } from "../models/routing.js";
 
 export interface WorkerEnvelopeV2 {
   schema_version: 2;
@@ -17,6 +19,7 @@ export interface WorkerEnvelopeV2 {
   selected_guardrails: { catalog_version: number; catalog_hash: string; rules: unknown[] };
   integration_permissions: Record<string, Record<string, string>>;
   integration_binding?: ResolvedIntegrationBinding;
+  model_routing?: RoutingDecision;
   write_boundaries: string[];
   output_contract: { return_lines: 3; artifact_reference: string };
   escalation: { protocol: string };
@@ -83,7 +86,7 @@ function subset(actual: unknown, allowed: string[], label: string, problems: str
 
 function rejectSecrets(value: unknown, problems: string[], key = ""): void {
   if (/(?:password|secret|token|api[_-]?key|cookie|authorization|bearer)/i.test(key)) problems.push(`credential-like field ${key} is forbidden`);
-  if (typeof value === "string" && /(?:-----BEGIN .*PRIVATE KEY-----|(?:api[_-]?key|token|password|secret)\s*[:=]\s*\S+)/i.test(value)) problems.push("secret-like value is forbidden");
+  if (typeof value === "string" && containsCredentialMaterial(value)) problems.push("secret-like value is forbidden");
   else if (Array.isArray(value)) value.forEach((entry) => rejectSecrets(entry, problems));
   else if (value && typeof value === "object") Object.entries(value).forEach(([childKey, child]) => rejectSecrets(child, problems, childKey));
 }

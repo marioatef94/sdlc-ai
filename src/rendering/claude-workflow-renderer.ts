@@ -8,6 +8,7 @@ import {
 import { NamespaceContext } from "../framework/namespace.js";
 import { renderTokens, runtimePath } from "../framework/paths.js";
 import { MAINTENANCE_ARGUMENT_HINT } from "../workflows/maintenance-scope.js";
+import { routingStartup } from "../models/native-dispatch.js";
 
 /**
  * Deterministic neutral-workflow → Claude skill rendering.
@@ -76,5 +77,5 @@ export function renderClaudeSkill(ctx: FrameworkContext, ns: NamespaceContext, s
       lifecycleRouter: catalogEntry.kind === "router",
     }),
   ];
-  return renderTokens(lines.join("\n"), ns, sourceContract);
+  return renderTokens(lines.join("\n") + (catalogEntry.kind === "delivery" ? "\n" + routingStartup : ""), ns, sourceContract);
 }

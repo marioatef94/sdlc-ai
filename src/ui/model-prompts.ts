@@ -2,6 +2,12 @@ import { input, select } from "@inquirer/prompts";
 import { capabilityProfiles, type CapabilityProfile, type ModelMappingInput } from "../models/configuration.js";
 import { poimenPromptTheme, question, selection } from "./prompt-theme.js";
 import { yesNoPrompt } from "./confirmation.js";
+import { assertModelIdentifier } from "../models/configuration.js";
+import type { ModelCandidate } from "../models/discovery.js";
+
+export const CUSTOM_MODEL = "__custom_model__";
+export const CANCEL_MODEL = "__cancel_model__";
+export type ExistingModelAction = "change" | "verify" | "remove" | "back";
 
 export interface ModelMappingPrompts {
   readonly navigation?: boolean;
@@ -10,16 +16,40 @@ export interface ModelMappingPrompts {
   model(initial?: string): Promise<string>;
   verified(initial: boolean): Promise<boolean>;
   addAnother(initial: boolean): Promise<boolean>;
+  chooseModel?(candidates: readonly ModelCandidate[], initial?: string): Promise<string>;
+  existing?(current: string): Promise<ExistingModelAction>;
+  switchAgent?(): Promise<boolean>;
 }
 
 export const interactiveModelMappingPrompts: ModelMappingPrompts = {
   navigation: true,
   agent: (agents, initial) => select({ message: selection("Select the AI coding agent"), choices: agents.map((value) => ({ value, name: value })), default: initial, theme: poimenPromptTheme }),
   capability: (profiles, initial) => select({ message: selection("Select the capability profile"), choices: profiles.map((value) => ({ value, name: value })), default: initial, theme: poimenPromptTheme }),
-  model: (initial) => input({ message: question("Locally available model ID"), default: initial, required: true, theme: poimenPromptTheme }),
-  verified: (_initial) => yesNoPrompt("Has this exact model mapping been verified locally"),
-  addAnother: (_initial) => yesNoPrompt("Configure another model mapping"),
+  model: (initial) => input({ message: question("Enter model ID manually (execution unverified)"), default: initial, required: true, validate: value => { if (!value.trim()) return "Model ID cannot be blank."; try { assertModelIdentifier(value); return true; } catch { return "Enter a valid non-secret model ID without whitespace."; } }, theme: poimenPromptTheme }),
+  verified: (_initial) => yesNoPrompt("Have you verified execution of this exact model locally (records your attestation)"),
+  addAnother: (_initial) => yesNoPrompt("Configure another capability"),
+  chooseModel: (candidates, initial) => select({
+    message: selection(candidates.length ? "Select a model" : "Choose how to continue"),
+    choices: [
+      ...candidates.map(candidate => ({ value: candidate.id, name: `${candidate.display_name}${candidate.display_name !== candidate.id ? ` (${candidate.id})` : ""} — ${modelCandidateStatus(candidate)}` })),
+      { value: CUSTOM_MODEL, name: candidates.length ? "Custom: enter model ID manually" : "Enter model ID manually" },
+      { value: CANCEL_MODEL, name: "Cancel" },
+    ],
+    default: initial && candidates.some(candidate => candidate.id === initial) ? initial : undefined,
+    theme: poimenPromptTheme,
+  }),
+  existing: current => select({ message: selection(`Current mapping: ${current}`), choices: [
+    { value: "change" as const, name: "Change mapping" }, { value: "verify" as const, name: "Verify mapping (attest local execution)" },
+    { value: "remove" as const, name: "Remove mapping" }, { value: "back" as const, name: "Back" },
+  ], theme: poimenPromptTheme }),
+  switchAgent: () => select({ message: selection("Next"), choices: [{ value: true, name: "Switch coding agent" }, { value: false, name: "Finish" }], default: false, theme: poimenPromptTheme }),
 };
+
+export function modelCandidateStatus(candidate: ModelCandidate): string {
+  if (candidate.source === "native-agent") return "Discovered, execution unverified";
+  const configured = candidate.verified ? "Configured, locally attested for an existing mapping" : "Configured, unverified";
+  return candidate.source === "native-agent+configured" ? `Discovered; ${configured}` : configured;
+}
 
 export async function collectModelMapping(agents: string[], prompts: ModelMappingPrompts): Promise<ModelMappingInput> {
   return {

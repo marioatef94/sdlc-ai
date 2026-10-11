@@ -1,5 +1,6 @@
 import type { FrameworkContext } from "../../types/index.js";
 import { emitDataTable } from "../data-table.js";
+import { capabilityProfiles, assertModelIdentifier } from "../../models/configuration.js";
 
 /**
  * Machine-local model mappings. Configured values stay visible even before
@@ -7,7 +8,7 @@ import { emitDataTable } from "../data-table.js";
  * by the user, not probed by Poimen, so "Verified (attested)" — never a bare
  * evidence claim.
  */
-interface ModelViewRow {
+export interface ModelViewRow {
   agent: string;
   capability: string;
   model: string;
@@ -19,17 +20,13 @@ export function modelRows(ctx: FrameworkContext, project: any, local: any): Mode
     if (!policy?.enabled || ctx.adapterCatalog[id]?.release_support !== "beta") return [];
     const agent = String(ctx.adapterCatalog[id]?.product ?? id);
     const state = local?.agents?.[id] ?? {};
-    const mappings = Object.entries<string>(state.model_mapping ?? {});
-    if (mappings.length === 0) {
-      return [{ agent, capability: "—", model: "—", status: "Not configured" }];
-    }
-    return mappings.map(([capability, model]) => ({
+    return capabilityProfiles.map(capability => ({
       agent,
       capability,
-      model,
-      status: state.model_mapping_verification?.[capability]?.status === "passed"
+      model: safeModelDisplay(state.model_mapping?.[capability]),
+      status: !state.model_mapping?.[capability] ? "Not configured" : state.model_mapping_verification?.[capability]?.status === "passed" && state.model_mapping_verification?.[capability]?.verified_at
         ? "Verified (attested)"
-        : "Pending",
+        : state.model_mapping_verification?.[capability]?.status === "failed" ? "Verification failed" : "Pending (unverified)",
     }));
   });
 }
@@ -40,12 +37,22 @@ export function renderModelsTable(ctx: FrameworkContext, project: any, local: an
     out("No model mappings configured.");
     out("Optional: map capability profiles to models with:  poimen model set");
     out("Coding agent = execution/tool environment; model = reasoning engine used by that agent.");
-    return;
   }
-  emitDataTable(rows, [
-    { header: "AI CODING AGENT", value: (row) => row.agent },
-    { header: "CAPABILITY", value: (row) => row.capability },
-    { header: "MODEL", value: (row) => row.model },
-    { header: "STATUS", value: (row) => row.status },
-  ], out);
+  const columns = [
+    { header: "AI CODING AGENT", value: (row: ModelViewRow) => row.agent },
+    { header: "CAPABILITY", value: (row: ModelViewRow) => row.capability },
+    { header: "MODEL", value: (row: ModelViewRow) => row.model },
+    { header: "STATUS", value: (row: ModelViewRow) => row.status },
+  ];
+  const widths = columns.map(column => Math.max(column.header.length, ...rows.map(row => column.value(row).length)));
+  emitDataTable(rows, columns, out, {
+    narrowAt: widths.reduce((sum, width) => sum + width, 0) + (columns.length - 1) * 4,
+    maxCellWidth: Math.max(...widths),
+  });
+}
+
+export function safeModelDisplay(value: unknown): string {
+  if (value == null || value === "") return "—";
+  if (typeof value !== "string") return "Invalid configured ID";
+  try { assertModelIdentifier(value); return value.trim(); } catch { return "Invalid configured ID"; }
 }

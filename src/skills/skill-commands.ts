@@ -289,7 +289,9 @@ export async function runSkillRemoveCommand(
   // User-level cleanup checks every supported surface: removal only deletes Poimen-marked files,
   // and the adapters configured in the invoking project may differ from those that received the skill.
   const adaptersFor = (target: string): readonly string[] => scope === "global" && target === nativeRoot ? SUPPORTED_ADAPTERS : adapterIds;
-  const removalPlans = roots.map((target) => ({ target, adapters: adaptersFor(target), plan: planSkillRemovalMaterialization(target, id, adaptersFor(target), skill) }));
+  // Several adapters can share one native directory (e.g. .agents/skills); delete each path once.
+  const uniqueByPath = <T extends { path: string }>(plan: readonly T[]): T[] => plan.filter((item, i) => plan.findIndex((other) => other.path === item.path) === i);
+  const removalPlans = roots.map((target) => ({ target, adapters: adaptersFor(target), plan: uniqueByPath(planSkillRemovalMaterialization(target, id, adaptersFor(target), skill)) }));
   const removalPlan = removalPlans.flatMap((entry) => entry.plan.map((item) => ({ ...item, path: roots.length > 1 ? path.join(entry.target, item.path) : item.path })));
   const currentMappings = ns ? readMappings(root) : [];
   const mapped = currentMappings.some((m) => m.skill_id === id && m.scope === scope);

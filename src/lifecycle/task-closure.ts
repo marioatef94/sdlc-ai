@@ -148,7 +148,9 @@ export function applyApprove(manifest: TaskClosureManifest, decision: ClosureDec
     conditions: priorApproval.conditions,
     source_reference: decision.sourceReference,
     reason: decision.reason ?? "",
-    history: [{ ...priorApproval }, ...priorApproval.history],
+    // Approval history holds prior decisions only; eligibility guarantees the prior
+    // record is an undecided `pending` placeholder, so nothing is appended.
+    history: [...priorApproval.history],
   };
 
   const priorDisposition = manifest.lifecycle.disposition ?? emptyDisposition();

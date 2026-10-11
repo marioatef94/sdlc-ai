@@ -41,6 +41,7 @@ import { runKnowledgeSourcesCommand } from "./commands/knowledge-sources-command
 import { runStatusCommand } from "./commands/status-command.js";
 import { runWorkspaceReadinessCommand, runTaskDashboardCommand } from "./commands/task-view-command.js";
 import { runContextResolveCommand } from "./commands/context-command.js";
+import { resolveTaskRouting, recordTaskRouting } from "./models/runtime.js";
 import { runPhaseChangeEndCommand, runPhaseChangeStartCommand } from "./commands/phase-change-command.js";
 import { runApproveCommand } from "./commands/approve-command.js";
 import { runSkillAddCommand, runSkillListCommand, runSkillRemoveCommand, runSkillMapSetCommand, runSkillMapRemoveCommand, runSkillMapListCommand } from "./skills/skill-commands.js";
@@ -286,11 +287,31 @@ const config = program
 config.command("validate").description("Validate persisted tracked and machine-local configuration without writing").option("--json", "emit deterministic machine-readable output", false).action((opts: { json: boolean }) => { process.exitCode = runConfigValidateCommand(process.cwd(), opts.json, deps); });
 
 const model = program.command("model").description("Manage optional machine-local capability-to-model mappings (models are not coding agents)");
+model.command("resolve").description("Resolve task capability routing; never executes or verifies a model")
+  .requiredOption("--task <task-id>", "active task")
+  .requiredOption("--agent <agent-id>", "active coding agent; no cross-agent fallback")
+  .requiredOption("--phase <phase>", "active lifecycle phase")
+  .option("--worker <worker-id>", "bounded worker")
+  .option("--accept-escalation", "deliberately accept the deterministic task-risk capability recommendation", false)
+  .option("--source-input <kind>", "Requirements administrative input: file, pasted or external")
+  .option("--json", "machine-readable output", false)
+  .action(opts => { const result = resolveTaskRouting(process.cwd(), opts.task, opts.phase, opts.worker, opts.agent, opts.acceptEscalation, opts.sourceInput); deps.out(JSON.stringify(result, null, 2)); process.exitCode = result.status === "blocked" ? 1 : 0; });
+model.command("record").description("Record honest native completion metadata in ignored task runtime")
+  .requiredOption("--task <task-id>", "owning task")
+  .requiredOption("--invocation <id>", "resolved local invocation ID")
+  .option("--observed-model <model>", "actual model from trustworthy native metadata")
+  .option("--observed-provider <provider>", "actual provider from native metadata")
+  .option("--evidence <path>", "non-secret native evidence reference")
+  .option("--failure <reason>", "native invocation failure")
+  .option("--artifacts-validated", "required artifacts and result contract have passed validation", false)
+  .option("--json", "machine-readable output", false)
+  .action(opts => { const result = recordTaskRouting(process.cwd(), opts.task, opts.invocation, { model: opts.observedModel, provider: opts.observedProvider, evidenceReference: opts.evidence, failure: opts.failure, artifactsValidated: opts.artifactsValidated }, deps.now()); deps.out(JSON.stringify(result, null, 2)); process.exitCode = result.may_finalize ? 0 : 1; });
 model.command("list").description("List mappings and evidence state").action(() => { process.exitCode = runModelListCommand(process.cwd(), deps); });
 model.command("set").description("Interactively map a capability to a model, or set a pending mapping with all arguments").argument("[agent-id]").argument("[capability]").argument("[model]").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed change", false).addHelpText("after", `
-With no arguments, opens the focused interactive model-mapping journey and asks whether
-the exact mapping was locally verified. With all three arguments, records pending evidence;
-it never infers that a model is available.
+With no arguments, choose a coding agent, capability and discovered or custom model.
+New mappings and changed model IDs record pending evidence. Existing mappings offer
+Change, Verify (local execution attestation), Remove and Back. With all three arguments,
+records pending evidence; it never infers that a model is available.
 
 Coding agent = the native execution/tool environment. Model = its reasoning engine.
 Mappings are optional for Workspace Knowledge; the coding agent may use native model selection.`).action(async (agentId: string | undefined, capability: string | undefined, modelId: string | undefined, opts) => {
@@ -406,6 +427,9 @@ const context = program.command("context").description("Resolve deterministic ta
 context.command("resolve")
   .description("Resolve and persist index-selected context for one active task phase")
   .requiredOption("--task <task-id>", "active task ID")
+  .option("--active-agent <agent-id>", "current native coding agent for routing; never selects another agent")
+  .option("--accept-routing-escalation", "deliberately accept the deterministic task-risk capability recommendation", false)
+  .option("--source-input <kind>", "Requirements administrative input: file, pasted or external")
   .option("--phase <phase>", "active phase; defaults to the task manifest")
   .option("--topic <topic>", "topic trigger; repeatable", (value: string, previous: string[]) => [...previous, value], [])
   .option("--changed-path <path>", "changed-path trigger; repeatable", (value: string, previous: string[]) => [...previous, value], [])

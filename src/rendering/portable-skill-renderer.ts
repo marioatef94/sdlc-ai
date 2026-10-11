@@ -8,6 +8,7 @@ import {
   renderThinWorkflowSkillBody,
 } from "./contract-sections.js";
 import { MAINTENANCE_ARGUMENT_HINT } from "../workflows/maintenance-scope.js";
+import { routingStartup } from "../models/native-dispatch.js";
 
 export function renderPortableSkill(ctx: FrameworkContext, ns: NamespaceContext, sourceContract: string): string {
   const contract = parseContract(ctx.readText(sourceContract));
@@ -74,7 +75,7 @@ export function renderPortableSkill(ctx: FrameworkContext, ns: NamespaceContext,
       lifecycleRouter: catalogEntry.kind === "router",
     }),
   ];
-  return renderTokens(lines.join("\n"), ns, sourceContract);
+  return renderTokens(lines.join("\n") + (catalogEntry.kind === "delivery" ? "\n" + routingStartup : ""), ns, sourceContract);
 }
 
 export function portableSkillPath(ctx: FrameworkContext, ns: NamespaceContext, sourceContract: string): string {

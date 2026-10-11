@@ -2,6 +2,7 @@ import { FrameworkContext } from "../types/index.js";
 import { firstSentence, getSection, parseContract } from "./contract-sections.js";
 import { NamespaceContext } from "../framework/namespace.js";
 import { localPath, renderTokens } from "../framework/paths.js";
+import type { WorkerMaterializationDocuments } from "./claude-worker-renderer.js";
 
 const READ_ONLY_WORKERS = new Set([
   "context-validator",
@@ -25,7 +26,7 @@ const EFFORT_BY_CAPABILITY: Record<string, string> = {
   "fast-bounded-worker": "low",
 };
 
-export function renderCodexWorker(ctx: FrameworkContext, ns: NamespaceContext, sourceContract: string): string {
+export function renderCodexWorker(ctx: FrameworkContext, ns: NamespaceContext, sourceContract: string, documents: WorkerMaterializationDocuments = {}): string {
   const contract = parseContract(ctx.readText(sourceContract));
   const workerId = sourceContract.split("/").pop()!.replace(/\.md$/, "");
   const catalogEntry = ctx.workerCatalog[workerId];
@@ -66,7 +67,7 @@ export function renderCodexWorker(ctx: FrameworkContext, ns: NamespaceContext, s
       sourceContract,
     ))}`,
     `sandbox_mode = ${JSON.stringify(sandbox)}`,
-    `model_reasoning_effort = ${JSON.stringify(effort)}`,
+    ...(Object.keys(documents.local?.agents?.codex?.model_mapping ?? {}).length ? [] : [`model_reasoning_effort = ${JSON.stringify(effort)}`]),
     ...(workerId === "integration-agent" ? ["mcp_servers = {}", "# Static parent MCP inheritance is disabled; use only a validated invocation-local scoped profile."] : []),
     `developer_instructions = ${tomlMultiline(renderTokens(instructions, ns, sourceContract))}`,
     "",

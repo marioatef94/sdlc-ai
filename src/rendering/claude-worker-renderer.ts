@@ -30,6 +30,7 @@ const TOOL_TABLE: Record<string, string[]> = {
   "integration-agent": READ_ONLY,
   "requirements-source-reader": [...READ_ONLY, "Edit", "Write"],
   "evidence-runner": [...READ_ONLY, "Bash"],
+  "lifecycle-phase-executor": [...READ_ONLY, "Edit", "Write", "Bash"],
 };
 
 export interface WorkerMaterializationDocuments {
