@@ -5,7 +5,7 @@ import { parse as parseYaml } from "yaml";
 import { POIMEN_VERSION } from "../version.js";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
 import { projectPath } from "../framework/paths.js";
-import { prepareConfigurationCommand, postValidateConfiguration } from "./config-command.js";
+import { prepareConfigurationCommand, postValidateConfiguration, type PreparedConfiguration } from "./config-command.js";
 import { applyPlanWithValidation } from "../materialization/executor.js";
 import { planDeletes, planHasConflicts, planWrites } from "../materialization/planner.js";
 import { poimenPromptTheme } from "../ui/prompt-theme.js";
@@ -118,7 +118,14 @@ export function discoverUpgradeWorkspaces(cwd: string, root?: string): Workspace
   return [...unique.values()].sort((a, b) => a.root.localeCompare(b.root));
 }
 
-async function upgradeOne(candidate: WorkspaceCandidate, opts: UpgradeOptions, deps: Deps): Promise<boolean> {
+interface PreparedUpgrade {
+  candidate: WorkspaceCandidate;
+  configuration: PreparedConfiguration;
+  changeCount: number;
+}
+
+/** Plan every selected workspace before asking permission to change any of them. */
+function previewUpgrade(candidate: WorkspaceCandidate, deps: Deps): PreparedUpgrade | undefined {
   deps.out("");
   deps.out(`Workspace: ${candidate.root}`);
   deps.out(`  Installed CLI: ${POIMEN_VERSION} | Workspace CLI: ${candidate.version} (${candidate.state})`);
@@ -126,43 +133,30 @@ async function upgradeOne(candidate: WorkspaceCandidate, opts: UpgradeOptions, d
   const target = versionParts(POIMEN_VERSION);
   if (source && target && (source[0] !== target[0] || source[1] !== target[1])) {
     deps.err("  BLOCKED: cross-release migration needs an explicit compatibility recipe; no implicit conversion.");
-    return false;
+    return undefined;
   }
   if (candidate.state === "newer" || candidate.state === "unknown") {
     deps.err("  BLOCKED: workspace version cannot be safely migrated with this CLI.");
-    return false;
+    return undefined;
   }
   if (!candidate.agents.length) {
     deps.err("  BLOCKED: no enabled AI coding agents found.");
-    return false;
+    return undefined;
   }
-  const prepared = prepareConfigurationCommand(candidate.root, {
-    agents: candidate.agents, dryRun: Boolean(opts.dryRun), yes: Boolean(opts.yes),
+  const configuration = prepareConfigurationCommand(candidate.root, {
+    agents: candidate.agents, dryRun: true, yes: false,
   }, deps);
-  if (!prepared) return false;
-  const conflicts = prepared.plan.entries.filter(e => e.action === "CONFLICT");
-  const removals = planDeletes(prepared.plan);
-  if (planHasConflicts(prepared.plan) || removals.length) {
+  if (!configuration) return undefined;
+  const conflicts = configuration.plan.entries.filter(e => e.action === "CONFLICT");
+  const removals = planDeletes(configuration.plan);
+  if (planHasConflicts(configuration.plan) || removals.length) {
     deps.err(`  BLOCKED: ${conflicts.length} conflicts and ${removals.length} removal(s). Upgrade never deletes files automatically.`);
-    return false;
+    return undefined;
   }
-  const writes = planWrites(prepared.plan);
+  const writes = planWrites(configuration.plan);
   deps.out(`  Preview: ${writes.length} managed file(s) to create/update; no deletions.`);
   for (const entry of writes) deps.out(`    ${entry.action} ${entry.path}`);
-  if (opts.dryRun || !writes.length) return true;
-  if (!opts.yes) {
-    if (!deps.isInteractive()) {
-      deps.err("  BLOCKED: interactive confirmation required (or pass --yes after reviewing --dry-run).");
-      return false;
-    }
-    if (!(await deps.confirm("Apply this workspace upgrade? [Y/n]"))) return false;
-  }
-  // Snapshot/adapter materialization reuses the same validated reconciliation
-  // pipeline as configuration, with rollback on failed post-validation.
-  const count = applyPlanWithValidation(prepared.target, prepared.plan,
-    () => postValidateConfiguration(prepared, deps));
-  deps.out(`  Upgraded: ${count} managed file(s). Project knowledge and task history retained.`);
-  return true;
+  return { candidate, configuration, changeCount: writes.length };
 }
 
 export async function runUpgradeCommand(cwd: string, opts: UpgradeOptions, deps: Deps): Promise<number> {
@@ -210,15 +204,52 @@ export async function runUpgradeCommand(cwd: string, opts: UpgradeOptions, deps:
     selected = eligible.filter(item => selectedPaths.includes(item.root));
   }
   if (!selected.length) { deps.out("Cancelled; no files changed."); return 0; }
-  if (!opts.dryRun && !opts.yes && deps.isInteractive()) {
-    const approved = await deps.confirm(`Apply upgrades to ${selected.length} selected workspace(s)? [Y/n]`);
+  const prepared: PreparedUpgrade[] = [];
+  let blockers = 0;
+  for (const candidate of selected) {
+    try {
+      const plan = previewUpgrade(candidate, deps);
+      if (plan) prepared.push(plan);
+      else blockers += 1;
+    } catch (error) {
+      blockers += 1;
+      deps.err(`  BLOCKED: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  if (blockers) {
+    deps.err(`Upgrade blocked for ${blockers} selected workspace(s). No changes applied to any workspace.`);
+    return 1;
+  }
+  const changes = prepared.reduce((sum, item) => sum + item.changeCount, 0);
+  if (opts.dryRun) {
+    deps.out(`Dry run: ${changes} potential managed-file change(s). No files changed.`);
+    return 0;
+  }
+  if (!changes) {
+    deps.out("Every selected workspace is up to date. No files changed.");
+    return 0;
+  }
+  if (!opts.yes) {
+    if (!deps.isInteractive()) {
+      deps.err("Non-interactive upgrades require --workspace or --all with --yes after reviewing --dry-run.");
+      return 1;
+    }
+    const approved = await deps.confirm(`Apply ${changes} reviewed file change(s) across ${prepared.length} workspace(s)? [Y/n]`);
     if (!approved) { deps.out("Cancelled; no files changed."); return 0; }
   }
   let failures = 0;
-  for (const candidate of selected) {
-    try { if (!(await upgradeOne(candidate, { ...opts, yes: opts.yes || (!opts.dryRun && deps.isInteractive()) }, deps))) failures += 1; }
-    catch (error) { failures += 1; deps.err(`  FAILED: ${error instanceof Error ? error.message : String(error)}`); }
+  for (const item of prepared) {
+    try {
+      if (!item.changeCount) continue;
+      const { configuration } = item;
+      const count = applyPlanWithValidation(configuration.target, configuration.plan,
+        () => postValidateConfiguration(configuration, deps));
+      deps.out(`Upgraded ${item.candidate.root}: ${count} managed file(s).`);
+    } catch (error) {
+      failures += 1;
+      deps.err(`Failed ${item.candidate.root}: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
-  deps.out(`Upgrade summary: ${selected.length - failures} successful, ${failures} blocked/failed.`);
+  deps.out(`Upgrade summary: ${prepared.length - failures} successful, ${failures} failed.`);
   return failures ? 1 : 0;
 }
