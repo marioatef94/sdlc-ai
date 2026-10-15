@@ -1,0 +1,65 @@
+import { afterEach, describe, expect, it } from "../test-api.js";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { makeDeps, makeRepo, cleanup, snapshot, snapshotsEqual } from "../helpers.js";
+import { runConfigCommand } from "../../src/commands/config-command.js";
+import { discoverUpgradeWorkspaces, runUpgradeCommand } from "../../src/commands/upgrade-command.js";
+
+const dirs: string[] = [];
+afterEach(() => { while (dirs.length) cleanup(dirs.pop()!); });
+
+async function configured(root: string): Promise<void> {
+  const { deps } = makeDeps();
+  const status = await runConfigCommand(root, { agent: ["claude-code"], dryRun: false, yes: true }, deps);
+  expect(status).toBe(0);
+}
+
+function setOldVersion(root: string): void {
+  const manifest = path.join(root, ".poimen", "manifest.yaml");
+  const doc = parseYaml(fs.readFileSync(manifest, "utf8"));
+  doc.engine.cli_version = "0.0.1";
+  fs.writeFileSync(manifest, stringifyYaml(doc));
+}
+
+describe("workspace upgrade safety", () => {
+  it("does not claim to find arbitrary directories", async () => {
+    const parent = makeRepo(); dirs.push(parent);
+    const repo = path.join(parent, "first");
+    fs.mkdirSync(repo);
+    await configured(repo);
+    expect(discoverUpgradeWorkspaces(repo).some(item => item.root === fs.realpathSync(repo))).toBe(true);
+  });
+
+  it("dry-run is read-only and displays the existing workspace version", async () => {
+    const repo = makeRepo(); dirs.push(repo);
+    await configured(repo);
+    setOldVersion(repo);
+    const before = snapshot(repo);
+    const { deps, output } = makeDeps({ isInteractive: () => false });
+    expect(await runUpgradeCommand(repo, { workspace: repo, dryRun: true }, deps)).toBe(0);
+    expect(output.join("\n")).toContain("0.0.1");
+    expect(snapshotsEqual(before, snapshot(repo))).toBe(true);
+  });
+
+  it("upgrades an explicitly chosen workspace but keeps application files", async () => {
+    const repo = makeRepo(); dirs.push(repo);
+    await configured(repo);
+    setOldVersion(repo);
+    fs.writeFileSync(path.join(repo, "user-code.txt"), "retain this");
+    const { deps } = makeDeps({ isInteractive: () => false });
+    expect(await runUpgradeCommand(repo, { workspace: repo, yes: true }, deps)).toBe(0);
+    expect(fs.readFileSync(path.join(repo, "user-code.txt"), "utf8")).toBe("retain this");
+    const updated = parseYaml(fs.readFileSync(path.join(repo, ".poimen", "manifest.yaml"), "utf8"));
+    expect(updated.engine.cli_version).not.toBe("0.0.1");
+  });
+
+  it("rejects unscoped --yes without modifying workspaces", async () => {
+    const repo = makeRepo(); dirs.push(repo);
+    await configured(repo);
+    const before = snapshot(repo);
+    const { deps } = makeDeps();
+    expect(await runUpgradeCommand(repo, { yes: true }, deps)).toBe(1);
+    expect(snapshotsEqual(before, snapshot(repo))).toBe(true);
+  });
+});
