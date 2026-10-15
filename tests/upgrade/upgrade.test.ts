@@ -11,7 +11,7 @@ afterEach(() => { while (dirs.length) cleanup(dirs.pop()!); });
 
 async function configured(root: string): Promise<void> {
   const { deps } = makeDeps();
-  const status = await runConfigCommand(root, { agent: ["claude-code"], dryRun: false, yes: true }, deps);
+  const status = await runConfigCommand(root, { agent: ["claude-code"], repoId: "upgrade-test", dryRun: false, yes: true }, deps);
   expect(status).toBe(0);
 }
 
