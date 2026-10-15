@@ -15,10 +15,10 @@ async function configured(root: string): Promise<void> {
   expect(status).toBe(0);
 }
 
-function setOldVersion(root: string): void {
+function setOldVersion(root: string, version = "0.1.0-beta.0"): void {
   const manifest = path.join(root, ".poimen", "manifest.yaml");
   const doc = parseYaml(fs.readFileSync(manifest, "utf8"));
-  doc.engine.cli_version = "0.1.0-beta.0";
+  doc.engine.cli_version = version;
   fs.writeFileSync(manifest, stringifyYaml(doc));
 }
 
@@ -62,4 +62,37 @@ describe("workspace upgrade safety", () => {
     expect(await runUpgradeCommand(repo, { yes: true }, deps)).toBe(1);
     expect(snapshotsEqual(before, snapshot(repo))).toBe(true);
   });
+  it("blocks newer prerelease builds instead of downgrading them", async () => {
+    const repo = makeRepo(); dirs.push(repo);
+    await configured(repo);
+    setOldVersion(repo, "0.1.0-beta.2");
+    const before = snapshot(repo);
+    const { deps, output } = makeDeps({ isInteractive: () => false });
+    expect(await runUpgradeCommand(repo, { workspace: repo, yes: true }, deps)).toBe(1);
+    expect(output.join("\n")).toContain("newer");
+    expect(snapshotsEqual(before, snapshot(repo))).toBe(true);
+  });
+
+  it("does not label equal-precedence build metadata as outdated", async () => {
+    const repo = makeRepo(); dirs.push(repo);
+    await configured(repo);
+    setOldVersion(repo, "0.1.0-beta.1+build.9");
+    const { deps, output } = makeDeps({ isInteractive: () => false });
+    expect(await runUpgradeCommand(repo, { workspace: repo, dryRun: true }, deps)).toBe(0);
+    expect(output.join("\n")).toContain("(current)");
+  });
+
+  it("--root does not scan the caller's workspace outside the selected directory", async () => {
+    const parent = makeRepo(); dirs.push(parent);
+    const outside = path.join(parent, "outside");
+    const scanRoot = path.join(parent, "scan");
+    const inside = path.join(scanRoot, "inside");
+    fs.mkdirSync(outside, { recursive: true });
+    fs.mkdirSync(inside, { recursive: true });
+    await configured(outside);
+    await configured(inside);
+    const matches = discoverUpgradeWorkspaces(outside, scanRoot);
+    expect(matches.map(item => item.root)).toEqual([fs.realpathSync(inside)]);
+  });
+
 });
