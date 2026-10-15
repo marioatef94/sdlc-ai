@@ -132,7 +132,7 @@ describe("workspace upgrade safety", () => {
     await configured(second);
     setOldVersion(first);
     setOldVersion(second);
-    const manifest = path.join(second, ".poimen-project", "project.yaml");
+    const manifest = path.join(second, ".poimen-local", "config.yaml");
     fs.writeFileSync(manifest, "not: [valid yaml");
     const before = snapshot(first);
     const { deps, errors } = makeDeps({ isInteractive: () => false });
