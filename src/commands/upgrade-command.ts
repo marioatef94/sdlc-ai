@@ -26,20 +26,56 @@ interface WorkspaceCandidate {
   state: "current" | "outdated" | "newer" | "unknown";
 }
 
+interface ParsedVersion {
+  parts: [number, number, number];
+  prerelease: string[];
+}
+
+/** Compare SemVer precedence, including prerelease identifiers (beta.2 > beta.1). */
+function parseVersion(version: string): ParsedVersion | null {
+  const match = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(version);
+  if (!match) return null;
+  const parts = [Number(match[1]), Number(match[2]), Number(match[3])] as [number, number, number];
+  if (!parts.every(Number.isSafeInteger)) return null;
+  const prerelease = match[4]?.split(".") ?? [];
+  if (prerelease.some(part => !part || (/^\d+$/.test(part) && part.length > 1 && part.startsWith("0")))) return null;
+  return { parts, prerelease };
+}
+
+function comparePrerelease(left: string[], right: string[]): number {
+  if (!left.length && right.length) return 1; // stable release comes after prerelease
+  if (left.length && !right.length) return -1;
+  for (let i = 0; i < Math.max(left.length, right.length); i++) {
+    if (left[i] === undefined) return -1;
+    if (right[i] === undefined) return 1;
+    const a = left[i]!;
+    const b = right[i]!;
+    const numericA = /^\d+$/.test(a), numericB = /^\d+$/.test(b);
+    if (numericA !== numericB) return numericA ? -1 : 1;
+    if (a !== b) {
+      if (numericA) return a.length === b.length ? (a < b ? -1 : 1) : (a.length < b.length ? -1 : 1);
+      return a < b ? -1 : 1;
+    }
+  }
+  return 0;
+}
+
+function compareVersions(existing: string, target: string): number | null {
+  const left = parseVersion(existing), right = parseVersion(target);
+  if (!left || !right) return null;
+  for (let i = 0; i < 3; i++) {
+    if (left.parts[i] !== right.parts[i]) return left.parts[i]! < right.parts[i]! ? -1 : 1;
+  }
+  return comparePrerelease(left.prerelease, right.prerelease);
+}
+
 function versionParts(version: string): number[] | null {
-  const m = /^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/.exec(version);
-  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+  return parseVersion(version)?.parts ?? null;
 }
 
 function classifyVersion(version: string): WorkspaceCandidate["state"] {
-  const found = versionParts(version);
-  const target = versionParts(POIMEN_VERSION);
-  if (!found || !target) return "unknown";
-  for (let i = 0; i < 3; i++) {
-    if (found[i]! < target[i]!) return "outdated";
-    if (found[i]! > target[i]!) return "newer";
-  }
-  return version === POIMEN_VERSION ? "current" : "outdated";
+  const comparison = compareVersions(version, POIMEN_VERSION);
+  return comparison === null ? "unknown" : comparison < 0 ? "outdated" : comparison > 0 ? "newer" : "current";
 }
 
 function inspect(root: string): WorkspaceCandidate | undefined {
@@ -63,12 +99,12 @@ function inspect(root: string): WorkspaceCandidate | undefined {
 }
 
 /**
- * Bounded local discovery: current repo, its siblings, and immediate children
- * of the selected scan root. No arbitrary whole-disk crawl or symlink following.
+ * Bounded local discovery: current repo and siblings by default, or only
+ * the selected scan root and its immediate children when --root is set. No arbitrary whole-disk crawl or symlink following.
  */
 export function discoverUpgradeWorkspaces(cwd: string, root?: string): WorkspaceCandidate[] {
   const anchor = path.resolve(root ?? path.dirname(path.resolve(cwd)));
-  const candidates = new Set([path.resolve(cwd), anchor]);
+  const candidates = new Set(root ? [anchor] : [path.resolve(cwd), anchor]);
   let children: fs.Dirent[] = [];
   try { children = fs.readdirSync(anchor, { withFileTypes: true }); } catch { /* unavailable root */ }
   for (const entry of children.slice(0, 500)) {
