@@ -209,3 +209,17 @@ Poimen is licensed under the [MIT License](LICENSE).
 `poimen model set` configures existing machine-local per-agent capability mappings. `poimen model resolve --task <id> --agent <active-agent> --phase <phase> --json` prepares native intent; `context resolve --active-agent <id>` integrates it with bounded local worker envelopes. Zero mappings retain native inheritance with a warning; partial or unverified mappings block required work. Parents dispatch configured work through native Claude Agent or Codex spawn_agent, await artifacts, and record trustworthy observed metadata using `poimen model record`. Unknown or substituted models preserve work and pause before PASS. Attestation, rendering and tests never prove a live model ran. V1 stays inside the active adapter; core manifests remain capability-neutral. See `framework/governance/model-routing.md`.
 
 `poimen model set` now guides agent → capability → native candidates or manual fallback → local save. Codex uses its installed app-server catalog; Claude Code offers native `/model` guidance and manual entry. Selection remains unverified until explicit attestation. Existing mappings offer Change, Verify, Remove and Back. Continue across capabilities or agents; Esc goes back and Ctrl+C preserves earlier saved mappings. `poimen model list` shows every enabled capability and its status.
+
+## Upgrade existing Poimen workspaces (beta)
+
+`poimen --version` displays the installed CLI version. `poimen upgrade` detects configured workspaces in the current directory and its immediate siblings, compares their recorded CLI versions with the installed CLI, and offers interactive multi-selection (all eligible workspaces preselected). A single batch approval precedes any changes.
+
+```bash
+poimen upgrade --dry-run
+poimen upgrade
+poimen upgrade --all
+poimen upgrade --workspace /path/to/project
+poimen upgrade --root /path/to/projects --all
+```
+
+The command reuses Poimen's managed-file reconciliation and post-write validation, preserves knowledge and task history, and blocks conflicts, removals, unrecognized versions, and migrations across major/minor release families. `--yes` requires an explicit `--workspace` or `--all`. Discovery is bounded and **does not scan the full computer**; use `--root` for other project folders. Upgrade does not install a new npm package, verify the latest published release, or claim versions are deprecated without a published support policy. Cross-release migrations, complete backward compatibility, and automated rollback across multiple workspaces remain future work; each workspace is processed independently.
