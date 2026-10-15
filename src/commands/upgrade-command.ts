@@ -1,5 +1,4 @@
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import { checkbox } from "@inquirer/prompts";
 import { parse as parseYaml } from "yaml";
@@ -125,7 +124,7 @@ async function upgradeOne(candidate: WorkspaceCandidate, opts: UpgradeOptions, d
 }
 
 export async function runUpgradeCommand(cwd: string, opts: UpgradeOptions, deps: Deps): Promise<number> {
-  if (opts.workspace && opts.root) {
+  if (opts.yes && !opts.workspace && !opts.all) {\n    deps.err("--yes requires --workspace or --all; implicit bulk approval is not permitted.");\n    return 1;\n  }\n  if (opts.workspace && opts.root) {
     deps.err("Choose either --workspace or --root, not both.");
     return 1;
   }
@@ -163,9 +162,9 @@ export async function runUpgradeCommand(cwd: string, opts: UpgradeOptions, deps:
     selected = eligible.filter(item => selectedPaths.includes(item.root));
   }
   if (!selected.length) { deps.out("Cancelled; no files changed."); return 0; }
-  let failures = 0;
+  if (!opts.dryRun && !opts.yes && deps.isInteractive()) {\n    const approved = await deps.confirm(`Apply upgrades to ${selected.length} selected workspace(s)? [Y/n]`);\n    if (!approved) { deps.out("Cancelled; no files changed."); return 0; }\n  }\n  let failures = 0;
   for (const candidate of selected) {
-    try { if (!(await upgradeOne(candidate, opts, deps))) failures += 1; }
+    try { if (!(await upgradeOne(candidate, { ...opts, yes: opts.yes || (!opts.dryRun && deps.isInteractive()) }, deps))) failures += 1; }
     catch (error) { failures += 1; deps.err(`  FAILED: ${error instanceof Error ? error.message : String(error)}`); }
   }
   deps.out(`Upgrade summary: ${selected.length - failures} successful, ${failures} blocked/failed.`);
