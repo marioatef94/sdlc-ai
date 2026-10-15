@@ -8,6 +8,7 @@ import { interactiveConfirm, stdinIsInteractive } from "./ui/confirmation.js";
 import { renderError } from "./ui/presenters/error.js";
 import { renderWordmark } from "./ui/brand.js";
 import { POIMEN_VERSION } from "./version.js";
+import { runUpgradeCommand } from "./commands/upgrade-command.js";
 import { probeVersion } from "./utils/process-detection.js";
 import { isoNow } from "./utils/timestamps.js";
 import { interactiveIntegrationPrompts } from "./ui/integration-prompts.js";
@@ -89,7 +90,7 @@ program
 program.addHelpText("after", `
 Command model:
   poimen setup             First-time configuration
-  poimen status            Readiness and recommended next action
+  poimen status            Readiness and recommended next action\n  poimen upgrade           Discover and safely upgrade configured workspaces
   poimen workspace readiness  Operational task/workspace preflight
   poimen task dashboard    Full read-only task view
   poimen lifecycle select  Interactive custom phase selector (returns confirmed JSON)
@@ -113,6 +114,17 @@ program
     process.exitCode = await runSetupCommand(
       process.cwd(), opts, deps, undefined, undefined, undefined, undefined, interactiveIntegrationPrompts,
     );
+  });
+
+program.command("upgrade")
+  .description("Discover configured workspaces, show versions, and upgrade selected workspaces safely")
+  .option("--workspace <path>", "upgrade exactly one workspace")
+  .option("--root <directory>", "discover direct child workspaces in this directory")
+  .option("--all", "select every eligible workspace without prompting for selection", false)
+  .option("--dry-run", "preview upgrades without changing files", false)
+  .option("--yes", "confirm reviewed updates (requires --all or --workspace)", false)
+  .action(async (opts: { workspace?: string; root?: string; all: boolean; dryRun: boolean; yes: boolean }) => {
+    process.exitCode = await runUpgradeCommand(process.cwd(), opts, deps);
   });
 
 program.command("status")
