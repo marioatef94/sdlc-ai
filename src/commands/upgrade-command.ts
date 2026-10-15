@@ -86,7 +86,7 @@ async function upgradeOne(candidate: WorkspaceCandidate, opts: UpgradeOptions, d
   deps.out("");
   deps.out(`Workspace: ${candidate.root}`);
   deps.out(`  Installed CLI: ${POIMEN_VERSION} | Workspace CLI: ${candidate.version} (${candidate.state})`);
-  if (candidate.state === "newer" || candidate.state === "unknown") {
+  const source = versionParts(candidate.version);\n  const target = versionParts(POIMEN_VERSION);\n  if (source && target && (source[0] !== target[0] || source[1] !== target[1])) {\n    deps.err("  BLOCKED: cross-release migration needs an explicit compatibility recipe; no implicit conversion.");\n    return false;\n  }\n  if (candidate.state === "newer" || candidate.state === "unknown") {
     deps.err("  BLOCKED: workspace version cannot be safely migrated with this CLI.");
     return false;
   }
@@ -146,7 +146,7 @@ export async function runUpgradeCommand(cwd: string, opts: UpgradeOptions, deps:
     deps.out("Discovery covers the current repository and immediate sibling directories only.");
     deps.out("Use --root to scan another parent directory; this is not a whole-computer inventory.");
   }
-  const eligible = candidates.filter(item => item.state === "outdated" || item.state === "current");
+  const eligible = candidates.filter(item => (item.state === "outdated" || item.state === "current") &&\n    versionParts(item.version)?.[0] === versionParts(POIMEN_VERSION)?.[0] &&\n    versionParts(item.version)?.[1] === versionParts(POIMEN_VERSION)?.[1]);
   if (!eligible.length) return 1;
   let selected: WorkspaceCandidate[];
   if (opts.workspace || opts.all || opts.dryRun) selected = eligible;
