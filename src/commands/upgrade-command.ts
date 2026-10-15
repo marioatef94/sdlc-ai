@@ -86,7 +86,13 @@ async function upgradeOne(candidate: WorkspaceCandidate, opts: UpgradeOptions, d
   deps.out("");
   deps.out(`Workspace: ${candidate.root}`);
   deps.out(`  Installed CLI: ${POIMEN_VERSION} | Workspace CLI: ${candidate.version} (${candidate.state})`);
-  const source = versionParts(candidate.version);\n  const target = versionParts(POIMEN_VERSION);\n  if (source && target && (source[0] !== target[0] || source[1] !== target[1])) {\n    deps.err("  BLOCKED: cross-release migration needs an explicit compatibility recipe; no implicit conversion.");\n    return false;\n  }\n  if (candidate.state === "newer" || candidate.state === "unknown") {
+  const source = versionParts(candidate.version);
+  const target = versionParts(POIMEN_VERSION);
+  if (source && target && (source[0] !== target[0] || source[1] !== target[1])) {
+    deps.err("  BLOCKED: cross-release migration needs an explicit compatibility recipe; no implicit conversion.");
+    return false;
+  }
+  if (candidate.state === "newer" || candidate.state === "unknown") {
     deps.err("  BLOCKED: workspace version cannot be safely migrated with this CLI.");
     return false;
   }
@@ -124,7 +130,11 @@ async function upgradeOne(candidate: WorkspaceCandidate, opts: UpgradeOptions, d
 }
 
 export async function runUpgradeCommand(cwd: string, opts: UpgradeOptions, deps: Deps): Promise<number> {
-  if (opts.yes && !opts.workspace && !opts.all) {\n    deps.err("--yes requires --workspace or --all; implicit bulk approval is not permitted.");\n    return 1;\n  }\n  if (opts.workspace && opts.root) {
+  if (opts.yes && !opts.workspace && !opts.all) {
+    deps.err("--yes requires --workspace or --all; implicit bulk approval is not permitted.");
+    return 1;
+  }
+  if (opts.workspace && opts.root) {
     deps.err("Choose either --workspace or --root, not both.");
     return 1;
   }
@@ -146,7 +156,9 @@ export async function runUpgradeCommand(cwd: string, opts: UpgradeOptions, deps:
     deps.out("Discovery covers the current repository and immediate sibling directories only.");
     deps.out("Use --root to scan another parent directory; this is not a whole-computer inventory.");
   }
-  const eligible = candidates.filter(item => (item.state === "outdated" || item.state === "current") &&\n    versionParts(item.version)?.[0] === versionParts(POIMEN_VERSION)?.[0] &&\n    versionParts(item.version)?.[1] === versionParts(POIMEN_VERSION)?.[1]);
+  const eligible = candidates.filter(item => (item.state === "outdated" || item.state === "current") &&
+    versionParts(item.version)?.[0] === versionParts(POIMEN_VERSION)?.[0] &&
+    versionParts(item.version)?.[1] === versionParts(POIMEN_VERSION)?.[1]);
   if (!eligible.length) return 1;
   let selected: WorkspaceCandidate[];
   if (opts.workspace || opts.all || opts.dryRun) selected = eligible;
@@ -162,7 +174,11 @@ export async function runUpgradeCommand(cwd: string, opts: UpgradeOptions, deps:
     selected = eligible.filter(item => selectedPaths.includes(item.root));
   }
   if (!selected.length) { deps.out("Cancelled; no files changed."); return 0; }
-  if (!opts.dryRun && !opts.yes && deps.isInteractive()) {\n    const approved = await deps.confirm(`Apply upgrades to ${selected.length} selected workspace(s)? [Y/n]`);\n    if (!approved) { deps.out("Cancelled; no files changed."); return 0; }\n  }\n  let failures = 0;
+  if (!opts.dryRun && !opts.yes && deps.isInteractive()) {
+    const approved = await deps.confirm(`Apply upgrades to ${selected.length} selected workspace(s)? [Y/n]`);
+    if (!approved) { deps.out("Cancelled; no files changed."); return 0; }
+  }
+  let failures = 0;
   for (const candidate of selected) {
     try { if (!(await upgradeOne(candidate, { ...opts, yes: opts.yes || (!opts.dryRun && deps.isInteractive()) }, deps))) failures += 1; }
     catch (error) { failures += 1; deps.err(`  FAILED: ${error instanceof Error ? error.message : String(error)}`); }
