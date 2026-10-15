@@ -95,4 +95,50 @@ describe("workspace upgrade safety", () => {
     expect(matches.map(item => item.root)).toEqual([fs.realpathSync(inside)]);
   });
 
+  it("previews the full selected batch before the one confirmation", async () => {
+    const parent = makeRepo(); dirs.push(parent);
+    const first = path.join(parent, "a");
+    const second = path.join(parent, "b");
+    fs.mkdirSync(first);
+    fs.mkdirSync(second);
+    await configured(first);
+    await configured(second);
+    setOldVersion(first);
+    setOldVersion(second);
+    let confirmations = 0;
+    const { deps, output } = makeDeps({
+      isInteractive: () => true,
+      confirm: async () => {
+        confirmations++;
+        expect(output.join("\n")).toContain("Workspace: " + fs.realpathSync(first));
+        expect(output.join("\n")).toContain("Workspace: " + fs.realpathSync(second));
+        return false;
+      },
+    });
+    const beforeFirst = snapshot(first), beforeSecond = snapshot(second);
+    expect(await runUpgradeCommand(first, { root: parent, all: true }, deps)).toBe(0);
+    expect(confirmations).toBe(1);
+    expect(snapshotsEqual(beforeFirst, snapshot(first))).toBe(true);
+    expect(snapshotsEqual(beforeSecond, snapshot(second))).toBe(true);
+  });
+
+  it("blocks the entire batch if one selected workspace has an invalid plan", async () => {
+    const parent = makeRepo(); dirs.push(parent);
+    const first = path.join(parent, "a");
+    const second = path.join(parent, "b");
+    fs.mkdirSync(first);
+    fs.mkdirSync(second);
+    await configured(first);
+    await configured(second);
+    setOldVersion(first);
+    setOldVersion(second);
+    const manifest = path.join(second, ".poimen-project", "project.yaml");
+    fs.writeFileSync(manifest, "not: [valid yaml");
+    const before = snapshot(first);
+    const { deps, errors } = makeDeps({ isInteractive: () => false });
+    expect(await runUpgradeCommand(first, { root: parent, all: true, yes: true }, deps)).toBe(1);
+    expect(errors.join("\n")).toContain("BLOCKED");
+    expect(snapshotsEqual(before, snapshot(first))).toBe(true);
+  });
+
 });
