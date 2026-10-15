@@ -18,7 +18,7 @@ async function configured(root: string): Promise<void> {
 function setOldVersion(root: string): void {
   const manifest = path.join(root, ".poimen", "manifest.yaml");
   const doc = parseYaml(fs.readFileSync(manifest, "utf8"));
-  doc.engine.cli_version = "0.0.1";
+  doc.engine.cli_version = "0.1.0-beta.0";
   fs.writeFileSync(manifest, stringifyYaml(doc));
 }
 
@@ -38,7 +38,7 @@ describe("workspace upgrade safety", () => {
     const before = snapshot(repo);
     const { deps, output } = makeDeps({ isInteractive: () => false });
     expect(await runUpgradeCommand(repo, { workspace: repo, dryRun: true }, deps)).toBe(0);
-    expect(output.join("\n")).toContain("0.0.1");
+    expect(output.join("\n")).toContain("0.1.0-beta.0");
     expect(snapshotsEqual(before, snapshot(repo))).toBe(true);
   });
 
@@ -51,7 +51,7 @@ describe("workspace upgrade safety", () => {
     expect(await runUpgradeCommand(repo, { workspace: repo, yes: true }, deps)).toBe(0);
     expect(fs.readFileSync(path.join(repo, "user-code.txt"), "utf8")).toBe("retain this");
     const updated = parseYaml(fs.readFileSync(path.join(repo, ".poimen", "manifest.yaml"), "utf8"));
-    expect(updated.engine.cli_version).not.toBe("0.0.1");
+    expect(updated.engine.cli_version).not.toBe("0.1.0-beta.0");
   });
 
   it("rejects unscoped --yes without modifying workspaces", async () => {
