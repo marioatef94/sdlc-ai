@@ -107,7 +107,7 @@ export function discoverUpgradeWorkspaces(cwd: string, root?: string): Workspace
   const candidates = new Set(root ? [anchor] : [path.resolve(cwd), anchor]);
   let children: fs.Dirent[] = [];
   try { children = fs.readdirSync(anchor, { withFileTypes: true }); } catch { /* unavailable root */ }
-  for (const entry of children.slice(0, 500)) {
+  for (const entry of children) {
     if (entry.isDirectory() && !entry.isSymbolicLink()) candidates.add(path.join(anchor, entry.name));
   }
   const unique = new Map<string, WorkspaceCandidate>();
