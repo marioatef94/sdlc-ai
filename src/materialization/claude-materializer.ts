@@ -8,6 +8,7 @@ import { managedMarkers, renderTokens } from "../framework/paths.js";
 import { renderClaudeSkill } from "../rendering/claude-workflow-renderer.js";
 import { renderClaudeWorker, WorkerMaterializationDocuments } from "../rendering/claude-worker-renderer.js";
 import { ownedSettingsKeys, renderClaudeRootSection } from "../rendering/claude-settings-renderer.js";
+import { LedgerState, planGeneratedFile, readLedger } from "./generation-ledger.js";
 
 /**
  * Claude Code adapter materialization. The descriptor's generated_files list
@@ -16,9 +17,9 @@ import { ownedSettingsKeys, renderClaudeRootSection } from "../rendering/claude-
  * paths may contain namespace tokens (e.g. skill paths use
  * {{commands.skill_prefix}}) — resolved here via renderTokens() before use.
  */
-export function planClaudeFiles(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext, descriptor: AdapterDescriptor, documents: WorkerMaterializationDocuments = {}): PlanEntry[] {
+export function planClaudeFiles(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext, descriptor: AdapterDescriptor, documents: WorkerMaterializationDocuments = {}, ledger: LedgerState = readLedger(target.root, ns)): PlanEntry[] {
   return withCatalogWorkers(ctx, withCatalogWorkflows(ctx, descriptor.generated_files))
-    .map((decl) => planClaudeFile(ctx, target, ns, decl, documents));
+    .map((decl) => planClaudeFile(ctx, target, ns, decl, documents, ledger));
 }
 
 function withCatalogWorkers(ctx: FrameworkContext, declared: GeneratedFileDecl[]): GeneratedFileDecl[] {
@@ -53,7 +54,7 @@ function withCatalogWorkflows(ctx: FrameworkContext, declared: GeneratedFileDecl
   return [...declared, ...generated];
 }
 
-function planClaudeFile(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext, decl: GeneratedFileDecl, documents: WorkerMaterializationDocuments): PlanEntry {
+function planClaudeFile(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext, decl: GeneratedFileDecl, documents: WorkerMaterializationDocuments, ledger: LedgerState): PlanEntry {
   const resolvedPath = renderTokens(decl.path, ns, `adapter descriptor entry ${decl.path}`);
   const base = { path: resolvedPath, owner: "claude-code" };
   const existing = readTextIfExists(path.join(target.root, resolvedPath));
@@ -64,13 +65,12 @@ function planClaudeFile(ctx: FrameworkContext, target: TargetRepoContext, ns: Na
       rendererName === "workflow-rendering.md"
         ? renderClaudeSkill(ctx, ns, decl.source_contract)
         : renderClaudeWorker(ctx, ns, decl.source_contract, documents);
-    if (existing === undefined) {
-      return { ...base, action: "CREATE", reason: `render ${decl.source_contract} via ${rendererName.replace(".md", "")}`, desiredContent: rendered };
-    }
-    if (existing === rendered) return { ...base, action: "NO_CHANGE", reason: "rendered content already matches" };
-    // Any difference from a fresh render is drift → report-conflict (rendering contract);
-    // never silently overwrite a possibly human-modified generated file.
-    return { ...base, action: "CONFLICT", reason: "existing file differs from the fresh render (drift); requires explicit human resolution" };
+    // Drift is replaced only when the ledger proves the file is Poimen's own unmodified
+    // earlier render; anything else is report-conflict (rendering contract) and is
+    // never silently overwritten.
+    return planGeneratedFile(base, existing, rendered,
+      { renderer: `claude-code/${rendererName.replace(".md", "")}`, sourceContract: decl.source_contract }, ledger,
+      `render ${decl.source_contract} via ${rendererName.replace(".md", "")}`);
   }
 
   if (rendererName === "settings-rendering.md") {

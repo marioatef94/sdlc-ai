@@ -1,7 +1,7 @@
 import { AdapterDescriptor, FrameworkContext, Plan, PlanEntry, TargetRepoContext } from "../types/index.js";
 import { AgentDetection } from "../config/local-config.js";
 import { NamespaceContext } from "../framework/namespace.js";
-import { localPath, projectPath } from "../framework/paths.js";
+import { localPath, projectPath, runtimePath } from "../framework/paths.js";
 import { planCoreOutputs } from "./core-materializer.js";
 import { planAdapterFiles } from "./adapter-materializer.js";
 import { assertFrontmatterParses, assertJsonParses, assertYamlParses } from "../validation/syntax-validator.js";
@@ -13,6 +13,7 @@ import * as path from "node:path";
 import { readTextIfExists } from "../utils/filesystem.js";
 import type { WorkerMaterializationDocuments } from "../rendering/claude-worker-renderer.js";
 import { planRetiredWorkflowCleanup } from "./retired-workflow-cleanup.js";
+import { LEDGER_FILE, readLedger } from "./generation-ledger.js";
 
 /** Full configuration plan: core outputs first, then adapter-native files. */
 export function buildConfigPlan(
@@ -27,9 +28,10 @@ export function buildConfigPlan(
 ): Plan {
   const coreEntries = planCoreOutputs(ctx, target, ns, agentIds, detections, now, scope);
   const documents = plannedIntegrationDocuments(target, ns, coreEntries);
+  const ledger = readLedger(target.root, ns);
   const entries: PlanEntry[] = [
     ...coreEntries,
-    ...descriptors.flatMap((descriptor) => planAdapterFiles(ctx, target, ns, descriptor, documents)),
+    ...descriptors.flatMap((descriptor) => planAdapterFiles(ctx, target, ns, descriptor, documents, ledger)),
     ...planRetiredWorkflowCleanup(ctx, target, ns),
   ];
   return { entries };
@@ -66,6 +68,7 @@ export function validatePlannedContent(ctx: FrameworkContext, ns: NamespaceConte
   const problems: string[] = [];
   const projectConfigPath = projectPath(ns, "project.yaml");
   const localConfigPath = localPath(ns, "config.yaml");
+  const generatedLedgerPath = runtimePath(ns, LEDGER_FILE);
   for (const e of planWrites(plan)) {
     const content = e.desiredContent!;
     try {
@@ -77,6 +80,9 @@ export function validatePlannedContent(ctx: FrameworkContext, ns: NamespaceConte
       }
       if (e.path === localConfigPath) {
         schemas.assertValid("local-config.schema.json", parseYaml(content), e.path);
+      }
+      if (e.path === generatedLedgerPath) {
+        schemas.assertValid("generated-files.schema.json", parseYaml(content), e.path);
       }
     } catch (err) {
       problems.push(err instanceof Error ? err.message : String(err));

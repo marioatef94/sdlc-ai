@@ -138,7 +138,10 @@ program.command("upgrade")
   .option("--all", "select every eligible workspace without prompting for selection", false)
   .option("--dry-run", "preview upgrades without changing files", false)
   .option("--yes", "confirm reviewed updates (requires --all or --workspace)", false)
-  .action(async (opts: { workspace?: string; root?: string; all: boolean; dryRun: boolean; yes: boolean }) => {
+  .option("--diff", "show a unified diff for each generated-file conflict", false)
+  .option("--resolve <path=decision>", "resolve one generated-file conflict: <path>=generated or <path>=keep (repeatable; requires --workspace)",
+    (value: string, previous: string[] = []) => [...previous, value])
+  .action(async (opts: { workspace?: string; root?: string; all: boolean; dryRun: boolean; yes: boolean; diff: boolean; resolve?: string[] }) => {
     process.exitCode = await runUpgradeCommand(process.cwd(), opts, deps);
   });
 

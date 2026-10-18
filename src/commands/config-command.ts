@@ -12,6 +12,7 @@ import {
 } from "../validation/semantic-validator.js";
 import { buildConfigPlan, planHasConflicts, planWrites, validatePlannedContent } from "../materialization/planner.js";
 import { planRuntimeSnapshot } from "../materialization/runtime-snapshot.js";
+import { withLedgerEntry } from "../materialization/generation-ledger.js";
 import { applyPlan, applyPlanWithValidation } from "../materialization/executor.js";
 import { reconcileGlobalSkillsForAdapters } from "../skills/materialize.js";
 import { renderPreviewWithDisclosure } from "../ui/views/preview.js";
@@ -634,6 +635,7 @@ export function prepareConfigurationCommand(
   if (opts.baseBranch !== undefined) applyBaseBranchOption(target, ns, plan, opts.baseBranch);
   if (opts.contextStrategy !== undefined) applyContextStrategyOption(target, ns, plan, opts.contextStrategy);
   plan.entries.push(...buildRuntimeSnapshotEntries(ctx, target, ns, scope, agents));
+  plan.entries = withLedgerEntry(plan, target, ns).entries;
   const prepared = { ctx, target, ns, scope, descriptors, detections, plan };
   validatePreparedConfiguration(prepared);
   return prepared;
