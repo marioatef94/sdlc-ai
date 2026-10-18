@@ -58,11 +58,24 @@ describe("consolidated native integration CLI UX", () => {
     expect(integrationRows(ctx, project, local)).toHaveLength(3);
     const dashboard = capture(out => renderIntegrationsTable(ctx, project, local, out));
     expect(dashboard.filter(line => /^GitHub\s/.test(line))).toHaveLength(2);
+    expect(dashboard.join("\n")).toContain("GitHub (github-work)");
+    expect(dashboard.join("\n")).toContain("GitHub (github-personal)");
     expect(dashboard.join("\n")).toContain("1/2");
     expect(dashboard.join("\n")).toContain("0/1");
     const review = capture(out => renderIntegrationReviewTable(ctx, project, local, out));
     expect(review.filter(line => /^GitHub\s/.test(line))).toHaveLength(2);
   });
+  it("keeps an integration visible even with no configured beta agents", () => {
+    const ctx = { adapterCatalog: {} } as unknown as FrameworkContext;
+    const project = { integrations: { connections: {
+      slack: { display_name: "Slack", allowed_agents: [], enabled: true, capabilities: [] },
+    } } };
+    const lines = capture(out => renderIntegrationsTable(ctx, project, {}, out));
+    expect(lines.join("\n")).toContain("Slack");
+    expect(lines.join("\n")).toContain("—");
+    expect(lines.join("\n")).not.toContain("No integrations selected.");
+  });
+
 });
 
 describe("terminal-only branding", () => {
