@@ -199,6 +199,8 @@ describe("workspace upgrade safety", () => {
     const { deps, errors } = makeDeps({ isInteractive: () => false });
     expect(await runUpgradeCommand(root, { workspace: root, yes: true }, deps)).toBe(1);
     expect(errors.join("\n")).toContain("BLOCKED");
+    expect(errors.join("\n")).toContain("CONFLICT .claude/skills/poimen-workspace-knowledge/SKILL.md");
+    expect(errors.join("\n")).toContain("refusing to delete");
     expect(snapshotsEqual(before, snapshot(root))).toBe(true);
   });
 

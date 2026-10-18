@@ -157,6 +157,11 @@ function previewUpgrade(candidate: WorkspaceCandidate, deps: Deps): PreparedUpgr
   const unsupportedRemovals = removals.filter(entry => !safeRetiredKnowledge(entry));
   if (planHasConflicts(configuration.plan) || unsupportedRemovals.length) {
     deps.err(`  BLOCKED: ${conflicts.length} conflicts and ${unsupportedRemovals.length} unsupported removal(s). No changes applied.`);
+    for (const entry of [...conflicts, ...unsupportedRemovals]) {
+      deps.err(`    ${entry.action} ${entry.path} [${entry.owner}]: ${entry.reason}`);
+    }
+    deps.err("  Resolve conflicts individually after reviewing local changes; never overwrite generated files blindly.");
+    deps.err("  The --dry-run flag also reports blockers and makes no changes.");
     return undefined;
   }
   const writes = planWrites(configuration.plan);
@@ -203,8 +208,8 @@ export async function runUpgradeCommand(cwd: string, opts: UpgradeOptions, deps:
     return 1;
   } else {
     const selectedPaths = await checkbox({
-      message: "Choose workspaces to upgrade (all recommended)",
-      choices: eligible.map(item => ({ value: item.root, name: `${path.basename(item.root)} — ${item.version} (${item.state})`, checked: true })),
+      message: "Choose workspaces to upgrade (outdated selected; current can be checked/reconciled)",
+      choices: eligible.map(item => ({ value: item.root, name: `${path.basename(item.root)} — ${item.version} (${item.state === "current" ? "check/reconcile" : "upgrade"})`, checked: item.state === "outdated" })),
       theme: poimenPromptTheme,
     });
     selected = eligible.filter(item => selectedPaths.includes(item.root));
