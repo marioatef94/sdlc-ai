@@ -146,7 +146,7 @@ describe("poimen config", () => {
     expect(skill).toContain("Load `.poimen/workflows/plan.md` at startup");
     expect(skill).not.toContain("## Prohibited actions");
     expect(skill).not.toContain("phase_result");
-    const workspaceKnowledgeSkill = fs.readFileSync(path.join(r, ".claude/skills/poimen-workspace-knowledge/SKILL.md"), "utf8");
+    const workspaceKnowledgeSkill = fs.readFileSync(path.join(r, ".claude/skills/poimen-knowledge/SKILL.md"), "utf8");
     expect(workspaceKnowledgeSkill).toContain('argument-hint: "[repo --id <repo-id> | --here] --scan <mode> [mode options]"');
     expect(workspaceKnowledgeSkill).toContain("begin requirements");
     expect(workspaceKnowledgeSkill).not.toContain("## MCP readiness");
@@ -251,9 +251,9 @@ describe("poimen config", () => {
     const tasksSkill = fs.readFileSync(path.join(r, ".agents/skills/poimen-tasks/SKILL.md"), "utf8");
     expect(tasksSkill).toContain("Codex: $poimen-tasks");
     expect(parseYaml(fs.readFileSync(path.join(r, ".agents/skills/poimen-tasks/agents/openai.yaml"), "utf8")).policy.allow_implicit_invocation).toBe(false);
-    const workspaceKnowledge = fs.readFileSync(path.join(r, ".agents/skills/poimen-workspace-knowledge/SKILL.md"), "utf8");
+    const workspaceKnowledge = fs.readFileSync(path.join(r, ".agents/skills/poimen-knowledge/SKILL.md"), "utf8");
     expect(workspaceKnowledge).toContain("## Usage");
-    expect(workspaceKnowledge).toContain("<workspace-knowledge> --help");
+    expect(workspaceKnowledge).toContain("<native-knowledge> --help");
     const policy = parseYaml(fs.readFileSync(path.join(r, ".agents/skills/poimen-plan/agents/openai.yaml"), "utf8"));
     expect(policy.policy.allow_implicit_invocation).toBe(false);
     const maintenancePolicy = parseYaml(fs.readFileSync(path.join(r, ".agents/skills/poimen-add-guardrail/agents/openai.yaml"), "utf8"));
@@ -291,7 +291,7 @@ describe("poimen config", () => {
     const cmd = fs.readFileSync(path.join(r, ".gemini/commands/poimen-plan.toml"), "utf8");
     expect(cmd).toContain(".agents/skills/poimen-plan/SKILL.md");
     expect(cmd).toContain("Do not execute shell commands merely to load Poimen context.");
-    const workspaceKnowledgeCommand = fs.readFileSync(path.join(r, ".gemini/commands/poimen-workspace-knowledge.toml"), "utf8");
+    const workspaceKnowledgeCommand = fs.readFileSync(path.join(r, ".gemini/commands/poimen-knowledge.toml"), "utf8");
     expect(workspaceKnowledgeCommand).toContain("{{args}}");
     expect(workspaceKnowledgeCommand).toContain("show the skill usage and stop before analysis");
     const root = fs.readFileSync(path.join(r, "GEMINI.md"), "utf8");
