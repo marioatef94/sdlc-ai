@@ -44,20 +44,28 @@ interface CollapsedIntegrationRow {
 
 function collapsedIntegrationRows(ctx: FrameworkContext, project: any, local: any): CollapsedIntegrationRow[] {
   const detail = integrationRows(ctx, project, local);
-  const readiness = groupNativeIntegrations(detail.map(row => ({
+  const readiness = new Map(groupNativeIntegrations(detail.map(row => ({
     id: row.id, agent: row.agent, status: row.nativeStatus,
-  })));
-  return readiness.map(group => {
-    const first = detail.find(row => row.id === group.id)!;
+  }))).map(row => [row.id, row]));
+  const connections = Object.entries<any>(project?.integrations?.connections ?? {});
+  const nameCounts = new Map<string, number>();
+  for (const [id, policy] of connections) {
+    const name = String(policy.display_name ?? id);
+    nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1);
+  }
+  return connections.map(([id, policy]) => {
+    const name = String(policy.display_name ?? id);
+    const group = readiness.get(id);
     return {
-      id: group.id,
-      integration: first.integration,
-      capability: first.capability,
-      selected: first.selected,
-      activation: first.activation,
-      access: first.access,
-      agents: group.agents.map(row => row.agent).join(", "),
-      verified: `${group.verified}/${group.total}`,
+      id,
+      integration: (nameCounts.get(name) ?? 0) > 1 ? `${name} (${id})` : name,
+      capability: (policy.capabilities ?? []).join(", ") || "Unknown",
+      selected: policy.enabled ? "Yes" : "Disabled",
+      activation: policy.activation ?? "on-demand",
+      access: Object.entries<string>(policy.permissions ?? {})
+        .map(([operation, value]) => `${operation}: ${value}`).join(", ") || "Restrictive",
+      agents: group?.agents.map(item => item.agent).join(", ") || "None configured",
+      verified: group ? `${group.verified}/${group.total}` : "—",
     };
   });
 }
