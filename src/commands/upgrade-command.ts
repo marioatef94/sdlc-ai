@@ -153,7 +153,7 @@ function previewUpgrade(candidate: WorkspaceCandidate, deps: Deps): PreparedUpgr
   // Never extend this exception to arbitrary DELETE entries or user files.
   const safeRetiredKnowledge = (entry: (typeof removals)[number]): boolean =>
     entry.reason === "retire old Poimen-managed knowledge command materialization (D-087)" &&
-    /-workspace-knowledge(?:\\/|\\.toml$)/.test(entry.path);
+    /-workspace-knowledge(?:\/|\.toml$)/.test(entry.path);
   const unsupportedRemovals = removals.filter(entry => !safeRetiredKnowledge(entry));
   if (planHasConflicts(configuration.plan) || unsupportedRemovals.length) {
     deps.err(`  BLOCKED: ${conflicts.length} conflicts and ${unsupportedRemovals.length} unsupported removal(s). No changes applied.`);
