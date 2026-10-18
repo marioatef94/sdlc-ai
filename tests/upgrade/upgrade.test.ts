@@ -4,6 +4,8 @@ import * as path from "node:path";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { makeDeps, makeRepo, cleanup, snapshot, snapshotsEqual } from "../helpers.js";
 import { runConfigCommand } from "../../src/commands/config-command.js";
+import { resolvePoimenReadiness } from "../../src/readiness/resolver.js";
+import { renderPoimenStatus } from "../../src/ui/views/status.js";
 import { discoverUpgradeWorkspaces, runUpgradeCommand } from "../../src/commands/upgrade-command.js";
 
 const dirs: string[] = [];
@@ -139,6 +141,34 @@ describe("workspace upgrade safety", () => {
     expect(await runUpgradeCommand(first, { root: parent, all: true, yes: true }, deps)).toBe(1);
     expect(errors.join("\n")).toContain("BLOCKED");
     expect(snapshotsEqual(before, snapshot(first))).toBe(true);
+  });
+
+  it("upgrades a previous workspace and displays integrations without duplicate rows", async () => {
+    const repo = makeRepo(); dirs.push(repo);
+    await configured(repo);
+    setOldVersion(repo);
+    const localFile = path.join(repo, ".poimen-local", "config.yaml");
+    const localBefore = fs.readFileSync(localFile, "utf8");
+    const { deps, output } = makeDeps({ isInteractive: () => false });
+    expect(await runUpgradeCommand(repo, { workspace: repo, dryRun: true }, deps)).toBe(0);
+    expect(output.join("\\n")).toContain("Preview:");
+    expect(fs.readFileSync(localFile, "utf8")).toBe(localBefore);
+    expect(await runUpgradeCommand(repo, { workspace: repo, yes: true }, deps)).toBe(0);
+    const report = resolvePoimenReadiness(repo);
+    report.integrationReadiness = [
+      { id: "atlassian", agent: "Claude", status: "verified" },
+      { id: "atlassian", agent: "Codex", status: "pending" },
+      { id: "github", agent: "Claude", status: "not-configured" },
+      { id: "github", agent: "Codex", status: "pending" },
+    ];
+    const statusLines: string[] = [];
+    renderPoimenStatus(report, line => statusLines.push(line));
+    const statusText = statusLines.join("\\n");
+    expect(statusText).toContain("NATIVE INTEGRATIONS");
+    expect(statusLines.filter(line => /^atlassian\\s/.test(line))).toHaveLength(1);
+    expect(statusLines.filter(line => /^github\\s/.test(line))).toHaveLength(1);
+    expect(statusText).toContain("1/2");
+    expect(statusText).toContain("poimen integration status");
   });
 
 });
