@@ -139,8 +139,8 @@ Choose one enabled coding agent and run the single Workspace Knowledge command s
 status. Do not run Workspace Knowledge once per agent.
 
 ```text
-Claude Code or Gemini CLI:  /poimen-workspace-knowledge --here --scan full
-OpenAI Codex:                $poimen-workspace-knowledge --here --scan full
+Claude Code or Gemini CLI:  /poimen-knowledge --here
+OpenAI Codex:                $poimen-knowledge --here
 ```
 
 For a workspace repository, status substitutes the registered repository ID. Workspace Knowledge asks
