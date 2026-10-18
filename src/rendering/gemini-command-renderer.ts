@@ -13,9 +13,9 @@ export function renderGeminiCommand(ctx: FrameworkContext, ns: NamespaceContext,
   const description = `${ns.displayName} ${workflowId}: ${firstSentence(getSection(contract, "Purpose"))}`;
   const prompt = [
     `Run the ${ns.displayName} ${workflowId} workflow only because the human invoked /${commandName}.`,
-    ...(workflowId === "requirements" ? ["Accept --phase full (default) or --phase custom with either --mode manual or --mode auto. Custom selection is interactive and must be confirmed before task creation."] : []),
+    ...(workflowId === "workspace-knowledge" ? ["The scan mode defaults to full when --scan is omitted. A missing target, invalid --scan value, or missing required mode option still blocks before analysis. Show the effective full scope for human approval."] : []),\n    ...(workflowId === "requirements" ? ["Accept --phase full (default) or --phase custom with either --mode manual or --mode auto. Custom selection is interactive and must be confirmed before task creation."] : []),
     ...(workflowId === "workspace-knowledge" || workflowId === "knowledge-approve" || workflowId === "refresh-knowledge" || catalogEntry.kind === "delivery" || catalogEntry.kind === "outcome" || catalogEntry.kind === "maintenance" || catalogEntry.kind === "utility" || catalogEntry.kind === "router" ? [
-      "Treat {{args}} as the human-supplied arguments. For workspace-knowledge, an omitted --scan means full; missing target or invalid options still show usage and stop before analysis.",
+      "Treat {{args}} as the human-supplied arguments. If they are missing or invalid, show the skill usage and stop before analysis.",
     ] : []),
     `Load ${skillPath}, then load ${runtimePath(ns, sourceContract.replace(/^\.poimen\//, ""))} as the authoritative workflow contract.`,
     "Use the skill as a launcher and follow the loaded workflow exactly, including its context, guardrail, mandatory-check, artifact, and failure requirements.",
