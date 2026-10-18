@@ -2938,3 +2938,60 @@ implementation_status: implemented-and-tested
 **Future extension:** Capability-to-agent-to-model selection requires a separate reviewed boundary; V1 resolves only within the explicitly active coding agent.
 
 **Affected sources:** src/models/, src/commands/context-command.ts, src/cli.ts, src/config/local-config.ts, src/rendering/, src/materialization/adapter-materializer.ts, framework/governance/model-routing.md, framework/workers/catalog.yaml, local runtime/envelope schemas, tests/models/routing.test.ts and dedicated poimen-docs content.
+
+## D-086 — Compact integration readiness and terminal CLI branding
+
+```yaml
+id: D-086
+category: cli-presentation
+type: behavioral
+status: accepted
+date: 2026-10-18
+implementation_status: proposed-in-pr
+```
+
+**Current state:** `poimen status` listed every integration once per allowed
+agent. `poimen config` also generated per-agent rows but omitted the agent
+column, producing duplicate-looking integrations. Guided setup warned when
+unselected supported agents were absent. Only setup rendered the terminal brand.
+
+**Problem:** A user should be able to scan project integrations without
+confusing shared project intent with per-agent native readiness, or interpreting
+optional agents as required installation prerequisites.
+
+**Options:** Retain duplicate rows; show aggregate-only status; or use an
+adaptive integration-grouped view with access to agent-level details.
+
+**Decision:** Choose the adaptive view. Show one row per logical connection,
+using a small agent matrix on wide terminals with no more than three agents,
+otherwise a verified/total count. Preserve exact agent-local records and the
+existing `poimen integration status <id>` drill-down. Configuration and review
+tables similarly present one connection once. Do not convert pending,
+not-configured, stale, unavailable or unsupported into verified. Remove warnings
+for unrelated absent agents; retain clear failure when zero supported agents are
+detected. Render Poimen branding on human-facing interactive terminal commands
+without contaminating machine-readable, redirected, help/version, or native
+agent command output.
+
+**Trade-offs:** Summary views hide some detail; drill-down remains available.
+The extra presenter logic is preferable to repeating shared project policy.
+No changes to integration trust, verification, lifecycle, adapters, credentials,
+or project/local boundaries are authorized by this decision.
+
+**Upgrade and release:** These changes ship with the installed CLI and do
+not need workspace migration. Add a previous-version workspace upgrade test as
+a regression scenario only. A registry-based newer-version recommendation
+requires a real published package/release source and separate approved policy,
+including frequency and offline handling. Do not claim that npm versions are
+currently available or deprecated.
+
+**Affected sources:** `src/ui/views/integration-summary.ts`,
+`src/ui/views/integrations.ts`, `src/ui/views/status.ts`,
+`src/ui/command-brand.ts`, `src/cli.ts`,
+`src/commands/setup-command.ts`, integration/status/setup/upgrade tests,
+`README.md`, and the separate `poimen-docs` site.
+
+**Validation:** Run `npm run build`, `npm run test`,
+`npm run test:package`, and inspect CI actions on all supported OSes.
+Public-repository impact is limited to output formatting and documentation.
+Human review remains final.
