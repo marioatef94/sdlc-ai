@@ -3056,3 +3056,52 @@ regression tests, README and companion `poimen-docs`.
 corresponding docs build/tests. Public project-facing command names change;
 project/local data, tasks, knowledge content, and guardrails do not.
 Human review remains final.
+
+## D-088 — Generated-file ledger for deterministic same-version upgrades
+
+```yaml
+id: D-088
+category: materialization-upgrade
+type: behavioral
+status: accepted
+date: 2026-10-18
+implementation_status: proposed-in-pr
+```
+
+**Current state:** Wholly generated files were reconciled by exact byte
+comparison with a fresh render. Any difference was a CONFLICT, because nothing
+recorded what Poimen had previously written. When a renderer changed without a
+version bump (the delivery-skill `Runtime model routing` block), a same-version
+workspace reported every delivery skill as drift although no human had edited
+them, and the declared `reconcile_strategy: replace-managed-content` could
+never apply.
+
+**Decision:** Record a committed generated-file ledger
+(`.poimen/generated-files.yaml`) with the line-ending-normalized sha256 of each
+wholly generated file Poimen writes or verifies as matching. Classify drift as
+known generated change (hash matches the ledger → previewed UPDATE), local
+modification (ledger mismatch → conflict), or unverified provenance (no ledger
+record → conflict). `poimen upgrade` shows per-file line counts and, with
+`--diff`, unified diffs, and accepts explicit single-workspace per-file
+decisions `--resolve <path>=generated|keep`. `generated` stages a verbatim
+backup in `.poimen-local/upgrade-backups/`; `keep` is one-shot.
+
+**Migration and compatibility:** No migration history is inferred. Existing
+workspaces gain ledger records only for files that already match the current
+render; drifted files remain unverified-provenance conflicts until resolved
+once. Version equality is never a content shortcut. Line-ending normalization
+of rendered output is deferred to a separate change; ledger hashing is already
+line-ending-insensitive.
+
+**Trade-offs:** One more committed generated file per workspace. The ledger
+proves only Poimen's last write; it cannot attribute changes made before it
+existed. Narrow recognizers for known older renders were rejected as
+open-ended.
+
+**Affected sources:** generation ledger, Claude/adapter materializers,
+configuration planning, upgrade command and CLI flags, merge policy, ledger
+schema, upgrade regression tests, README and companion `poimen-docs`.
+
+**Validation and public impact:** `npm run test`, targeted upgrade dry-run
+regressions, and CI. Public: new `--diff` and `--resolve` flags and a new
+committed `.poimen/generated-files.yaml`. Human review remains final.

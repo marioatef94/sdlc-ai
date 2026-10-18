@@ -224,6 +224,24 @@ poimen upgrade --root /path/to/projects --all
 
 The command reuses Poimen's managed-file reconciliation and post-write validation, preserves knowledge and task history, and blocks conflicts, unapproved or unproven removals, unrecognized versions, and migrations across major/minor release families. `--yes` requires an explicit `--workspace` or `--all`. Discovery is bounded and **does not scan the full computer**; use `--root` for other project folders. Upgrade does not install a new npm package, verify the latest published release, or claim versions are deprecated without a published support policy. Cross-release migrations, complete backward compatibility, and automated rollback across multiple workspaces remain future work; each workspace is processed independently.
 
+### Generated-file conflicts and same-version upgrades
+
+A matching version is not treated as proof that generated files are identical: every upgrade compares each generated file (native skills, workers, rendered agent files) with a fresh render. Poimen records the sha256 of what it last wrote in the committed ledger `.poimen/generated-files.yaml`, and classifies each differing file:
+
+- **known generated change** — the file still matches the ledger, so it is Poimen's own unmodified older output; it is previewed as an `UPDATE`.
+- **local modification** — the file differs from the ledger record; the upgrade blocks.
+- **unverified provenance** — no ledger record exists (for example, a workspace configured before the ledger existed); the upgrade blocks and never assumes the file is Poimen output.
+
+Review blocked files and decide each one explicitly:
+
+```bash
+poimen upgrade --workspace /path/to/project --dry-run --diff
+poimen upgrade --workspace /path/to/project --dry-run --resolve .claude/skills/poimen-plan/SKILL.md=generated
+poimen upgrade --workspace /path/to/project --resolve .claude/skills/poimen-plan/SKILL.md=generated --resolve .agents/skills/poimen-plan/SKILL.md=keep
+```
+
+`=generated` replaces the file with the current render and first backs up the local copy to `.poimen-local/upgrade-backups/<timestamp>/`. `=keep` leaves the file unchanged for that run only; it is reported again on the next upgrade. `--resolve` is repeatable, requires `--workspace`, and applies only to generated-file conflicts. Dry-run writes nothing, including the ledger and backups. Once resolved, repeated upgrades report no changes.
+
 ## CLI presentation and integration readiness
 
 Interactive terminal commands display the adaptive Poimen wordmark and a short
