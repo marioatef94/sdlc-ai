@@ -19,19 +19,19 @@ export interface ValidatedScan {
 }
 
 export const WORKSPACE_KNOWLEDGE_USAGE =
-  "<workspace-knowledge> [repo --id <repo-id> | --here] --scan <full|business|technical|feature|changed|paths> [mode options]";
+  "<native-knowledge> [repo --id <repo-id> | --here] [--scan <full|business|technical|feature|changed|paths>] [mode options]";
 
 export function validateScanRequest(repoRoot: string, request: ScanRequest): ValidatedScan {
-  if (!["full", "business", "technical", "feature", "changed", "paths"].includes(request.mode)) {
-    throw usageError(`Unknown scan mode "${request.mode}".`);
+  if (!["full", "business", "technical", "feature", "changed", "paths"].includes(mode)) {
+    throw usageError(`Unknown scan mode "${mode}".`);
   }
-  if (request.mode === "feature" && !request.feature?.trim()) {
+  if (mode === "feature" && !request.feature?.trim()) {
     throw usageError("Feature scan requires --feature <name>.");
   }
-  if (request.mode === "paths" && !request.paths?.length) {
+  if (mode === "paths" && !request.paths?.length) {
     throw usageError("Paths scan requires one or more --path <path> arguments.");
   }
-  if (request.mode === "changed" && !request.hasCompatibleBaseline) {
+  if (mode === "changed" && !request.hasCompatibleBaseline) {
     throw new CliError("Changed scan requires an existing compatible knowledge baseline. Run a full, business, or technical initialization first.");
   }
   const root = path.resolve(repoRoot);
@@ -43,15 +43,15 @@ export function validateScanRequest(repoRoot: string, request: ScanRequest): Val
     }
     return relative || ".";
   });
-  const coverage = request.mode === "full" ? "Full allowed repo scope" :
-    request.mode === "feature" ? `Feature — ${request.feature!.trim()}` :
-      request.mode === "paths" ? `Paths — ${resolvedPaths.join(", ")}` :
-        request.mode === "changed" ? `Changed since ${request.base?.trim() || "selected baseline"}` :
-          `${request.mode[0]!.toUpperCase()}${request.mode.slice(1)} knowledge`;
+  const coverage = mode === "full" ? "Full allowed repo scope" :
+    mode === "feature" ? `Feature — ${request.feature!.trim()}` :
+      mode === "paths" ? `Paths — ${resolvedPaths.join(", ")}` :
+        mode === "changed" ? `Changed since ${request.base?.trim() || "selected baseline"}` :
+          `${mode[0]!.toUpperCase()}${mode.slice(1)} knowledge`;
   return {
-    mode: request.mode,
+    mode: mode,
     coverage,
-    completeCoverageEligible: request.mode === "full",
+    completeCoverageEligible: mode === "full",
     paths: resolvedPaths,
   };
 }
