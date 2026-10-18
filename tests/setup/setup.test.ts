@@ -60,7 +60,7 @@ describe("poimen setup", () => {
       ? { installed: true, available: true, verificationStatus: "passed", version: "1.2.3" }
       : { installed: false, available: false, verificationStatus: "pending" });
     expect(await runSetupCommand(root, { dryRun: false }, t.deps, prompts(), undefined, runtime, registrationPrompts())).toBe(0);
-    const printed = t.output.join("\\n");
+    const printed = t.output.join("\n");
     expect(printed).not.toMatch(/beta AI coding agents? (was|were) not detected/i);
     expect(printed).toContain("Poimen Setup");
   });
