@@ -54,6 +54,17 @@ function services(detectRuntime: SetupServices["detectRuntime"]): SetupServices 
 }
 
 describe("poimen setup", () => {
+  it("does not warn about optional beta agents that are not installed", async () => {
+    const root = repo("selective-agent"); const t = makeDeps();
+    const runtime = services(descriptor => descriptor.adapter.id === "claude-code"
+      ? { installed: true, available: true, verificationStatus: "passed", version: "1.2.3" }
+      : { installed: false, available: false, verificationStatus: "pending" });
+    expect(await runSetupCommand(root, { dryRun: false }, t.deps, prompts(), undefined, runtime, registrationPrompts())).toBe(0);
+    const printed = t.output.join("\\n");
+    expect(printed).not.toMatch(/beta AI coding agents? (was|were) not detected/i);
+    expect(printed).toContain("Poimen Setup");
+  });
+
   it("filters the Other integration sentinel without aborting setup or writing a connection", async () => {
     const root = repo(); const t = makeDeps();
     const integrationPrompts: any = {
