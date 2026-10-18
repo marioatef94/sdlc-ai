@@ -74,10 +74,10 @@ describe("adaptive Poimen wordmark", () => {
     expect(renderWordmark({ ...BASE, color: false })).not.toContain("\u001b[");
   });
 
-  it.each([100, 51])("uses a restrained gold accent when color is enabled at %i columns", (columns) => {
+  it.each([100, 51])("uses Aurora coral accent when color is enabled at %i columns", (columns) => {
     const output = renderWordmark({ ...BASE, columns, color: true });
-    expect(output).toContain("\u001b[38;5;214m●\u001b[0m");
-    expect(output).toContain("\u001b[38;5;244m");
+    expect(output).toContain("\u001b[31m●\u001b[0m");
+    expect(output).toContain("\u001b[90m");
   });
 
   it("uses an injected dynamic version without changing product identity", () => {
