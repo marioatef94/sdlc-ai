@@ -3056,3 +3056,55 @@ regression tests, README and companion `poimen-docs`.
 corresponding docs build/tests. Public project-facing command names change;
 project/local data, tasks, knowledge content, and guardrails do not.
 Human review remains final.
+
+## D-088 — Poimen Aurora terminal presentation
+
+```yaml
+id: D-088
+category: cli-presentation
+type: visual
+status: accepted
+date: 2026-10-18
+implementation_status: proposed-in-pr
+```
+
+**Current state:** Poimen has its own compact/full lower-case wordmark and terminal
+semantic colors, with a muted gold accent and independent ANSI colors. Commands
+already provide human-readable tables, prompts and agent handoffs. Plain/CI/
+redirected output and unsafe Windows consoles have established fallbacks.
+
+**Problem:** Users prefer the more cohesive, gradient-inspired visual hierarchy
+seen in Gemini CLI, but Poimen must preserve its own logo/assets, delivery
+semantics and native coding-agent distinctions.
+
+**Options:** Embed Gemini-specific styling or copy its renderer; replace Poimen
+with an interactive full-screen UI; or adopt an independent semantic theme in
+Poimen's existing terminal renderer.
+
+**Decision:** Adopt **Poimen Aurora**, an independently specified palette:
+blue `#367CF5`, violet `#8B5CF6`, coral `#F07891`, heading
+`#83B4FF`, text `#F1F4FC`, secondary `#AAB6CB`, success
+`#55D6A0`, warning `#F5BE68`, error `#F07891`, border
+`#394256`. Reference canvas `#11151E` and surface `#1C2331`
+are *design references only*; do not paint a terminal background. Preserve
+Poimen's existing logo shape, spelling and versions, recoloring only its
+existing parts. Render semantic output through a centralized truecolor/256/16
+fallback. Continue honoring `NO_COLOR`, `POIMEN_PLAIN`, `TERM=dumb`,
+non-TTY and CI. Do not inject presentation into machine-readable output.
+
+**Trade-offs:** True gradient interpolation and full-screen chat UX are
+deliberately outside this pass. A three-color accent treatment improves
+identity while retaining fixed-width layout and cross-terminal behavior.
+Actual terminal screenshots vary by color depth and user theme.
+
+**Affected sources:** `src/ui/aurora.ts`, `src/ui/terminal.ts`,
+`src/ui/brand.ts`, UI regression tests, `README.md`, dedicated
+`poimen-docs`. No changes to command options, workflows, prompt values,
+approval defaults, adapters, project/local data, credentials or task states.
+
+**Validation:** TypeScript build, `npm run test`, packed-package checks
+and Linux/macOS/Windows CI; docs `npm test`; exact plain-text/wordmark,
+truecolor and fallback tests. No enforcement or test success is claimed
+until evidence is available. Human review is final.
+
+**Public repository impact:** Terminal appearance and documentation only.
