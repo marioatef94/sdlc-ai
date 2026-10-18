@@ -54,7 +54,7 @@ function resolveOptions(options: WordmarkOptions = {}): ResolvedWordmarkOptions 
 }
 
 function fullWordmark(options: ResolvedWordmarkOptions): string {
-  const accent = style("brand", "●", options.color, options.env);
+  const accent = style("error", "●", options.color, options.env);
   const version = style("muted", `v${options.version}`, options.color, options.env);
   const tagline = style("muted", TAGLINE, options.color, options.env);
   return [
