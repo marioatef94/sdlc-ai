@@ -2995,3 +2995,64 @@ currently available or deprecated.
 `npm run test:package`, and inspect CI actions on all supported OSes.
 Public-repository impact is limited to output formatting and documentation.
 Human review remains final.
+
+## D-087 — Concise native knowledge command and default full scan
+
+```yaml
+id: D-087
+category: onboarding-knowledge
+type: behavioral
+status: accepted
+date: 2026-10-18
+implementation_status: proposed-in-pr
+```
+
+**Current state:** The canonical internal adoption workflow ID is
+`workspace-knowledge`, exposed as `/poimen-workspace-knowledge` in
+slash-command adapters and `$poimen-workspace-knowledge` in Codex. The
+workflow contract previously required an explicit `--scan <mode>`. Existing
+Poimen workspaces may contain generated files under the old command names.
+
+**Problem:** The public command is unnecessarily long, and omitting scan mode
+blocks users even when full repository knowledge is their intended default.
+
+**Options:** Keep the old name and required flag; rename only the UI label;
+or rename the public native invocation and default the scan mode without
+altering the internal workflow identity or lifecycle contract.
+
+**Decision:** Change the public native command to
+`/{{commands.skill_prefix}}-knowledge` or
+`${{commands.skill_prefix}}-knowledge` as supported natively by the agent.
+Retain the internal `workspace-knowledge` catalog ID and authoritative
+workflow contract path to preserve stable source identity and avoid unrelated
+renames. A missing scan flag means `full`; explicit modes override it.
+A present `--scan` with missing/invalid value is invalid. Preserve all
+mode-specific requirements and exact repository targeting: the user must still
+choose `--here` or `repo --id <repo-id>`. Continue to show the effective
+scan scope and require human analysis/write confirmations. No phase begins.
+
+**Migration and compatibility:** New adapter materializations use only the
+short command name. A retired old-name artifact is removed only after exact
+Poimen ownership proof; unrecognized or user-edited materializations conflict
+instead of being overwritten. `poimen upgrade` may perform ONLY these
+reviewed and verified legacy-command deletions as a narrow exception to its
+general no-deletion policy. It previews each deletion and requires the same
+upgrade approval. Does not delete arbitrary managed or user files. The
+snapshot workflow contract ID itself is not retired or renamed.
+
+**Trade-offs:** Preserving the internal ID means some source paths and
+diagnostic identifiers retain `workspace-knowledge`, intentionally. Native
+agent parsing remains adapter-specific; prose contracts, generated launchers,
+and deterministic scan validation are tested, but actual runtime agent
+execution is not claimed without independent evidence.
+
+**Affected sources:** workflow catalog, adoption contract and conformance,
+onboarding terminology, agent descriptors, native renderers/handoff, CLI
+readiness, scan validation, retired-file reconciliation, workspace upgrade,
+regression tests, README and companion `poimen-docs`.
+
+**Validation and public impact:** Validate `npm run build`,
+`npm run test`, `npm run test:package`, CI across supported OSes, and
+corresponding docs build/tests. Public project-facing command names change;
+project/local data, tasks, knowledge content, and guardrails do not.
+Human review remains final.
