@@ -66,8 +66,8 @@ function fullWordmark(options: ResolvedWordmarkOptions): string {
 }
 
 function compactWordmark(options: ResolvedWordmarkOptions): string {
-  const accent = style(GOLD, "●", options.color);
-  const version = style(MUTED, `v${options.version}`, options.color);
+  const accent = style("error", "●", options.color, options.env);
+  const version = style("muted", `v${options.version}`, options.color, options.env);
   return `${accent}  poimen ${version}`;
 }
 
