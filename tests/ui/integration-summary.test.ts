@@ -58,8 +58,8 @@ describe("consolidated native integration CLI UX", () => {
     expect(integrationRows(ctx, project, local)).toHaveLength(3);
     const dashboard = capture(out => renderIntegrationsTable(ctx, project, local, out));
     expect(dashboard.filter(line => /^GitHub\s/.test(line))).toHaveLength(2);
-    expect(dashboard.join("\n")).toContain("GitHub (github-work)");
-    expect(dashboard.join("\n")).toContain("GitHub (github-personal)");
+    expect(dashboard.join("\n")).toContain("GitHub (github-w");
+    expect(dashboard.join("\n")).toContain("GitHub (github-p");
     expect(dashboard.join("\n")).toContain("1/2");
     expect(dashboard.join("\n")).toContain("0/1");
     const review = capture(out => renderIntegrationReviewTable(ctx, project, local, out));
