@@ -1,5 +1,6 @@
 import type { PoimenReadiness } from "../../readiness/resolver.js";
 import { emitDataTable } from "../data-table.js";
+import { renderNativeIntegrationSummary } from "./integration-summary.js";
 
 export function renderPoimenStatus(report: PoimenReadiness, out: (line: string) => void): void {
   out("Poimen status");
@@ -24,13 +25,7 @@ export function renderPoimenStatus(report: PoimenReadiness, out: (line: string) 
 
   if (report.integrationReadiness.length) {
     out("");
-    out("NATIVE INTEGRATIONS (PER AGENT)");
-    emitDataTable(report.integrationReadiness, [
-      { header: "INTEGRATION", value: (row) => row.id },
-      { header: "AI CODING AGENT", value: (row) => row.agent },
-      { header: "NATIVE STATUS", value: (row) => title(row.status) },
-    ], out);
-    out("Project intent is shared; native configuration, authentication, and readiness are agent-specific and machine-local.");
+    renderNativeIntegrationSummary(report.integrationReadiness, out);
   }
 
   if (report.repositories.length) {
