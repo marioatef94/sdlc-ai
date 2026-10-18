@@ -270,7 +270,11 @@ function nativeAction(ctx: FrameworkContext, ns: NamespaceContext, agent: { id: 
 function workspaceKnowledgeMaterialized(root: string, ctx: FrameworkContext, ns: NamespaceContext, agentId: string): boolean {
   try {
     const descriptor = loadAdapterDescriptor(ctx, agentId) as any;
-    const workflowFile = (descriptor.generated_files ?? []).find((entry: any) => typeof entry.path === "string" && entry.path.includes(`${ns.skillPrefix}-knowledge/`) || entry.path.endsWith(`${ns.skillPrefix}-knowledge.toml`));
+    const workflowFile = (descriptor.generated_files ?? []).find((entry: any) => {
+      if (typeof entry.path !== "string") return false;
+      const rel = renderTokens(entry.path, ns, `${agentId} generated path`);
+      return rel.includes(`${ns.skillPrefix}-knowledge/`) || rel.endsWith(`${ns.skillPrefix}-knowledge.toml`);
+    });
     return Boolean(workflowFile && fs.existsSync(path.join(root, renderTokens(workflowFile.path, ns, `${agentId} workspace-knowledge materialization`))));
   } catch { return false; }
 }
