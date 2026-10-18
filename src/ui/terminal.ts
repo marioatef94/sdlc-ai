@@ -1,3 +1,4 @@
+import { auroraText } from "./aurora.js";
 export type TerminalTone = "brand" | "success" | "active" | "warning" | "error" | "muted";
 export type HeadingSurface = "workspace" | "agents" | "repos" | "integrations" |
   "review" | "plannedChanges" | "validation" | "nextAction";
@@ -8,9 +9,6 @@ export interface TerminalPresentation {
   heading(surface: HeadingSurface): string;
 }
 
-const CODES: Record<TerminalTone, string> = {
-  brand: "38;5;135", success: "38;5;76", active: "38;5;39", warning: "38;5;220", error: "38;5;196", muted: "38;5;244",
-};
 const HEADINGS: Record<HeadingSurface, { unicode: string; plain: string }> = {
   workspace: { unicode: "✨ Workspace", plain: "Workspace" },
   agents: { unicode: "🤖 AI Agents", plain: "AI coding agents" },
@@ -27,7 +25,7 @@ export function colorsEnabled(env: NodeJS.ProcessEnv = process.env, isTty = Bool
 }
 
 export function createTerminalPresentation(enabled = colorsEnabled()): TerminalPresentation {
-  const style = (tone: TerminalTone, text: string) => enabled ? `\u001b[${CODES[tone]}m${text}\u001b[0m` : text;
+  const style = (tone: TerminalTone, text: string) => auroraText(tone, text, enabled);
   const unicode = unicodeSymbolsEnabled();
   const symbols = unicode
     ? { success: "✨", warning: "⚠", error: "✖", pending: "○", active: "▶", selected: "❯" }

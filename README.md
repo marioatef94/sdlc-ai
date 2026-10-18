@@ -267,3 +267,22 @@ renders the new interface directly, without running `poimen upgrade`.
 is covered by a simulated previous-version regression scenario. Remote
 new-release notifications remain deferred until a declared package/release
 channel exists; do not infer an npm release or call a version deprecated.
+
+## Poimen Aurora terminal appearance
+
+Poimen's interactive terminal presentation uses the **Aurora** palette:
+blue `#367CF5`, violet `#8B5CF6`, coral `#F07891`, heading
+`#83B4FF`, secondary text `#AAB6CB`, success `#55D6A0`,
+warning `#F5BE68`, and error `#F07891`.
+
+The original Poimen wordmark is retained, with its existing graphic segments
+recolored. Semantic status headings use the same palette across terminal
+commands. Rendering adapts to truecolor, 256-color and 16-color terminals,
+and leaves the user's terminal background untouched. Plain and non-TTY/CI
+rendering preserves command semantics and human-readable content.
+
+This is **presentation-only**. No workflow, authorization, command argument,
+project/local configuration, integration readiness or package version behavior
+changes. `NO_COLOR`, `POIMEN_PLAIN=1`, unsafe Windows terminal and structured
+outputs retain their existing opt-out behavior. Theme details are documented
+in the separate `poimen-docs` repository (D-088).

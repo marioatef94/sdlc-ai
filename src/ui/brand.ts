@@ -1,5 +1,6 @@
 import { POIMEN_VERSION } from "../version.js";
 import { colorsEnabled, unicodeSymbolsEnabled } from "./terminal.js";
+import { auroraText } from "./aurora.js";
 
 export type WordmarkVariant = "full" | "compact" | "plain" | "hidden";
 
@@ -16,8 +17,6 @@ export interface WordmarkOptions {
 const FULL_MIN_COLUMNS = 52;
 const TAGLINE = "AI-assisted engineering delivery";
 const ANSI_PATTERN = /\u001b\[[0-9;]*m/g;
-const GOLD = "38;5;214";
-const MUTED = "38;5;244";
 
 interface ResolvedWordmarkOptions {
   version: string;
@@ -37,8 +36,8 @@ function linesFit(value: string, columns: number): boolean {
   return value.split("\n").every((line) => visibleWidth(line) <= columns);
 }
 
-function style(code: string, value: string, enabled: boolean): string {
-  return enabled ? `\u001b[${code}m${value}\u001b[0m` : value;
+function style(tone: "active" | "brand" | "error" | "muted", value: string, enabled: boolean, env: NodeJS.ProcessEnv): string {
+  return auroraText(tone, value, enabled, env);
 }
 
 function resolveOptions(options: WordmarkOptions = {}): ResolvedWordmarkOptions {
@@ -55,20 +54,20 @@ function resolveOptions(options: WordmarkOptions = {}): ResolvedWordmarkOptions 
 }
 
 function fullWordmark(options: ResolvedWordmarkOptions): string {
-  const accent = style(GOLD, "●", options.color);
-  const version = style(MUTED, `v${options.version}`, options.color);
-  const tagline = style(MUTED, TAGLINE, options.color);
+  const accent = style("error", "●", options.color, options.env);
+  const version = style("muted", `v${options.version}`, options.color, options.env);
+  const tagline = style("muted", TAGLINE, options.color, options.env);
   return [
-    "╷╭───╮",
-    "├╯   ●  poimen",
+    style("active", "╷╭───╮", options.color, options.env),
+    style("brand", "├╯   ●  poimen", options.color, options.env),
     `${accent}        ${version}`,
     `         ${tagline}`,
   ].join("\n");
 }
 
 function compactWordmark(options: ResolvedWordmarkOptions): string {
-  const accent = style(GOLD, "●", options.color);
-  const version = style(MUTED, `v${options.version}`, options.color);
+  const accent = style("error", "●", options.color, options.env);
+  const version = style("muted", `v${options.version}`, options.color, options.env);
   return `${accent}  poimen ${version}`;
 }
 
