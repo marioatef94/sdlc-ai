@@ -25,8 +25,8 @@ describe("workspace-knowledge canonical workflow", () => {
     expect(catalog.workflows["workspace-knowledge"]).toMatchObject({
       kind: "adoption",
       contract: ".poimen/workflows/workspace-knowledge.md",
-      claude_invocation: "/{{commands.skill_prefix}}-workspace-knowledge",
-      codex_invocation: "${{commands.skill_prefix}}-workspace-knowledge",
+      claude_invocation: "/{{commands.skill_prefix}}-knowledge",
+      codex_invocation: "${{commands.skill_prefix}}-knowledge",
     });
     expect(catalog.workflows.init).toBeUndefined();
     expect(catalog.workflows[["workspace", "init"].join("-")]).toBeUndefined();
@@ -36,9 +36,9 @@ describe("workspace-knowledge canonical workflow", () => {
     const ctx = loadFramework();
     const ns = buildNamespaceContext("acme");
     const source = ".poimen/workflows/workspace-knowledge.md";
-    expect(renderClaudeSkill(ctx, ns, source)).toContain("# /acme-workspace-knowledge");
-    expect(renderPortableSkill(ctx, ns, source)).toContain("Codex: $acme-workspace-knowledge");
-    expect(renderGeminiCommand(ctx, ns, source)).toContain('name = "acme-workspace-knowledge"');
+    expect(renderClaudeSkill(ctx, ns, source)).toContain("# /acme-knowledge");
+    expect(renderPortableSkill(ctx, ns, source)).toContain("Codex: $acme-knowledge");
+    expect(renderGeminiCommand(ctx, ns, source)).toContain('name = "acme-knowledge"');
   });
 
   it("materializes the renamed workflow for every supported adapter", () => {
@@ -48,7 +48,7 @@ describe("workspace-knowledge canonical workflow", () => {
     const ns = buildNamespaceContext("acme");
     for (const adapter of ["claude-code", "codex", "gemini-cli", "github-copilot", "antigravity-cli"]) {
       const entries = planAdapterFiles(ctx, { root }, ns, loadAdapterDescriptor(ctx, adapter));
-      expect(entries.some((entry) => entry.path.includes("acme-workspace-knowledge")), adapter).toBe(true);
+      expect(entries.some((entry) => entry.path.includes("acme-knowledge")), adapter).toBe(true);
       expect(entries.some((entry) => entry.path.includes(["acme-workspace", "init"].join("-"))), adapter).toBe(false);
     }
   });
