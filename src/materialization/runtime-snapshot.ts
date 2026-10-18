@@ -5,6 +5,7 @@ import { FrameworkContext, PlanEntry, TargetRepoContext } from "../types/index.j
 import { NamespaceContext } from "../framework/namespace.js";
 import { renderTokens, runtimePath } from "../framework/paths.js";
 import { readTextIfExists } from "../utils/filesystem.js";
+import { sameText } from "../utils/eol.js";
 
 interface RuntimeInventory {
   runtime_inventory_version: number;
@@ -49,7 +50,7 @@ function planFrameworkFile(ctx: FrameworkContext, target: TargetRepoContext, ns:
   const rendered = RENDERED_EXTENSIONS.has(ext) ? renderTokens(raw, ns, relFile) : raw;
   const outRel = runtimePath(ns, relFile);
   const existing = readTextIfExists(path.join(target.root, outRel));
-  if (existing === rendered) return { path: outRel, owner: "core", action: "NO_CHANGE", reason: "runtime snapshot file already matches" };
+  if (sameText(existing, rendered)) return { path: outRel, owner: "core", action: "NO_CHANGE", reason: "runtime snapshot file already matches" };
   return { path: outRel, owner: "core", action: existing === undefined ? "CREATE" : "UPDATE", reason, desiredContent: rendered };
 }
 

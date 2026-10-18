@@ -3,6 +3,7 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { CliError } from "../types/index.js";
+import { normalizeEol } from "../utils/eol.js";
 
 /**
  * The installed package's reusable framework assets. Never resolved via the
@@ -63,7 +64,7 @@ export function createFrameworkAssetContext(packageRoot: string): FrameworkAsset
   function readText(relativePath: string): string {
     const abs = resolve(relativePath);
     if (!fs.existsSync(abs)) throw new CliError(`Referenced framework file missing: ${relativePath}`);
-    return fs.readFileSync(abs, "utf8");
+    return normalizeEol(fs.readFileSync(abs, "utf8"));
   }
 
   return {

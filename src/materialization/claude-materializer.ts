@@ -9,6 +9,7 @@ import { renderClaudeSkill } from "../rendering/claude-workflow-renderer.js";
 import { renderClaudeWorker, WorkerMaterializationDocuments } from "../rendering/claude-worker-renderer.js";
 import { ownedSettingsKeys, renderClaudeRootSection } from "../rendering/claude-settings-renderer.js";
 import { LedgerState, planGeneratedFile, readLedger } from "./generation-ledger.js";
+import { sameText } from "../utils/eol.js";
 
 /**
  * Claude Code adapter materialization. The descriptor's generated_files list
@@ -90,7 +91,7 @@ function planClaudeRoot(ctx: FrameworkContext, ns: NamespaceContext, decl: Gener
   const st = findSection(existing, markers);
   if (st.kind === "malformed") return { ...base, action: "CONFLICT", reason: `managed markers malformed: ${st.reason}` };
   if (st.kind === "present") {
-    if (st.section === section) return { ...base, action: "NO_CHANGE", reason: "managed section already matches" };
+    if (sameText(st.section, section)) return { ...base, action: "NO_CHANGE", reason: "managed section already matches" };
     return { ...base, action: "UPDATE", reason: "replace only the Poimen-managed section", desiredContent: replaceSection(existing, markers, section) };
   }
   // Rendering contract: an equivalent @AGENTS.md import anywhere → emit nothing.
