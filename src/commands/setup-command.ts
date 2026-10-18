@@ -238,13 +238,6 @@ async function runSetupWizard(
     (id) => ctx.adapterCatalog[id]?.release_support !== "beta",
   );
   const availableDetections = detections.filter(({ detection }) => detection.available);
-  const unavailableCount = detections.length - availableDetections.length;
-  if (unavailableCount > 0) {
-    deps.out(terminal.line(
-      "warning",
-      `${terminal.symbol("warning")} ${unavailableCount} beta AI coding ${unavailableCount === 1 ? "agent was" : "agents were"} not detected.`,
-    ));
-  }
   if (availableDetections.length === 0 && preservedDeferredAgents.length === 0) {
     renderError(deps, {
       what: "No beta-supported AI coding agents were detected",

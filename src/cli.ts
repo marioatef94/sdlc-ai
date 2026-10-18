@@ -7,6 +7,7 @@ import { discoverNamespace } from "./framework/namespace-discovery.js";
 import { interactiveConfirm, stdinIsInteractive } from "./ui/confirmation.js";
 import { renderError } from "./ui/presenters/error.js";
 import { renderWordmark } from "./ui/brand.js";
+import { renderCommandBrand } from "./ui/command-brand.js";
 import { POIMEN_VERSION } from "./version.js";
 import { runUpgradeCommand } from "./commands/upgrade-command.js";
 import { probeVersion } from "./utils/process-detection.js";
@@ -59,13 +60,27 @@ for (const stream of [process.stdout, process.stderr]) {
   });
 }
 
+// The setup wizard already renders its own equivalent welcome banner.
+// Other human-facing commands share this one-time terminal-only introduction.
+let commandBrandPrinted = false;
+function printCommandBrandOnce(): void {
+  if (commandBrandPrinted) return;
+  commandBrandPrinted = true;
+  if (process.argv[2] === "setup") return;
+  const lines = renderCommandBrand(process.argv.slice(2), {
+    isTty: Boolean(process.stdin.isTTY && process.stdout.isTTY),
+    env: process.env,
+  });
+  if (lines.length) process.stdout.write(lines.join("\n") + "\n");
+}
+
 const deps: Deps = {
   confirm: interactiveConfirm,
   isInteractive: stdinIsInteractive,
   now: isoNow,
   probeVersion,
-  out: (line) => process.stdout.write(`${line}\n`),
-  err: (line) => process.stderr.write(`${line}\n`),
+  out: (line) => { printCommandBrandOnce(); process.stdout.write(`${line}\n`); },
+  err: (line) => { printCommandBrandOnce(); process.stderr.write(`${line}\n`); },
   replaceLine: (line) => {
     if (process.stdout.isTTY) {
       process.stdout.write(`\r\x1b[K${line}`);

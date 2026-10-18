@@ -223,3 +223,29 @@ poimen upgrade --root /path/to/projects --all
 ```
 
 The command reuses Poimen's managed-file reconciliation and post-write validation, preserves knowledge and task history, and blocks conflicts, removals, unrecognized versions, and migrations across major/minor release families. `--yes` requires an explicit `--workspace` or `--all`. Discovery is bounded and **does not scan the full computer**; use `--root` for other project folders. Upgrade does not install a new npm package, verify the latest published release, or claim versions are deprecated without a published support policy. Cross-release migrations, complete backward compatibility, and automated rollback across multiple workspaces remain future work; each workspace is processed independently.
+
+## CLI presentation and integration readiness
+
+Interactive terminal commands display the adaptive Poimen wordmark and a short
+description. Branding is omitted from redirected output, help/version responses,
+and machine-readable or agent-native command output.
+
+`poimen status` displays one row per logical integration: a compact per-agent
+readiness matrix for up to three agents on wide terminals, or a verified-agent
+count on smaller terminals and for larger agent sets. `poimen config` and
+integration review tables also collapse project-level connection information to
+one row per connection. To inspect stored agent-local details and next actions,
+use `poimen integration status <integration-id>`.
+
+Poimen does not require every supported agent to be installed: guided
+`poimen setup` only offers locally detected agents and no longer warns about
+other optional agents that were not detected. At least one supported agent is
+still required to complete guided setup.
+
+These are presentation-only changes; existing project intent, machine-local
+native readiness, tasks, and verification are not migrated. The updated CLI
+renders the new interface directly, without running `poimen upgrade`.
+`poimen upgrade` remains available to reconcile managed workspace files and
+is covered by a simulated previous-version regression scenario. Remote
+new-release notifications remain deferred until a declared package/release
+channel exists; do not infer an npm release or call a version deprecated.
