@@ -6,17 +6,17 @@
 
 export interface DiffStats { added: number; removed: number; lineEndingsOnly: boolean }
 
-type Op = { kind: " " | "+" | "-"; text: string };
+export type Op = { kind: " " | "+" | "-"; text: string };
 
 const MAX_LINES = 4000;
 
-function splitLines(text: string): string[] {
+export function splitLines(text: string): string[] {
   const lines = text.replace(/\r\n/g, "\n").split("\n");
   if (lines.length && lines[lines.length - 1] === "") lines.pop();
   return lines;
 }
 
-function diffOps(a: string[], b: string[]): Op[] | undefined {
+export function diffOps(a: string[], b: string[]): Op[] | undefined {
   if (a.length > MAX_LINES || b.length > MAX_LINES) return undefined;
   const n = a.length, m = b.length;
   const lcs: Uint32Array[] = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));

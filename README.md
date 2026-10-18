@@ -224,23 +224,28 @@ poimen upgrade --root /path/to/projects --all
 
 The command reuses Poimen's managed-file reconciliation and post-write validation, preserves knowledge and task history, and blocks conflicts, unapproved or unproven removals, unrecognized versions, and migrations across major/minor release families. `--yes` requires an explicit `--workspace` or `--all`. Discovery is bounded and **does not scan the full computer**; use `--root` for other project folders. Upgrade does not install a new npm package, verify the latest published release, or claim versions are deprecated without a published support policy. Cross-release migrations, complete backward compatibility, and automated rollback across multiple workspaces remain future work; each workspace is processed independently.
 
-### Generated-file conflicts and same-version upgrades
+### Generated-file conflicts, Smart Merge, and recovery
 
-A matching version is not treated as proof that generated files are identical: every upgrade compares each generated file (native skills, workers, rendered agent files) with a fresh render. Poimen records the sha256 of what it last wrote in the committed ledger `.poimen/generated-files.yaml`, and classifies each differing file:
+A matching version is not treated as proof that generated files are identical: every upgrade compares each generated file (native skills, workers, rendered agent files) with a fresh render, ignoring line endings. The committed ledger `.poimen/generated-files.yaml` records, per file, the pure render Poimen last delivered (`baseline_sha256`) and what was written (`written_sha256`). Each differing file is classified:
 
-- **known generated change** — the file still matches the ledger, so it is Poimen's own unmodified older output; it is previewed as an `UPDATE`.
-- **local modification** — the file differs from the ledger record; the upgrade blocks.
-- **unverified provenance** — no ledger record exists (for example, a workspace configured before the ledger existed); the upgrade blocks and never assumes the file is Poimen output.
+- **known generated change** — unmodified Poimen output; previewed as an `UPDATE`.
+- **local customization, no Poimen update** — kept; nothing to deliver and the upgrade is not blocked.
+- **local modification** — local changes and new Poimen content; Smart Merge proposes a three-way merge from the verified baseline.
+- **unverified provenance** — no ledger record (for example, a workspace configured before the ledger existed); Smart Merge only proposes conservative two-way results that you approve one by one. Provenance is never invented.
 
-Review blocked files and decide each one explicitly:
+Interactively, `poimen upgrade` offers **Smart Merge (recommended)**, **Review Changes**, **Use Poimen Version**, **Keep Local Version**, and **Cancel**. Smart Merge approves verified safe merges as one group and asks about every other file individually. Non-interactively:
 
 ```bash
 poimen upgrade --workspace /path/to/project --dry-run --diff
-poimen upgrade --workspace /path/to/project --dry-run --resolve .claude/skills/poimen-plan/SKILL.md=generated
-poimen upgrade --workspace /path/to/project --resolve .claude/skills/poimen-plan/SKILL.md=generated --resolve .agents/skills/poimen-plan/SKILL.md=keep
+poimen upgrade --workspace /path/to/project --strategy smart --yes
+poimen upgrade --workspace /path/to/project --resolve .claude/skills/poimen-plan/SKILL.md=merge --yes
+poimen upgrade --workspace /path/to/project --resolve .agents/skills/poimen-plan/SKILL.md=generated --resolve .claude/skills/poimen-test/SKILL.md=keep --yes
 ```
 
-`=generated` replaces the file with the current render and first backs up the local copy to `.poimen-local/upgrade-backups/<timestamp>/`. `=keep` leaves the file unchanged for that run only; it is reported again on the next upgrade. `--resolve` is repeatable, requires `--workspace`, and applies only to generated-file conflicts. Dry-run writes nothing, including the ledger and backups. Once resolved, repeated upgrades report no changes.
+- A merge is **safe for group approval** only when the baseline is verified (from `.poimen/generated-baselines/` or git history), local and Poimen changes touch separate regions, the result parses, and guardrail checks pass: Poimen-owned frontmatter such as `disable-model-invocation: true`, the generated marker, approval and guardrail wording, and policy keys must match the current render. Overlaps, TOML files, legacy files, and guardrail-affecting results always need an individual decision.
+- `--strategy smart` applies only the safe group; everything else still blocks until decided. `--resolve <path>=merge|generated|keep` is repeatable and requires `--workspace`. `=keep` applies to that run only.
+- Before writing, the original of every changed file is saved to `.poimen-local/upgrade-backups/<timestamp>/files/` with a `journal.json`. Failed validation rolls everything back. If an upgrade is interrupted, later upgrades block until `poimen upgrade --workspace /path/to/project --recover` (preview it with `--dry-run`); recovery refuses and changes nothing if a file was edited since.
+- Dry-run writes nothing: no journal, backups, ledger, or baselines. Once resolved, repeated upgrades report no changes.
 
 ## CLI presentation and integration readiness
 

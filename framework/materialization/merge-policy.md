@@ -115,14 +115,31 @@ Poimen and the user want with different values is a **conflict**.
 | Drifted managed content (human edited inside a Poimen-owned section/key, or a wholly generated file without ledger proof — see below) | Report drift with a diff; propose the reconciled content; apply only on human approval. Never silently overwrite the human edit, never silently keep it as Poimen truth. |
 | Conflicting content (user and Poimen claims collide) | `report-conflict`: stop that file, show both sides, require explicit human resolution. |
 
-## Generated-file ledger and upgrade classification
+## Generated-file ledger, Smart Merge, and durable upgrades
 
 Wholly generated files (native skills, workers, rendered policy/config/command
 files) are tracked in the committed generated-file ledger
-`.poimen/generated-files.yaml`: for each file, its owner, renderer, source
-contract, the line-ending-normalized sha256 of what Poimen last wrote, and the
-CLI version that wrote it. The ledger is provenance, not configuration; it is
-rewritten only when a recorded hash changes, so reruns are byte-idempotent.
+`.poimen/generated-files.yaml` (schema v2, D-089; v1 ledgers from D-088 are
+read and rewritten as v2). For each file it records the owner, renderer,
+source contract, CLI version, and two line-ending-normalized hashes:
+
+- `baseline_sha256` — the pure render Poimen last delivered; the verified
+  merge base for the next upgrade;
+- `written_sha256` — the content written; it differs from the baseline only
+  after an approved merge (`provenance: merge`) or a human-adopted legacy file
+  (`provenance: adopted`).
+
+When `written_sha256` differs from `baseline_sha256`, the baseline content is
+kept in the committed content-addressed store
+`.poimen/generated-baselines/<sha256>.baseline`. Unreferenced baselines are
+pruned only after their content is verified against their name. The ledger
+and store are rewritten only when a record changes, so reruns are
+byte-idempotent, and they are written in the same atomic apply as the files
+they describe, never on a failed or dry run.
+
+Framework sources are normalized to LF when read, and every comparison of an
+existing file with a render ignores line endings, so an autocrlf checkout is
+never reported as drift.
 
 A matching CLI version is never treated as proof that generated files are
 identical: every run compares content. Each existing generated file that
@@ -130,20 +147,68 @@ differs from the fresh render is classified:
 
 | Classification | Evidence | Behavior |
 |---|---|---|
-| known generated change | file hash equals the ledger record | `replace-managed-content`: previewed `UPDATE` to the current render |
-| local modification | ledger record exists, file hash differs | `report-conflict` with a diff; explicit per-file resolution |
-| unverified provenance | no ledger record (or invalid ledger) | `report-conflict` with a diff; never assumed to be Poimen output |
+| known generated change | file hash equals `written_sha256` and the file was the pure render | `replace-managed-content`: previewed `UPDATE` to the current render |
+| local customization, no Poimen update | current render equals `baseline_sha256` | preserved; nothing to deliver, upgrade is not blocked |
+| local modification | ledger record exists, file has local changes, render changed | `report-conflict` with a Smart Merge proposal |
+| unverified provenance | no ledger record (or invalid ledger) | `report-conflict` with a conservative proposal; never assumed to be Poimen output |
 
-Explicit per-file resolution (`poimen upgrade --workspace <path> --resolve
-<file>=generated|keep`): `generated` replaces the file with the current render
-after staging a verbatim backup under `.poimen-local/upgrade-backups/` in the
-same atomic apply; `keep` leaves the file unchanged for that run only and keeps
-its previous ledger record, so it is reported again on the next upgrade.
-Neither applies to non-generated blockers (malformed markers, invalid
-JSON/YAML), which require manual repair. Dry-run writes nothing, including the
-ledger and backups. No migration history is inferred: a workspace created
-before the ledger existed records only files that already match the current
-render, and its drifted files stay `unverified provenance` until resolved.
+### Smart Merge
+
+For each conflict Smart Merge looks for a **verified** baseline: the baseline
+store, then git history (index, `HEAD`, and recent commits of that path), each
+accepted only when its hash equals `baseline_sha256`. Baselines are never
+reconstructed or inferred.
+
+- With a verified baseline it runs a deterministic three-way merge: a
+  conservative line-level merge first (regions that intersect or touch are an
+  overlap), then format-aware reconciliation — Markdown frontmatter and YAML
+  merged key by key. Overlaps are never resolved automatically; same-point
+  insertions on both sides get a Poimen-first proposal for individual
+  approval.
+- Every candidate is syntax-checked (YAML, Markdown frontmatter). TOML cannot be
+  parsed by the CLI, so TOML merges always need an individual decision.
+- Guardrail invariants: a proposal must keep every Poimen-owned frontmatter
+  key equal to the current render (for example `name` and
+  `disable-model-invocation: true`), the `poimen:generated` marker, every
+  approval/guardrail/pause line of the render, and Poimen-owned policy keys in
+  YAML and TOML. A violation removes the file from group approval.
+- Without provenance (or when the baseline is unavailable) Smart Merge compares
+  two ways only: "Poimen additions only" proposes the render, "local additions
+  only" proposes keeping the local file and recording the current render as
+  its baseline (`provenance: adopted`), and anything else has no proposal.
+  These are always individual decisions.
+
+Only clean merges with a verified baseline, a validated format, and no
+invariant violation may be approved as a group (interactive Smart Merge, or
+`--strategy smart`). Everything else is decided per file: accept the proposal
+(`--resolve <file>=merge`), use the Poimen version (`=generated`), or keep the
+local file for that run only (`=keep`, which keeps the previous ledger record
+so the file is reported again). Non-generated blockers (malformed markers,
+invalid JSON/YAML in merged config) still require manual repair.
+
+### Durable apply and recovery
+
+Before any workspace file changes, the original of every file the upgrade will
+update or delete is copied to `.poimen-local/upgrade-backups/<timestamp>/files/`
+and `journal.json` records each file's before/after hash with status
+`in-progress`. The apply itself stays atomic with in-process rollback (the
+journal is then `rolled-back`); success marks it `complete`. An `in-progress`
+journal (an interrupted process) blocks further upgrades until
+`poimen upgrade --workspace <path> --recover`, which restores originals and
+removes files the upgrade created only when every file is in a recognized
+before/after state; if any file was edited since, recovery changes nothing and
+reports it. Dry-run writes nothing — no journal, backups, ledger, or baselines.
+
+### AI-assisted merge proposals (interface only; not implemented)
+
+The CLI never starts a coding agent and never applies agent output without
+review. A later phase may export an overlap as a merge-request bundle under
+`.poimen-local/` for the human to run through their agent's native workflow;
+the CLI would then import the proposal only if its recorded inputs (local,
+baseline, and render hashes) are unchanged, it passes the syntax checks and
+guardrail invariants above, and the human approves it individually after
+reviewing the diff. AI proposals are never group-approved or treated as
+verified.
 
 ## Adapter removal (disable an agent)
 

@@ -28,6 +28,7 @@ import {
   reconcileLocalConfig,
   serializeLocalConfig,
 } from "../config/local-config.js";
+import { sameText } from "../utils/eol.js";
 
 /**
  * Core-owned outputs, driven by framework/materialization/core.yaml (the
@@ -148,6 +149,6 @@ function planManagedSection(
   if (st.kind === "absent") {
     return { ...base, action: "UPDATE", reason: "append Poimen-managed section; user content preserved byte-for-byte", desiredContent: appendSection(existing, desiredSection) };
   }
-  if (st.section === desiredSection) return { ...base, action: "NO_CHANGE", reason: "managed section already matches" };
+  if (sameText(st.section, desiredSection)) return { ...base, action: "NO_CHANGE", reason: "managed section already matches" };
   return { ...base, action: "UPDATE", reason: "replace only the Poimen-managed section content (replace-managed-content)", desiredContent: replaceSection(existing, markers, desiredSection) };
 }

@@ -4,16 +4,17 @@ import { checkbox } from "@inquirer/prompts";
 import { parse as parseYaml } from "yaml";
 import { POIMEN_VERSION } from "../version.js";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
-import { localPath, projectPath } from "../framework/paths.js";
+import { projectPath, runtimePath } from "../framework/paths.js";
 import { prepareConfigurationCommand, postValidateConfiguration, type PreparedConfiguration } from "./config-command.js";
-import { applyPlanWithValidation } from "../materialization/executor.js";
-import { planDeletes, planHasConflicts, planWrites, validatePlannedContent } from "../materialization/planner.js";
-import { CLASSIFICATION_LABEL, ledgerPath, withLedgerEntry } from "../materialization/generation-ledger.js";
-import { SchemaValidator } from "../validation/schema-validator.js";
+import { planDeletes, planHasConflicts, planWrites } from "../materialization/planner.js";
+import { BASELINE_DIR, BASELINE_PRUNE_REASON, CLASSIFICATION_LABEL } from "../materialization/generation-ledger.js";
+import { applyPlanWithJournal, backupStamp, incompleteJournals, journalDir, recoverJournal } from "../materialization/upgrade-journal.js";
+import { checkInvariants } from "../materialization/merge/invariants.js";
 import { readTextIfExists } from "../utils/filesystem.js";
-import { diffStats, unifiedDiff } from "../utils/text-diff.js";
+import { applyDecisions, interactiveDecisions, parseResolutions, reportConflict, smartProposals, summarizeOutcome, type Resolution } from "./upgrade-merge.js";
+import type { UpgradePrompts } from "../ui/upgrade-prompts.js";
 import { poimenPromptTheme } from "../ui/prompt-theme.js";
-import type { Deps, PlanEntry } from "../types/index.js";
+import type { Deps } from "../types/index.js";
 
 export interface UpgradeOptions {
   workspace?: string;
@@ -23,8 +24,12 @@ export interface UpgradeOptions {
   yes?: boolean;
   /** Print a full unified diff for each generated-file conflict. */
   diff?: boolean;
-  /** Explicit per-file conflict decisions: `<path>=generated|keep` (requires --workspace). */
+  /** Explicit per-file conflict decisions: `<path>=generated|keep|merge` (requires --workspace). */
   resolve?: string[];
+  /** `smart`: apply only verified, guardrail-safe merges without prompting; everything else still needs a decision. */
+  strategy?: string;
+  /** Restore interrupted upgrades from their journals (requires --workspace). */
+  recover?: boolean;
 }
 
 interface WorkspaceCandidate {
@@ -132,88 +137,19 @@ interface PreparedUpgrade {
   changeCount: number;
 }
 
-export type Resolution = "generated" | "keep";
+export { parseResolutions } from "./upgrade-merge.js";
+export type { Resolution } from "./upgrade-merge.js";
 
-/** Parse repeatable `--resolve <path>=generated|keep` values into a per-file decision map. */
-export function parseResolutions(values: readonly string[] = []): { resolutions: Map<string, Resolution>; errors: string[] } {
-  const resolutions = new Map<string, Resolution>();
-  const errors: string[] = [];
-  for (const value of values) {
-    const match = /^(.+)=(generated|keep)$/.exec(value.trim());
-    if (!match) { errors.push(`Invalid --resolve "${value}": expected <path>=generated or <path>=keep.`); continue; }
-    const relPath = match[1]!.replace(/\\/g, "/").replace(/^\.\//, "");
-    if (path.posix.isAbsolute(relPath) || relPath.split("/").includes("..")) { errors.push(`Invalid --resolve path "${match[1]}": use a workspace-relative path.`); continue; }
-    if (resolutions.has(relPath) && resolutions.get(relPath) !== match[2]) { errors.push(`Contradictory --resolve decisions for ${relPath}.`); continue; }
-    resolutions.set(relPath, match[2] as Resolution);
-  }
-  return { resolutions, errors };
-}
-
-function backupStamp(now: string): string {
-  return now.replace(/[:.]/g, "-");
-}
-
-/**
- * Apply explicit per-file decisions to generated-file conflicts. Only a
- * CONFLICT that carries a fresh render can be resolved here; every other
- * blocker still needs manual repair. `generated` stages a backup of the local
- * file under the machine-local backups directory in the same atomic apply;
- * `keep` is one-shot and leaves the ledger record untouched.
- */
-function applyResolutions(configuration: PreparedConfiguration, resolutions: Map<string, Resolution>, deps: Deps): string[] {
-  const { plan, target, ns } = configuration;
-  const problems: string[] = [];
-  const backupRoot = localPath(ns, `upgrade-backups/${backupStamp(deps.now())}`);
-  const resolved: PlanEntry[] = [];
-  for (const [relPath, decision] of resolutions) {
-    const entry = plan.entries.find(candidate => candidate.path === relPath);
-    if (!entry || entry.action !== "CONFLICT") {
-      problems.push(`--resolve ${relPath}: not a current upgrade conflict (rerun --dry-run to see current conflicts).`);
-      continue;
-    }
-    if (entry.proposedContent === undefined) {
-      problems.push(`--resolve ${relPath}: this blocker is not a generated-file conflict and must be repaired manually (${entry.reason}).`);
-      continue;
-    }
-    if (decision === "keep") {
-      entry.action = "PRESERVE";
-      entry.reason = "explicit --resolve keep: local file left unchanged for this run only; it is reported again on the next upgrade";
-      continue;
-    }
-    const local = readTextIfExists(path.join(target.root, relPath));
-    const backupPath = `${backupRoot}/${relPath}`;
-    entry.action = "UPDATE";
-    entry.desiredContent = entry.proposedContent;
-    entry.reason = `explicit --resolve generated: replace with the current render; local copy backed up to ${backupPath}`;
-    resolved.push(entry);
-    if (local !== undefined) {
-      plan.entries.push({ path: backupPath, owner: "core", action: "CREATE", reason: `backup of ${relPath} before explicit --resolve generated`, desiredContent: local });
-    }
-  }
-  if (problems.length) return problems;
-  configuration.plan = withLedgerEntry(plan, target, ns);
-  // Re-validate only the content this resolution newly schedules (backups are verbatim local copies).
-  const ledger = configuration.plan.entries.filter(entry => entry.path === ledgerPath(ns) && (entry.action === "CREATE" || entry.action === "UPDATE"));
-  validatePlannedContent(configuration.ctx, ns, { entries: [...resolved, ...ledger] }, new SchemaValidator(configuration.ctx));
-  return [];
-}
-
-function reportConflict(entry: PlanEntry, root: string, opts: Pick<UpgradeOptions, "diff">, deps: Deps): void {
-  const label = entry.classification ? ` (${CLASSIFICATION_LABEL[entry.classification]})` : "";
-  deps.err(`    ${entry.action} ${entry.path} [${entry.owner}]${label}: ${entry.reason}`);
-  if (entry.proposedContent === undefined) return;
-  const local = readTextIfExists(path.join(root, entry.path)) ?? "";
-  const stats = diffStats(local, entry.proposedContent);
-  deps.err(stats.lineEndingsOnly
-    ? "      current render differs only in line endings"
-    : `      current render vs local file: +${stats.added} -${stats.removed} line(s)${opts.diff ? "" : " (use --diff to show)"}`);
-  if (opts.diff) {
-    for (const line of unifiedDiff(local, entry.proposedContent, `local/${entry.path}`, `render/${entry.path}`)) deps.err(`      ${line}`);
-  }
-}
+type PreviewOptions = Pick<UpgradeOptions, "diff" | "strategy" | "dryRun" | "yes">;
 
 /** Plan every selected workspace before asking permission to change any of them. */
-function previewUpgrade(candidate: WorkspaceCandidate, deps: Deps, opts: Pick<UpgradeOptions, "diff">, resolutions: Map<string, Resolution>): PreparedUpgrade | undefined {
+async function previewUpgrade(
+  candidate: WorkspaceCandidate,
+  deps: Deps,
+  opts: PreviewOptions,
+  resolutions: Map<string, Resolution>,
+  prompts: UpgradePrompts | undefined,
+): Promise<PreparedUpgrade | "blocked" | "cancelled"> {
   deps.out("");
   deps.out(`Workspace: ${candidate.root}`);
   deps.out(`  Installed CLI: ${POIMEN_VERSION} | Workspace CLI: ${candidate.version} (${candidate.state})`);
@@ -222,61 +158,141 @@ function previewUpgrade(candidate: WorkspaceCandidate, deps: Deps, opts: Pick<Up
   const target = versionParts(POIMEN_VERSION);
   if (source && target && (source[0] !== target[0] || source[1] !== target[1])) {
     deps.err("  BLOCKED: cross-release migration needs an explicit compatibility recipe; no implicit conversion.");
-    return undefined;
+    return "blocked";
   }
   if (candidate.state === "newer" || candidate.state === "unknown") {
     deps.err("  BLOCKED: workspace version cannot be safely migrated with this CLI.");
-    return undefined;
+    return "blocked";
   }
   if (!candidate.agents.length) {
     deps.err("  BLOCKED: no enabled AI coding agents found.");
-    return undefined;
+    return "blocked";
+  }
+  const discovery = discoverNamespace(candidate.root);
+  if (discovery.status === "configured") {
+    const interrupted = incompleteJournals(candidate.root, discovery.ns);
+    if (interrupted.length) {
+      deps.err(`  BLOCKED: ${interrupted.length} interrupted upgrade(s) must be recovered first (${interrupted.map(item => item.id).join(", ")}).`);
+      deps.err(`    poimen upgrade --workspace "${candidate.root}" --recover`);
+      return "blocked";
+    }
   }
   const configuration = prepareConfigurationCommand(candidate.root, {
     agents: candidate.agents, dryRun: true, yes: false,
   }, deps);
-  if (!configuration) return undefined;
-  if (resolutions.size) {
-    const problems = applyResolutions(configuration, resolutions, deps);
+  if (!configuration) return "blocked";
+
+  const proposals = smartProposals(configuration);
+  const decisions = new Map(resolutions);
+  const strategyChosen = new Set<string>();
+  if (opts.strategy === "smart") {
+    for (const proposal of proposals.values()) {
+      if (proposal.groupSafe && !decisions.has(proposal.path)) { decisions.set(proposal.path, "merge"); strategyChosen.add(proposal.path); }
+    }
+  }
+  const pending = [...proposals.values()].filter(item => !decisions.has(item.path));
+  if (pending.length && prompts && deps.isInteractive() && !opts.yes && !opts.dryRun) {
+    const chosen = await interactiveDecisions(candidate.root, pending, prompts, deps);
+    if (chosen === "cancelled") { deps.out("  Cancelled for this workspace; nothing will be written here."); return "cancelled"; }
+    for (const [relPath, decision] of chosen) decisions.set(relPath, decision);
+  }
+  if (decisions.size) {
+    const flagged = new Set(resolutions.keys());
+    const groups = new Map<string, Map<string, Resolution>>();
+    for (const [relPath, decision] of decisions) {
+      const origin = flagged.has(relPath) ? "explicit --resolve" : strategyChosen.has(relPath) ? "--strategy smart" : "explicit decision";
+      groups.set(origin, (groups.get(origin) ?? new Map()).set(relPath, decision));
+    }
+    const problems: string[] = [];
+    for (const [origin, group] of groups) problems.push(...applyDecisions(configuration, proposals, group, origin));
     if (problems.length) {
       deps.err(`  BLOCKED: ${problems.length} --resolve decision(s) could not be applied. No changes applied.`);
       for (const problem of problems) deps.err(`    ${problem}`);
-      return undefined;
+      return "blocked";
     }
   }
+
   const conflicts = configuration.plan.entries.filter(e => e.action === "CONFLICT");
   const removals = planDeletes(configuration.plan);
-  // Exact-match retired workflow cleanup already checked file ownership.
-  // Never extend this exception to arbitrary DELETE entries or user files.
-  const safeRetiredKnowledge = (entry: (typeof removals)[number]): boolean =>
-    entry.reason === "retire old Poimen-managed knowledge command materialization (D-087)" &&
-    /-workspace-knowledge(?:\/|\.toml$)/.test(entry.path);
-  const unsupportedRemovals = removals.filter(entry => !safeRetiredKnowledge(entry));
+  // Exact-match retired workflow cleanup already checked file ownership, and
+  // baseline pruning verified each stored file against its hash. Never extend
+  // this exception to arbitrary DELETE entries or user files.
+  const safeRemoval = (entry: (typeof removals)[number]): boolean =>
+    (entry.reason === "retire old Poimen-managed knowledge command materialization (D-087)" &&
+      /-workspace-knowledge(?:\/|\.toml$)/.test(entry.path)) ||
+    (entry.reason === BASELINE_PRUNE_REASON && entry.path.startsWith(runtimePath(configuration.ns, `${BASELINE_DIR}/`)));
+  const unsupportedRemovals = removals.filter(entry => !safeRemoval(entry));
   if (planHasConflicts(configuration.plan) || unsupportedRemovals.length) {
     deps.err(`  BLOCKED: ${conflicts.length} conflicts and ${unsupportedRemovals.length} unsupported removal(s). No changes applied.`);
-    for (const entry of [...conflicts, ...unsupportedRemovals]) reportConflict(entry, candidate.root, opts, deps);
+    for (const entry of [...conflicts, ...unsupportedRemovals]) reportConflict(entry, candidate.root, proposals.get(entry.path), opts, deps);
     deps.err("  Resolve conflicts individually after reviewing local changes; never overwrite generated files blindly.");
     if (conflicts.some(entry => entry.proposedContent !== undefined)) {
-      deps.err("  Review each difference with --dry-run --diff, then decide per file:");
-      deps.err(`    poimen upgrade --workspace ${candidate.root} --resolve <path>=generated   (replace with the current render; local copy is backed up)`);
-      deps.err(`    poimen upgrade --workspace ${candidate.root} --resolve <path>=keep        (leave the local file unchanged for this run)`);
+      const root = candidate.root.includes(" ") ? `"${candidate.root}"` : candidate.root;
+      deps.err("  Review each difference with --dry-run --diff, then decide (interactively, or per file):");
+      if ([...proposals.values()].some(item => item.groupSafe)) {
+        deps.err(`    poimen upgrade --workspace ${root} --strategy smart            (apply only verified safe merges)`);
+      }
+      deps.err(`    poimen upgrade --workspace ${root} --resolve <path>=merge      (accept the Smart Merge proposal for one file)`);
+      deps.err(`    poimen upgrade --workspace ${root} --resolve <path>=generated  (replace with the current render; original is backed up)`);
+      deps.err(`    poimen upgrade --workspace ${root} --resolve <path>=keep       (leave the local file unchanged for this run)`);
     }
     deps.err("  The --dry-run flag also reports blockers and makes no changes.");
-    return undefined;
+    return "blocked";
   }
   const writes = planWrites(configuration.plan);
-  deps.out(`  Preview: ${writes.length} managed file(s) to create/update; ${removals.length} proven retired command file(s) to remove.`);
+  deps.out(`  Preview: ${writes.length} managed file(s) to create/update; ${removals.length} proven Poimen-owned file(s) to remove.`);
   for (const entry of [...writes, ...removals]) {
-    const detail = entry.classification === "generated-update" ? ` — ${CLASSIFICATION_LABEL["generated-update"]}` : "";
+    const detail = entry.classification === "generated-update" ? ` — ${CLASSIFICATION_LABEL["generated-update"]}`
+      : entry.upgradeDecision ? ` — ${entry.reason}` : "";
     deps.out(`    ${entry.action} ${entry.path}${detail}`);
   }
-  for (const entry of configuration.plan.entries.filter(item => item.action === "PRESERVE" && item.reason.startsWith("explicit --resolve keep"))) {
-    deps.out(`    KEEP ${entry.path} — ${entry.reason}`);
+  for (const entry of configuration.plan.entries.filter(item => item.action === "PRESERVE" && item.upgradeDecision)) {
+    deps.out(`    ${entry.upgradeDecision === "adopt" ? "ADOPT" : "KEEP"} ${entry.path} — ${entry.reason}`);
   }
+  for (const entry of configuration.plan.entries.filter(item => item.classification === "local-customization")) {
+    deps.out(`    KEEP ${entry.path} — ${entry.reason}`);
+    for (const violation of checkInvariants(entry.path, entry.proposedContent ?? "", readTextIfExists(path.join(candidate.root, entry.path)) ?? "")) {
+      deps.out(`      ! note: your local change affects Poimen-owned content: ${violation}`);
+    }
+  }
+  const summary = summarizeOutcome(configuration.plan.entries);
+  if (summary.length) deps.out(`  Summary: ${summary.join("; ")}.`);
   return { candidate, configuration, changeCount: writes.length + removals.length };
 }
 
-export async function runUpgradeCommand(cwd: string, opts: UpgradeOptions, deps: Deps): Promise<number> {
+/** Restore interrupted upgrades for one workspace from their journals. */
+function recoverWorkspace(root: string, dryRun: boolean, deps: Deps): number {
+  const discovery = discoverNamespace(root);
+  if (discovery.status !== "configured") {
+    deps.err(`No configured Poimen workspace at ${root}.`);
+    return 1;
+  }
+  const journals = incompleteJournals(root, discovery.ns);
+  if (!journals.length) {
+    deps.out(`No interrupted upgrade found for ${root}. Nothing to recover.`);
+    return 0;
+  }
+  let failed = 0;
+  for (const journal of journals) {
+    deps.out(`Interrupted upgrade ${journal.id} (${journal.files.length} file(s), backups in ${journalDir(discovery.ns, journal.id)}/files/)`);
+    if (dryRun) {
+      for (const file of journal.files) deps.out(`    ${file.existed ? "RESTORE-IF-CHANGED" : "REMOVE-IF-CREATED"} ${file.path}`);
+      continue;
+    }
+    const report = recoverJournal({ root }, discovery.ns, journal);
+    if (report.problems.length) {
+      failed += 1;
+      deps.err(`  Recovery refused; nothing was changed:`);
+      for (const problem of report.problems) deps.err(`    ${problem}`);
+      continue;
+    }
+    deps.out(`  Recovered: ${report.restored.length} restored, ${report.removed.length} removed, ${report.unchanged.length} already original.`);
+  }
+  if (dryRun) deps.out("Dry run: recovery previewed. No files changed.");
+  return failed ? 1 : 0;
+}
+
+export async function runUpgradeCommand(cwd: string, opts: UpgradeOptions, deps: Deps, prompts?: UpgradePrompts): Promise<number> {
   if (opts.yes && !opts.workspace && !opts.all) {
     deps.err("--yes requires --workspace or --all; implicit bulk approval is not permitted.");
     return 1;
@@ -284,6 +300,14 @@ export async function runUpgradeCommand(cwd: string, opts: UpgradeOptions, deps:
   if (opts.workspace && opts.root) {
     deps.err("Choose either --workspace or --root, not both.");
     return 1;
+  }
+  if (opts.strategy !== undefined && opts.strategy !== "smart") {
+    deps.err(`Invalid --strategy "${opts.strategy}": the only supported strategy is smart.`);
+    return 1;
+  }
+  if (opts.recover) {
+    if (!opts.workspace) { deps.err("--recover requires --workspace."); return 1; }
+    return recoverWorkspace(path.resolve(opts.workspace), Boolean(opts.dryRun), deps);
   }
   const { resolutions, errors: resolveErrors } = parseResolutions(opts.resolve);
   if (resolveErrors.length) {
@@ -332,11 +356,13 @@ export async function runUpgradeCommand(cwd: string, opts: UpgradeOptions, deps:
   if (!selected.length) { deps.out("Cancelled; no files changed."); return 0; }
   const prepared: PreparedUpgrade[] = [];
   let blockers = 0;
+  let cancelled = 0;
   for (const candidate of selected) {
     try {
-      const plan = previewUpgrade(candidate, deps, opts, resolutions);
-      if (plan) prepared.push(plan);
-      else blockers += 1;
+      const plan = await previewUpgrade(candidate, deps, opts, resolutions, prompts);
+      if (plan === "blocked") blockers += 1;
+      else if (plan === "cancelled") cancelled += 1;
+      else prepared.push(plan);
     } catch (error) {
       blockers += 1;
       deps.err(`  BLOCKED: ${error instanceof Error ? error.message : String(error)}`);
@@ -351,8 +377,9 @@ export async function runUpgradeCommand(cwd: string, opts: UpgradeOptions, deps:
     deps.out(`Dry run: ${changes} potential managed-file change(s). No files changed.`);
     return 0;
   }
+  if (!prepared.length && cancelled) { deps.out("Cancelled; no files changed."); return 0; }
   if (!changes) {
-    deps.out("Every selected workspace is up to date. No files changed.");
+    deps.out(cancelled ? "Every remaining selected workspace is up to date. No files changed." : "Every selected workspace is up to date. No files changed.");
     return 0;
   }
   if (!opts.yes) {
@@ -360,6 +387,7 @@ export async function runUpgradeCommand(cwd: string, opts: UpgradeOptions, deps:
       deps.err("Non-interactive upgrades require --workspace or --all with --yes after reviewing --dry-run.");
       return 1;
     }
+    deps.out("Originals of every changed file are saved under .poimen-local/upgrade-backups/<timestamp>/ before anything is written.");
     const approved = await deps.confirm(`Apply ${changes} reviewed file change(s) across ${prepared.length} workspace(s)? [Y/n]`);
     if (!approved) { deps.out("Cancelled; no files changed."); return 0; }
   }
@@ -368,9 +396,11 @@ export async function runUpgradeCommand(cwd: string, opts: UpgradeOptions, deps:
     try {
       if (!item.changeCount) continue;
       const { configuration } = item;
-      const count = applyPlanWithValidation(configuration.target, configuration.plan,
-        () => postValidateConfiguration(configuration, deps));
-      deps.out(`Upgraded ${item.candidate.root}: ${count} managed file(s).`);
+      const now = deps.now();
+      const { count, backupDir } = applyPlanWithJournal(configuration.target, configuration.ns, configuration.plan,
+        () => postValidateConfiguration(configuration, deps), backupStamp(now), now);
+      const summary = summarizeOutcome(configuration.plan.entries);
+      deps.out(`Upgraded ${item.candidate.root}: ${count} managed file(s)${summary.length ? ` (${summary.join("; ")})` : ""}. Originals: ${backupDir}/files/`);
     } catch (error) {
       failures += 1;
       deps.err(`Failed ${item.candidate.root}: ${error instanceof Error ? error.message : String(error)}`);

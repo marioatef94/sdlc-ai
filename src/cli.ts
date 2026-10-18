@@ -10,6 +10,7 @@ import { renderWordmark } from "./ui/brand.js";
 import { renderCommandBrand } from "./ui/command-brand.js";
 import { POIMEN_VERSION } from "./version.js";
 import { runUpgradeCommand } from "./commands/upgrade-command.js";
+import { interactiveUpgradePrompts } from "./ui/upgrade-prompts.js";
 import { probeVersion } from "./utils/process-detection.js";
 import { isoNow } from "./utils/timestamps.js";
 import { interactiveIntegrationPrompts } from "./ui/integration-prompts.js";
@@ -139,10 +140,12 @@ program.command("upgrade")
   .option("--dry-run", "preview upgrades without changing files", false)
   .option("--yes", "confirm reviewed updates (requires --all or --workspace)", false)
   .option("--diff", "show a unified diff for each generated-file conflict", false)
-  .option("--resolve <path=decision>", "resolve one generated-file conflict: <path>=generated or <path>=keep (repeatable; requires --workspace)",
+  .option("--resolve <path=decision>", "resolve one generated-file conflict: <path>=merge (accept the Smart Merge proposal), <path>=generated, or <path>=keep (repeatable; requires --workspace)",
     (value: string, previous: string[] = []) => [...previous, value])
-  .action(async (opts: { workspace?: string; root?: string; all: boolean; dryRun: boolean; yes: boolean; diff: boolean; resolve?: string[] }) => {
-    process.exitCode = await runUpgradeCommand(process.cwd(), opts, deps);
+  .option("--strategy <name>", "smart: apply only verified, guardrail-safe merges; every other conflict still needs a decision")
+  .option("--recover", "restore an interrupted upgrade from its journal and backups (requires --workspace)", false)
+  .action(async (opts: { workspace?: string; root?: string; all: boolean; dryRun: boolean; yes: boolean; diff: boolean; resolve?: string[]; strategy?: string; recover: boolean }) => {
+    process.exitCode = await runUpgradeCommand(process.cwd(), opts, deps, interactiveUpgradePrompts);
   });
 
 program.command("status")

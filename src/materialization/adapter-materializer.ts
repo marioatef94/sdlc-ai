@@ -13,6 +13,7 @@ import { renderGeminiCommand } from "../rendering/gemini-command-renderer.js";
 import { renderCopilotWorker, renderGeminiWorker } from "../rendering/generic-worker-renderer.js";
 import type { WorkerMaterializationDocuments } from "../rendering/claude-worker-renderer.js";
 import { LedgerState, planGeneratedFile, readLedger } from "./generation-ledger.js";
+import { sameText } from "../utils/eol.js";
 
 const PORTABLE_SKILL_ADAPTERS = new Set(["codex", "gemini-cli", "antigravity-cli", "github-copilot"]);
 
@@ -116,7 +117,7 @@ function planCodexFile(ctx: FrameworkContext, target: TargetRepoContext, ns: Nam
     // A routing configuration change may remove our own compatibility effort pin.
     // Only an exact known render is safe to migrate; preserve drift conflicts.
     const compatibilityRender = renderCodexWorker(ctx, ns, decl.source_contract);
-    if (existing === compatibilityRender && existing !== rendered) {
+    if (sameText(existing, compatibilityRender) && !sameText(existing, rendered)) {
       return { ...base, action: "UPDATE", reason: "remove managed compatibility effort pin for configured runtime routing", desiredContent: rendered, generated: planExactRendered(base, undefined, rendered, decl.source_contract, rendererName, ledger).generated };
     }
     return planExactRendered(base, existing, rendered, decl.source_contract, rendererName, ledger);
@@ -205,7 +206,7 @@ function planManagedRootMarkdown(
   const st = findSection(existing, markers);
   if (st.kind === "malformed") return { ...base, action: "CONFLICT", reason: `managed markers malformed: ${st.reason}` };
   if (st.kind === "present") {
-    if (st.section === section) return { ...base, action: "NO_CHANGE", reason: "managed section already matches" };
+    if (sameText(st.section, section)) return { ...base, action: "NO_CHANGE", reason: "managed section already matches" };
     return { ...base, action: "UPDATE", reason: "replace only the Poimen-managed section", desiredContent: replaceSection(existing, markers, section) };
   }
   if (/^@AGENTS\.md\s*$/m.test(existing)) {

@@ -3,6 +3,7 @@ import type { FrameworkContext, PlanEntry, TargetRepoContext } from "../types/in
 import type { NamespaceContext } from "../framework/namespace.js";
 import { renderTokens } from "../framework/paths.js";
 import { readTextIfExists } from "../utils/filesystem.js";
+import { sameText } from "../utils/eol.js";
 
 interface RetiredFile {
   path: string;
@@ -67,7 +68,7 @@ export function planRetiredWorkflowCleanup(
     const existing = readTextIfExists(path.join(target.root, relPath));
     if (existing === undefined) return [];
     const provenManaged = file.exactContent !== undefined
-      ? existing === file.exactContent
+      ? sameText(existing, file.exactContent)
       : existing.includes(file.managedMarker!);
     if (provenManaged) {
       return [{ path: relPath, owner: file.owner, action: "DELETE" as const, reason: file.path.includes("workspace-knowledge") ? "retire old Poimen-managed knowledge command materialization (D-087)" : "remove retired Poimen-managed init workflow materialization" }];

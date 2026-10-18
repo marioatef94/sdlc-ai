@@ -25,9 +25,24 @@ export interface PlanEntry {
   classification?: GeneratedClassification;
   /** Fresh render offered for explicit per-file resolution of a CONFLICT; never written implicitly. */
   proposedContent?: string;
+  /** Ledger baseline (pure render) recorded for this file when planning; the verified merge base. */
+  baselineSha256?: string;
+  /** How the content Poimen records for this file was produced (default: the pure render). */
+  provenance?: GeneratedProvenance;
+  /** Content to record as written when the file itself is not rewritten (human-adopted legacy file). */
+  recordedContent?: string;
+  /** Explicit human (or --strategy smart safe-group) decision applied to a generated-file conflict. */
+  upgradeDecision?: "generated" | "keep" | "merge" | "adopt";
 }
 
-export type GeneratedClassification = "generated-update" | "local-modification" | "unverified-provenance";
+export type GeneratedClassification =
+  | "generated-update"
+  | "local-customization"
+  | "local-modification"
+  | "unverified-provenance";
+
+/** render: pure Poimen render; merge: approved three-way merge; adopted: human-approved legacy content. */
+export type GeneratedProvenance = "render" | "merge" | "adopted";
 
 export interface Plan {
   entries: PlanEntry[];
