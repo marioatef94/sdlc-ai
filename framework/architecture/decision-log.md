@@ -3151,3 +3151,69 @@ truecolor and fallback tests. No enforcement or test success is claimed
 until evidence is available. Human review is final.
 
 **Public repository impact:** Terminal appearance and documentation only.
+
+## D-089 — Smart Merge for generated-file upgrades
+
+```yaml
+id: D-089
+category: materialization-upgrade
+type: behavioral
+status: accepted
+date: 2026-10-18
+implementation_status: proposed-in-pr
+```
+
+**Current state:** D-088 classified generated-file drift with a hash-only
+ledger and offered only whole-file decisions (`--resolve generated|keep`).
+Customizations could not receive Poimen updates without being overwritten or
+frozen, and a merged file could not be recorded without making the next
+upgrade overwrite it. Framework sources inherited CRLF from Windows checkouts,
+and an interrupted apply left no recovery record.
+
+**Decision:**
+- Ledger schema v2 separates `baseline_sha256` (pure render last delivered)
+  from `written_sha256`, with `provenance` render, merge, or adopted. v1 is
+  read and rewritten as v2.
+- Merge bases are verified by hash from a committed content-addressed store
+  (`.poimen/generated-baselines/`, written only for customized files) or git
+  history; they are never reconstructed or inferred.
+- Deterministic three-way merge: conservative line-level first, then key-level
+  Markdown frontmatter and YAML. TOML merges need individual approval because
+  the CLI cannot validate TOML.
+- Guardrail invariants keep Poimen-owned frontmatter (e.g.
+  `disable-model-invocation`), the generated marker, approval/guardrail
+  wording, and policy keys equal to the current render.
+- Only clean, verified, validated, invariant-respecting merges may be approved
+  as a group (interactive Smart Merge or `--strategy smart`). Overlaps, legacy
+  files without provenance, guardrail-affecting results, and future AI
+  proposals are individual decisions.
+- A customization with no new Poimen content is preserved without blocking.
+- Interactive menu: Smart Merge (recommended), Review Changes, Use Poimen
+  Version, Keep Local Version, Cancel. `--resolve` gains `merge`; existing
+  `generated` and `keep` are unchanged.
+- Before any rename, originals of every changed file are backed up and the
+  apply is journaled; an interrupted apply blocks until `--recover`.
+- Framework sources are normalized to LF when read (`.gitattributes` keeps
+  `framework/**` LF) and comparisons ignore line endings.
+- AI-assisted proposals are an interface for a later phase: export a bundle,
+  import a proposal only with unchanged inputs, passing checks, and individual
+  human approval. The CLI never starts an agent.
+
+**Migration and compatibility:** Workspaces with a D-088 ledger keep
+working; legacy workspaces without one get conservative, individually approved
+proposals. Older CLIs reject a v2 ledger as invalid and refuse to overwrite it.
+EOL-only differences are no longer drift.
+
+**Trade-offs:** Customized files add committed baseline blobs. Legacy files
+stay uncertain until each is decided once. Conservative overlap detection
+(touching regions) asks humans more often than a permissive merge would.
+
+**Affected sources:** generation ledger, merge engine and invariants, Smart
+Merge planner, upgrade journal, upgrade command and prompts, framework asset
+reading, materializer comparisons, ledger schema, merge policy, README,
+regression tests, and companion `poimen-docs`.
+
+**Validation and public impact:** `npm run test`, `npm run test:package`,
+targeted Smart Merge/journal regressions, docs tests, and CI where accessible.
+Public: new `--strategy`, `--recover`, `--resolve …=merge`, the interactive
+menu, ledger v2, and the baseline store. Human review remains final.
