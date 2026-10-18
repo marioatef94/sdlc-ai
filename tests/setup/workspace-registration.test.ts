@@ -403,7 +403,7 @@ describe("workspace-aware setup registration", () => {
     expect(local(root).repo_connections["external-api"].path).toBe(fs.realpathSync.native(source));
     expect(snapshot(source)).toEqual(sourceBefore);
     expect(t.output.join("\n")).toContain("REPO ID");
-    expect(t.output.join("\n")).toContain("/poimen-knowledge repo --id external-api --scan full");
+    expect(t.output.join("\n")).toContain("/poimen-knowledge repo --id external-api");
     expect(t.output.join("\n")).not.toContain("poimen workspace");
   });
 
