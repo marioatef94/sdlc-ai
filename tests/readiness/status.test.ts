@@ -92,8 +92,8 @@ describe("poimen status readiness", () => {
     const root = await configured("standalone", ["claude-code", "codex"]); const before = snapshot(root); const text = output(root);
     expect(text).toContain("Optional — not configured. Coding agents may use native model selection.");
     expect(text).toContain("Optional — none selected");
-    expect(text).toContain("/poimen-workspace-knowledge --here --scan full");
-    expect(text).toContain("$poimen-workspace-knowledge --here --scan full");
+    expect(text).toContain("/poimen-knowledge --here");
+    expect(text).toContain("$poimen-knowledge --here");
     expect(text).toContain("Run one Workspace Knowledge command, not all of them.");
     expect(snapshotsEqual(before, snapshot(root))).toBe(true);
   });
@@ -109,7 +109,7 @@ describe("poimen status readiness", () => {
     text = output(root);
     expect(text).toContain("api-service");
     expect(text).toContain("web-app");
-    expect(text).toContain("repo --id web-app --scan full");
+    expect(text).toContain("repo --id web-app");
     expect(text).not.toContain("repo --id <repo-id>");
   });
 
