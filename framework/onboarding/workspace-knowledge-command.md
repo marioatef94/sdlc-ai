@@ -15,17 +15,17 @@ workspace-knowledge route.
 ## Native forms
 
 ```text
-<native-workspace-knowledge> [repo --id <repo-id> | --here] --scan <mode> [mode options]
+<native-knowledge> [repo --id <repo-id> | --here] [--scan <mode>] [mode options]
 ```
 
 Modes are `full`, `business`, `technical`, `feature --feature <name>`, `changed
-[--base <ref>]`, and `paths --path <path>...`. There is no implicit scan default.
-Missing or invalid arguments show help and stop before analysis. Partial scans record
+[--base <ref>]`, and `paths --path <path>...`. When `--scan` is omitted, use `full` and display it as the effective scan mode before requesting analysis approval.
+Missing target, empty `--scan`, or invalid options show help and stop before analysis; a missing scan flag alone never blocks. Partial scans record
 precise bounded coverage and never mark the complete repo initialized.
 
 Adapters render their own syntax. Claude Code uses
-`/{{commands.skill_prefix}}-workspace-knowledge`; OpenAI Codex uses
-`${{commands.skill_prefix}}-workspace-knowledge`. Portable adapters use only invocation forms their
+`/{{commands.skill_prefix}}-knowledge`; OpenAI Codex uses
+`${{commands.skill_prefix}}-knowledge`. Portable adapters use only invocation forms their
 descriptors verify.
 
 ## Contract
