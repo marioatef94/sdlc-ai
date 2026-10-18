@@ -2,8 +2,10 @@
 
 The generated workspace-knowledge skill must:
 
-- Accept exactly one of `repo --id <registered-repo-id>` and `--here`, plus an explicit
-  `--scan full|business|technical|feature|changed|paths`.
+- Accept exactly one of `repo --id <registered-repo-id>` and `--here`, and optionally
+  `--scan full|business|technical|feature|changed|paths`. If `--scan` is absent,
+  default to `full` without blocking; a flag with no value is invalid. Explicit
+  values always override the default and the effective mode must be shown before approval.
 - Require `--feature` for feature scans, one or more `--path` values for paths scans, and
   a compatible knowledge baseline for changed scans.
 - Resolve the target binding and enabled current agent.
