@@ -53,7 +53,9 @@ describe("generated-file ledger", () => {
   it("records generated files on configuration and keeps repeated runs byte-idempotent", async () => {
     const root = await configured();
     const files = ledgerFiles(root);
-    expect(files[SKILL]?.sha256).toBe(contentHash(read(root, SKILL)));
+    expect(files[SKILL]?.baseline_sha256).toBe(contentHash(read(root, SKILL)));
+    expect(files[SKILL]?.written_sha256).toBe(contentHash(read(root, SKILL)));
+    expect(files[SKILL]?.provenance).toBe("render");
     expect(files[SKILL]?.renderer).toBe("claude-code/workflow-rendering");
     const before = snapshot(root);
     const dry = await upgrade(root, { dryRun: true });
@@ -76,7 +78,7 @@ describe("same-version upgrade classification", () => {
     const current = read(root, SKILL);
     const older = olderRender(current);
     write(root, SKILL, older);
-    setLedger(root, files => { files[SKILL]!.sha256 = contentHash(older); });
+    setLedger(root, files => { files[SKILL]!.baseline_sha256 = contentHash(older); files[SKILL]!.written_sha256 = contentHash(older); });
     const before = snapshot(root);
     const dry = await upgrade(root, { dryRun: true });
     expect(dry.status).toBe(0);
@@ -84,21 +86,22 @@ describe("same-version upgrade classification", () => {
     expect(snapshotsEqual(before, snapshot(root))).toBe(true);
     expect((await upgrade(root, { yes: true })).status).toBe(0);
     expect(read(root, SKILL)).toBe(current);
-    expect(ledgerFiles(root)[SKILL]?.sha256).toBe(contentHash(current));
+    expect(ledgerFiles(root)[SKILL]?.baseline_sha256).toBe(contentHash(current));
     const again = snapshot(root);
     expect((await upgrade(root, { yes: true })).out).toContain("up to date");
     expect(snapshotsEqual(again, snapshot(root))).toBe(true);
   });
 
-  it("blocks a locally modified generated file and leaves every byte unchanged", async () => {
+  it("retains a local customization without blocking when Poimen has no new content (D-089)", async () => {
     const root = await configured();
     write(root, SKILL, read(root, SKILL) + "\nMy team's extra rule.\n");
     const before = snapshot(root);
+    const dry = await upgrade(root, { dryRun: true });
+    expect(dry.status).toBe(0);
+    expect(dry.out).toContain(`KEEP ${SKILL} — local customization retained`);
     const result = await upgrade(root, { yes: true });
-    expect(result.status).toBe(1);
-    expect(result.err).toContain(`CONFLICT ${SKILL} [claude-code] (local modification)`);
-    expect(result.err).toContain("-2 line(s)");
-    expect(result.err).toContain("--resolve <path>=generated");
+    expect(result.status).toBe(0);
+    expect(result.out).toContain("up to date");
     expect(snapshotsEqual(before, snapshot(root))).toBe(true);
   });
 
@@ -163,8 +166,9 @@ describe("explicit per-file conflict resolution", () => {
     expect(read(root, SKILL)).toBe(current);
     const backups = path.join(root, ".poimen-local", "upgrade-backups");
     const [stamp] = fs.readdirSync(backups);
-    expect(fs.readFileSync(path.join(backups, stamp!, SKILL), "utf8")).toBe(older);
-    expect(ledgerFiles(root)[SKILL]?.sha256).toBe(contentHash(current));
+    expect(fs.readFileSync(path.join(backups, stamp!, "files", SKILL), "utf8")).toBe(older);
+    expect(JSON.parse(fs.readFileSync(path.join(backups, stamp!, "journal.json"), "utf8")).status).toBe("complete");
+    expect(ledgerFiles(root)[SKILL]?.baseline_sha256).toBe(contentHash(current));
     expect((await upgrade(root, { yes: true })).out).toContain("up to date");
   });
 
