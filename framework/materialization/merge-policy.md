@@ -112,8 +112,38 @@ Poimen and the user want with different values is a **conflict**.
 | `.gitignore` | Managed section with `#` markers containing the `.poimen-local/` ignore. If the user already ignores `.poimen-local/` outside the section, report it and add nothing redundant. |
 | User-owned content generally | Untouched, unmoved, unreformatted. Poimen edits nothing it does not own. |
 | Existing Poimen-managed content (matches expected) | Left byte-identical (idempotency). |
-| Drifted managed content (human edited inside a Poimen-owned section/key) | Report drift with a diff; propose the reconciled content; apply only on human approval. Never silently overwrite the human edit, never silently keep it as Poimen truth. |
+| Drifted managed content (human edited inside a Poimen-owned section/key, or a wholly generated file without ledger proof — see below) | Report drift with a diff; propose the reconciled content; apply only on human approval. Never silently overwrite the human edit, never silently keep it as Poimen truth. |
 | Conflicting content (user and Poimen claims collide) | `report-conflict`: stop that file, show both sides, require explicit human resolution. |
+
+## Generated-file ledger and upgrade classification
+
+Wholly generated files (native skills, workers, rendered policy/config/command
+files) are tracked in the committed generated-file ledger
+`.poimen/generated-files.yaml`: for each file, its owner, renderer, source
+contract, the line-ending-normalized sha256 of what Poimen last wrote, and the
+CLI version that wrote it. The ledger is provenance, not configuration; it is
+rewritten only when a recorded hash changes, so reruns are byte-idempotent.
+
+A matching CLI version is never treated as proof that generated files are
+identical: every run compares content. Each existing generated file that
+differs from the fresh render is classified:
+
+| Classification | Evidence | Behavior |
+|---|---|---|
+| known generated change | file hash equals the ledger record | `replace-managed-content`: previewed `UPDATE` to the current render |
+| local modification | ledger record exists, file hash differs | `report-conflict` with a diff; explicit per-file resolution |
+| unverified provenance | no ledger record (or invalid ledger) | `report-conflict` with a diff; never assumed to be Poimen output |
+
+Explicit per-file resolution (`poimen upgrade --workspace <path> --resolve
+<file>=generated|keep`): `generated` replaces the file with the current render
+after staging a verbatim backup under `.poimen-local/upgrade-backups/` in the
+same atomic apply; `keep` leaves the file unchanged for that run only and keeps
+its previous ledger record, so it is reported again on the next upgrade.
+Neither applies to non-generated blockers (malformed markers, invalid
+JSON/YAML), which require manual repair. Dry-run writes nothing, including the
+ledger and backups. No migration history is inferred: a workspace created
+before the ledger existed records only files that already match the current
+render, and its drifted files stay `unverified provenance` until resolved.
 
 ## Adapter removal (disable an agent)
 

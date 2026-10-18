@@ -19,7 +19,15 @@ export interface PlanEntry {
   reason: string;
   /** Full desired file content for CREATE/UPDATE; undefined otherwise. */
   desiredContent?: string;
+  /** Wholly generated file tracked in the generated-file ledger. */
+  generated?: { renderer: string; sourceContract: string; renderedSha256: string };
+  /** Why a wholly generated file is updated or conflicted. */
+  classification?: GeneratedClassification;
+  /** Fresh render offered for explicit per-file resolution of a CONFLICT; never written implicitly. */
+  proposedContent?: string;
 }
+
+export type GeneratedClassification = "generated-update" | "local-modification" | "unverified-provenance";
 
 export interface Plan {
   entries: PlanEntry[];

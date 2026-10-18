@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://poimen.dev/schemas/generated-files.schema.json",
+  "title": "Poimen generated-file ledger",
+  "description": "Committed record of the line-ending-normalized sha256 of what Poimen last wrote to each wholly generated file. Upgrade provenance only; it never proves a file without an entry is Poimen output.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "files"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "files": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["owner", "renderer", "source_contract", "sha256", "cli_version"],
+        "properties": {
+          "owner": { "type": "string", "minLength": 1 },
+          "renderer": { "type": "string", "minLength": 1 },
+          "source_contract": { "type": "string", "minLength": 1 },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "cli_version": { "type": "string" }
+        }
+      }
+    }
+  }
+}
