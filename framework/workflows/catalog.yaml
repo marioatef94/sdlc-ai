@@ -32,9 +32,9 @@ workflows:
   workspace-knowledge:
     kind: adoption
     contract: .poimen/workflows/workspace-knowledge.md
-    neutral_command: "<native-workspace-knowledge> --here"
-    claude_invocation: "/{{commands.skill_prefix}}-workspace-knowledge"
-    codex_invocation: "${{commands.skill_prefix}}-workspace-knowledge"
+    neutral_command: "<native-knowledge> --here"
+    claude_invocation: "/{{commands.skill_prefix}}-knowledge"
+    codex_invocation: "${{commands.skill_prefix}}-knowledge"
 
   knowledge-approve:
     kind: adoption

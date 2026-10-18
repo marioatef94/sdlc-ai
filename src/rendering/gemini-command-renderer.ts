@@ -13,6 +13,7 @@ export function renderGeminiCommand(ctx: FrameworkContext, ns: NamespaceContext,
   const description = `${ns.displayName} ${workflowId}: ${firstSentence(getSection(contract, "Purpose"))}`;
   const prompt = [
     `Run the ${ns.displayName} ${workflowId} workflow only because the human invoked /${commandName}.`,
+    ...(workflowId === "workspace-knowledge" ? ["The scan mode defaults to full when --scan is omitted. A missing target, invalid --scan value, or missing required mode option still blocks before analysis. Show the effective full scope for human approval."] : []),
     ...(workflowId === "requirements" ? ["Accept --phase full (default) or --phase custom with either --mode manual or --mode auto. Custom selection is interactive and must be confirmed before task creation."] : []),
     ...(workflowId === "workspace-knowledge" || workflowId === "knowledge-approve" || workflowId === "refresh-knowledge" || catalogEntry.kind === "delivery" || catalogEntry.kind === "outcome" || catalogEntry.kind === "maintenance" || catalogEntry.kind === "utility" || catalogEntry.kind === "router" ? [
       "Treat {{args}} as the human-supplied arguments. If they are missing or invalid, show the skill usage and stop before analysis.",

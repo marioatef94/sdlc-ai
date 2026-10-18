@@ -77,7 +77,7 @@ Project maintenance (human-invoked framework upkeep):
 | Neutral operation | Claude | OpenAI Codex | Gemini CLI | Antigravity CLI | GitHub Copilot |
 |---|---|---|---|---|---|
 | `poimen config` | `/{{commands.skill_prefix}}-config` | `${{commands.skill_prefix}}-config` | `/{{commands.skill_prefix}}-config` | shared skill guidance | shared skill guidance |
-| Workspace Knowledge | `/{{commands.skill_prefix}}-workspace-knowledge` | `${{commands.skill_prefix}}-workspace-knowledge` | `/{{commands.skill_prefix}}-workspace-knowledge` | shared skill guidance | shared skill guidance |
+| Workspace Knowledge | `/{{commands.skill_prefix}}-knowledge` | `${{commands.skill_prefix}}-knowledge` | `/{{commands.skill_prefix}}-knowledge` | shared skill guidance | shared skill guidance |
 | `poimen skill add` | `poimen skill add` (CLI, no native launcher) | `poimen skill add` (CLI, no native launcher) | `poimen skill add` (CLI, no native launcher) | `poimen skill add` (CLI, no native launcher) | `poimen skill add` (CLI, no native launcher) |
 | `poimen add-guardrail` | `/{{commands.skill_prefix}}-add-guardrail` | `${{commands.skill_prefix}}-add-guardrail` | `/{{commands.skill_prefix}}-add-guardrail` | shared skill guidance | shared skill guidance |
 | `poimen requirements` | `/{{commands.skill_prefix}}-requirements` | `${{commands.skill_prefix}}-requirements` | `/{{commands.skill_prefix}}-requirements` | shared skill guidance | shared skill guidance |
@@ -157,8 +157,8 @@ Runtime validation is recorded per adopting repo/machine
 - **Initialization session:** a stable persisted record of an initial or refresh onboarding
   attempt, including source snapshot, scan controls, handoff, approvals, and results.
 - **Scan scope / scan depth:** independent controls for subject breadth and inspection
-  detail during Workspace Knowledge (`<native-workspace-knowledge> --scan full|business|technical|feature|changed|paths`).
-  `--scan full` means Workspace Knowledge analyzes the complete allowed repository scope; it is not a
+  detail during Workspace Knowledge (`<native-knowledge> [--scan full|business|technical|feature|changed|paths]`).
+  The scan defaults to `full` when omitted. `--scan full` means Workspace Knowledge analyzes the complete allowed repository scope; it is not a
   context strategy, and a repository initialized with any scan scope may later use
   either context strategy.
 - **Knowledge ID:** stable identity independent of a knowledge item's current file path.

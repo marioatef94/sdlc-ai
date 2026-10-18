@@ -55,8 +55,8 @@ export function renderPortableSkill(ctx: FrameworkContext, ns: NamespaceContext,
         ]
       : workflowId === "workspace-knowledge"
         ? [
-            `Codex: $${skillName} [repo --id <repo-id> | --here] --scan <mode> [mode options]`,
-            `Slash-command agents: /${skillName} [repo --id <repo-id> | --here] --scan <mode> [mode options]`,
+            `Codex: $${skillName} [repo --id <repo-id> | --here] [--scan <mode>] [mode options]`,
+            `Slash-command agents: /${skillName} [repo --id <repo-id> | --here] [--scan <mode>] [mode options]`,
           ]
         : [`Codex: $${skillName}`, `Slash-command agents: /${skillName}`];
 

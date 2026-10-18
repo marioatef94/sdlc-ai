@@ -231,7 +231,7 @@ generated_files:
     verification:
       - 'frontmatter: disable-model-invocation: true'
       - semantics match the neutral workflow contract
-  - path: .claude/skills/{{commands.skill_prefix}}-workspace-knowledge/SKILL.md
+  - path: .claude/skills/{{commands.skill_prefix}}-knowledge/SKILL.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/workflow-rendering.md
     source_contract: .poimen/workflows/workspace-knowledge.md

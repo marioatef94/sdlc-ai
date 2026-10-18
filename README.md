@@ -139,8 +139,8 @@ Choose one enabled coding agent and run the single Workspace Knowledge command s
 status. Do not run Workspace Knowledge once per agent.
 
 ```text
-Claude Code or Gemini CLI:  /poimen-workspace-knowledge --here --scan full
-OpenAI Codex:                $poimen-workspace-knowledge --here --scan full
+Claude Code or Gemini CLI:  /poimen-knowledge --here
+OpenAI Codex:                $poimen-knowledge --here
 ```
 
 For a workspace repository, status substitutes the registered repository ID. Workspace Knowledge asks
@@ -222,7 +222,7 @@ poimen upgrade --workspace /path/to/project
 poimen upgrade --root /path/to/projects --all
 ```
 
-The command reuses Poimen's managed-file reconciliation and post-write validation, preserves knowledge and task history, and blocks conflicts, removals, unrecognized versions, and migrations across major/minor release families. `--yes` requires an explicit `--workspace` or `--all`. Discovery is bounded and **does not scan the full computer**; use `--root` for other project folders. Upgrade does not install a new npm package, verify the latest published release, or claim versions are deprecated without a published support policy. Cross-release migrations, complete backward compatibility, and automated rollback across multiple workspaces remain future work; each workspace is processed independently.
+The command reuses Poimen's managed-file reconciliation and post-write validation, preserves knowledge and task history, and blocks conflicts, unapproved or unproven removals, unrecognized versions, and migrations across major/minor release families. `--yes` requires an explicit `--workspace` or `--all`. Discovery is bounded and **does not scan the full computer**; use `--root` for other project folders. Upgrade does not install a new npm package, verify the latest published release, or claim versions are deprecated without a published support policy. Cross-release migrations, complete backward compatibility, and automated rollback across multiple workspaces remain future work; each workspace is processed independently.
 
 ## CLI presentation and integration readiness
 

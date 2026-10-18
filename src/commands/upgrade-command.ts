@@ -149,14 +149,20 @@ function previewUpgrade(candidate: WorkspaceCandidate, deps: Deps): PreparedUpgr
   if (!configuration) return undefined;
   const conflicts = configuration.plan.entries.filter(e => e.action === "CONFLICT");
   const removals = planDeletes(configuration.plan);
-  if (planHasConflicts(configuration.plan) || removals.length) {
-    deps.err(`  BLOCKED: ${conflicts.length} conflicts and ${removals.length} removal(s). Upgrade never deletes files automatically.`);
+  // Exact-match retired workflow cleanup already checked file ownership.
+  // Never extend this exception to arbitrary DELETE entries or user files.
+  const safeRetiredKnowledge = (entry: (typeof removals)[number]): boolean =>
+    entry.reason === "retire old Poimen-managed knowledge command materialization (D-087)" &&
+    /-workspace-knowledge(?:\/|\.toml$)/.test(entry.path);
+  const unsupportedRemovals = removals.filter(entry => !safeRetiredKnowledge(entry));
+  if (planHasConflicts(configuration.plan) || unsupportedRemovals.length) {
+    deps.err(`  BLOCKED: ${conflicts.length} conflicts and ${unsupportedRemovals.length} unsupported removal(s). No changes applied.`);
     return undefined;
   }
   const writes = planWrites(configuration.plan);
-  deps.out(`  Preview: ${writes.length} managed file(s) to create/update; no deletions.`);
-  for (const entry of writes) deps.out(`    ${entry.action} ${entry.path}`);
-  return { candidate, configuration, changeCount: writes.length };
+  deps.out(`  Preview: ${writes.length} managed file(s) to create/update; ${removals.length} proven retired command file(s) to remove.`);
+  for (const entry of [...writes, ...removals]) deps.out(`    ${entry.action} ${entry.path}`);
+  return { candidate, configuration, changeCount: writes.length + removals.length };
 }
 
 export async function runUpgradeCommand(cwd: string, opts: UpgradeOptions, deps: Deps): Promise<number> {

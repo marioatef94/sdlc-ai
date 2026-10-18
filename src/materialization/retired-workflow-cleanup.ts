@@ -39,6 +39,27 @@ export function planRetiredWorkflowCleanup(
       owner: "gemini-cli",
       managedMarker: "poimen:generated source=.poimen/workflows/init.md",
     },
+    // D-087: previous public knowledge command name; keep canonical workflow ID stable.
+    {
+      path: `.claude/skills/${ns.skillPrefix}-workspace-knowledge/SKILL.md`,
+      owner: "claude-code",
+      managedMarker: "poimen:generated source=.poimen/workflows/workspace-knowledge.md",
+    },
+    {
+      path: `.agents/skills/${ns.skillPrefix}-workspace-knowledge/SKILL.md`,
+      owner: "core",
+      managedMarker: "poimen:generated source=.poimen/workflows/workspace-knowledge.md",
+    },
+    {
+      path: `.agents/skills/${ns.skillPrefix}-workspace-knowledge/agents/openai.yaml`,
+      owner: "codex",
+      exactContent: policy,
+    },
+    {
+      path: `.gemini/commands/${ns.skillPrefix}-workspace-knowledge.toml`,
+      owner: "gemini-cli",
+      managedMarker: "poimen:generated source=.poimen/workflows/workspace-knowledge.md",
+    },
   ];
 
   return files.flatMap<PlanEntry>((file) => {
@@ -49,8 +70,8 @@ export function planRetiredWorkflowCleanup(
       ? existing === file.exactContent
       : existing.includes(file.managedMarker!);
     if (provenManaged) {
-      return [{ path: relPath, owner: file.owner, action: "DELETE" as const, reason: "remove retired Poimen-managed init workflow materialization" }];
+      return [{ path: relPath, owner: file.owner, action: "DELETE" as const, reason: file.path.includes("workspace-knowledge") ? "retire old Poimen-managed knowledge command materialization (D-087)" : "remove retired Poimen-managed init workflow materialization" }];
     }
-    return [{ path: relPath, owner: file.owner, action: "CONFLICT" as const, reason: "retired init path exists without its exact Poimen-managed ownership contract; refusing to delete" }];
+    return [{ path: relPath, owner: file.owner, action: "CONFLICT" as const, reason: "retired workflow path exists without exact Poimen-managed ownership evidence; refusing to delete" }];
   });
 }

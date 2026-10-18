@@ -20,7 +20,7 @@ export function nativeWorkspaceKnowledgeCommand(
     ? adapter.workspace_knowledge_handoff_template
     : undefined;
   if (!template) return undefined;
-  const skillName = `${ns.skillPrefix}-workspace-knowledge`;
+  const skillName = `${ns.skillPrefix}-knowledge`;
   const targetArgs = target === "registered" ? "repo --id <repo-id>" : "--here";
   return renderTokens(template, ns, `adapter ${agentId} native workspace-knowledge handoff`)
     .replace("<skill-name>", skillName)
@@ -45,7 +45,7 @@ export function renderNativeHandoff(
 ): void {
   const rows: NativeHandoff[] = agentIds.map((id) => {
     const baseCommand = nativeWorkspaceKnowledgeCommand(ctx, ns, id);
-    const command = baseCommand ? `${baseCommand} --scan full` : undefined;
+    const command = baseCommand ?? undefined;
     return {
       agent: String(ctx.adapterCatalog[id]?.product ?? id),
       command: command ?? "—",

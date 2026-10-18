@@ -218,7 +218,7 @@ describe("workspace-aware setup registration", () => {
 
     expect(await runSetupCommand(root, { dryRun: false }, t.deps, setupPrompts("standalone"), undefined, setupServices(), repoPrompts)).toBe(0);
 
-    expect(t.output.join("\n")).toContain("/poimen-workspace-knowledge --here");
+    expect(t.output.join("\n")).toContain("/poimen-knowledge --here");
     expect(t.output.join("\n")).not.toContain("poimen workspace");
   });
 
@@ -403,7 +403,7 @@ describe("workspace-aware setup registration", () => {
     expect(local(root).repo_connections["external-api"].path).toBe(fs.realpathSync.native(source));
     expect(snapshot(source)).toEqual(sourceBefore);
     expect(t.output.join("\n")).toContain("REPO ID");
-    expect(t.output.join("\n")).toContain("/poimen-workspace-knowledge repo --id external-api --scan full");
+    expect(t.output.join("\n")).toContain("/poimen-knowledge repo --id external-api");
     expect(t.output.join("\n")).not.toContain("poimen workspace");
   });
 

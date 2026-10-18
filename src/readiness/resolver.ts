@@ -242,7 +242,7 @@ function resolveNext(ctx: FrameworkContext, ns: NamespaceContext, project: any, 
   const target = readyRepos.find((repo) => repo.knowledge === "absent") ?? readyRepos.find((repo) => ["invalid", "conflicted"].includes(repo.knowledge)) ?? readyRepos.find((repo) => ["draft", "partial"].includes(repo.knowledge)) ?? readyRepos.find((repo) => repo.knowledge === "stale") ?? readyRepos[0]!;
   const registered = identity?.mode === "workspace" && identity.workspaceRole === "root";
   if (target.knowledge === "absent") {
-    return { kind: "workspace-knowledge", title: "Establish repository knowledge", detail: `Choose ONE enabled coding agent for ${target.id}. Run one Workspace Knowledge command, not all of them.`, surface: "AI CODING AGENT", commands: agents.map((agent) => ({ agentId: agent.id, agent: agent.product, command: `${nativeWorkspaceKnowledgeCommand(ctx, ns, agent.id, registered ? "registered" : "here")!.replace("<repo-id>", target.id)} --scan full` })) };
+    return { kind: "workspace-knowledge", title: "Establish repository knowledge", detail: `Choose ONE enabled coding agent for ${target.id}. Run one Workspace Knowledge command, not all of them.`, surface: "AI CODING AGENT", commands: agents.map((agent) => ({ agentId: agent.id, agent: agent.product, command: nativeWorkspaceKnowledgeCommand(ctx, ns, agent.id, registered ? "registered" : "here")!.replace("<repo-id>", target.id) })) };
   }
   if (["invalid", "conflicted"].includes(target.knowledge)) return terminalNext("review-knowledge", "Repair repository knowledge", `${target.id} knowledge is ${target.knowledge}; validate and revise it before approval.`, `poimen knowledge validate${registered ? ` --repository-id ${target.id}` : ""}`);
   if (["draft", "partial"].includes(target.knowledge)) return { kind: "review-knowledge", title: "Review draft repository knowledge", detail: `${target.id} knowledge is ${target.knowledgeLabel}${target.coverage ? `; coverage: ${target.coverage}` : ""}. Approve it, or start Requirements with an explicit draft-knowledge warning.`, warning: "Draft or partial knowledge is not human-approved; Requirements may continue but must preserve that warning.", surface: "AI CODING AGENT", commands: agents.flatMap((agent) => [nativeAction(ctx, ns, agent, "knowledge-approve", registered ? ` repo --id ${target.id}` : " --here"), nativeAction(ctx, ns, agent, "requirements", registered ? ` "<request>" --repo ${target.id}` : ' "<request>"')]) };
@@ -270,7 +270,11 @@ function nativeAction(ctx: FrameworkContext, ns: NamespaceContext, agent: { id: 
 function workspaceKnowledgeMaterialized(root: string, ctx: FrameworkContext, ns: NamespaceContext, agentId: string): boolean {
   try {
     const descriptor = loadAdapterDescriptor(ctx, agentId) as any;
-    const workflowFile = (descriptor.generated_files ?? []).find((entry: any) => typeof entry.path === "string" && entry.path.includes("workspace-knowledge"));
+    const workflowFile = (descriptor.generated_files ?? []).find((entry: any) => {
+      if (typeof entry.path !== "string") return false;
+      const rel = renderTokens(entry.path, ns, `${agentId} generated path`);
+      return rel.includes(`${ns.skillPrefix}-knowledge/`) || rel.endsWith(`${ns.skillPrefix}-knowledge.toml`);
+    });
     return Boolean(workflowFile && fs.existsSync(path.join(root, renderTokens(workflowFile.path, ns, `${agentId} workspace-knowledge materialization`))));
   } catch { return false; }
 }

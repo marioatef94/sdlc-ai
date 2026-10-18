@@ -93,7 +93,7 @@ generated_files:
     conflict_strategy: report-conflict
     removal_strategy: remove-owned-file
     verification: [explicit command]
-  - path: .gemini/commands/{{commands.skill_prefix}}-workspace-knowledge.toml
+  - path: .gemini/commands/{{commands.skill_prefix}}-knowledge.toml
     owner: adapter
     renderer: .poimen/adapters/gemini-cli/rendering/command-rendering.md
     source_contract: .poimen/workflows/workspace-knowledge.md
