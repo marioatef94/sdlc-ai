@@ -101,8 +101,8 @@ describe("approved product-contract enhancements", () => {
     expect(options).toHaveLength(2);
     expect(options.map((option) => option.resolvedModel)).toEqual(["verified-local-model", "Unavailable"]);
     expect(options.map((option) => option.command)).toEqual([
-      "/poimen-workspace-knowledge repo --id incrowd-api --scan full",
-      "$poimen-workspace-knowledge repo --id incrowd-api --scan full",
+      "/poimen-knowledge repo --id incrowd-api --scan full",
+      "$poimen-knowledge repo --id incrowd-api --scan full",
     ]);
   });
 
