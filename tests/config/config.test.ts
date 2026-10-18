@@ -147,7 +147,7 @@ describe("poimen config", () => {
     expect(skill).not.toContain("## Prohibited actions");
     expect(skill).not.toContain("phase_result");
     const workspaceKnowledgeSkill = fs.readFileSync(path.join(r, ".claude/skills/poimen-knowledge/SKILL.md"), "utf8");
-    expect(workspaceKnowledgeSkill).toContain('argument-hint: "[repo --id <repo-id> | --here] --scan <mode> [mode options]"');
+    expect(workspaceKnowledgeSkill).toContain('argument-hint: "[repo --id <repo-id> | --here] [--scan <mode>] [mode options]"');
     expect(workspaceKnowledgeSkill).toContain("begin requirements");
     expect(workspaceKnowledgeSkill).not.toContain("## MCP readiness");
     const requirementsSkill = fs.readFileSync(path.join(r, ".claude/skills/poimen-requirements/SKILL.md"), "utf8");
