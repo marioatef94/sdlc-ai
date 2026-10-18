@@ -171,4 +171,35 @@ describe("workspace upgrade safety", () => {
     expect(statusText).toContain("poimen integration status");
   });
 
+  it("retires the old generated knowledge command during a reviewed workspace upgrade", async () => {
+    const root = makeRepo(); dirs.push(root);
+    await configured(root);
+    setOldVersion(root);
+    const legacy = path.join(root, ".claude", "skills", "poimen-workspace-knowledge", "SKILL.md");
+    fs.mkdirSync(path.dirname(legacy), { recursive: true });
+    fs.writeFileSync(legacy, "<!-- poimen:generated source=.poimen/workflows/workspace-knowledge.md renderer=claude-code/workflow-rendering -->\n");
+    const current = path.join(root, ".claude", "skills", "poimen-knowledge", "SKILL.md");
+    expect(fs.existsSync(current)).toBe(true);
+    const { deps, output } = makeDeps({ isInteractive: () => false });
+    expect(await runUpgradeCommand(root, { workspace: root, dryRun: true }, deps)).toBe(0);
+    expect(fs.existsSync(legacy)).toBe(true);
+    expect(output.join("\n")).toContain("DELETE .claude/skills/poimen-workspace-knowledge/SKILL.md");
+    expect(await runUpgradeCommand(root, { workspace: root, yes: true }, deps)).toBe(0);
+    expect(fs.existsSync(legacy)).toBe(false);
+    expect(fs.existsSync(current)).toBe(true);
+  });
+
+  it("blocks a legacy knowledge command changed by the user without deleting anything", async () => {
+    const root = makeRepo(); dirs.push(root);
+    await configured(root);
+    const legacy = path.join(root, ".claude", "skills", "poimen-workspace-knowledge", "SKILL.md");
+    fs.mkdirSync(path.dirname(legacy), { recursive: true });
+    fs.writeFileSync(legacy, "# My custom skill, not Poimen generated\n");
+    const before = snapshot(root);
+    const { deps, errors } = makeDeps({ isInteractive: () => false });
+    expect(await runUpgradeCommand(root, { workspace: root, yes: true }, deps)).toBe(1);
+    expect(errors.join("\n")).toContain("BLOCKED");
+    expect(snapshotsEqual(before, snapshot(root))).toBe(true);
+  });
+
 });
