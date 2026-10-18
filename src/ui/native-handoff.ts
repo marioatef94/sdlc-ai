@@ -45,7 +45,7 @@ export function renderNativeHandoff(
 ): void {
   const rows: NativeHandoff[] = agentIds.map((id) => {
     const baseCommand = nativeWorkspaceKnowledgeCommand(ctx, ns, id);
-    const command = baseCommand ? `${baseCommand} --scan full` : undefined;
+    const command = baseCommand ?? undefined;
     return {
       agent: String(ctx.adapterCatalog[id]?.product ?? id),
       command: command ?? "—",
