@@ -151,7 +151,7 @@ describe("workspace upgrade safety", () => {
     const localBefore = fs.readFileSync(localFile, "utf8");
     const { deps, output } = makeDeps({ isInteractive: () => false });
     expect(await runUpgradeCommand(repo, { workspace: repo, dryRun: true }, deps)).toBe(0);
-    expect(output.join("\\n")).toContain("Preview:");
+    expect(output.join("\n")).toContain("Preview:");
     expect(fs.readFileSync(localFile, "utf8")).toBe(localBefore);
     expect(await runUpgradeCommand(repo, { workspace: repo, yes: true }, deps)).toBe(0);
     const report = resolvePoimenReadiness(repo);
@@ -163,10 +163,10 @@ describe("workspace upgrade safety", () => {
     ];
     const statusLines: string[] = [];
     renderPoimenStatus(report, line => statusLines.push(line));
-    const statusText = statusLines.join("\\n");
+    const statusText = statusLines.join("\n");
     expect(statusText).toContain("NATIVE INTEGRATIONS");
-    expect(statusLines.filter(line => /^atlassian\\s/.test(line))).toHaveLength(1);
-    expect(statusLines.filter(line => /^github\\s/.test(line))).toHaveLength(1);
+    expect(statusLines.filter(line => /^atlassian\s/.test(line))).toHaveLength(1);
+    expect(statusLines.filter(line => /^github\s/.test(line))).toHaveLength(1);
     expect(statusText).toContain("1/2");
     expect(statusText).toContain("poimen integration status");
   });
