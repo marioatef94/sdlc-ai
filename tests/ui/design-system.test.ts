@@ -92,9 +92,9 @@ describe("CLI design system", () => {
   it("renders adapter-declared native workspace-knowledge forms", () => {
     const ctx = loadFramework();
     const ns = buildNamespaceContext("poimen");
-    expect(nativeWorkspaceKnowledgeCommand(ctx, ns, "claude-code")).toBe("/poimen-workspace-knowledge repo --id <repo-id>");
-    expect(nativeWorkspaceKnowledgeCommand(ctx, ns, "codex")).toBe("$poimen-workspace-knowledge repo --id <repo-id>");
-    expect(nativeWorkspaceKnowledgeCommand(ctx, ns, "codex", "here")).toBe("$poimen-workspace-knowledge --here");
+    expect(nativeWorkspaceKnowledgeCommand(ctx, ns, "claude-code")).toBe("/poimen-knowledge repo --id <repo-id>");
+    expect(nativeWorkspaceKnowledgeCommand(ctx, ns, "codex")).toBe("$poimen-knowledge repo --id <repo-id>");
+    expect(nativeWorkspaceKnowledgeCommand(ctx, ns, "codex", "here")).toBe("$poimen-knowledge --here");
   });
 
   it("shows configuration as canonical tables without editing", async () => {
