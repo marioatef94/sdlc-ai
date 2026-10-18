@@ -4,7 +4,7 @@ import { CliError } from "../types/index.js";
 export type ScanMode = "full" | "business" | "technical" | "feature" | "changed" | "paths";
 
 export interface ScanRequest {
-  mode: ScanMode;
+  mode?: ScanMode;
   feature?: string;
   base?: string;
   paths?: string[];
@@ -22,6 +22,7 @@ export const WORKSPACE_KNOWLEDGE_USAGE =
   "<native-knowledge> [repo --id <repo-id> | --here] [--scan <full|business|technical|feature|changed|paths>] [mode options]";
 
 export function validateScanRequest(repoRoot: string, request: ScanRequest): ValidatedScan {
+  const mode: ScanMode = request.mode === undefined ? "full" : request.mode;
   if (!["full", "business", "technical", "feature", "changed", "paths"].includes(mode)) {
     throw usageError(`Unknown scan mode "${mode}".`);
   }
