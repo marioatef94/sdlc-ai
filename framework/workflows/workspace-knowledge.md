@@ -24,7 +24,7 @@ and stop.
 Human-invoked only, using one adapter-native form:
 
 ```text
-<native-workspace-knowledge> [repo --id <repo-id> | --here] --scan <mode> [mode options]
+<native-knowledge> [repo --id <repo-id> | --here] [--scan <mode>] [mode options]
 ```
 
 The active agent is the session in which the human invokes this skill. No selection
@@ -33,7 +33,7 @@ precedence is stored or inferred.
 ## Inputs
 
 Exactly one target form is required: `repo --id <registered-repo-id>` or `--here`.
-The scan mode is required; there is no implicit default:
+The scan mode is optional. When `--scan` is absent, normalize the effective mode to `full` before presenting the pre-analysis confirmation. An explicit `--scan` value always takes precedence:
 
 | Mode | Scope | Required options |
 |---|---|---|
@@ -46,7 +46,7 @@ The scan mode is required; there is no implicit default:
 
 Do not infer a feature from a directory name. Validate every path and enforce the resolved
 repo boundary. If `changed` has no compatible baseline, stop and recommend `full`,
-`business`, or `technical`. Missing/invalid arguments show concise usage, examples, modes,
+`business`, or `technical`. Missing target, malformed `--scan`, or invalid arguments show concise usage, examples, modes,
 and required options, then stop before analysis.
 `repo --id` resolves a control-workspace registration and its machine-local binding.
 `--here` resolves the current configured repo. Refresh is inferred from existing knowledge
@@ -334,11 +334,11 @@ Coverage: Feature — authentication
 ## Usage
 
 ```text
-<workspace-knowledge> repo --id <repo-id> --scan full
-<workspace-knowledge> repo --id <repo-id> --scan feature --feature authentication
-<workspace-knowledge> --here --scan technical
-<workspace-knowledge> --here --scan paths --path src/auth --path src/users
-<workspace-knowledge> --help
+<native-knowledge> repo --id <repo-id>
+<native-knowledge> repo --id <repo-id> --scan feature --feature authentication
+<native-knowledge> --here --scan technical
+<native-knowledge> --here --scan paths --path src/auth --path src/users
+<native-knowledge> --help
 ```
 
 ## Stop condition
