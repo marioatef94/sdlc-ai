@@ -34,7 +34,14 @@ category_coverage:
 
 # Repo knowledge index: <project-name>
 
-<!-- Canonical generated root index. The configured repository is already the
+<!-- Destination: <resolved-knowledge-root>/index.md.
+     Resolve the root using workflows/workspace-knowledge.md before confirmation:
+     standalone/control: <target-repo>/{{paths.project}}/knowledge;
+     registered target-repo member: <bound-member>/knowledge;
+     reference-only member: no permanent knowledge writes.
+     <resolved-knowledge-root> is descriptive, not a namespace token or literal folder.
+
+     Canonical generated root index. The configured repository is already the
      service/project knowledge boundary, so new initialization does not add a
      services/<service-id> tier.
 

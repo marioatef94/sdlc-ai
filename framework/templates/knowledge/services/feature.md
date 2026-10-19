@@ -16,7 +16,13 @@ evidence: []
 # <Feature>: <one-line purpose>
 
 <!-- Canonical destination:
-     {{paths.project}}/knowledge/<category>/<feature-id>.md
+     <resolved-knowledge-root>/<category>/<feature-id>.md
+
+     Resolve the root using workflows/workspace-knowledge.md before confirmation:
+     standalone/control: <target-repo>/{{paths.project}}/knowledge;
+     registered target-repo member: <bound-member>/knowledge;
+     reference-only member: no permanent knowledge writes.
+     <resolved-knowledge-root> is descriptive, not a namespace token or literal folder.
 
      The configured repository is already the service/project boundary. New
      initialization never adds services/<service-id> below knowledge. Create

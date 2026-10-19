@@ -70,6 +70,27 @@ an explicit migration. Do not invent an alternate layout. Load `governance/mcp-r
 and verified machine-local model mappings. Load source content only after the first
 confirmation.
 
+### Resolve the knowledge destination before confirmation
+
+Resolve the target by stable repository ID and placement policy before probing knowledge,
+presenting the analysis confirmation, or planning any writes. The destination depends on
+the target's role, not the template's location or the control namespace alone:
+
+| Target | Resolved knowledge root |
+|---|---|
+| Current configured standalone repository or workspace control repository | `<target-repo>/{{paths.project}}/knowledge` |
+| Registered workspace member with `target-repo` placement | `<bound-member>/knowledge` |
+| Registered workspace member with `reference-only` placement | No persistent knowledge root; no permanent member writes |
+
+`<resolved-knowledge-root>` in knowledge templates is a descriptive placeholder for that
+exact resolved absolute directory, not a namespace token or a literal directory name.
+Append each template's relative destination to this root. Never prepend
+`{{paths.project}}` to a member's `knowledge/` directory, create member configuration to
+make the wrong path validate, or silently fall back to another root when files are absent.
+Use the same root for the existence probe, both displayed confirmations, artifact writes,
+and target-specific validation. If an existing draft is found at a different root, report
+the mismatch and propose relocation in the write plan; never move or duplicate it silently.
+
 For a workspace member target, retain the already resolved control repository path,
 workspace ID, stable target repository ID, machine-local member binding, and target
 knowledge root throughout the workflow. Never rediscover identity from directory names

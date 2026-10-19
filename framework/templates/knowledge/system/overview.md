@@ -11,9 +11,13 @@ evidence: []
 # System overview: <project-name>
 
 <!-- Reusable framework template — defines the future generated file
-     {{paths.project}}/knowledge/system/overview.md (repo-feature-oriented layout,
+     <resolved-knowledge-root>/system/overview.md (repo-feature-oriented layout,
      SYSTEM level). Generated (draft) by the workspace-knowledge workflow; approved by a
-     human. The generated instance does not exist at the framework-source
+     human. Resolve the root using workflows/workspace-knowledge.md:
+     standalone/control: <target-repo>/{{paths.project}}/knowledge;
+     registered target-repo member: <bound-member>/knowledge;
+     reference-only member: no permanent knowledge writes.
+     The generated instance does not exist at the framework-source
      stage.
 
      Contains STABLE system facts only — never task details (PG-010).

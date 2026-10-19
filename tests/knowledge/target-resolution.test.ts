@@ -136,6 +136,24 @@ describe("knowledge validation target resolution", () => {
     expect(execute(fixture.control, "survey-satisfaction-cdk").result.target_repository_path).not.toContain("\\");
   });
 
+  it("rejects misplaced member drafts and validates the same artifacts after explicit relocation", () => {
+    const fixture = workspaceFixture({ memberKnowledge: false });
+    const misplacedRoot = installKnowledge(fixture.member, ".acme-project/knowledge", "survey-satisfaction-cdk");
+    const before = execute(fixture.control, "survey-satisfaction-cdk");
+    expect(before.exitCode).toBe(1);
+    expect(before.result).toMatchObject({ status: "invalid", validation_ran: false });
+    expect(before.result.errors.join(" ")).toContain("knowledge root does not exist");
+    expect(fs.existsSync(misplacedRoot)).toBe(true);
+    expect(fs.existsSync(fixture.memberKnowledge)).toBe(false);
+
+    // Model an explicitly approved relocation; the resolver must never do this itself.
+    fs.renameSync(misplacedRoot, fixture.memberKnowledge);
+    const after = execute(fixture.control, "survey-satisfaction-cdk");
+    expect(after.exitCode).toBe(0);
+    expect(after.result).toMatchObject({ status: "valid", validation_ran: true });
+    expect(after.result.target_knowledge_root).toBe(fixture.memberKnowledge.replaceAll("\\", "/"));
+  });
+
   it("returns structured failures and never substitutes the control repository", () => {
     const unknown = workspaceFixture();
     const unknownResult = execute(unknown.control, "unknown-repo");

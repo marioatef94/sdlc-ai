@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { parse as parseYaml } from "yaml";
 import { loadAdapterDescriptor, loadFramework } from "../../src/config/framework-loader.js";
 import { buildNamespaceContext } from "../../src/framework/namespace.js";
+import { renderTokens } from "../../src/framework/paths.js";
 import { planAdapterFiles } from "../../src/materialization/adapter-materializer.js";
 import { applyPlan } from "../../src/materialization/executor.js";
 import { planRetiredWorkflowCleanup } from "../../src/materialization/retired-workflow-cleanup.js";
@@ -19,6 +20,34 @@ afterEach(() => {
 });
 
 describe("workspace-knowledge canonical workflow", () => {
+  for (const namespace of ["poimen", "acme"]) {
+    it(`keeps canonical template destinations role-aware for ${namespace}`, () => {
+      const ctx = loadFramework();
+      const ns = buildNamespaceContext(namespace);
+      const workflow = renderTokens(ctx.readText("workflows/workspace-knowledge.md"), ns, "knowledge workflow");
+      expect(workflow).toContain(`<target-repo>/.${namespace}-project/knowledge`);
+      expect(workflow).toContain("<bound-member>/knowledge");
+      expect(workflow).toContain("Resolve the knowledge destination before confirmation");
+      expect(workflow).toContain("No persistent knowledge root; no permanent member writes");
+      expect(workflow).toContain("never move or duplicate it silently");
+
+      const templates = [
+        ["index.md", "index.md"],
+        ["system/overview.md", "system/overview.md"],
+        ["system/architecture.md", "system/architecture.md"],
+        ["services/feature.md", "<category>/<feature-id>.md"],
+      ];
+      for (const [template, relativeDestination] of templates) {
+        const rendered = renderTokens(ctx.readText(`templates/knowledge/${template}`), ns, template);
+        expect(rendered).toContain(`<resolved-knowledge-root>/${relativeDestination}`);
+        expect(rendered).toContain(`standalone/control: <target-repo>/.${namespace}-project/knowledge`);
+        expect(rendered).toContain("registered target-repo member: <bound-member>/knowledge");
+        expect(rendered).toContain("reference-only member: no permanent knowledge writes");
+        expect(rendered).not.toContain(`.${namespace}-project/knowledge/${relativeDestination}`);
+      }
+    });
+  }
+
   it("is the only catalog identity for workspace knowledge", () => {
     const ctx = loadFramework();
     const catalog = parseYaml(ctx.readText("workflows/catalog.yaml")) as any;
