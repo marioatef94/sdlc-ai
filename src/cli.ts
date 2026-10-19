@@ -147,6 +147,21 @@ program.command("upgrade")
     (value: string, previous: string[] = []) => [...previous, value])
   .option("--strategy <name>", "smart: apply only verified, guardrail-safe merges; every other conflict still needs a decision")
   .option("--recover", "restore an interrupted upgrade from its journal and backups (requires --workspace)", false)
+  .addHelpText("after", [
+    "",
+    "Interactive Smart Merge: after analyzing every generated file, upgrade prints a summary",
+    "(safely merged, unresolved conflicts, special review, unchanged) and offers:",
+    "  Accept All Safe Merges (default)   approve only validated safe merges together;",
+    "                                     every other file is still decided one by one",
+    "  Review & Accept One by One         decide every file individually",
+    "  Review Only Unresolved Conflicts   decide only files that are not safe; safe merges",
+    "                                     are left unchanged for this run",
+    "  Cancel                             write nothing for this workspace",
+    "Overlaps, heuristic proposals, adoptions, TOML, malformed files, and guardrail findings",
+    "are never bulk-approved. Every run still previews and confirms before writing, with",
+    "originals backed up. With --dry-run, --yes, or no terminal, nothing is prompted;",
+    "use --strategy smart (verified merges only) or --resolve instead.",
+  ].join("\n"))
   .action(async (opts: { workspace?: string; root?: string; all: boolean; dryRun: boolean; yes: boolean; diff: boolean; resolve?: string[]; strategy?: string; recover: boolean }) => {
     process.exitCode = await runUpgradeCommand(process.cwd(), opts, deps, interactiveUpgradePrompts);
   });

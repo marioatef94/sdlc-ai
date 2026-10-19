@@ -3228,6 +3228,45 @@ targeted Smart Merge/journal regressions, docs tests, and CI where accessible.
 Public: new `--strategy`, `--recover`, `--resolve …=merge`, the interactive
 menu, ledger v2, and the baseline store. Human review remains final.
 
+## D-090 — Smart Merge bulk approval
+
+```yaml
+id: D-090
+category: materialization-upgrade
+type: behavioral
+status: accepted
+date: 2026-10-19
+implementation_status: proposed-in-pr
+supersedes: D-089 interactive safe-group approval and menu portion only
+```
+
+**Current state:** D-089 approved only verified clean merges as a group.
+Workspaces configured before the ledger existed report every delivery skill as
+"no provenance, Poimen additions only" (for example 16 files at the same
+version), so the safe group was empty and each file needed its own prompt.
+
+**Decision:**
+- Interactive upgrade prints a consolidated summary per workspace (safely
+  merged, unresolved conflicts, special review, unchanged, with line counts)
+  before any choice.
+- Menu: Accept All Safe Merges (recommended, default), Review & Accept One by
+  One, Review Only Unresolved Conflicts, Cancel; the D-089 whole-workspace
+  actions stay available below them. The separate safe-group yes/no prompt is
+  replaced by the menu choice; the final apply confirmation is unchanged.
+- Bulk approval (`bulkSafe`) covers group-safe merges plus non-empty legacy
+  files whose only difference is lines the render adds. Overlaps, heuristic
+  proposals, adoptions, TOML, malformed files, guardrail findings, and AI
+  proposals stay individual.
+- `--strategy smart`, `--resolve`, dry-run, `--yes`, and non-interactive runs
+  are unchanged and never prompt. Ctrl+C cancels the run without writing.
+
+**Trade-offs:** Restoring Poimen-only lines in a legacy file could undo a
+deliberate local deletion; the summary shows `+N -0` per file, originals are
+backed up, and the final confirmation still applies.
+
+**Validation:** `npm run test` with 1-, 16-, and mixed-conflict bulk cases,
+cancellation, rollback, and per-file regression tests.
+
 ## D-091 — Machine-global model defaults, project override and safe terminal navigation
 
 ```yaml

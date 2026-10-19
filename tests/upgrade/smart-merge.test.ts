@@ -12,7 +12,7 @@ import { discoverNamespace } from "../../src/framework/namespace-discovery.js";
 import { mergeLines } from "../../src/materialization/merge/three-way.js";
 import { mergeGeneratedFile } from "../../src/materialization/merge/structured.js";
 import { checkInvariants } from "../../src/materialization/merge/invariants.js";
-import type { UpgradePrompts, WorkspaceChoice, FileChoice } from "../../src/ui/upgrade-prompts.js";
+import type { UpgradePrompts, WorkspaceChoice, FileChoice, MergeSummaryCounts } from "../../src/ui/upgrade-prompts.js";
 import type { NamespaceContext } from "../../src/framework/namespace.js";
 
 const dirs: string[] = [];
@@ -307,12 +307,13 @@ describe("Smart Merge upgrades", () => {
 });
 
 describe("interactive Smart Merge", () => {
-  function fakePrompts(actions: WorkspaceChoice[], files: Record<string, FileChoice[]> = {}, approveGroup = true): UpgradePrompts & { calls: string[] } {
+  function fakePrompts(actions: WorkspaceChoice[], files: Record<string, FileChoice[]> = {}): UpgradePrompts & { calls: string[]; counts: MergeSummaryCounts[] } {
     const calls: string[] = [];
+    const counts: MergeSummaryCounts[] = [];
     return {
       calls,
-      workspaceAction: async () => { const next = actions.shift()!; calls.push(`workspace:${next}`); return next; },
-      approveSafeGroup: async ({ paths }) => { calls.push(`group:${paths.join(",")}`); return approveGroup; },
+      counts,
+      workspaceAction: async ({ root: _root, ...summary }) => { counts.push(summary); const next = actions.shift()!; calls.push(`workspace:${next}`); return next; },
       fileDecision: async ({ proposal }) => { const next = files[proposal.path]!.shift()!; calls.push(`file:${proposal.path}:${next}`); return next; },
     };
   }
@@ -325,17 +326,138 @@ describe("interactive Smart Merge", () => {
     return { planCurrent, analysisCurrent };
   }
 
-  it("approves safe merges as a group and decides the rest individually", async () => {
+  /** Delivery skills as a pre-ledger workspace has them: missing only the routing block Poimen now adds. */
+  function legacyDeliverySkills(root: string, limit = Infinity): Map<string, string> {
+    const currents = new Map<string, string>();
+    for (const rel of Object.keys(ledgerFiles(root))) {
+      if (currents.size >= limit) break;
+      const current = read(root, rel);
+      if (!current.includes(ROUTING)) continue;
+      currents.set(rel, current);
+      write(root, rel, olderRender(current));
+    }
+    setLedger(root, files => { for (const rel of currents.keys()) delete files[rel]; });
+    return currents;
+  }
+
+  /** One safe legacy merge, one overlap with a heuristic proposal (special review), one divergent legacy file (unresolved). */
+  function mixed(root: string): { safeRel: string; safeCurrent: string; overlapRel: string; divergentRel: string } {
+    const [[safeRel, safeCurrent]] = [...legacyDeliverySkills(root, 1)] as [[string, string]];
+    const rels = Object.keys(ledgerFiles(root)).filter(rel => read(root, rel).includes(ROUTING));
+    const [overlapRel, divergentRel] = [rels[0]!, rels[1]!];
+    const overlapOlder = olderRender(read(root, overlapRel));
+    const overlapLocal = `${overlapOlder}Team rule appended at the end.\n`;
+    write(root, overlapRel, overlapLocal);
+    storeBaseline(root, overlapOlder);
+    write(root, divergentRel, withTeamNote(olderRender(read(root, divergentRel))));
+    setLedger(root, files => {
+      files[overlapRel]!.baseline_sha256 = contentHash(overlapOlder);
+      files[overlapRel]!.written_sha256 = contentHash(overlapLocal);
+      files[overlapRel]!.provenance = "merge";
+      delete files[divergentRel];
+    });
+    return { safeRel, safeCurrent, overlapRel, divergentRel };
+  }
+
+  it("accepts a single safe legacy merge with one choice and no per-file prompt", async () => {
     const root = await configured();
-    const { planCurrent, analysisCurrent } = twoFiles(root);
-    const prompts = fakePrompts(["smart"], { [ANALYSIS]: ["diff", "merge"] });
+    const [[rel, current]] = [...legacyDeliverySkills(root, 1)] as [[string, string]];
+    const prompts = fakePrompts(["accept-safe"]);
     const result = await upgrade(root, {}, prompts, true);
     expect(result.status).toBe(0);
-    expect(prompts.calls).toEqual(["workspace:smart", `group:${PLAN}`, `file:${ANALYSIS}:diff`, `file:${ANALYSIS}:merge`]);
+    expect(prompts.calls).toEqual(["workspace:accept-safe"]);
+    expect(prompts.counts[0]).toMatchObject({ safe: 1, unresolved: 0, special: 0 });
+    expect(result.out).toContain("Smart Merge summary: 1 changed generated file(s)");
+    expect(result.out).toContain(`MERGE ${rel} [`);
+    expect(read(root, rel)).toBe(current);
+  });
+
+  it("accepts 16 safe legacy merges together, backs them up, and is idempotent afterwards", async () => {
+    const root = await configured({ agents: ["claude-code", "codex"] });
+    const currents = legacyDeliverySkills(root, 16);
+    expect(currents.size).toBe(16);
+    const locals = new Map([...currents.keys()].map(rel => [rel, read(root, rel)]));
+    const prompts = fakePrompts(["accept-safe"]);
+    const result = await upgrade(root, {}, prompts, true);
+    expect(result.status).toBe(0);
+    expect(prompts.calls).toEqual(["workspace:accept-safe"]);
+    expect(prompts.counts[0]).toMatchObject({ safe: 16, unresolved: 0, special: 0 });
+    expect(prompts.counts[0]!.unchanged).toBeGreaterThan(0);
+    expect(result.out).toContain("Safely merged — validated; eligible for Accept All Safe Merges (16):");
+    expect(result.out).toContain("Accepted 16 validated safe merge(s).");
+    for (const [rel, current] of currents) expect(read(root, rel)).toBe(current);
+    const [journal] = readJournals(root, ns(root));
+    expect(journal?.status).toBe("complete");
+    for (const [rel, local] of locals) expect(read(root, `.poimen-local/upgrade-backups/${journal!.id}/files/${rel}`)).toBe(local);
+    const settled = snapshot(root);
+    const again = await upgrade(root, {}, fakePrompts([]), true);
+    expect(again.out).toContain("up to date");
+    expect(snapshotsEqual(settled, snapshot(root))).toBe(true);
+  });
+
+  it("bulk-accepts only the safe merge and still decides conflicting files individually", async () => {
+    const root = await configured();
+    const { safeRel, safeCurrent, overlapRel, divergentRel } = mixed(root);
+    const overlapLocal = read(root, overlapRel), divergentLocal = read(root, divergentRel);
+    const prompts = fakePrompts(["accept-safe"], { [overlapRel]: ["keep"], [divergentRel]: ["diff", "keep"] });
+    const result = await upgrade(root, {}, prompts, true);
+    expect(result.status).toBe(0);
+    expect(prompts.counts[0]).toMatchObject({ safe: 1, unresolved: 1, special: 1 });
+    expect(prompts.calls).toEqual(["workspace:accept-safe", `file:${overlapRel}:keep`, `file:${divergentRel}:diff`, `file:${divergentRel}:keep`]);
+    expect(result.out).toContain("Unresolved conflicts — no merge proposal; choose a version per file (1):");
+    expect(result.out).toContain("Special review — proposal needs an individual decision (1):");
+    expect(read(root, safeRel)).toBe(safeCurrent);
+    expect(read(root, overlapRel)).toBe(overlapLocal);
+    expect(read(root, divergentRel)).toBe(divergentLocal);
+  });
+
+  it("Review Only Unresolved Conflicts decides only unsafe files and leaves safe merges unchanged", async () => {
+    const root = await configured();
+    const { safeRel, overlapRel, divergentRel } = mixed(root);
+    const safeLocal = read(root, safeRel);
+    const prompts = fakePrompts(["unresolved"], { [overlapRel]: ["merge"], [divergentRel]: ["generated"] });
+    const result = await upgrade(root, {}, prompts, true);
+    expect(result.status).toBe(0);
+    expect(prompts.calls).toEqual(["workspace:unresolved", `file:${overlapRel}:merge`, `file:${divergentRel}:generated`]);
+    expect(read(root, safeRel)).toBe(safeLocal);
+    const merged = read(root, overlapRel);
+    expect(merged.indexOf("Team rule appended at the end.")).toBeGreaterThan(merged.indexOf("## Runtime model routing"));
+    expect(read(root, divergentRel)).not.toContain(TEAM_NOTE);
+    expect((await upgrade(root, { dryRun: true })).err).toContain(safeRel);
+  });
+
+  it("Review & Accept One by One prompts for every file, safe merges included", async () => {
+    const root = await configured();
+    const { planCurrent, analysisCurrent } = twoFiles(root);
+    const prompts = fakePrompts(["one-by-one"], { [PLAN]: ["merge"], [ANALYSIS]: ["diff", "merge"] });
+    const result = await upgrade(root, {}, prompts, true);
+    expect(result.status).toBe(0);
+    expect(prompts.calls).toEqual(["workspace:one-by-one", `file:${ANALYSIS}:diff`, `file:${ANALYSIS}:merge`, `file:${PLAN}:merge`]);
     expect(read(root, PLAN)).toBe(withTeamNote(planCurrent));
     expect(read(root, ANALYSIS)).toBe(analysisCurrent);
-    expect(result.out).toContain("1 merged (local changes kept, Poimen updates applied)");
     expect(result.out).toContain("+## Runtime model routing");
+  });
+
+  it("never bulk-approves guardrail findings, adoptions, or an emptied legacy file", async () => {
+    const root = await configured();
+    const older = olderRender(read(root, PLAN));
+    const weakened = older.replace("disable-model-invocation: true\n", "");
+    write(root, PLAN, weakened);
+    storeBaseline(root, older);
+    write(root, ANALYSIS, `${read(root, ANALYSIS)}\nTeam addition kept locally.\n`);
+    const emptied = Object.keys(ledgerFiles(root)).find(rel => rel !== PLAN && rel !== ANALYSIS && read(root, rel).includes(ROUTING))!;
+    write(root, emptied, "");
+    setLedger(root, files => {
+      files[PLAN]!.baseline_sha256 = contentHash(older); files[PLAN]!.written_sha256 = contentHash(weakened); files[PLAN]!.provenance = "merge";
+      delete files[ANALYSIS]; delete files[emptied];
+    });
+    const before = snapshot(root);
+    const prompts = fakePrompts(["cancel"]);
+    const result = await upgrade(root, {}, prompts, true);
+    expect(result.status).toBe(0);
+    expect(prompts.counts[0]).toMatchObject({ safe: 0, special: 3 });
+    expect(result.out).toContain("! guardrail check:");
+    expect(snapshotsEqual(before, snapshot(root))).toBe(true);
   });
 
   it("Cancel writes nothing", async () => {
@@ -348,7 +470,56 @@ describe("interactive Smart Merge", () => {
     expect(snapshotsEqual(before, snapshot(root))).toBe(true);
   });
 
-  it("Review Changes then Keep Local Version leaves files unchanged for this run", async () => {
+  it("declining the final confirmation after Accept All writes nothing", async () => {
+    const root = await configured();
+    legacyDeliverySkills(root);
+    const before = snapshot(root);
+    const { deps, output } = makeDeps({ isInteractive: () => true, confirm: async () => false });
+    expect(await runUpgradeCommand(root, { workspace: root }, deps, fakePrompts(["accept-safe"]))).toBe(0);
+    expect(output.join("\n")).toContain("Cancelled; no files changed.");
+    expect(snapshotsEqual(before, snapshot(root))).toBe(true);
+  });
+
+  it("Ctrl+C at the summary menu cancels the run without writing", async () => {
+    const root = await configured();
+    legacyDeliverySkills(root);
+    const before = snapshot(root);
+    const prompts = fakePrompts([]);
+    prompts.workspaceAction = async () => { throw Object.assign(new Error("User force closed the prompt"), { name: "ExitPromptError" }); };
+    const { deps } = makeDeps({ isInteractive: () => true });
+    await expect(runUpgradeCommand(root, { workspace: root }, deps, prompts)).rejects.toThrow("force closed");
+    expect(snapshotsEqual(before, snapshot(root))).toBe(true);
+  });
+
+  it("leaves every bulk-accepted file untouched when the apply fails", async () => {
+    const root = await configured();
+    legacyDeliverySkills(root);
+    write(root, ".poimen-local/upgrade-backups", "not a directory: backups cannot be written here");
+    const before = snapshot(root);
+    const result = await upgrade(root, {}, fakePrompts(["accept-safe"]), true);
+    expect(result.status).toBe(1);
+    expect(result.err).toContain("Failed");
+    expect(snapshotsEqual(before, snapshot(root))).toBe(true);
+  });
+
+  it("never prompts in dry-run, --yes, or non-interactive runs, and keeps --strategy smart verified-only", async () => {
+    const root = await configured();
+    legacyDeliverySkills(root);
+    const count = 8;
+    const before = snapshot(root);
+    const prompts = fakePrompts([]);
+    const dry = await upgrade(root, { dryRun: true }, prompts, true);
+    expect(dry.status).toBe(1);
+    expect(dry.err).toContain(`Smart Merge summary: ${count} safe to merge, 0 unresolved conflict(s), 0 need special review.`);
+    expect(dry.err).toContain("(interactive: Accept All Safe Merges)");
+    expect(dry.err).toContain("safe to accept interactively with Accept All Safe Merges");
+    expect((await upgrade(root, { yes: true, strategy: "smart" }, prompts, true)).status).toBe(1);
+    expect((await upgrade(root, {}, prompts, false)).status).toBe(1);
+    expect(prompts.calls).toEqual([]);
+    expect(snapshotsEqual(before, snapshot(root))).toBe(true);
+  });
+
+  it("Show All Differences then Keep Local Version for All leaves files unchanged for this run", async () => {
     const root = await configured();
     twoFiles(root);
     const planBefore = read(root, PLAN), analysisBefore = read(root, ANALYSIS);
@@ -360,7 +531,7 @@ describe("interactive Smart Merge", () => {
     expect((await upgrade(root, { dryRun: true })).status).toBe(1);
   });
 
-  it("Use Poimen Version replaces every changed file and keeps the originals in the backup", async () => {
+  it("Use Poimen Version for All replaces every changed file and keeps the originals in the backup", async () => {
     const root = await configured();
     const { planCurrent } = twoFiles(root);
     const local = read(root, PLAN);
