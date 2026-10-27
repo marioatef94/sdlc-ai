@@ -102,8 +102,23 @@ export function checkApproveEligibility(manifest: TaskClosureManifest): Eligibil
   if (manifest.approvals.human_review.status !== "pending") {
     reasons.push(`approvals.human_review.status is "${manifest.approvals.human_review.status}", expected "pending"`);
   }
-  if (!PASSING_PHASE_STATUSES.has(manifest.phases.testing)) {
-    reasons.push(`phases.testing is "${manifest.phases.testing}", not passed or conditionally-passed`);
+  // Custom workflows may explicitly omit the separate Testing phase. The
+  // implementation and independent reviewer still own verification evidence.
+  // Never interpret a legacy or accidental "skipped" value as an approval.
+  const selection = manifest.lifecycle.workflow_selection as
+    | { kind?: string; selected?: unknown; status?: Record<string, unknown> }
+    | undefined;
+  const testingIntentionallyOmitted =
+    manifest.phases.testing === "skipped" &&
+    selection?.kind === "custom" &&
+    Array.isArray(selection.selected) &&
+    !selection.selected.includes("testing") &&
+    selection.selected.includes("implementation") &&
+    selection.selected.includes("ai_review") &&
+    selection.selected.includes("human_review") &&
+    selection.status?.testing === "skipped";
+  if (!PASSING_PHASE_STATUSES.has(manifest.phases.testing) && !testingIntentionallyOmitted) {
+    reasons.push(`phases.testing is "${manifest.phases.testing}", neither passed nor intentionally omitted by a confirmed custom workflow`);
   }
   if (!PASSING_PHASE_STATUSES.has(manifest.phases.ai_review)) {
     reasons.push(`phases.ai_review is "${manifest.phases.ai_review}", not passed or conditionally-passed`);
