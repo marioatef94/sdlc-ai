@@ -103,7 +103,7 @@ receives a default.
 
 - `lifecycle.current_phase == "human-review"`.
 - `approvals.human_review.status == "pending"`.
-- `phases.testing` is `passed` or `conditionally-passed` (not merely `pending`).
+- `phases.testing` is `passed` or `conditionally-passed`; alternatively, it may be `skipped` **only** when a confirmed custom `lifecycle.workflow_selection` excludes Testing, includes Implementation and both review phases, and records Testing as skipped. The Implementation phase must still perform relevant checks, and independent AI review must examine actual verification evidence. Neither pending Testing nor a legacy/full workflow can bypass this gate.
 - `phases.ai_review` is `passed` or `conditionally-passed`.
 - No unresolved `BLOCKED` review finding (the vocabulary defined in
   `{{paths.runtime}}/workflows/reviewer.md` and `{{paths.runtime}}/schemas/worker-result.schema.json`
@@ -114,8 +114,8 @@ receives a default.
   treated as a documented no-op until a future change introduces one — it is not invented
   here.
 
-On Approve: persist `approvals.human_review` as `approved` with a real `decided_by`
-(rejecting any AI-identity sentinel), `decided_at`, and `source_reference`; append the
+On Approve: persist `approvals.human_review` as `approved` with a user-supplied `decided_by`
+(rejecting known AI-identity sentinels; this text-based CLI check is **not identity authentication** and does not prove the decision maker is authorized), `decided_at`, and `source_reference`; append the
 prior approval record to its `history`. Set `lifecycle.disposition.state: approved` with
 its own `decided_by`/`decided_at`/`source_reference`/`reason`/`history` (prior disposition
 state appended to `history`, even though it is always `none` at this point). Set
