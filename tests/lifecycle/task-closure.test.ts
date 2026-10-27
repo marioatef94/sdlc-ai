@@ -60,6 +60,41 @@ describe("task-closure: approve eligibility", () => {
     expect(result.reasons.some((r) => r.includes("phases.testing"))).toBe(true);
   });
 
+  it("allows a confirmed custom workflow to omit the separate Testing phase", () => {
+    for (const mode of ["manual", "auto"] as const) {
+      const manifest = baseManifest({ phases: { testing: "skipped", ai_review: "passed" } });
+      manifest.lifecycle.execution_mode = mode;
+      manifest.lifecycle.workflow_selection = {
+        kind: "custom",
+        mode,
+        selected: ["requirements", "plan", "implementation", "ai_review", "human_review"],
+        status: {
+          requirements: "completed", analysis: "skipped", clarification: "skipped",
+          plan: "completed", tasks: "skipped", implementation: "completed",
+          testing: "skipped", ai_review: "completed", human_review: "in-progress",
+        },
+        amendments: [],
+      };
+      expect(checkApproveEligibility(manifest).eligible).toBe(true);
+      expect(applyApprove(manifest, decision).lifecycle.disposition?.state).toBe("approved");
+    }
+  });
+
+  it("does not waive Testing for legacy, full, or mismatched custom workflow state", () => {
+    const skipped = baseManifest({ phases: { testing: "skipped", ai_review: "passed" } });
+    expect(checkApproveEligibility(skipped).eligible).toBe(false);
+    skipped.lifecycle.workflow_selection = {
+      kind: "full", selected: ["requirements", "plan", "implementation", "testing", "ai_review", "human_review"],
+      status: { testing: "skipped" },
+    };
+    expect(checkApproveEligibility(skipped).eligible).toBe(false);
+    skipped.lifecycle.workflow_selection = {
+      kind: "custom", selected: ["requirements", "plan", "implementation", "ai_review", "human_review"],
+      status: { testing: "pending" },
+    };
+    expect(checkApproveEligibility(skipped).eligible).toBe(false);
+  });
+
   it("is blocked when ai_review has not passed", () => {
     const result = checkApproveEligibility(baseManifest({ phases: { testing: "passed", ai_review: "pending" } }));
     expect(result.eligible).toBe(false);
