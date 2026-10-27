@@ -3063,12 +3063,6 @@ Human review remains final.
 id: D-088
 category: materialization-upgrade
 type: behavioral
-## D-088 — Poimen Aurora terminal presentation
-
-```yaml
-id: D-088
-category: cli-presentation
-type: visual
 status: accepted
 date: 2026-10-18
 implementation_status: proposed-in-pr
@@ -3111,6 +3105,20 @@ schema, upgrade regression tests, README and companion `poimen-docs`.
 **Validation and public impact:** `npm run test`, targeted upgrade dry-run
 regressions, and CI. Public: new `--diff` and `--resolve` flags and a new
 committed `.poimen/generated-files.yaml`. Human review remains final.
+
+## D-090 — Poimen Aurora terminal presentation
+
+```yaml
+id: D-090
+category: cli-presentation
+type: visual
+status: accepted
+date: 2026-10-18
+implementation_status: proposed-in-pr
+```
+
+**Historical correction:** This decision was inadvertently interleaved with D-088; its content and original decision date are preserved. The separate identifier resolves the collision.
+
 **Current state:** Poimen has its own compact/full lower-case wordmark and terminal
 semantic colors, with a muted gold accent and independent ANSI colors. Commands
 already provide human-readable tables, prompts and agent handoffs. Plain/CI/
