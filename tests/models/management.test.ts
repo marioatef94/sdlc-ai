@@ -10,6 +10,7 @@ import { requestBack } from "../../src/ui/navigation.js";
 import { normalizeModelCandidates } from "../../src/models/discovery.js";
 import { serializeLocalConfig } from "../../src/config/local-config.js";
 import { capabilityProfiles } from "../../src/models/configuration.js";
+import { readGlobalModels, effectiveModelConfig } from "../../src/models/global-mappings.js";
 
 const dirs: string[] = [];
 afterEach(() => { while (dirs.length) cleanup(dirs.pop()!); });
@@ -24,6 +25,22 @@ function prompts(overrides: Partial<ModelMappingPrompts> = {}): ModelMappingProm
 function deps(overrides: Parameters<typeof makeDeps>[0] = {}) { return makeDeps({ discoverModels: async () => ({ status: "completed", candidates: normalizeModelCandidates([{ model: "mock-a" }, { model: "mock-b" }]), reason: "Mocked catalog; execution unverified." }), ...overrides }); }
 const opts = { yes: true, dryRun: false };
 describe("guided model management (mocked discovery)", () => {
+  it("sets one global default for all configured projects and retains project overrides", async () => {
+    const first = await configured();
+    const second = await configured();
+    const firstBefore = fs.readFileSync(localFile(first), "utf8");
+    const wizard = prompts({ scope: async () => "global" });
+    expect(await runFocusedModelManagement(first, opts, deps().deps, undefined, wizard)).toBe(0);
+    expect(fs.readFileSync(localFile(first), "utf8")).toBe(firstBefore);
+    expect(readGlobalModels().agents.codex?.model_mapping["deep-reasoning"]).toBe("mock-a");
+    const inherited = effectiveModelConfig(read(second), readGlobalModels());
+    expect(inherited.agents.codex.model_mapping["deep-reasoning"]).toBe("mock-a");
+    await runModelSetCommand(second, "codex", "deep-reasoning", "project-overrides-global", opts, makeDeps().deps);
+    const overridden = effectiveModelConfig(read(second), readGlobalModels());
+    expect(overridden.agents.codex.model_mapping["deep-reasoning"]).toBe("project-overrides-global");
+    expect(overridden.agents.codex.model_mapping_verification["deep-reasoning"].status).toBe("pending");
+  });
+
   it("preserves project custom provider bindings through save, verify and remove", async () => {
     const root = await configured(); const file = path.join(root, ".poimen-project/integrations/catalog.yaml");
     fs.mkdirSync(path.dirname(file), { recursive: true });
