@@ -151,7 +151,7 @@ describe("knowledge validation target resolution", () => {
     const after = execute(fixture.control, "survey-satisfaction-cdk");
     expect(after.exitCode).toBe(0);
     expect(after.result).toMatchObject({ status: "valid", validation_ran: true });
-    expect(after.result.target_knowledge_root).toBe(fixture.memberKnowledge.replaceAll("\\", "/"));
+    expect(after.result.target_knowledge_root).toBe(fs.realpathSync.native(fixture.memberKnowledge).replaceAll("\\", "/"));
   });
 
   it("returns structured failures and never substitutes the control repository", () => {
