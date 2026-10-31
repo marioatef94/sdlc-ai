@@ -22,9 +22,11 @@ export interface ModelMappingPrompts {
 }
 
 export const interactiveModelMappingPrompts: ModelMappingPrompts = {
-  navigation: true,
-  agent: (agents, initial) => select({ message: selection("Select the AI coding agent"), choices: agents.map((value) => ({ value, name: value })), default: initial, theme: poimenPromptTheme }),
-  capability: (profiles, initial) => select({ message: selection("Select the capability profile"), choices: profiles.map((value) => ({ value, name: value })), default: initial, theme: poimenPromptTheme }),
+  // Avoid two concurrent @inquirer/core keypress consumers fighting over stdin.
+  // Use explicit Back choices until navigation is handled by the active prompt.
+  navigation: false,
+  agent: (agents, initial) => select({ message: selection("Select the AI coding agent"), choices: [...agents.map((value) => ({ value, name: value })), { value: "__back__", name: "Back" }], default: initial, theme: poimenPromptTheme }),
+  capability: (profiles, initial) => select({ message: selection("Select the capability profile"), choices: [...profiles.map((value) => ({ value, name: value })), { value: "__back__" as CapabilityProfile, name: "Back" }], default: initial, theme: poimenPromptTheme }),
   model: (initial) => input({ message: question("Enter model ID manually (execution unverified)"), default: initial, required: true, validate: value => { if (!value.trim()) return "Model ID cannot be blank."; try { assertModelIdentifier(value); return true; } catch { return "Enter a valid non-secret model ID without whitespace."; } }, theme: poimenPromptTheme }),
   verified: (_initial) => yesNoPrompt("Have you verified execution of this exact model locally (records your attestation)"),
   addAnother: (_initial) => yesNoPrompt("Configure another capability"),
@@ -32,7 +34,9 @@ export const interactiveModelMappingPrompts: ModelMappingPrompts = {
     message: selection(candidates.length ? "Select a model" : "Choose how to continue"),
     choices: [
       ...candidates.map(candidate => ({ value: candidate.id, name: `${candidate.display_name}${candidate.display_name !== candidate.id ? ` (${candidate.id})` : ""} — ${modelCandidateStatus(candidate)}` })),
-      { value: CUSTOM_MODEL, name: candidates.length ? "Custom: enter model ID manually" : "Enter model ID manually" },
+      ...(candidates.length ? [] : []),
+      { value: CUSTOM_MODEL, name: candidates.length ? "Custom: enter model ID manually" : "Enter model ID manually (availability cannot be discovered)" },
+      { value: "__back__", name: "Back" },
       { value: CANCEL_MODEL, name: "Cancel" },
     ],
     default: initial && candidates.some(candidate => candidate.id === initial) ? initial : undefined,
