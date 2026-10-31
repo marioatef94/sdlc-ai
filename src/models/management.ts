@@ -17,6 +17,7 @@ import { CUSTOM_MODEL, CANCEL_MODEL, type ModelMappingPrompts } from "../ui/mode
 import { capabilityProfiles, assertModelIdentifier, composeModelMappings, removeLocalModelMapping, type CapabilityProfile } from "./configuration.js";
 import { discoverModelsForAdapter, includeConfiguredModels, type ModelDiscoveryReport } from "./discovery.js";
 import { containsCredentialMaterial } from "./metadata.js";
+import { readGlobalModels, writeGlobalModels, effectiveModelConfig } from "./global-mappings.js";
 import { withProjectIntegrationCatalog } from "../integrations/project-catalog.js";
 
 export async function runModelMappingSession(cwd: string, opts: { dryRun: boolean; yes: boolean }, deps: Deps, ctxOverride: FrameworkContext | undefined, prompts: ModelMappingPrompts): Promise<number> {
@@ -33,17 +34,30 @@ export async function runModelMappingSession(cwd: string, opts: { dryRun: boolea
   const agents = Object.entries<any>(project.ai_agents ?? {}).filter(([id, state]) => state?.enabled && ctx.adapterCatalog[id]?.release_support === "beta").map(([id]) => id);
   deps.out("Poimen configuration — model mappings");
   deps.out(promptNavigationInstructions());
-  renderModelsTable(ctx, project, local, deps.out);
+  renderModelsTable(ctx, project, effectiveModelConfig(local, readGlobalModels()), deps.out);
   if (!agents.length) { deps.out("No supported AI coding agent is enabled. Configure an agent before setting mappings."); return 1; }
   const validator = new SchemaValidator(ctx);
   let saved = 0;
+  let scope: "global" | "project" = "project";
+  let global = readGlobalModels();
   let agent: string | undefined;
   let capability: CapabilityProfile = capabilityProfiles[0];
-  let stage: "agent" | "capability" | "action" | "model" | "verify" | "continue" = "agent";
+  let stage: "scope" | "agent" | "capability" | "action" | "model" | "verify" | "continue" = prompts.scope ? "scope" : "agent";
   let report: ModelDiscoveryReport | undefined;
   const ask = <T>(fn: () => Promise<T>) => promptWithNavigation(fn, { allowBack: true, interactiveKeypress: prompts.navigation === true });
   const cancel = () => { deps.out(saved ? "Model configuration cancelled. Previously saved mappings were retained; no pending changes were written." : "Model configuration cancelled. No files were changed."); return 1; };
   async function save(next: any): Promise<boolean | "back" | "cancel"> {
+    if (scope === "global") {
+      if (!opts.yes && !opts.dryRun) {
+        const answer = await ask(() => deps.confirm("Save this global model mapping (all projects unless overridden)? [Y/n]"));
+        if (answer.type !== "submit") return answer.type;
+        if (!answer.value) return false;
+      }
+      if (!opts.dryRun) { writeGlobalModels(next); saved++; }
+      global = next;
+      deps.out(opts.dryRun ? "Dry run: no global mappings changed." : "Global mapping saved. Project-specific mappings take precedence.");
+      return true;
+    }
     validator.assertValid("local-config.schema.json", next, "Model configuration");
     validateLocalMembership(ctx, next);
     if (!opts.yes && !opts.dryRun) {
@@ -59,10 +73,19 @@ export async function runModelMappingSession(cwd: string, opts: { dryRun: boolea
       saved += 1;
     }
     local = next;
-    renderModelsTable(ctx, project, local, deps.out);
+    renderModelsTable(ctx, project, effectiveModelConfig(local, global), deps.out);
     return true;
   }
   async function mapping(model: string, verified: boolean, preserveEvidence = false) {
+    if (scope === "global") {
+      const next = structuredClone(global);
+      next.agents[agent!] ??= { model_mapping: {}, model_mapping_verification: {} };
+      next.agents[agent!].model_mapping[capability] = model;
+      next.agents[agent!].model_mapping_verification[capability] = preserveEvidence && global.agents[agent!]?.model_mapping_verification?.[capability]
+        ? structuredClone(global.agents[agent!].model_mapping_verification[capability])
+        : { status: verified ? "passed" : "pending", verified_at: verified ? deps.now() : null };
+      return save(next);
+    }
     const base: Plan = { entries: [
       { path: projectRel, action: "NO_CHANGE", owner: "core", reason: "tracked policy" },
       { path: localRel, action: "NO_CHANGE", owner: "core", reason: "local models", desiredContent: serializeLocalConfig(local) },
@@ -74,10 +97,17 @@ export async function runModelMappingSession(cwd: string, opts: { dryRun: boolea
     return save(next);
   }
   while (true) {
-    if (stage === "agent") {
+    if (stage === "scope") {
+      const answer = await ask(() => prompts.scope!());
+      if (answer.type === "cancel") return cancel();
+      if (answer.type === "back" || answer.value === "__back__") { deps.out("Already at the first configuration step."); continue; }
+      scope = answer.value;
+      deps.out(scope === "global" ? "Global defaults apply to current and future projects unless overridden locally." : "Project-specific models override global defaults for this project.");
+      stage = "agent";
+    } else if (stage === "agent") {
       const answer = await ask(() => prompts.agent(agents, agent));
       if (answer.type !== "submit") return cancel();
-      if (answer.value === "__back__") { deps.out("Already at the first configuration step."); continue; }
+      if (answer.value === "__back__") { stage = prompts.scope ? "scope" : "agent"; continue; }
       if (!agents.includes(answer.value)) throw new CliError("Choose an enabled coding agent.");
       agent = answer.value; report = undefined; stage = "capability";
     } else if (stage === "capability") {
@@ -86,14 +116,16 @@ export async function runModelMappingSession(cwd: string, opts: { dryRun: boolea
       if (answer.type === "back" || answer.value === "__back__") { stage = "agent"; continue; }
       if (!capabilityProfiles.includes(answer.value)) throw new CliError("Choose a supported capability.");
       capability = answer.value;
-      stage = local.agents?.[agent!]?.model_mapping?.[capability] && prompts.existing ? "action" : "model";
+      const existing = scope === "global" ? global.agents[agent!]?.model_mapping?.[capability] : local.agents?.[agent!]?.model_mapping?.[capability];
+      stage = existing && prompts.existing ? "action" : "model";
     } else if (stage === "action") {
-      const answer = await ask(() => prompts.existing!(safeModelDisplay(local.agents[agent!].model_mapping[capability])));
+      const answer = await ask(() => prompts.existing!(safeModelDisplay(scope === "global" ? global.agents[agent!].model_mapping[capability] : local.agents[agent!].model_mapping[capability])));
       if (answer.type === "cancel") return cancel();
       if (answer.type === "back" || answer.value === "back") { stage = "capability"; continue; }
       if (answer.value === "remove") {
-        const next = structuredClone(local);
-        removeLocalModelMapping(next, agent!, capability);
+        const next = structuredClone(scope === "global" ? global : local);
+        if (scope === "global") { delete next.agents[agent!].model_mapping[capability]; delete next.agents[agent!].model_mapping_verification[capability]; }
+        else removeLocalModelMapping(next, agent!, capability);
         const outcome = await save(next);
         if (outcome === "cancel") return cancel();
         stage = outcome === true ? "continue" : "action";
@@ -103,7 +135,8 @@ export async function runModelMappingSession(cwd: string, opts: { dryRun: boolea
       const answer = await ask(() => prompts.verified(false));
       if (answer.type === "cancel") return cancel();
       if (answer.type === "back") { stage = "action"; continue; }
-      const outcome = await mapping(local.agents[agent!].model_mapping[capability], answer.value);
+      const currentModel = scope === "global" ? global.agents[agent!].model_mapping[capability] : local.agents[agent!].model_mapping[capability];
+      const outcome = await mapping(currentModel, answer.value);
       if (outcome === "cancel") return cancel();
       stage = outcome === true ? "continue" : "action";
     } else if (stage === "model") {
@@ -115,8 +148,9 @@ export async function runModelMappingSession(cwd: string, opts: { dryRun: boolea
       if (report.status === "cancelled") { deps.out("Model discovery was interrupted. Returning to capability selection."); report = undefined; stage = "capability"; continue; }
       if (!report.candidates.length) deps.out("Available models could not be discovered automatically.");
       deps.out(containsCredentialMaterial(report.reason) ? "Native discovery did not establish execution access." : report.reason);
-      const candidates = includeConfiguredModels(report, local.agents?.[agent!]);
-      const current = local.agents?.[agent!]?.model_mapping?.[capability];
+      const existingAgent = scope === "global" ? global.agents[agent!] : local.agents?.[agent!];
+      const candidates = includeConfiguredModels(report, existingAgent);
+      const current = existingAgent?.model_mapping?.[capability];
       let model: string;
       if (prompts.chooseModel) {
         const answer = await ask(() => prompts.chooseModel!(candidates, current));
@@ -134,7 +168,7 @@ export async function runModelMappingSession(cwd: string, opts: { dryRun: boolea
       }
       if (!model) { deps.out("Model ID cannot be blank."); continue; }
       try { assertModelIdentifier(model); } catch { deps.out("Enter a valid non-secret model ID without whitespace."); continue; }
-      const verification = local.agents?.[agent!]?.model_mapping_verification?.[capability];
+      const verification = existingAgent?.model_mapping_verification?.[capability];
       const verified = model === current && verification?.status === "passed" && Boolean(verification.verified_at);
       const outcome = await mapping(model, verified, model === current);
       if (outcome === "cancel") return cancel();
