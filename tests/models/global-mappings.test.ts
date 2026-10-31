@@ -40,7 +40,7 @@ describe("global model routing defaults", () => {
     expect(combined.agents.codex.model_mapping["balanced-engineering"]).toBe("project-model");
     expect(combined.agents.codex.model_mapping_verification["balanced-engineering"].status).toBe("pending");
     expect(combined.agents.codex.model_mapping["deep-reasoning"]).toBe("global-deep");
-    expect(local.agents.codex.model_mapping["deep-reasoning"]).toBeUndefined();
+    expect(Object.hasOwn(local.agents.codex.model_mapping, "deep-reasoning")).toBe(false);
     expect(combined.agents["claude-code"].model_mapping).toEqual({});
   });
   it("never enables an agent not installed/configured in a project", () => {
