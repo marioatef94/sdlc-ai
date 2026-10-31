@@ -23,6 +23,11 @@ export function readGlobalModels(env: NodeJS.ProcessEnv = process.env): GlobalMo
   if (!fs.existsSync(file)) return { schema_version: 1, agents: {} };
   if (fs.lstatSync(file).isSymbolicLink()) throw new CliError("Global model mappings cannot be a symlink.");
   const doc = parseYaml(fs.readFileSync(file, "utf8")) as GlobalModelMappings;
+  validateGlobalModels(doc);
+  return doc;
+}
+
+export function validateGlobalModels(doc: GlobalModelMappings): void {
   if (doc?.schema_version !== 1 || !doc.agents || typeof doc.agents !== "object" || Array.isArray(doc.agents)) {
     throw new CliError("Invalid global model mappings; resolve the file before continuing.");
   }
@@ -35,12 +40,12 @@ export function readGlobalModels(env: NodeJS.ProcessEnv = process.env): GlobalMo
       if (!evidence || !["pending", "passed", "failed"].includes(evidence.status) || (evidence.status === "passed" && !evidence.verified_at)) throw new CliError("Invalid global model verification state.");
     }
   }
-  return doc;
 }
 
 export function writeGlobalModels(doc: GlobalModelMappings, env: NodeJS.ProcessEnv = process.env): void {
   const file = globalModelFile(env);
   readGlobalModels(env); // refuse invalid existing input and symlink destinations
+  validateGlobalModels(doc);
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const tmp = file + ".tmp-" + process.pid;
   try {
