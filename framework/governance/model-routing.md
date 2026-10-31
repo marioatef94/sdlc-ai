@@ -58,6 +58,29 @@ Rules:
   author; it is neither a human approval nor the independent final review). Its result
   stays recorded in `plan.md` and the manifest `phases.readiness_validation` status.
 
+## Global defaults and project override precedence
+
+Poimen supports machine-local global model defaults at `POIMEN_HOME/model-mappings.yaml`
+(default: `~/.poimen/model-mappings.yaml`). The interactive `poimen model set`
+journey asks whether a mapping is global (all existing/future configured repositories)
+or scoped to the current project/workspace. A project's `.<namespace>-local/config.yaml`
+mapping overrides the global mapping for the same agent and capability. Both model
+IDs and their verification records are resolved together. A pending project override
+**does not** silently fall back to a verified global mapping.
+
+Global defaults never enable or authenticate an agent that is absent from the
+project policy or unverified on the machine. Neither global mappings nor project
+overrides contain credentials or belong in version control; the global file stays
+in the user's Poimen home and the project file stays gitignored.
+
+Codex may provide a read-only model catalog through its native app-server
+`model/list` interface. Catalog membership does not establish the signed-in
+user's ability to execute a model. Claude Code's official user-facing source
+of available models is its native `/model` picker; no account-specific
+programmatic discovery is claimed without a supported native interface.
+If the native catalog cannot be read, report that limitation clearly and
+retain explicit user-owned manual mapping rather than inventing available models.
+
 ## Built-in runtime resolution
 
 Use existing schema_version 1 `agents.<active-agent>.model_mapping` and `model_mapping_verification` in local config. `poimen model set` accepts explicit input and availability attestation; noninteractive set records pending evidence. Reliable account-specific discovery is currently unavailable. Attestation never proves actual runtime execution.
