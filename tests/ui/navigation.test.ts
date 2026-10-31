@@ -1,5 +1,6 @@
 import { describe, expect, it } from "../test-api.js";
 import { EventEmitter } from "node:events";
+import { currentPromptSignal } from "../../src/ui/native-prompts.js";
 import {
   JourneyCancelledError,
   JourneyRestartError,
@@ -72,18 +73,23 @@ describe("interactive journey navigation", () => {
       .rejects.toBeInstanceOf(JourneyCancelledError);
   });
 
-  it("backs out of an active question without opening a competing prompt", async () => {
+  it("backs out of an active Inquirer question by aborting its signal", async () => {
     const input = new EventEmitter();
-    let cancelled = 0;
-    const never = new Promise<string>(() => {}) as Promise<string> & { cancel?: () => void };
-    never.cancel = () => { cancelled++; };
-    const pending = promptWithNavigation(() => never, {
-      allowBack: true, interactiveKeypress: true, keypressInput: input,
-    });
+    let aborted = 0;
+    const pending = promptWithNavigation(() => {
+      const signal = currentPromptSignal();
+      expect(signal).toBeDefined();
+      return new Promise<string>((_resolve, reject) => {
+        signal!.addEventListener("abort", () => {
+          aborted++;
+          reject(Object.assign(new Error("Aborted"), { name: "AbortPromptError" }));
+        }, { once: true });
+      });
+    }, { allowBack: true, interactiveKeypress: true, keypressInput: input });
     expect(input.listenerCount("keypress")).toBe(1);
     input.emit("keypress", "", { name: "escape", ctrl: false });
     expect(await pending).toEqual({ type: "back" });
-    expect(cancelled).toBe(1);
+    expect(aborted).toBe(1);
     expect(input.listenerCount("keypress")).toBe(0);
   });
 
