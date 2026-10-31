@@ -1,25 +1,5 @@
-import { Writable } from "node:stream";
-import { createPrompt, useKeypress } from "@inquirer/core";
-
-export type NavigationAction<T> =
-  | { type: "submit"; value: T }
-  | { type: "back" }
-  | { type: "cancel" };
-
-type CancelablePromise<T> = Promise<T> & { cancel?: () => void };
-
-const silentOutput = new Writable({
-  write(_chunk, _encoding, callback) {
-    callback();
-  },
-});
-
-const escapePrompt = createPrompt<"back", { enabled: boolean }>((config, done) => {
-  useKeypress((key) => {
-    if (config.enabled && key.name === "escape" && !key.ctrl) done("back");
-  });
-  return "";
-});
+// Inquirer owns terminal input and raw-mode state. Never start a second
+// Inquirer prompt alongside the active question merely to detect Escape.
 
 export class BackPromptError extends Error {
   override name = "BackPromptError";
@@ -43,45 +23,48 @@ export function isWholeJourneyCancellation(error: unknown): boolean {
 }
 
 /**
- * Adds an Escape channel beside an Inquirer prompt. The channel itself is a
- * supported @inquirer/core prompt using useKeypress; no raw key listeners are
- * scattered through business prompts. Ctrl+C remains Inquirer's ExitPromptError.
+ * Observe Escape on the same keypress stream used by the active question.
+ * This does not instantiate a competing prompt or touch raw-mode ownership.
+ * Any pressed Escape goes Back; Ctrl+C remains a whole-journey cancellation.
+ * The listener is detached on every submit, back, or failure path.
  */
 export async function promptWithNavigation<T>(
   prompt: () => Promise<T>,
-  options: { allowBack: boolean; interactiveKeypress: boolean },
+  options: { allowBack: boolean; interactiveKeypress: boolean; keypressInput?: Pick<NodeJS.ReadStream, "on" | "off"> },
 ): Promise<NavigationAction<T>> {
   let answer: CancelablePromise<T> | undefined;
-  let escape: CancelablePromise<"back"> | undefined;
+  let listener: ((character: string, key: { name?: string; ctrl?: boolean }) => void) | undefined;
+  const input = options.keypressInput ?? process.stdin;
   try {
     answer = prompt() as CancelablePromise<T>;
-    if (!options.interactiveKeypress) {
+    if (!options.interactiveKeypress || !options.allowBack) {
       return { type: "submit", value: await answer };
     }
-    escape = escapePrompt(
-      { enabled: options.allowBack },
-      { input: process.stdin, output: silentOutput, clearPromptOnDone: true },
-    ) as CancelablePromise<"back">;
+    const back = new Promise<{ type: "back" }>((resolve) => {
+      listener = (_character, key) => {
+        if (key?.name === "escape" && !key.ctrl) resolve({ type: "back" });
+      };
+      input.on("keypress", listener);
+    });
+    // Attach the rejection consumer inside the race, before cancellation,
+    // so no abandoned promise is allowed to reject unhandled.
     const winner = await Promise.race([
-      answer.then((value) => ({ type: "submit" as const, value })),
-      escape.then(() => ({ type: "back" as const })),
+      answer.then(value => ({ type: "submit" as const, value })),
+      back,
     ]);
     if (winner.type === "back") {
       answer.catch(() => undefined);
       answer.cancel?.();
-      return winner;
     }
-    escape.catch(() => undefined);
-    escape.cancel?.();
     return winner;
   } catch (error) {
     answer?.catch(() => undefined);
-    escape?.catch(() => undefined);
     answer?.cancel?.();
-    escape?.cancel?.();
     if (error instanceof BackPromptError) return { type: "back" };
     if (error instanceof Error && error.name === "ExitPromptError") return { type: "cancel" };
     throw error;
+  } finally {
+    if (listener) input.off("keypress", listener);
   }
 }
 
