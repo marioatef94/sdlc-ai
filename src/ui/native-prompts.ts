@@ -19,6 +19,9 @@ export function withPromptSignal<T>(signal: AbortSignal, run: () => Promise<T>):
   return activeSignal.run(signal, run);
 }
 
+/** Exposed for prompt adapter validation; no mutation or independent cancellation. */
+export function currentPromptSignal(): AbortSignal | undefined { return activeSignal.getStore(); }
+
 function contextual<T extends (config: any, context?: any) => Promise<any>>(native: T): T {
   return ((config: Parameters<T>[0], context?: Parameters<T>[1]) =>
     native(config, { ...context, signal: context?.signal ?? activeSignal.getStore() })) as T;
