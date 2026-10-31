@@ -11,6 +11,7 @@ export type ExistingModelAction = "change" | "verify" | "remove" | "back";
 
 export interface ModelMappingPrompts {
   readonly navigation?: boolean;
+  scope?(): Promise<"global" | "project" | "__back__">;
   agent(agents: string[], initial?: string): Promise<string>;
   capability(profiles: readonly CapabilityProfile[], initial?: CapabilityProfile): Promise<CapabilityProfile>;
   model(initial?: string): Promise<string>;
@@ -25,6 +26,11 @@ export const interactiveModelMappingPrompts: ModelMappingPrompts = {
   // Avoid two concurrent @inquirer/core keypress consumers fighting over stdin.
   // Use explicit Back choices until navigation is handled by the active prompt.
   navigation: false,
+  scope: () => select({ message: selection("Where should the model mappings apply? Project mappings always override global defaults."), choices: [
+    { value: "global" as const, name: "Global — all existing and future projects on this machine" },
+    { value: "project" as const, name: "Current project/workspace only — overrides global defaults" },
+    { value: "__back__" as const, name: "Back" },
+  ], theme: poimenPromptTheme }),
   agent: (agents, initial) => select({ message: selection("Select the AI coding agent"), choices: [...agents.map((value) => ({ value, name: value })), { value: "__back__", name: "Back" }], default: initial, theme: poimenPromptTheme }),
   capability: (profiles, initial) => select({ message: selection("Select the capability profile"), choices: [...profiles.map((value) => ({ value, name: value })), { value: "__back__" as CapabilityProfile, name: "Back" }], default: initial, theme: poimenPromptTheme }),
   model: (initial) => input({ message: question("Enter model ID manually (execution unverified)"), default: initial, required: true, validate: value => { if (!value.trim()) return "Model ID cannot be blank."; try { assertModelIdentifier(value); return true; } catch { return "Enter a valid non-secret model ID without whitespace."; } }, theme: poimenPromptTheme }),
@@ -34,7 +40,6 @@ export const interactiveModelMappingPrompts: ModelMappingPrompts = {
     message: selection(candidates.length ? "Select a model" : "Choose how to continue"),
     choices: [
       ...candidates.map(candidate => ({ value: candidate.id, name: `${candidate.display_name}${candidate.display_name !== candidate.id ? ` (${candidate.id})` : ""} — ${modelCandidateStatus(candidate)}` })),
-      ...(candidates.length ? [] : []),
       { value: CUSTOM_MODEL, name: candidates.length ? "Custom: enter model ID manually" : "Enter model ID manually (availability cannot be discovered)" },
       { value: "__back__", name: "Back" },
       { value: CANCEL_MODEL, name: "Cancel" },
