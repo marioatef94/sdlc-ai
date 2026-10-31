@@ -1,4 +1,4 @@
-import { checkbox, input, select } from "@inquirer/prompts";
+import { checkbox, input, select } from "./native-prompts.js";
 import { checkboxInstructions, poimenPromptTheme, question, requireSelection, selection } from "./prompt-theme.js";
 
 export interface SetupChoice { value: string; name: string; checked?: boolean; }
