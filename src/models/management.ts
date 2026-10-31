@@ -80,9 +80,11 @@ export async function runModelMappingSession(cwd: string, opts: { dryRun: boolea
     if (scope === "global") {
       const next = structuredClone(global);
       next.agents[agent!] ??= { model_mapping: {}, model_mapping_verification: {} };
-      next.agents[agent!].model_mapping[capability] = model;
-      next.agents[agent!].model_mapping_verification[capability] = preserveEvidence && global.agents[agent!]?.model_mapping_verification?.[capability]
-        ? structuredClone(global.agents[agent!].model_mapping_verification[capability])
+      const target = next.agents[agent!]!;
+      target.model_mapping[capability] = model;
+      const previous = global.agents[agent!]?.model_mapping_verification?.[capability];
+      target.model_mapping_verification[capability] = preserveEvidence && previous
+        ? structuredClone(previous)
         : { status: verified ? "passed" : "pending", verified_at: verified ? deps.now() : null };
       return save(next);
     }
@@ -113,13 +115,13 @@ export async function runModelMappingSession(cwd: string, opts: { dryRun: boolea
     } else if (stage === "capability") {
       const answer = await ask(() => prompts.capability(capabilityProfiles, capability));
       if (answer.type === "cancel") return cancel();
-      if (answer.type === "back" || answer.value === "__back__") { stage = "agent"; continue; }
+      if (answer.type === "back" || String(answer.value) === "__back__") { stage = "agent"; continue; }
       if (!capabilityProfiles.includes(answer.value)) throw new CliError("Choose a supported capability.");
       capability = answer.value;
       const existing = scope === "global" ? global.agents[agent!]?.model_mapping?.[capability] : local.agents?.[agent!]?.model_mapping?.[capability];
       stage = existing && prompts.existing ? "action" : "model";
     } else if (stage === "action") {
-      const answer = await ask(() => prompts.existing!(safeModelDisplay(scope === "global" ? global.agents[agent!].model_mapping[capability] : local.agents[agent!].model_mapping[capability])));
+      const answer = await ask(() => prompts.existing!(safeModelDisplay(scope === "global" ? global.agents[agent!]!.model_mapping[capability] : local.agents[agent!].model_mapping[capability])));
       if (answer.type === "cancel") return cancel();
       if (answer.type === "back" || answer.value === "back") { stage = "capability"; continue; }
       if (answer.value === "remove") {
