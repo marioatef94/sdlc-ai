@@ -10,6 +10,7 @@ import { SchemaValidator } from "../validation/schema-validator.js";
 import { canonicalPhase, finishRouting, resolveRouting, type RoutingDecision } from "./routing.js";
 import { prepareNativeDispatch } from "./native-dispatch.js";
 import { assertModelIdentifier } from "./configuration.js";
+import { readGlobalModels, effectiveModelConfig } from "./global-mappings.js";
 import { containsCredentialMaterial } from "./metadata.js";
 import { assertLocalRoutingStorage } from "./local-storage.js";
 
@@ -23,7 +24,7 @@ export function resolveTaskRouting(root: string, task: string, phaseInput: strin
   const read = (rel: string) => parse(fs.readFileSync(path.join(root, rel), "utf8"));
   const manifest = read(`${ns.tasksDir}/${task}/manifest.yaml`);
   const project = read(projectPath(ns, "project.yaml"));
-  const local = read(localPath(ns, "config.yaml"));
+  const local = effectiveModelConfig(read(localPath(ns, "config.yaml")), readGlobalModels());
   const phase = canonicalPhase(phaseInput);
   const selected = manifest.lifecycle?.workflow_selection?.selected?.map(canonicalPhase);
   if (selected && !selected.includes(phase)) throw new CliError("Cannot route an omitted lifecycle phase.");
