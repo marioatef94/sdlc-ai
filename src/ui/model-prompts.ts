@@ -23,9 +23,8 @@ export interface ModelMappingPrompts {
 }
 
 export const interactiveModelMappingPrompts: ModelMappingPrompts = {
-  // Avoid two concurrent @inquirer/core keypress consumers fighting over stdin.
-  // Use explicit Back choices until navigation is handled by the active prompt.
-  navigation: false,
+  // Shared navigation now listens to the active prompt keypress stream only.
+  navigation: true,
   scope: () => select({ message: selection("Where should the model mappings apply? Project mappings always override global defaults."), choices: [
     { value: "global" as const, name: "Global — all existing and future projects on this machine" },
     { value: "project" as const, name: "Current project/workspace only — overrides global defaults" },
