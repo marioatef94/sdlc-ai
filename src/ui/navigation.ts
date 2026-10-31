@@ -1,6 +1,13 @@
 // Inquirer owns terminal input and raw-mode state. Never start a second
 // Inquirer prompt alongside the active question merely to detect Escape.
 
+export type NavigationAction<T> =
+  | { type: "submit"; value: T }
+  | { type: "back" }
+  | { type: "cancel" };
+
+type CancelablePromise<T> = Promise<T> & { cancel?: () => void };
+
 export class BackPromptError extends Error {
   override name = "BackPromptError";
 }
