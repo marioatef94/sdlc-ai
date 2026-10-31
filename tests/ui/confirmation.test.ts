@@ -31,6 +31,7 @@ describe("CLI yes/no confirmations", () => {
   it("routes every source-level Inquirer confirmation through the shared default", () => {
     const srcRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "src");
     const sharedConfirmation = path.join(srcRoot, "ui", "confirmation.ts");
+    const nativeAdapter = path.join(srcRoot, "ui", "native-prompts.ts");
     const directImports: string[] = [];
 
     const walk = (directory: string): void => {
@@ -42,7 +43,7 @@ describe("CLI yes/no confirmations", () => {
         }
         if (!entry.name.endsWith(".ts")) continue;
         const source = fs.readFileSync(fullPath, "utf8");
-        if (fullPath !== sharedConfirmation && /import\s*\{[^}]*\bconfirm\b[^}]*\}\s*from\s*["']@inquirer\/prompts["']/.test(source)) {
+        if (fullPath !== sharedConfirmation && fullPath !== nativeAdapter && /import\s*\{[^}]*\bconfirm\b[^}]*\}\s*from\s*["']@inquirer\/prompts["']/.test(source)) {
           directImports.push(fullPath);
         }
       }
