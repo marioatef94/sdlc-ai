@@ -137,7 +137,7 @@ export async function runModelMappingSession(cwd: string, opts: { dryRun: boolea
       const answer = await ask(() => prompts.verified(false));
       if (answer.type === "cancel") return cancel();
       if (answer.type === "back") { stage = "action"; continue; }
-      const currentModel = scope === "global" ? global.agents[agent!].model_mapping[capability] : local.agents[agent!].model_mapping[capability];
+      const currentModel = scope === "global" ? global.agents[agent!]!.model_mapping[capability] : local.agents[agent!].model_mapping[capability];
       const outcome = await mapping(currentModel, answer.value);
       if (outcome === "cancel") return cancel();
       stage = outcome === true ? "continue" : "action";
