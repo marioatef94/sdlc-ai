@@ -1,4 +1,4 @@
-import { input, select } from "@inquirer/prompts";
+import { input, select } from "./native-prompts.js";
 import type { Deps } from "../types/index.js";
 import { CliError } from "../types/index.js";
 import { assertRepoId } from "../config/scope.js";
