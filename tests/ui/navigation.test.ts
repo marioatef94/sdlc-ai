@@ -1,4 +1,5 @@
 import { describe, expect, it } from "../test-api.js";
+import { EventEmitter } from "node:events";
 import {
   JourneyCancelledError,
   JourneyRestartError,
@@ -69,6 +70,35 @@ describe("interactive journey navigation", () => {
     journey.beginPass();
     await expect(journey.ask("first", async () => requestBack(), false))
       .rejects.toBeInstanceOf(JourneyCancelledError);
+  });
+
+  it("backs out of an active question without opening a competing prompt", async () => {
+    const input = new EventEmitter();
+    let cancelled = 0;
+    const never = new Promise<string>(() => {}) as Promise<string> & { cancel?: () => void };
+    never.cancel = () => { cancelled++; };
+    const pending = promptWithNavigation(() => never, {
+      allowBack: true, interactiveKeypress: true, keypressInput: input,
+    });
+    expect(input.listenerCount("keypress")).toBe(1);
+    input.emit("keypress", "", { name: "escape", ctrl: false });
+    expect(await pending).toEqual({ type: "back" });
+    expect(cancelled).toBe(1);
+    expect(input.listenerCount("keypress")).toBe(0);
+  });
+
+  it("does not steal ordinary keys or leak listeners after submit", async () => {
+    const input = new EventEmitter();
+    let resolve!: (value: string) => void;
+    const active = new Promise<string>((done) => { resolve = done; });
+    const pending = promptWithNavigation(() => active, {
+      allowBack: true, interactiveKeypress: true, keypressInput: input,
+    });
+    input.emit("keypress", "x", { name: "x", ctrl: false });
+    input.emit("keypress", "", { name: "escape", ctrl: true });
+    resolve("chosen");
+    expect(await pending).toEqual({ type: "submit", value: "chosen" });
+    expect(input.listenerCount("keypress")).toBe(0);
   });
 
   it("keeps Ctrl+C distinct from Back", async () => {
