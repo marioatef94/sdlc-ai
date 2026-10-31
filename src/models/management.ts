@@ -77,12 +77,13 @@ export async function runModelMappingSession(cwd: string, opts: { dryRun: boolea
     if (stage === "agent") {
       const answer = await ask(() => prompts.agent(agents, agent));
       if (answer.type !== "submit") return cancel();
+      if (answer.value === "__back__") { deps.out("Already at the first configuration step."); continue; }
       if (!agents.includes(answer.value)) throw new CliError("Choose an enabled coding agent.");
       agent = answer.value; report = undefined; stage = "capability";
     } else if (stage === "capability") {
       const answer = await ask(() => prompts.capability(capabilityProfiles, capability));
       if (answer.type === "cancel") return cancel();
-      if (answer.type === "back") { stage = "agent"; continue; }
+      if (answer.type === "back" || answer.value === "__back__") { stage = "agent"; continue; }
       if (!capabilityProfiles.includes(answer.value)) throw new CliError("Choose a supported capability.");
       capability = answer.value;
       stage = local.agents?.[agent!]?.model_mapping?.[capability] && prompts.existing ? "action" : "model";
@@ -111,7 +112,7 @@ export async function runModelMappingSession(cwd: string, opts: { dryRun: boolea
         try { report = await (deps.discoverModels ?? discoverModelsForAdapter)(loadAdapterDescriptor(ctx, agent!), local.agents?.[agent!] ?? {}, root); }
         catch { report = { status: "discovery-failed", candidates: [], reason: "Native model discovery could not be completed." }; }
       }
-      if (report.status === "cancelled") return cancel();
+      if (report.status === "cancelled") { deps.out("Model discovery was interrupted. Returning to capability selection."); report = undefined; stage = "capability"; continue; }
       if (!report.candidates.length) deps.out("Available models could not be discovered automatically.");
       deps.out(containsCredentialMaterial(report.reason) ? "Native discovery did not establish execution access." : report.reason);
       const candidates = includeConfiguredModels(report, local.agents?.[agent!]);
@@ -120,7 +121,7 @@ export async function runModelMappingSession(cwd: string, opts: { dryRun: boolea
       if (prompts.chooseModel) {
         const answer = await ask(() => prompts.chooseModel!(candidates, current));
         if (answer.type === "cancel") return cancel();
-        if (answer.type === "back") { stage = "capability"; continue; }
+        if (answer.type === "back" || answer.value === "__back__") { stage = "capability"; continue; }
         if (answer.value === CANCEL_MODEL) return cancel();
         if (answer.value !== CUSTOM_MODEL && !candidates.some(candidate => candidate.id === answer.value)) { deps.out("Select a listed model or Custom."); continue; }
         model = answer.value;
