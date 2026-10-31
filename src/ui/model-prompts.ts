@@ -1,4 +1,4 @@
-import { input, select } from "@inquirer/prompts";
+import { input, select } from "./native-prompts.js";
 import { capabilityProfiles, type CapabilityProfile, type ModelMappingInput } from "../models/configuration.js";
 import { poimenPromptTheme, question, selection } from "./prompt-theme.js";
 import { yesNoPrompt } from "./confirmation.js";
