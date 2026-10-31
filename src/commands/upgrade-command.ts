@@ -1,6 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { checkbox } from "@inquirer/prompts";
+import { checkbox } from "../ui/native-prompts.js";
 import { parse as parseYaml } from "yaml";
 import { POIMEN_VERSION } from "../version.js";
 import { discoverNamespace } from "../framework/namespace-discovery.js";

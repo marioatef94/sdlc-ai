@@ -1,4 +1,4 @@
-import { input, select, checkbox } from "@inquirer/prompts";
+import { input, select, checkbox } from "../ui/native-prompts.js";
 import { poimenPromptTheme, question, selection } from "../ui/prompt-theme.js";
 import { SkillAddPrompts } from "./skill-commands.js";
 import { SkillScope } from "./types.js";

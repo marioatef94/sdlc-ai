@@ -1,4 +1,6 @@
 import { describe, expect, it } from "../test-api.js";
+import { EventEmitter } from "node:events";
+import { currentPromptSignal } from "../../src/ui/native-prompts.js";
 import {
   JourneyCancelledError,
   JourneyRestartError,
@@ -69,6 +71,40 @@ describe("interactive journey navigation", () => {
     journey.beginPass();
     await expect(journey.ask("first", async () => requestBack(), false))
       .rejects.toBeInstanceOf(JourneyCancelledError);
+  });
+
+  it("backs out of an active Inquirer question by aborting its signal", async () => {
+    const input = new EventEmitter();
+    let aborted = 0;
+    const pending = promptWithNavigation(() => {
+      const signal = currentPromptSignal();
+      expect(signal).toBeDefined();
+      return new Promise<string>((_resolve, reject) => {
+        signal!.addEventListener("abort", () => {
+          aborted++;
+          reject(Object.assign(new Error("Aborted"), { name: "AbortPromptError" }));
+        }, { once: true });
+      });
+    }, { allowBack: true, interactiveKeypress: true, keypressInput: input });
+    expect(input.listenerCount("keypress")).toBe(1);
+    input.emit("keypress", "", { name: "escape", ctrl: false });
+    expect(await pending).toEqual({ type: "back" });
+    expect(aborted).toBe(1);
+    expect(input.listenerCount("keypress")).toBe(0);
+  });
+
+  it("does not steal ordinary keys or leak listeners after submit", async () => {
+    const input = new EventEmitter();
+    let resolve!: (value: string) => void;
+    const active = new Promise<string>((done) => { resolve = done; });
+    const pending = promptWithNavigation(() => active, {
+      allowBack: true, interactiveKeypress: true, keypressInput: input,
+    });
+    input.emit("keypress", "x", { name: "x", ctrl: false });
+    input.emit("keypress", "", { name: "escape", ctrl: true });
+    resolve("chosen");
+    expect(await pending).toEqual({ type: "submit", value: "chosen" });
+    expect(input.listenerCount("keypress")).toBe(0);
   });
 
   it("keeps Ctrl+C distinct from Back", async () => {

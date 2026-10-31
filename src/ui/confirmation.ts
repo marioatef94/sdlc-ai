@@ -1,4 +1,4 @@
-import { confirm } from "@inquirer/prompts";
+import { confirm } from "./native-prompts.js";
 import { poimenPromptTheme, question } from "./prompt-theme.js";
 
 /**

@@ -1,4 +1,4 @@
-import { checkbox, input, select } from "@inquirer/prompts";
+import { checkbox, input, select } from "./native-prompts.js";
 import { CliError, type FrameworkContext } from "../types/index.js";
 import type {
   ActivationPolicy,

@@ -1,4 +1,4 @@
-import { select } from "@inquirer/prompts";
+import { select } from "./native-prompts.js";
 import { poimenPromptTheme, selection } from "./prompt-theme.js";
 import { yesNoPrompt } from "./confirmation.js";
 import { CATEGORY_LABEL, type SmartProposal } from "../materialization/smart-merge.js";
