@@ -223,9 +223,13 @@ describe("poimen skill list", () => {
     const code = runSkillListCommand(r, deps, env);
     expect(code).toBe(0);
     const text = output.join("\n");
-    expect(text).toContain("GLOBAL");
+    expect(text).toContain("Org / Provider");
+    expect(text).toContain("Scope");
+    expect(text).toContain("Status");
+    expect(text).toContain("Global");
     expect(text).toContain("global-listed");
-    expect(text).toContain("PROJECT");
+    expect(text).toContain("Project");
+    expect(text).toContain("Local folder ↗");
     expect(text).toContain("project-listed");
     expect(text).not.toContain("plan");
     expect(text).not.toContain("requirements");
