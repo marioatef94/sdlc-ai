@@ -29,6 +29,9 @@ describe("model discovery (mocked native catalogs)", () => {
   it("uses explicit native-picker guidance for the unsupported CLI adapter", async () => {
     const report = await discoverModelsForAdapter(loadAdapterDescriptor(ctx, "claude-code"), ready, ".", async () => { throw Error("must not execute"); });
     expect(report.status).toBe("unsupported-by-agent"); expect(report.reason).toContain("/model");
+    expect(report.candidates.map(x => x.id)).toEqual(["default", "sonnet", "opus", "haiku", "fable"]);
+    expect(report.candidates.every(x => x.source === "documented-alias" && !x.verified && x.availability === "unknown")).toBe(true);
+    expect(modelCandidateStatus(report.candidates[0]!)).toContain("availability unverified");
   });
   it("gracefully handles unknown custom discovery mechanisms", async () => {
     const descriptor = structuredClone(loadAdapterDescriptor(ctx, "codex")); descriptor.model_discovery = { supported: true, mechanism: "custom-unsupported" };
