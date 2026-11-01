@@ -7,7 +7,7 @@ export interface ModelCandidate {
   id: string;
   display_name: string;
   availability: "unknown" | "unavailable";
-  source: "native-agent" | "configured" | "native-agent+configured";
+  source: "native-agent" | "configured" | "native-agent+configured" | "documented-alias";
   verified: boolean;
 }
 
@@ -48,6 +48,19 @@ export async function discoverModelsForAdapter(
 ): Promise<ModelDiscoveryReport> {
   const contract = descriptor.model_discovery;
   if (!state.installed || !state.available) return { status: "unavailable", candidates: [], reason: "The coding agent is not installed or its local readiness is unavailable. Verify the agent with poimen agent verify." };
+  // Claude Code documents these selectable aliases, but exposes no equivalent
+  // account-aware listing contract. Offer them without claiming discovery or access.
+  if (descriptor.adapter?.id === "claude-code" && !contract?.supported) {
+    const aliases = ["default", "sonnet", "opus", "haiku", "fable"];
+    return {
+      status: "unsupported-by-agent",
+      candidates: aliases.map(id => ({
+        id, display_name: id, availability: "unknown" as const,
+        source: "documented-alias" as const, verified: false,
+      })),
+      reason: "Claude Code does not expose a verified account-aware CLI model catalog. These are documented aliases, not detected account entitlements. Use /model inside Claude Code to confirm available choices.",
+    };
+  }
   if (!contract?.supported || contract.mechanism !== "codex-app-server") {
     return { status: "unsupported-by-agent", candidates: [], reason: contract?.manual_guidance ?? "This adapter does not support reliable automatic model discovery. Use its native model picker, then enter an ID manually." };
   }

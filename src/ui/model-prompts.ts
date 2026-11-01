@@ -55,6 +55,7 @@ export const interactiveModelMappingPrompts: ModelMappingPrompts = {
 
 export function modelCandidateStatus(candidate: ModelCandidate): string {
   if (candidate.source === "native-agent") return "Discovered, execution unverified";
+  if (candidate.source === "documented-alias") return "Documented Claude alias, availability unverified";
   const configured = candidate.verified ? "Configured, locally attested for an existing mapping" : "Configured, unverified";
   return candidate.source === "native-agent+configured" ? `Discovered; ${configured}` : configured;
 }
