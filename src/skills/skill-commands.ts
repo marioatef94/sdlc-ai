@@ -209,6 +209,34 @@ export async function runSkillAddCommand(
   return 0;
 }
 
+/** Display skill provenance as a compact terminal link; links are inert metadata. */
+function skillOrigin(skill: CanonicalSkill): { label: string; target: string } {
+  const source = skill.meta.source;
+  if (source?.upstream_url) {
+    try {
+      const url = new URL(source.upstream_url);
+      if (url.protocol === "https:" || url.protocol === "http:") {
+        const host = url.hostname.toLowerCase().replace(/^www\./, "");
+        const label = host === "github.com" ? (url.pathname.split("/").filter(Boolean)[0] ?? "GitHub") : host;
+        return { label, target: url.href };
+      }
+    } catch { /* Invalid upstream metadata; use the local source instead. */ }
+  }
+  if (source?.imported_from) {
+    const imported = path.resolve(source.imported_from);
+    return { label: "Local folder", target: `file:///${imported.replace(/\\/g, "/").split("/").map(encodeURIComponent).join("/")}` };
+  }
+  return { label: "Unknown", target: "" };
+}
+
+function skillLink(label: string, target: string, enabled: boolean): string {
+  const display = `${label} ↗`;
+  // OSC 8 links work in modern terminals, including Windows Terminal.
+  // When redirected, preserve the destination in readable plain text.
+  if (!target) return label;
+  return enabled ? `\x1b]8;;${target}\x1b\\${display}\x1b]8;;\x1b\\` : `${display} (${target})`;
+}
+
 export function runSkillListCommand(cwd: string, deps: Pick<Deps, "out">, env: NodeJS.ProcessEnv = process.env): number {
   const root = path.resolve(cwd);
   const ns = resolveNamespace(root);
@@ -218,34 +246,27 @@ export function runSkillListCommand(cwd: string, deps: Pick<Deps, "out">, env: N
     deps.out("No custom skills. Add one:  poimen skill add");
     return 0;
   }
-  if (globalIds.length) {
-    deps.out("GLOBAL (cross-project):");
-    for (const id of globalIds) {
-      const skill = readSkill("global", id, root, undefined, env)!;
-      deps.out(`  ${id}  ${skill.meta.name}  [${skill.meta.status}]  ${ns ? readMappings(root).find((m) => m.scope === "global" && m.skill_id === id)?.policy ?? "on-demand" : "on-demand"}`);
-      const provenance = describeSource(skill.meta.source);
-      if (provenance) deps.out(`      ${provenance}`);
-    }
-  }
-  if (projectIds.length) {
-    deps.out("PROJECT (this repository):");
-    for (const id of projectIds) {
-      const skill = readSkill("project", id, root, ns, env)!;
-      deps.out(`  ${id}  ${skill.meta.name}  [${skill.meta.status}]  ${readMappings(root).find((m) => m.scope === "project" && m.skill_id === id)?.policy ?? "on-demand"}`);
-      const provenance = describeSource(skill.meta.source);
-      if (provenance) deps.out(`      ${provenance}`);
-    }
+  const mappings = ns ? readMappings(root) : [];
+  const linked = Boolean(process.stdout.isTTY) && !env.NO_COLOR && env.TERM !== "dumb";
+  const rows = [
+    ...globalIds.map(id => ({ id, scope: "Global" as const, skill: readSkill("global", id, root, undefined, env)! })),
+    ...projectIds.map(id => ({ id, scope: "Project" as const, skill: readSkill("project", id, root, ns, env)! })),
+  ];
+  const widths = {
+    id: Math.max(2, ...rows.map(row => row.id.length)),
+    name: Math.max(10, ...rows.map(row => row.skill.meta.name.length)),
+    provider: Math.max(12, ...rows.map(row => skillOrigin(row.skill).label.length + 2)),
+    scope: 7,
+  };
+  deps.out(`${"ID".padEnd(widths.id)}  ${"Skill Name".padEnd(widths.name)}  ${"Org / Provider".padEnd(widths.provider)}  ${"Scope".padEnd(widths.scope)}  Status`);
+  deps.out("─".repeat(widths.id + widths.name + widths.provider + widths.scope + 16));
+  for (const row of rows) {
+    const origin = skillOrigin(row.skill);
+    const provider = skillLink(origin.label, origin.target, linked);
+    const mapping = mappings.find(m => m.scope === row.scope.toLowerCase() && m.skill_id === row.id);
+    deps.out(`${row.id.padEnd(widths.id)}  ${row.skill.meta.name.padEnd(widths.name)}  ${provider}${" ".repeat(Math.max(0, widths.provider - origin.label.length - 2))}  ${row.scope.padEnd(widths.scope)}  ${row.skill.meta.status}${mapping?.policy === "suggest" ? " (suggest)" : ""}`);
   }
   return 0;
-}
-
-function describeSource(source: CanonicalSkill["meta"]["source"]): string | undefined {
-  if (!source) return undefined;
-  return [
-    `source: ${source.imported_from}`,
-    ...(source.upstream_url ? [`upstream: ${source.upstream_url}`] : []),
-    ...(source.revision ? [`revision: ${source.revision}`] : []),
-  ].join("; ");
 }
 
 export interface SkillRemoveOptions {
