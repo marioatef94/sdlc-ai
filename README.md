@@ -291,3 +291,9 @@ project/local configuration, integration readiness or package version behavior
 changes. `NO_COLOR`, `POIMEN_PLAIN=1`, unsafe Windows terminal and structured
 outputs retain their existing opt-out behavior. Theme details are documented
 in the separate `poimen-docs` repository (D-088).
+
+### Skill listing and Claude model choices
+
+`poimen skill list` displays a compact table with ID, skill name, provider/origin link, scope (Global or Project), and status. In terminals that support OSC 8, the provider label opens the upstream source or local import folder; redirected output includes the destination as plain text.
+
+`poimen model set` offers Claude Code's documented model aliases (`default`, `sonnet`, `opus`, `haiku`, `fable`). **These are suggestions, not account-discovered models**: Claude Code does not publish an equivalent supported account-aware catalog interface. Check `/model` in Claude Code to see the choices actually available to your account and organization. Mapping a model does not verify execution.
