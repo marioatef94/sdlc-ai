@@ -1,4 +1,5 @@
 import * as path from "node:path";
+import { pathToFileURL } from "node:url";
 import * as fs from "node:fs";
 import { CliError, type Deps } from "../types/index.js";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
@@ -224,7 +225,7 @@ function skillOrigin(skill: CanonicalSkill): { label: string; target: string } {
   }
   if (source?.imported_from) {
     const imported = path.resolve(source.imported_from);
-    return { label: "Local folder", target: `file:///${imported.replace(/\\/g, "/").split("/").map(encodeURIComponent).join("/")}` };
+    return { label: "Local folder", target: pathToFileURL(path.basename(imported).toLowerCase() === "skill.md" ? path.dirname(imported) : imported).href };
   }
   return { label: "Unknown", target: "" };
 }
