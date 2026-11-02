@@ -13,6 +13,7 @@ import {
 import { NamespaceContext } from "../framework/namespace.js";
 import { ScopeIdentity } from "../config/scope.js";
 import { hashManagedMarkers, localPath, managedMarkers, renderTokens } from "../framework/paths.js";
+import { detectDefaultBaseBranch } from "../config/default-branch.js";
 import {
   buildProjectConfig,
   parseProjectConfig,
@@ -89,7 +90,7 @@ function planCoreOutput(
 
     case "project-config": {
       if (existing === undefined) {
-        const doc = buildProjectConfig(ctx, ns, agentIds, now, scope!);
+        const doc = buildProjectConfig(ctx, ns, agentIds, now, scope!, detectDefaultBaseBranch(target.root));
         return { ...base, action: "CREATE", reason: `tracked project policy (onboarding: configured; ${agentIds.join(", ")} enabled; no integrations/profiles by default)`, desiredContent: serializeProjectConfig(doc) };
       }
       let parsed;
