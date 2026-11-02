@@ -217,7 +217,11 @@ function responsibilityFor(pathname: string): PhaseChangeResponsibility {
 }
 
 function classifyChange(change: Omit<PhaseFileChange, "authorization" | "responsibility" | "why" | "review_focus">, rules: AuthorizedWrite[]): PhaseFileChange {
-  const rule = rules.find((candidate) => candidate.repo_id === change.repo_id && globMatches(candidate.pattern, change.path));
+  const rule = rules.find((candidate) => candidate.repo_id === change.repo_id && globMatches(candidate.pattern, change.path))
+    // Poimen's own context-resolution telemetry is written by `poimen context resolve`, not by the agent.
+    ?? (/^\.poimen-local\/tasks\/[^/]+\/context-telemetry\.jsonl$/.test(change.path)
+      ? { repo_id: change.repo_id, pattern: change.path, responsibility: "local-runtime" as const, why: "Written by poimen context resolve", review_focus: "Machine-local telemetry only" } as AuthorizedWrite
+      : undefined);
   const responsibility = rule?.responsibility ?? responsibilityFor(change.path);
   return {
     ...change,

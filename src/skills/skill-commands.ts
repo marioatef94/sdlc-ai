@@ -37,6 +37,8 @@ export interface SkillAddOptions {
   phase?: string[];
   pathPrefix?: string[];
   topic?: string[];
+  /** Imported skills are explicit-only (user-invoked) unless this is set. */
+  allowModelInvocation?: boolean;
   sourceUrl?: string;
   sourceRevision?: string;
 }
@@ -130,6 +132,8 @@ export async function runSkillAddCommand(
   const upstreamUrl = provenanceValue("--source-url", opts.sourceUrl);
   const revision = provenanceValue("--source-revision", opts.sourceRevision);
 
+  if (id !== name.trim()) deps.out(`Note: skill ID "${id}" was derived from the name "${name.trim()}".`);
+  if (!opts.allowModelInvocation) deps.out("Note: imported skills are explicit-only (the agent will not auto-load them). Use --allow-model-invocation only for skills you trust.");
   const instructions = imported.body || `${name.trim()}\n`;
   const candidate: CanonicalSkill = {
     meta: {
@@ -139,9 +143,10 @@ export async function runSkillAddCommand(
       scope,
       status: "active",
       ...(request?.trim() ? { request: request.trim() } : {}),
-      invocation: { explicit_only: false },
+      invocation: { explicit_only: !opts.allowModelInvocation },
       source: {
-        imported_from: imported.importedFrom,
+        // Tracked project metadata must not embed machine-specific absolute paths.
+        imported_from: scope === "project" ? path.basename(imported.importedFrom) : imported.importedFrom,
         imported_at: new Date().toISOString(),
         ...(upstreamUrl ? { upstream_url: upstreamUrl } : {}),
         ...(revision ? { revision } : {}),
@@ -225,6 +230,9 @@ function skillOrigin(skill: CanonicalSkill): { label: string; target: string } {
         return { label, target: url.href };
       }
     } catch { /* Invalid upstream metadata; use the local source instead. */ }
+  }
+  if (source?.imported_from && !path.isAbsolute(source.imported_from)) {
+    return { label: "Local folder", target: "" };
   }
   if (source?.imported_from) {
     const imported = path.resolve(source.imported_from);

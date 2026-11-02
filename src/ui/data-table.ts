@@ -25,6 +25,8 @@ export const TABLE_HEADERS = {
   artifactReview: ["SECTION", "STATUS", "FINDINGS", "EVIDENCE"],
 } as const;
 
+const FREE_TEXT_HEADERS = new Set(["REASON", "DETAIL", "PATH", "FINDINGS", "EVIDENCE", "PENDING ITEMS"]);
+
 export type OutputMode = "tty" | "plain" | "redirected" | "json" | "yaml";
 
 export function detectOutputMode(
@@ -51,8 +53,10 @@ export function renderDataTable<Row>(
   const natural = columns.map((column) =>
     Math.max(column.header.length, ...rows.map((row) => column.value(row).length)));
   const maxCell = options.maxCellWidth ?? Math.max(12, Math.floor(available / columns.length));
+  // Identifiers, commands and statuses are never truncated (users need them verbatim);
+  // only descriptive columns shrink to the available width.
   const widths = natural.map((value, index) =>
-    Math.max(columns[index]!.header.length, Math.min(value, maxCell)));
+    Math.max(columns[index]!.header.length, options.maxCellWidth !== undefined || FREE_TEXT_HEADERS.has(columns[index]!.header) ? Math.min(value, maxCell) : value));
   const line = (values: readonly string[]) => values
     .map((value, index) => truncate(value || "—", widths[index]!).padEnd(widths[index]!))
     .join("    ").trimEnd();

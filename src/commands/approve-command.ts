@@ -28,6 +28,25 @@ export interface ApproveCommandOptions {
  * eligibility/mutation logic — this command is only the fs/CLI boundary.
  * Never deletes files, never touches git, never deploys/merges (PG-007/012/013).
  */
+/** Environment markers set by supported coding agents; their shells must not record human approval. */
+const AGENT_ENVIRONMENT_MARKERS = ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED", "CODEX_THREAD_ID", "GEMINI_CLI"];
+
+/**
+ * Closure is human-only. The boundary is enforced mechanically where possible:
+ * an interactive terminal, no coding-agent environment, and the task ID typed back.
+ * It cannot prove who is typing; the recorded decider remains an attestation.
+ */
+export async function assertHumanClosureContext(
+  taskId: string,
+  deps: Pick<Deps, "isInteractive" | "confirm">,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<void> {
+  const marker = AGENT_ENVIRONMENT_MARKERS.find((name) => env[name]);
+  if (marker) throw new CliError(`poimen approve is human-only and was started inside a coding-agent session (${marker}). Run it yourself in a normal terminal.`);
+  if (!deps.isInteractive()) throw new CliError("poimen approve is human-only and requires an interactive terminal. No files were changed.");
+  if (!await deps.confirm(`Record the human closure decision for task "${taskId}"?`)) throw new CliError("Cancelled. No files were changed.");
+}
+
 export async function runApproveCommand(cwd: string, options: ApproveCommandOptions, deps: Pick<Deps, "out" | "now">): Promise<number> {
   const root = path.resolve(cwd);
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(options.taskId)) throw new CliError("Invalid task ID.");
@@ -43,6 +62,11 @@ export async function runApproveCommand(cwd: string, options: ApproveCommandOpti
     throw new CliError(`No manifest found for task "${options.taskId}" at ${manifestRel}.`);
   }
   const manifest = parseYaml(fs.readFileSync(manifestPath, "utf8")) as TaskClosureManifest;
+  const humanReview = (manifest as any)?.approvals?.human_review;
+  if (!humanReview || typeof humanReview !== "object") {
+    throw new CliError(`Task "${options.taskId}" manifest is missing approvals.human_review; run poimen task dashboard --task ${options.taskId} to see the schema errors.`);
+  }
+  if (!Array.isArray(humanReview.history)) humanReview.history = [];
 
   const decision: ClosureDecision = {
     decidedBy: options.decidedBy,

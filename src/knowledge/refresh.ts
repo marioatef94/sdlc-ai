@@ -121,7 +121,7 @@ function demoteChangedApprovedFiles(
     const text = fs.readFileSync(absolutePath, "utf8");
     const demotedText = demoteApprovedFrontmatter(text);
     if (demotedText === null) continue; // not currently approved — nothing to demote
-    fs.writeFileSync(absolutePath, demotedText);
+    writeFileNoFollow(absolutePath, demotedText);
     demoted.push({ relativePath, absolutePath, fromStatus: "approved" });
   }
   return demoted;
@@ -192,7 +192,14 @@ function setIndexStatus(absolutePath: string, status: string): void {
       ? frontmatter.replace(/^trust:\s*\S+\s*$/m, "trust: draft")
       : `${frontmatter}\ntrust: draft`;
   }
-  fs.writeFileSync(absolutePath, `---\n${frontmatter}\n---\n${text.slice(end + 5)}`);
+  writeFileNoFollow(absolutePath, `---\n${frontmatter}\n---\n${text.slice(end + 5)}`);
+}
+
+/** Replace the file via a temp file + rename so a symlink at the leaf is never followed. */
+function writeFileNoFollow(file: string, content: string): void {
+  const temporary = `${file}.tmp-${process.pid}-${Date.now()}`;
+  fs.writeFileSync(temporary, content);
+  fs.renameSync(temporary, file);
 }
 
 function worstStatus(statuses: (string | null)[]): string | undefined {

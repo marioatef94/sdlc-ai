@@ -79,7 +79,8 @@ export function mergeMappings(base: Record<string, unknown>, local: Record<strin
       conflicts.push({ key: name, local: l, theirs: t });
       continue;
     }
-    if (next !== undefined) value[key] = next;
+    // defineProperty keeps a literal "__proto__" key as data instead of changing the prototype.
+    if (next !== undefined) Object.defineProperty(value, key, { value: next, enumerable: true, writable: true, configurable: true });
   }
   return { value, conflicts };
 }

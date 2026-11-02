@@ -12,6 +12,7 @@ import { POIMEN_VERSION } from "./version.js";
 import { runUpgradeCommand } from "./commands/upgrade-command.js";
 import { interactiveUpgradePrompts } from "./ui/upgrade-prompts.js";
 import { probeVersion } from "./utils/process-detection.js";
+import { describeUnexpectedError } from "./utils/friendly-error.js";
 import { isoNow } from "./utils/timestamps.js";
 import { interactiveIntegrationPrompts } from "./ui/integration-prompts.js";
 import {
@@ -46,7 +47,7 @@ import { runWorkspaceReadinessCommand, runTaskDashboardCommand } from "./command
 import { runContextResolveCommand } from "./commands/context-command.js";
 import { resolveTaskRouting, recordTaskRouting } from "./models/runtime.js";
 import { runPhaseChangeEndCommand, runPhaseChangeStartCommand } from "./commands/phase-change-command.js";
-import { runApproveCommand } from "./commands/approve-command.js";
+import { assertHumanClosureContext, runApproveCommand } from "./commands/approve-command.js";
 import { runSkillAddCommand, runSkillListCommand, runSkillRemoveCommand, runSkillMapSetCommand, runSkillMapRemoveCommand, runSkillMapListCommand } from "./skills/skill-commands.js";
 import { runInteractiveSelection, terminalSelectionPrompts } from "./lifecycle/interactive-selection.js";
 import { createWorkflowSelection } from "./lifecycle/selection.js";
@@ -372,11 +373,12 @@ skill.command("add")
   .option("--phase <phase>", "suggest in a lifecycle phase; repeatable", (value: string, previous: string[]) => [...previous, value], [])
   .option("--path-prefix <path>", "match a repository-relative path prefix; repeatable", (value: string, previous: string[]) => [...previous, value], [])
   .option("--topic <topic>", "match an exact task topic; repeatable", (value: string, previous: string[]) => [...previous, value], [])
+  .option("--allow-model-invocation", "let the coding agent auto-load this skill (default: explicit-only, because imported content is untrusted)", false)
   .option("--source-url <url>", "optional upstream URL recorded as provenance")
   .option("--source-revision <revision>", "optional pinned upstream version or revision recorded as provenance")
   .option("--dry-run", "preview changes without writing", false)
   .option("--yes", "approve the reviewed change", false)
-  .action(async (opts: { scope?: string; path?: string; name?: string; request?: string; policy?: string; phase: string[]; pathPrefix: string[]; topic: string[]; sourceUrl?: string; sourceRevision?: string; dryRun: boolean; yes: boolean }) => {
+  .action(async (opts: { scope?: string; path?: string; name?: string; request?: string; policy?: string; phase: string[]; pathPrefix: string[]; topic: string[]; sourceUrl?: string; sourceRevision?: string; allowModelInvocation?: boolean; dryRun: boolean; yes: boolean }) => {
     process.exitCode = await runSkillAddCommand(process.cwd(), opts, deps, interactiveSkillAddPrompts);
   });
 skill.command("list").description("List global and project custom skills").action(() => {
@@ -387,7 +389,7 @@ skillMap.command("list").description("List project skill mappings").action(() =>
 skillMap.command("set").description("Suggest an installed skill in matching phases")
   .argument("<skill-id>")
   .requiredOption("--scope <global|project>", "skill ownership")
-  .option("--phase <phase>", "delivery phase; repeatable (required)", (value: string, previous: string[]) => [...previous, value], [])
+  .option("--phase <phase>", "delivery phase; repeatable (required). Also give at least one --path-prefix or --topic", (value: string, previous: string[]) => [...previous, value], [])
   .option("--path-prefix <path>", "repository-relative path prefix; repeatable", (value: string, previous: string[]) => [...previous, value], [])
   .option("--topic <topic>", "exact task topic; repeatable", (value: string, previous: string[]) => [...previous, value], [])
   .option("--dry-run", "preview mapping", false).option("--yes", "approve reviewed mapping", false)
@@ -507,6 +509,7 @@ program
     if (opts.approve === opts.abandon) {
       throw new CliError("Specify exactly one of --approve or --abandon.");
     }
+    await assertHumanClosureContext(opts.task, deps);
     process.exitCode = await runApproveCommand(
       process.cwd(),
       {
@@ -563,7 +566,7 @@ if (process.argv.length === 2) {
       deps.err("Cancelled. No files were changed.");
       process.exitCode = 1;
     } else {
-      renderError(deps, { what: String(error), state: [] });
+      renderError(deps, { what: describeUnexpectedError(error), state: [] });
       process.exitCode = 1;
     }
   });

@@ -9,7 +9,7 @@ export interface AgentViewRow {
 }
 
 export function verificationLabel(status: AgentViewRow["verificationStatus"]): string {
-  if (status === "passed") return "Verified";
+  if (status === "passed") return "CLI detected";
   if (status === "failed") return "Failed";
   return "Pending";
 }
