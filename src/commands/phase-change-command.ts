@@ -174,6 +174,15 @@ export function runPhaseChangeEndCommand(cwd: string, opts: PhaseChangeEndOption
   const context = loadPhaseContext(cwd, opts.task, opts.phase, opts.repo ?? []);
   const baseline = context.runtime.active_phase_change as PhaseChangeBaseline | undefined;
   if (!baseline || baseline.phase !== opts.phase) throw new CliError(`No active phase-change baseline exists for ${opts.phase}.`);
+  // A phase cannot be reported as passed while its task manifest violates the schema: the agent
+  // authors the manifest, so completion is gated on deterministic validation here.
+  if (context.manifest && (opts.status === "passed" || opts.status === "conditionally-passed")) {
+    try {
+      new SchemaValidator(loadFramework()).assertValid("task-manifest.schema.json", context.manifest, `${context.ns.tasksDir}/${opts.task}/manifest.yaml`);
+    } catch (error) {
+      throw new CliError(`Task manifest is schema-invalid, so phase "${opts.phase}" cannot be recorded as ${opts.status}. Repair ${context.ns.tasksDir}/${opts.task}/manifest.yaml and rerun this command. ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
   const review = completePhaseChangeReview(baseline, context.repositories, opts.status, deps.now());
   context.runtime.phase_change_reviews = [...(context.runtime.phase_change_reviews ?? []), review];
   delete context.runtime.active_phase_change;
