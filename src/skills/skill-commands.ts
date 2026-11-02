@@ -114,6 +114,9 @@ export async function runSkillAddCommand(
   const policy = opts.policy ?? (deps.isInteractive() && prompts.policy ? await prompts.policy() : "on-demand");
   if (policy === "on-demand" && (opts.phase?.length || opts.pathPrefix?.length || opts.topic?.length)) throw new CliError("Mapping conditions require --policy suggest.");
   if (policy !== "on-demand" && policy !== "suggest") throw new CliError("Require is unavailable: native invocation cannot be verified. Use on-demand or suggest.");
+  if (policy === "suggest" && !deps.isInteractive() && (!opts.phase?.length || !(opts.pathPrefix?.length || opts.topic?.length))) {
+    throw new CliError("--policy suggest requires --phase and at least one --path-prefix or --topic when no interactive terminal is attached.");
+  }
   const phases = policy === "suggest" ? (opts.phase?.length ? opts.phase : await prompts.phases?.() ?? []) : [];
   const conditions = policy === "suggest" ? (opts.pathPrefix?.length || opts.topic?.length ? { pathPrefix: opts.pathPrefix ?? [], topic: opts.topic ?? [] } : await prompts.conditions?.() ?? { pathPrefix: [], topic: [] }) : { pathPrefix: [], topic: [] };
 
@@ -312,13 +315,14 @@ export async function runSkillRemoveCommand(
   const nativeRoot = nativeSkillRoot(scope, root, env);
   // Global skills live at the user level; earlier releases materialized them into the
   // invoking repository, so Poimen-managed copies there are cleaned up too (foreign files are preserved).
-  const roots = scope === "global" && path.resolve(nativeRoot) !== root ? [nativeRoot, root] : [nativeRoot];
+  // Never touch this repository's native files when a same-ID project skill owns them.
+  const roots = scope === "global" && path.resolve(nativeRoot) !== root && !inProject ? [nativeRoot, root] : [nativeRoot];
   // User-level cleanup checks every supported surface: removal only deletes Poimen-marked files,
   // and the adapters configured in the invoking project may differ from those that received the skill.
   const adaptersFor = (target: string): readonly string[] => scope === "global" && target === nativeRoot ? SUPPORTED_ADAPTERS : adapterIds;
   // Several adapters can share one native directory (e.g. .agents/skills); delete each path once.
   const uniqueByPath = <T extends { path: string }>(plan: readonly T[]): T[] => plan.filter((item, i) => plan.findIndex((other) => other.path === item.path) === i);
-  const removalPlans = roots.map((target) => ({ target, adapters: adaptersFor(target), plan: uniqueByPath(planSkillRemovalMaterialization(target, id, adaptersFor(target), skill)) }));
+  const removalPlans = roots.map((target) => ({ target, adapters: adaptersFor(target), plan: uniqueByPath(planSkillRemovalMaterialization(target, id, adaptersFor(target), skill, scope)) }));
   const removalPlan = removalPlans.flatMap((entry) => entry.plan.map((item) => ({ ...item, path: roots.length > 1 ? path.join(entry.target, item.path) : item.path })));
   const currentMappings = ns ? readMappings(root) : [];
   const mapped = currentMappings.some((m) => m.skill_id === id && m.scope === scope);

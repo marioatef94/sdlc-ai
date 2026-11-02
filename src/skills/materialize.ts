@@ -147,7 +147,7 @@ export function applySkillMaterialization(root: string, plan: PlanEntry[]): { wr
   return { written, conflicts: [] };
 }
 
-export function planSkillRemovalMaterialization(root: string, skillId: string, adapterIds: readonly string[], skill?: CanonicalSkill): PlanEntry[] {
+export function planSkillRemovalMaterialization(root: string, skillId: string, adapterIds: readonly string[], skill?: CanonicalSkill, scope?: SkillScope): PlanEntry[] {
   return adapterIds
     .filter((id): id is SupportedSkillAdapter => (SUPPORTED_ADAPTERS as readonly string[]).includes(id))
     .flatMap((adapter): PlanEntry[] => {
@@ -155,7 +155,8 @@ export function planSkillRemovalMaterialization(root: string, skillId: string, a
       if (hasSymlinkComponent(root, relPath)) return [{ path: relPath, owner: adapter, action: "PRESERVE", reason: "native skill path contains a symlink" }];
       const existing = readTextIfExists(path.join(root, relPath));
       if (existing === undefined) return [{ path: relPath, owner: adapter, action: "NO_CHANGE", reason: "nothing materialized" }];
-      if (existing.includes(`${MARKER_PREFIX} id=${skillId}`)) {
+      // Match the scope too: a global removal must not delete a same-ID project skill's files.
+      if (existing.includes(`${MARKER_PREFIX} id=${skillId}${scope ? ` scope=${scope}` : ""}`)) {
         const entries: PlanEntry[] = [{ path: relPath, owner: adapter, action: "DELETE", reason: `remove Poimen-managed materialization for ${adapter}` }];
         for (const [relative, encoded] of Object.entries(skill?.files ?? {})) {
           const supportPath = path.posix.join(path.posix.dirname(relPath), relative);
