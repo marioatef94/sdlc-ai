@@ -48,6 +48,7 @@ import { runWorkspaceReadinessCommand, runTaskDashboardCommand } from "./command
 import { runContextResolveCommand } from "./commands/context-command.js";
 import { resolveTaskRouting, recordTaskRouting } from "./models/runtime.js";
 import { runPhaseChangeEndCommand, runPhaseChangeStartCommand } from "./commands/phase-change-command.js";
+import { runTaskBranchCommand } from "./commands/task-branch-command.js";
 import { assertHumanClosureContext, runApproveCommand } from "./commands/approve-command.js";
 import { runSkillAddCommand, runSkillListCommand, runSkillRemoveCommand, runSkillMapSetCommand, runSkillMapRemoveCommand, runSkillMapListCommand } from "./skills/skill-commands.js";
 import { runInteractiveSelection, terminalSelectionPrompts } from "./lifecycle/interactive-selection.js";
@@ -189,6 +190,20 @@ taskView.command("dashboard")
     const format = opts.format ?? "text";
     if (!["text", "json", "html"].includes(format)) throw new CliError("Task dashboard format must be text, json, or html.");
     process.exitCode = runTaskDashboardCommand(process.cwd(), opts.task, format as "text" | "json" | "html", deps);
+  });
+
+taskView.command("branch")
+  .description("Create the local task branch in each repo; dirty repos wait for an explicit human choice (exit 2)")
+  .requiredOption("--task <task-id>", "task ID")
+  .requiredOption("--branch <name>", "task branch name")
+  .option("--repo <repo-id=path>", "repo to branch (repeatable; default: the current repo)", (value: string, previous: string[] = []) => [...previous, value], [])
+  .option("--base <repo-id=branch>", "override the base branch for one repo (repeatable)", (value: string, previous: string[] = []) => [...previous, value], [])
+  .option("--resolve <repo-id=choice>", "dirty-repo choice: carry, stage-and-carry, discard-and-switch, isolated-worktree, manual-clean (repeatable)", (value: string, previous: string[] = []) => [...previous, value], [])
+  .option("--confirm-discard <repo-id>", "required with discard-and-switch: the repo whose tracked changes may be discarded (a patch backup is saved first)", (value: string, previous: string[] = []) => [...previous, value], [])
+  .option("--dry-run", "plan only", false)
+  .option("--json", "machine-readable output", false)
+  .action((opts: { task: string; branch: string; repo: string[]; base: string[]; resolve: string[]; confirmDiscard: string[]; dryRun: boolean; json: boolean }) => {
+    process.exitCode = runTaskBranchCommand(process.cwd(), opts, deps);
   });
 
 const repo = program.command("repo").description("Manage workspace repository registrations and local bindings");
