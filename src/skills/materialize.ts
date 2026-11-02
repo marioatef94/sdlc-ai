@@ -27,7 +27,8 @@ export function configuredAdapterIds(root: string, ns: NamespaceContext): string
   try {
     doc = parseYaml(text);
   } catch {
-    return [];
+    // Silently materializing to zero agents would report success while installing nothing.
+    throw new CliError(`${rel} is not valid YAML, so the configured coding agents cannot be determined. Fix or restore it, then run poimen config validate.`);
   }
   return Object.entries<any>(doc?.ai_agents ?? {})
     .filter(([, policy]) => policy?.enabled)

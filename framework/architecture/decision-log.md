@@ -153,7 +153,7 @@ type: behavioral
 status: approved
 date: 2026-07-18
 architecture_ref: architecture/specifications/knowledge-engine.md#refresh
-implementation_status: not-implemented
+implementation_status: partially-implemented (poimen knowledge refresh revalidates and demotes changed approved items and reports source drift; trigger-based semantic refresh remains agent-executed)
 ```
 
 **Approved Architecture — Not Implemented.** Trigger-based, lazy, incremental,
@@ -3063,10 +3063,20 @@ Human review remains final.
 id: D-088
 category: materialization-upgrade
 type: behavioral
-## D-088 — Poimen Aurora terminal presentation
+status: reconstructed
+implementation_status: implemented-and-tested
+```
+
+**Reconstructed entry.** The original text of this decision was truncated in the log. Its
+behavior is the generated-file ledger `.poimen/generated-files.yaml`, which records for each
+generated file the pure render Poimen last delivered (`baseline_sha256`) and what was written
+(`written_sha256`) so a same-version `poimen upgrade` can classify drift. D-089 extends it
+(ledger schema v2, Smart Merge). The maintainer should replace this stub with the approved text.
+
+## D-090 — Poimen Aurora terminal presentation
 
 ```yaml
-id: D-088
+id: D-090
 category: cli-presentation
 type: visual
 status: accepted

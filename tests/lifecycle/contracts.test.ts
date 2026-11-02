@@ -47,7 +47,9 @@ describe("automatic lifecycle contract", () => {
     expect(requirements).toContain("`WAITING_FOR_HUMAN` condition, not terminal");
     expect(requirements).toContain("pressing Enter selects nothing");
     expect(requirements).toContain("Carry changes to the task branch");
-    expect(requirements).toContain("Keep the current worktree unchanged (recommended)");
+    expect(requirements).toContain("Stage all changes and move to the task branch");
+    expect(requirements).toContain("Use an isolated Git worktree (optional)");
+    expect(requirements).not.toContain("(recommended)**");
     expect(requirements).toContain("Clean manually and retry");
     expect(requirements).toContain("Collect a separate decision for every dirty target before applying any decision");
     expect(policy).toContain("No choice has a");

@@ -8,20 +8,6 @@
 
 <h1 align="center">Poimen</h1>
 
-Custom skills: `poimen skill add` imports a Markdown skill or directory with bounded
-UTF-8 supporting files and asks for Global or Project ownership. Global skills are
-copied to `~/.poimen/skills` and materialized to user-level agent directories
-(`~/.claude/skills`, `~/.agents/skills`), so every project can use them without
-repository copies. `--source-url` and `--source-revision` record the pinned upstream
-source shown by `poimen skill list`; to update, remove and re-add from the source. By
-default the installed skill is available to the agent on demand. `--policy suggest --phase plan
---topic browser` adds a project-local mapping, evaluated by `poimen context resolve`.
-Use `poimen skill map list|set|remove` to inspect or change mappings independently
-of the skill. A phase match is a suggestion, not evidence of invocation. `require`
-is unavailable because native invocation cannot currently be verified.
-
-Poimen separates governed lifecycle commands from standalone skills. `/workspace-lifecycle <command>` (Codex `$workspace-lifecycle`) selects one governed command. The existing lifecycle Testing command (`/poimen-test` for Claude Code and Gemini CLI; `$poimen-test` for Codex) remains available and validates the current task. The standalone `/test <smoke|sanity|regression|feature|full|custom>` capability tests a selected application or scope without advancing lifecycle state. Codex uses `$test`; Claude Code and Gemini CLI use `/test` when the generated command is active. See [the lifecycle router](framework/workflows/workspace-lifecycle.md) and [standalone testing contract](framework/workflows/standalone-test.md).
-
 <p align="center">Agent-agnostic governance for AI-assisted engineering delivery.</p>
 
 ## What is Poimen?
@@ -70,8 +56,14 @@ Install Poimen → poimen setup → poimen status → run Workspace Knowledge on
 - [After Setup](#after-setup)
 - [Start Your First Task](#start-your-first-task)
 - [Supported AI Coding Agents](#supported-ai-coding-agents)
+- [Skills and lifecycle commands](#skills-and-lifecycle-commands)
 - [Documentation](#documentation)
 - [Contributing](#contributing)
+- [Model routing](#model-routing)
+- [Upgrade existing Poimen workspaces](#upgrade-existing-poimen-workspaces-beta)
+- [CLI presentation and integration readiness](#cli-presentation-and-integration-readiness)
+- [Poimen Aurora terminal appearance](#poimen-aurora-terminal-appearance)
+- [Skill listing and Claude model choices](#skill-listing-and-claude-model-choices)
 - [License](#license)
 
 ## Prerequisites
@@ -184,9 +176,31 @@ The current beta supports the following agent-native workflow surfaces:
 | OpenAI Codex | `$` | `$poimen-requirements "fix login validation"` |
 | Gemini CLI | `/` | `/poimen-requirements "fix login validation"` |
 
+All three are **beta**: adapter specifications are `draft` and native materialization is `partial`, and Claude Code and Codex are the only ones exercised end to end. Antigravity CLI and GitHub Copilot are catalogued but deferred.
+
 Run `poimen status` to get the exact next command for the configured repository. Agent
 availability, authentication, and runtime verification remain local facts; catalog
 support alone does not prove them.
+
+## Skills and lifecycle commands
+
+`poimen skill add` imports a Markdown skill or directory with bounded
+UTF-8 supporting files and asks for Global or Project ownership. Global skills are
+copied to `~/.poimen/skills` and materialized to user-level agent directories
+(`~/.claude/skills`, `~/.agents/skills`), so every project can use them without
+repository copies. `--source-url` and `--source-revision` record the pinned upstream
+source shown by `poimen skill list`; to update, remove and re-add from the source. By
+default the installed skill is available to the agent on demand. `--policy suggest --phase plan
+--topic browser` adds a project-local mapping, evaluated by `poimen context resolve`.
+Use `poimen skill map list|set|remove` to inspect or change mappings independently
+of the skill. A phase match is a suggestion, not evidence of invocation. `require`
+is unavailable because native invocation cannot currently be verified.
+
+Poimen separates governed lifecycle commands from standalone skills. `/workspace-lifecycle <command>` (Codex `$workspace-lifecycle`) selects one governed command. The existing lifecycle Testing command (`/poimen-test` for Claude Code and Gemini CLI; `$poimen-test` for Codex) remains available and validates the current task. The standalone `/test <smoke|sanity|regression|feature|full|custom>` capability tests a selected application or scope without advancing lifecycle state. Codex uses `$test`; Claude Code and Gemini CLI use `/test` when the generated command is active. See [the lifecycle router](framework/workflows/workspace-lifecycle.md) and [standalone testing contract](framework/workflows/standalone-test.md).
+
+### Task branches and uncommitted changes
+
+Requirements creates a local task branch with `poimen task branch`. If a repository has uncommitted changes it stops with `WAITING_FOR_HUMAN` (exit 2) and lists the choices — none is preselected: carry changes, stage everything and move, discard tracked changes and switch (destructive; needs `--confirm-discard <repo-id>`, and the discarded changes are first saved as a patch under `.poimen-local/discarded/`), use an isolated Git worktree (optional), or clean manually. Poimen never commits, stashes, pushes or deletes untracked files.
 
 ## Documentation
 
@@ -200,15 +214,20 @@ deployment is live and verified.
 🤝 See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and
 [SUPPORT.md](SUPPORT.md) for project policies and support guidance.
 
-## License
-
-Poimen is licensed under the [MIT License](LICENSE).
-
-### Capability-based Runtime Model Routing
+## Model routing
 
 `poimen model set` configures existing machine-local per-agent capability mappings. `poimen model resolve --task <id> --agent <active-agent> --phase <phase> --json` prepares native intent; `context resolve --active-agent <id>` integrates it with bounded local worker envelopes. Zero mappings retain native inheritance with a warning; partial or unverified mappings block required work. Parents dispatch configured work through native Claude Agent or Codex spawn_agent, await artifacts, and record trustworthy observed metadata using `poimen model record`. Unknown or substituted models preserve work and pause before PASS. Attestation, rendering and tests never prove a live model ran. V1 stays inside the active adapter; core manifests remain capability-neutral. See `framework/governance/model-routing.md`.
 
-`poimen model set` now guides agent → capability → native candidates or manual fallback → local save. Codex uses its installed app-server catalog; Claude Code offers native `/model` guidance and manual entry. Selection remains unverified until explicit attestation. Existing mappings offer Change, Verify, Remove and Back. Continue across capabilities or agents; Esc goes back and Ctrl+C preserves earlier saved mappings. `poimen model list` shows every enabled capability and its status.
+`poimen model set` guides agent → capability → native candidates or manual fallback → local save. Codex uses its installed app-server catalog; Claude Code offers its documented model aliases (see below) with manual entry. Selection remains unverified until explicit attestation. Existing mappings offer Change, Verify, Remove and Back. Continue across capabilities or agents; Esc goes back and Ctrl+C preserves earlier saved mappings. `poimen model list` shows every enabled capability and its status.
+
+### Global defaults and project overrides
+
+The interactive `poimen model set` asks where mappings apply. **Global** defaults are stored in `POIMEN_HOME/model-mappings.yaml` (default `~/.poimen`) and apply to every project on the machine; **Project** mappings live in the ignored `.poimen-local/config.yaml` and always win over a global default for the same agent and capability. A global default never enables an agent and is always recorded as unverified. Scripted forms:
+
+```bash
+poimen model set claude-code deep-reasoning opus --yes                 # this project only
+poimen model set claude-code deep-reasoning opus --scope global --yes  # machine-wide default
+```
 
 ## Upgrade existing Poimen workspaces (beta)
 
@@ -290,10 +309,14 @@ This is **presentation-only**. No workflow, authorization, command argument,
 project/local configuration, integration readiness or package version behavior
 changes. `NO_COLOR`, `POIMEN_PLAIN=1`, unsafe Windows terminal and structured
 outputs retain their existing opt-out behavior. Theme details are documented
-in the separate `poimen-docs` repository (D-088).
+in the separate `poimen-docs` repository (D-090).
 
-### Skill listing and Claude model choices
+## Skill listing and Claude model choices
 
-`poimen skill list` displays a compact table with ID, skill name, provider/origin link, scope (Global or Project), and status. In terminals that support OSC 8, the provider label opens the upstream source or local import folder; redirected output includes the destination as plain text.
+`poimen skill list` displays a compact table with ID, skill name, provider/origin link, scope (Global or Project), and status. A pinned `--source-revision` is shown as `revision: …` after the status. In terminals that support OSC 8, the provider label opens the upstream source or local import folder; redirected output keeps the columns aligned and appends the destination (and revision) after the status. Imported skills are explicit-only by default (the agent will not auto-load untrusted content); pass `--allow-model-invocation` only for skills you trust.
 
 `poimen model set` offers Claude Code's documented model aliases (`default`, `sonnet`, `opus`, `haiku`, `fable`). **These are suggestions, not account-discovered models**: Claude Code does not publish an equivalent supported account-aware catalog interface. Check `/model` in Claude Code to see the choices actually available to your account and organization. Mapping a model does not verify execution.
+
+## License
+
+Poimen is licensed under the [MIT License](LICENSE).

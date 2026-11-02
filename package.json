@@ -7,6 +7,7 @@
     "url": "https://github.com/marioatef94/sdlc-ai.git"
   },
   "license": "MIT",
+  "private": true,
   "type": "module",
   "bin": {
     "poimen": "dist/cli.js"
