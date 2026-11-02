@@ -27,6 +27,7 @@ import {
   runModelListCommand,
   runModelRemoveCommand,
   runModelSetCommand,
+  runModelSetGlobalCommand,
   runProfileListCommand,
   runProfileRecommendCommand,
   runProfileStateCommand,
@@ -195,13 +196,28 @@ repo.command("list")
   .description("List every registered workspace repo")
   .action(() => { process.exitCode = runRepoListCommand(process.cwd(), deps); });
 repo.command("add")
-  .description("Register source repos in a workspace control repo")
+  .description("Register source repos in a workspace control repo (interactive, or one repo from flags with --path)")
+  .option("--path <path>", "register one repo non-interactively (no terminal required with --yes)")
+  .option("--id <repo-id>", "stable repo ID (default: the repo's Poimen identity, package name, or folder)")
+  .option("--display-name <name>", "display name")
+  .option("--repo-type <type>", "repo type, e.g. service, web-application, library, unspecified")
+  .option("--knowledge-placement <policy>", "target-repo or reference-only")
+  .option("--base-branch <branch>", "base branch for task branches")
+  .option("--disabled", "register the repo as disabled", false)
   .option("--dry-run", "preview changes without writing", false)
   .option("--yes", "approve the reviewed registration changes", false)
-  .action(async (opts: { dryRun: boolean; yes: boolean }) => {
+  .action(async (opts: { path?: string; id?: string; displayName?: string; repoType?: string; knowledgePlacement?: string; baseBranch?: string; disabled: boolean; dryRun: boolean; yes: boolean }) => {
+    if (!opts.path && (opts.id || opts.displayName || opts.repoType || opts.knowledgePlacement || opts.baseBranch || opts.disabled)) {
+      throw new CliError("Repo registration flags require --path.");
+    }
     process.exitCode = await runConfigCommand(process.cwd(), {
       agent: [], manageRepos: true, integration: false, manageModels: false,
       dryRun: opts.dryRun, yes: opts.yes,
+      ...(opts.path ? { scriptedRepo: {
+        path: opts.path, id: opts.id, displayName: opts.displayName,
+        repoType: opts.repoType as any, knowledgePlacementPolicy: opts.knowledgePlacement as any,
+        baseBranch: opts.baseBranch, enabled: opts.disabled ? false : undefined,
+      } } : {}),
     }, deps);
   });
 repo.command("update")
@@ -341,7 +357,7 @@ model.command("record").description("Record honest native completion metadata in
   .option("--json", "machine-readable output", false)
   .action(opts => { const result = recordTaskRouting(process.cwd(), opts.task, opts.invocation, { model: opts.observedModel, provider: opts.observedProvider, evidenceReference: opts.evidence, failure: opts.failure, artifactsValidated: opts.artifactsValidated }, deps.now()); deps.out(JSON.stringify(result, null, 2)); process.exitCode = result.may_finalize ? 0 : 1; });
 model.command("list").description("List mappings and evidence state").action(() => { process.exitCode = runModelListCommand(process.cwd(), deps); });
-model.command("set").description("Interactively map a capability to a model, or set a pending mapping with all arguments").argument("[agent-id]").argument("[capability]").argument("[model]").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed change", false).addHelpText("after", `
+model.command("set").description("Interactively map a capability to a model, or set a pending mapping with all arguments").argument("[agent-id]").argument("[capability]").argument("[model]").option("--scope <project|global>", "with all three arguments: machine-local project mapping (default) or machine-global default").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed change", false).addHelpText("after", `
 With no arguments, choose a coding agent, capability and discovered or custom model.
 New mappings and changed model IDs record pending evidence. Existing mappings offer
 Change, Verify (local execution attestation), Remove and Back. With all three arguments,
@@ -352,7 +368,10 @@ Mappings are optional for Workspace Knowledge; the coding agent may use native m
   const supplied = [agentId, capability, modelId].filter((value) => value !== undefined).length;
   if (supplied === 0) { process.exitCode = await runFocusedModelManagement(process.cwd(), opts, deps); return; }
   if (supplied !== 3) throw new CliError("Provide all three values—<agent-id> <capability> <model>—or omit all values for the interactive journey.");
-  process.exitCode = await runModelSetCommand(process.cwd(), agentId!, capability!, modelId!, opts, deps);
+  const modelScope = opts.scope ?? "project"; if (modelScope !== "project" && modelScope !== "global") throw new CliError("--scope requires project or global.");
+  process.exitCode = modelScope === "global"
+    ? await runModelSetGlobalCommand(agentId!, capability!, modelId!, opts, deps)
+    : await runModelSetCommand(process.cwd(), agentId!, capability!, modelId!, opts, deps);
 });
 model.command("remove").description("Remove one or all machine-local mappings for an agent").argument("<agent-id>").argument("[capability]").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed removal", false).action(async (agentId, capability, opts) => { process.exitCode = await runModelRemoveCommand(process.cwd(), agentId, capability, opts, deps); });
 

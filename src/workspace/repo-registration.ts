@@ -1,10 +1,11 @@
+import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse as parseYaml } from "yaml";
 import type { NamespaceContext } from "../framework/namespace.js";
 import { localPath, projectPath } from "../framework/paths.js";
 import { serializeLocalConfig } from "../config/local-config.js";
 import { serializeProjectConfig } from "../config/project-config.js";
-import { assertRepoId, normalizeId, readCompleteCurrentIdentity, validateIdentity } from "../config/scope.js";
+import { assertRepoId, inferRepoId, normalizeId, readCompleteCurrentIdentity, validateIdentity } from "../config/scope.js";
 import type { FrameworkContext, Plan, PlanEntry, TargetRepoContext } from "../types/index.js";
 import { CliError, ValidationFailure } from "../types/index.js";
 import { readTextIfExists } from "../utils/filesystem.js";
@@ -75,9 +76,18 @@ export function inferRepoRegistrationDefaults(
 ): RepoRegistrationDefaults {
   const resolvedPath = path.resolve(controlRoot, configuredPath.trim());
   const folder = path.basename(resolvedPath);
+  // Prefer the repository's own Poimen identity, then its package name, so standalone and
+  // workspace registration agree on the stable repo ID.
+  let known: string | undefined;
+  try {
+    const project = parseYaml(fs.readFileSync(path.join(resolvedPath, ".poimen-project", "project.yaml"), "utf8")) as any;
+    known = inferRepoId(resolvedPath, project)?.value;
+  } catch {
+    known = inferRepoId(resolvedPath)?.value;
+  }
   return {
     resolvedPath,
-    id: normalizeId(folder),
+    id: known && normalizeId(known) ? normalizeId(known) : normalizeId(folder),
     displayName: readableName(folder),
   };
 }

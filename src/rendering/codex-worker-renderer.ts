@@ -19,12 +19,6 @@ const READ_ONLY_WORKERS = new Set([
   "integration-agent",
 ]);
 
-const EFFORT_BY_CAPABILITY: Record<string, string> = {
-  "frontier-long-horizon": "high",
-  "deep-reasoning": "high",
-  "balanced-engineering": "medium",
-  "fast-bounded-worker": "low",
-};
 
 export function renderCodexWorker(ctx: FrameworkContext, ns: NamespaceContext, sourceContract: string, documents: WorkerMaterializationDocuments = {}): string {
   const contract = parseContract(ctx.readText(sourceContract));
@@ -36,7 +30,6 @@ export function renderCodexWorker(ctx: FrameworkContext, ns: NamespaceContext, s
   const permitted = getSection(contract, "Permitted workflows or phases");
   const name = workerId.replace(/-/g, "_");
   const sandbox = READ_ONLY_WORKERS.has(workerId) ? "read-only" : "workspace-write";
-  const effort = EFFORT_BY_CAPABILITY[catalogEntry.default_capability] ?? "medium";
   const instructions = [
     `Capability profile: ${catalogEntry.default_capability}. Concrete model mapping is machine-local (${localPath(ns, "config.yaml")}) and never rendered here.`,
     "",
@@ -67,7 +60,8 @@ export function renderCodexWorker(ctx: FrameworkContext, ns: NamespaceContext, s
       sourceContract,
     ))}`,
     `sandbox_mode = ${JSON.stringify(sandbox)}`,
-    ...(Object.keys(documents.local?.agents?.codex?.model_mapping ?? {}).length ? [] : [`model_reasoning_effort = ${JSON.stringify(effort)}`]),
+    // Tracked renders are a pure function of tracked inputs: no reasoning-effort pin is rendered
+    // (it would depend on machine-local model mappings and shadow invocation parameters).
     ...(workerId === "integration-agent" ? ["mcp_servers = {}", "# Static parent MCP inheritance is disabled; use only a validated invocation-local scoped profile."] : []),
     `developer_instructions = ${tomlMultiline(renderTokens(instructions, ns, sourceContract))}`,
     "",
