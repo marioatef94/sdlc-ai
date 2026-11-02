@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
 import { localPath } from "../framework/paths.js";
+import { currentSourceHead } from "./source-drift.js";
 import { KNOWLEDGE_CATEGORIES, validateKnowledgeRoot, type KnowledgeValidationResult } from "./validator.js";
 import type { KnowledgeValidationTarget } from "./target-resolver.js";
 
@@ -26,6 +27,8 @@ export interface RefreshRepositoryResult {
 }
 
 interface RefreshBaseline {
+  /** Commit of the described repository when this baseline was captured (source-drift detection). */
+  source_head?: string | null;
   content_revision: string;
   artifact_hashes: Record<string, string>;
 }
@@ -85,6 +88,7 @@ export function refreshRepositoryKnowledge(
   if (demoted.length) recomputeAggregateStatuses(target.targetKnowledgeRoot, validation.layout);
   const finalValidation = demoted.length ? recomputeAfterDemotion(target, repoId) : validation;
   writeBaseline(baselineFile, {
+    source_head: currentSourceHead(target.targetRepositoryPath),
     content_revision: finalValidation.content_revision,
     artifact_hashes: finalValidation.artifact_hashes,
   });
