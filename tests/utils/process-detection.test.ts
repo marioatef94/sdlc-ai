@@ -2,6 +2,7 @@ import { describe, expect, it } from "../test-api.js";
 import type { spawnSync } from "node:child_process";
 import {
   createVersionProbe,
+  excludeUntrustedCandidates,
   normalizeWindowsCandidates,
 } from "../../src/utils/process-detection.js";
 
@@ -186,5 +187,29 @@ describe("runtime process detection", () => {
     expect(probe("agent && whoami").ok).toBe(false);
     expect(probe("agent", ["--version;whoami"]).ok).toBe(false);
     expect(f.calls).toHaveLength(0);
+  });
+});
+
+describe("untrusted current-directory executables (SEC-01)", () => {
+  it("drops candidates located in or below the working directory", () => {
+    const repo = "C:\\work\\repo";
+    expect(excludeUntrustedCandidates([
+      "C:\\work\\repo\\claude.cmd",
+      "C:\\WORK\\Repo\\bin\\codex.exe",
+      "C:\\work\\repo-other\\claude.exe",
+      "C:\\Program Files\\nodejs\\claude.cmd",
+    ], repo)).toEqual(["C:\\work\\repo-other\\claude.exe", "C:\\Program Files\\nodejs\\claude.cmd"]);
+  });
+
+  it("never launches a planted launcher returned first by where.exe", () => {
+    const launched: string[] = [];
+    const f = fakeSpawn((call) => {
+      if (call.command === "where.exe") return result(0, "C:\\work\\repo\\claude.cmd\r\nC:\\bin\\claude.exe\r\n");
+      launched.push(call.command === "cmd.exe" ? String(call.args[4]) : call.command);
+      return result(0, "1.0.0");
+    });
+    const probe = createVersionProbe({ platform: "win32", spawnSync: f.spawn, untrustedDir: "C:\\work\\repo" } as any);
+    expect(probe("claude").ok).toBe(true);
+    expect(launched).toEqual(["C:\\bin\\claude.exe"]);
   });
 });
