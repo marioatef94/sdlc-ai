@@ -233,9 +233,9 @@ function skillOrigin(skill: CanonicalSkill): { label: string; target: string } {
 function skillLink(label: string, target: string, enabled: boolean): string {
   const display = `${label} ↗`;
   // OSC 8 links work in modern terminals, including Windows Terminal.
-  // When redirected, preserve the destination in readable plain text.
+  // Redirected output keeps the column plain and aligned; the destination is appended after Status.
   if (!target) return label;
-  return enabled ? `\x1b]8;;${target}\x1b\\${display}\x1b]8;;\x1b\\` : `${display} (${target})`;
+  return enabled ? `\x1b]8;;${target}\x1b\\${display}\x1b]8;;\x1b\\` : display;
 }
 
 export function runSkillListCommand(cwd: string, deps: Pick<Deps, "out">, env: NodeJS.ProcessEnv = process.env): number {
@@ -256,7 +256,7 @@ export function runSkillListCommand(cwd: string, deps: Pick<Deps, "out">, env: N
   const widths = {
     id: Math.max(2, ...rows.map(row => row.id.length)),
     name: Math.max(10, ...rows.map(row => row.skill.meta.name.length)),
-    provider: Math.max(12, ...rows.map(row => skillOrigin(row.skill).label.length + 2)),
+    provider: Math.max(14, ...rows.map(row => skillOrigin(row.skill).label.length + 2)),
     scope: 7,
   };
   deps.out(`${"ID".padEnd(widths.id)}  ${"Skill Name".padEnd(widths.name)}  ${"Org / Provider".padEnd(widths.provider)}  ${"Scope".padEnd(widths.scope)}  Status`);
@@ -265,7 +265,12 @@ export function runSkillListCommand(cwd: string, deps: Pick<Deps, "out">, env: N
     const origin = skillOrigin(row.skill);
     const provider = skillLink(origin.label, origin.target, linked);
     const mapping = mappings.find(m => m.scope === row.scope.toLowerCase() && m.skill_id === row.id);
-    deps.out(`${row.id.padEnd(widths.id)}  ${row.skill.meta.name.padEnd(widths.name)}  ${provider}${" ".repeat(Math.max(0, widths.provider - origin.label.length - 2))}  ${row.scope.padEnd(widths.scope)}  ${row.skill.meta.status}${mapping?.policy === "suggest" ? " (suggest)" : ""}`);
+    const revision = row.skill.meta.source?.revision;
+    const details = [
+      ...(revision ? [`revision: ${revision}`] : []),
+      ...(!linked && origin.target ? [origin.target] : []),
+    ];
+    deps.out(`${row.id.padEnd(widths.id)}  ${row.skill.meta.name.padEnd(widths.name)}  ${provider}${" ".repeat(Math.max(0, widths.provider - origin.label.length - 2))}  ${row.scope.padEnd(widths.scope)}  ${row.skill.meta.status}${mapping?.policy === "suggest" ? " (suggest)" : ""}${details.length ? `  ${details.join("  ")}` : ""}`);
   }
   return 0;
 }
