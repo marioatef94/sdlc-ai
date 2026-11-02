@@ -1,5 +1,5 @@
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { normalizeWindowsCandidates } from "../../utils/process-detection.js";
+import { excludeUntrustedCandidates, normalizeWindowsCandidates } from "../../utils/process-detection.js";
 
 export interface CatalogTransportOptions {
   timeout_ms?: number;
@@ -12,7 +12,7 @@ export interface CatalogTransportOptions {
 export function catalogLaunch(command: string, platform: NodeJS.Platform, candidates?: string[]): { command: string; args: string[]; verbatim: boolean } {
   if (!/^[a-z][a-z0-9-]*$/i.test(command)) throw new Error("Unsupported native command");
   if (platform !== "win32") return { command, args: ["app-server"], verbatim: false };
-  const paths = candidates ?? normalizeWindowsCandidates(spawnSync("where.exe", [command], { encoding: "utf8", timeout: 3000, windowsHide: true }).stdout ?? "");
+  const paths = candidates ?? excludeUntrustedCandidates(normalizeWindowsCandidates(spawnSync("where.exe", [command], { encoding: "utf8", timeout: 3000, windowsHide: true }).stdout ?? ""), process.cwd());
   const safe = paths.filter(value => /^[A-Za-z]:[\\/]/.test(value) && !/[&|<>^%"!\r\n]/.test(value));
   const executable = safe.find(value => /\.exe$/i.test(value));
   if (executable) return { command: executable, args: ["app-server"], verbatim: false };

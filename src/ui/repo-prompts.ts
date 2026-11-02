@@ -79,6 +79,33 @@ export const interactiveRepoRegistrationPrompts: RepoRegistrationPrompts = {
   addAnotherRepo: (_initial) => yesNoPrompt("Register another repo"),
 };
 
+/** Values for a fully scripted, non-interactive registration of exactly one repo. */
+export interface ScriptedRepoValues {
+  path: string;
+  id?: string;
+  displayName?: string;
+  repoType?: RepoType;
+  knowledgePlacementPolicy?: KnowledgePlacementPolicy;
+  enabled?: boolean;
+  baseBranch?: string;
+}
+
+/** Prompt set that answers from flags (falling back to the same defaults the wizard proposes). */
+export function scriptedRepoRegistrationPrompts(values: ScriptedRepoValues): RepoRegistrationPrompts {
+  return {
+    addReposNow: async () => true,
+    repoPath: async () => values.path,
+    repoId: async (initial) => values.id ?? initial ?? "",
+    repoDisplayName: async (initial) => values.displayName ?? initial ?? "",
+    repoType: async (initial) => values.repoType ?? initial,
+    knowledgePlacementPolicy: async (initial) => values.knowledgePlacementPolicy ?? initial,
+    confirmRoutingOnly: async () => true,
+    repoEnabled: async (initial) => values.enabled ?? initial,
+    baseBranch: async (initial) => values.baseBranch ?? initial,
+    addAnotherRepo: async () => false,
+  };
+}
+
 export async function collectRepoRegistration(
   controlRoot: string,
   project: any,

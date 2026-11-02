@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
 import { localPath } from "../framework/paths.js";
+import { currentSourceHead } from "./source-drift.js";
 import { KNOWLEDGE_CATEGORIES, validateKnowledgeRoot, type KnowledgeValidationResult } from "./validator.js";
 import type { KnowledgeValidationTarget } from "./target-resolver.js";
 
@@ -26,6 +27,8 @@ export interface RefreshRepositoryResult {
 }
 
 interface RefreshBaseline {
+  /** Commit of the described repository when this baseline was captured (source-drift detection). */
+  source_head?: string | null;
   content_revision: string;
   artifact_hashes: Record<string, string>;
 }
@@ -85,6 +88,7 @@ export function refreshRepositoryKnowledge(
   if (demoted.length) recomputeAggregateStatuses(target.targetKnowledgeRoot, validation.layout);
   const finalValidation = demoted.length ? recomputeAfterDemotion(target, repoId) : validation;
   writeBaseline(baselineFile, {
+    source_head: currentSourceHead(target.targetRepositoryPath),
     content_revision: finalValidation.content_revision,
     artifact_hashes: finalValidation.artifact_hashes,
   });
@@ -121,7 +125,7 @@ function demoteChangedApprovedFiles(
     const text = fs.readFileSync(absolutePath, "utf8");
     const demotedText = demoteApprovedFrontmatter(text);
     if (demotedText === null) continue; // not currently approved — nothing to demote
-    fs.writeFileSync(absolutePath, demotedText);
+    writeFileNoFollow(absolutePath, demotedText);
     demoted.push({ relativePath, absolutePath, fromStatus: "approved" });
   }
   return demoted;
@@ -192,7 +196,14 @@ function setIndexStatus(absolutePath: string, status: string): void {
       ? frontmatter.replace(/^trust:\s*\S+\s*$/m, "trust: draft")
       : `${frontmatter}\ntrust: draft`;
   }
-  fs.writeFileSync(absolutePath, `---\n${frontmatter}\n---\n${text.slice(end + 5)}`);
+  writeFileNoFollow(absolutePath, `---\n${frontmatter}\n---\n${text.slice(end + 5)}`);
+}
+
+/** Replace the file via a temp file + rename so a symlink at the leaf is never followed. */
+function writeFileNoFollow(file: string, content: string): void {
+  const temporary = `${file}.tmp-${process.pid}-${Date.now()}`;
+  fs.writeFileSync(temporary, content);
+  fs.renameSync(temporary, file);
 }
 
 function worstStatus(statuses: (string | null)[]): string | undefined {

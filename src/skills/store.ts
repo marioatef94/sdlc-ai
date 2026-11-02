@@ -80,7 +80,10 @@ export function writeSkill(scope: SkillScope, skill: CanonicalSkill, projectRoot
     if (relative.startsWith("/") || relative.split("/").some((part) => !part || part === "." || part === "..")) throw new CliError(`Unsafe skill file: ${relative}`);
     const target = path.join(dir, "files", relative);
     fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.writeFileSync(target, Buffer.from(encoded, "base64"));
+    // Write beside and rename so a pre-existing symlink at the leaf is replaced, never followed.
+    const temporary = `${target}.tmp-${process.pid}-${Date.now()}`;
+    fs.writeFileSync(temporary, Buffer.from(encoded, "base64"));
+    fs.renameSync(temporary, target);
   }
 }
 

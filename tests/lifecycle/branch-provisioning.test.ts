@@ -131,7 +131,7 @@ describe("dirty-worktree planning", () => {
       { staged: 0, modified: 0, untracked: 1 },
     ]);
     expect(formatDirtyWorktreePrompt(plan.prompts[0]!)).toContain("No Git changes will be made until you select an option.");
-    expect(formatDirtyWorktreePrompt(plan.prompts[0]!)).toContain("2. Keep the current worktree unchanged (Recommended)");
+    expect(formatDirtyWorktreePrompt(plan.prompts[0]!)).toContain("4. Use an isolated Git worktree (optional)");
     expect(() => applyBranchProvisioningPlan(plan)).toThrow(DirtyWorktreeResolutionRequired);
     expect([state(first), state(second)]).toEqual(before);
     expect(git(first, "branch", "--list", "TASK-42")).toBe("");

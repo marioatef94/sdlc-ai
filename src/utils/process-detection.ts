@@ -10,6 +10,8 @@ interface ProcessProbeDependencies {
   platform: NodeJS.Platform;
   spawnSync: typeof spawnSync;
   comSpec?: string;
+  /** Directory whose executables must never be trusted (defaults to process.cwd()). */
+  untrustedDir?: string;
 }
 
 const WINDOWS_LAUNCHER_EXTENSIONS = new Set([".exe", ".cmd", ".bat"]);
@@ -72,7 +74,10 @@ function resolveCommandCandidates(command: string, deps: ProcessProbeDependencie
     return [command];
   }
 
-  const candidates = normalizeWindowsCandidates(outputOf(where.stdout));
+  const candidates = excludeUntrustedCandidates(
+    normalizeWindowsCandidates(outputOf(where.stdout)),
+    deps.untrustedDir ?? process.cwd(),
+  );
   const supportedLaunchers = candidates.filter((candidate) =>
     WINDOWS_LAUNCHER_EXTENSIONS.has(path.win32.extname(candidate).toLowerCase()),
   );
@@ -86,6 +91,19 @@ function resolveCommandCandidates(command: string, deps: ProcessProbeDependencie
   // execution does not involve a shell, while unsupported shims such as .ps1
   // remain excluded.
   return [...supportedLaunchers, ...extensionlessExecutables];
+}
+
+/**
+ * `where.exe` searches the current directory before PATH, so a repository could
+ * plant claude.cmd/codex.exe and have it executed. Drop any candidate located in
+ * (or below) the untrusted directory; only PATH-resolved binaries are probed.
+ */
+export function excludeUntrustedCandidates(candidates: readonly string[], untrustedDir: string): string[] {
+  const root = path.win32.resolve(untrustedDir).toLowerCase().replace(/[\/]+$/, "");
+  return candidates.filter((candidate) => {
+    const resolved = path.win32.resolve(candidate).toLowerCase();
+    return !(resolved === root || resolved.startsWith(root + "\\"));
+  });
 }
 
 /** Normalize `where.exe` output while preserving candidate order. */

@@ -61,7 +61,7 @@
               "base_revision": { "type": "string", "pattern": "^[0-9a-fA-F]{40,64}$" },
               "outcome": { "enum": ["created", "reused"] },
               "dirty_resolution": {
-                "enum": ["none", "carried-to-task-branch", "isolated-worktree"],
+                "enum": ["none", "carried-to-task-branch", "staged-and-carried", "discarded-before-switch", "isolated-worktree"],
                 "description": "Optional for backward compatibility. Records the explicit dirty-worktree resolution without any machine-specific path."
               }
             }

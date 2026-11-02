@@ -38,7 +38,9 @@ import { ScopeIdentity, assertRepoId, assertWorkspaceId, readCompleteCurrentIden
 import {
   collectRepoRegistration,
   interactiveRepoRegistrationPrompts,
+  scriptedRepoRegistrationPrompts,
   type RepoRegistrationPrompts,
+  type ScriptedRepoValues,
 } from "../ui/repo-prompts.js";
 import {
   composeRepoRegistrations,
@@ -101,6 +103,8 @@ export interface ConfigOptions {
   taskHistory?: string;
   /** Open the interactive workspace repo-registration journey. */
   manageRepos?: boolean;
+  /** Register exactly one repo from flags without a terminal (requires --yes or --dry-run). */
+  scriptedRepo?: ScriptedRepoValues;
   /** Open the interactive integration configuration journey. */
   integration?: boolean;
   /** Open the machine-local model mapping journey. */
@@ -131,6 +135,12 @@ export async function runConfigCommand(
   integrationPrompts: IntegrationPrompts = interactiveIntegrationPrompts,
   modelPrompts: ModelMappingPrompts = interactiveModelMappingPrompts,
 ): Promise<number> {
+  if (opts.manageRepos && opts.scriptedRepo) {
+    if (!opts.yes && !opts.dryRun && !deps.isInteractive()) {
+      throw new CliError("Scripted repo registration requires --yes (or --dry-run) because no interactive terminal is attached.");
+    }
+    return runRepoManagement(cwd, opts, deps, ctxOverride, scriptedRepoRegistrationPrompts(opts.scriptedRepo), true);
+  }
   if (opts.manageRepos) {
     return runNavigableConfig(deps, "repos", repoPrompts,
       (promptSet, journeyDeps) => runRepoManagement(cwd, opts, journeyDeps, ctxOverride, promptSet));
@@ -385,8 +395,9 @@ async function runRepoManagement(
   deps: Deps,
   ctxOverride: FrameworkContext | undefined,
   prompts: RepoRegistrationPrompts,
+  scripted = false,
 ): Promise<number> {
-  if (!deps.isInteractive()) {
+  if (!scripted && !deps.isInteractive()) {
     renderError(deps, { what: "Repo management requires an interactive terminal" });
     return 1;
   }

@@ -12,6 +12,7 @@ import { POIMEN_VERSION } from "./version.js";
 import { runUpgradeCommand } from "./commands/upgrade-command.js";
 import { interactiveUpgradePrompts } from "./ui/upgrade-prompts.js";
 import { probeVersion } from "./utils/process-detection.js";
+import { describeUnexpectedError } from "./utils/friendly-error.js";
 import { isoNow } from "./utils/timestamps.js";
 import { interactiveIntegrationPrompts } from "./ui/integration-prompts.js";
 import {
@@ -26,6 +27,7 @@ import {
   runModelListCommand,
   runModelRemoveCommand,
   runModelSetCommand,
+  runModelSetGlobalCommand,
   runProfileListCommand,
   runProfileRecommendCommand,
   runProfileStateCommand,
@@ -46,7 +48,8 @@ import { runWorkspaceReadinessCommand, runTaskDashboardCommand } from "./command
 import { runContextResolveCommand } from "./commands/context-command.js";
 import { resolveTaskRouting, recordTaskRouting } from "./models/runtime.js";
 import { runPhaseChangeEndCommand, runPhaseChangeStartCommand } from "./commands/phase-change-command.js";
-import { runApproveCommand } from "./commands/approve-command.js";
+import { runTaskBranchCommand } from "./commands/task-branch-command.js";
+import { assertHumanClosureContext, runApproveCommand } from "./commands/approve-command.js";
 import { runSkillAddCommand, runSkillListCommand, runSkillRemoveCommand, runSkillMapSetCommand, runSkillMapRemoveCommand, runSkillMapListCommand } from "./skills/skill-commands.js";
 import { runInteractiveSelection, terminalSelectionPrompts } from "./lifecycle/interactive-selection.js";
 import { createWorkflowSelection } from "./lifecycle/selection.js";
@@ -189,18 +192,47 @@ taskView.command("dashboard")
     process.exitCode = runTaskDashboardCommand(process.cwd(), opts.task, format as "text" | "json" | "html", deps);
   });
 
+taskView.command("branch")
+  .description("Create the local task branch in each repo; dirty repos wait for an explicit human choice (exit 2)")
+  .requiredOption("--task <task-id>", "task ID")
+  .requiredOption("--branch <name>", "task branch name")
+  .option("--repo <repo-id=path>", "repo to branch (repeatable; default: the current repo)", (value: string, previous: string[] = []) => [...previous, value], [])
+  .option("--base <repo-id=branch>", "override the base branch for one repo (repeatable)", (value: string, previous: string[] = []) => [...previous, value], [])
+  .option("--resolve <repo-id=choice>", "dirty-repo choice: carry, stage-and-carry, discard-and-switch, isolated-worktree, manual-clean (repeatable)", (value: string, previous: string[] = []) => [...previous, value], [])
+  .option("--confirm-discard <repo-id>", "required with discard-and-switch: the repo whose tracked changes may be discarded (a patch backup is saved first)", (value: string, previous: string[] = []) => [...previous, value], [])
+  .option("--dry-run", "plan only", false)
+  .option("--json", "machine-readable output", false)
+  .action((opts: { task: string; branch: string; repo: string[]; base: string[]; resolve: string[]; confirmDiscard: string[]; dryRun: boolean; json: boolean }) => {
+    process.exitCode = runTaskBranchCommand(process.cwd(), opts, deps);
+  });
+
 const repo = program.command("repo").description("Manage workspace repository registrations and local bindings");
 repo.command("list")
   .description("List every registered workspace repo")
   .action(() => { process.exitCode = runRepoListCommand(process.cwd(), deps); });
 repo.command("add")
-  .description("Register source repos in a workspace control repo")
+  .description("Register source repos in a workspace control repo (interactive, or one repo from flags with --path)")
+  .option("--path <path>", "register one repo non-interactively (no terminal required with --yes)")
+  .option("--id <repo-id>", "stable repo ID (default: the repo's Poimen identity, package name, or folder)")
+  .option("--display-name <name>", "display name")
+  .option("--repo-type <type>", "repo type, e.g. service, web-application, library, unspecified")
+  .option("--knowledge-placement <policy>", "target-repo or reference-only")
+  .option("--base-branch <branch>", "base branch for task branches")
+  .option("--disabled", "register the repo as disabled", false)
   .option("--dry-run", "preview changes without writing", false)
   .option("--yes", "approve the reviewed registration changes", false)
-  .action(async (opts: { dryRun: boolean; yes: boolean }) => {
+  .action(async (opts: { path?: string; id?: string; displayName?: string; repoType?: string; knowledgePlacement?: string; baseBranch?: string; disabled: boolean; dryRun: boolean; yes: boolean }) => {
+    if (!opts.path && (opts.id || opts.displayName || opts.repoType || opts.knowledgePlacement || opts.baseBranch || opts.disabled)) {
+      throw new CliError("Repo registration flags require --path.");
+    }
     process.exitCode = await runConfigCommand(process.cwd(), {
       agent: [], manageRepos: true, integration: false, manageModels: false,
       dryRun: opts.dryRun, yes: opts.yes,
+      ...(opts.path ? { scriptedRepo: {
+        path: opts.path, id: opts.id, displayName: opts.displayName,
+        repoType: opts.repoType as any, knowledgePlacementPolicy: opts.knowledgePlacement as any,
+        baseBranch: opts.baseBranch, enabled: opts.disabled ? false : undefined,
+      } } : {}),
     }, deps);
   });
 repo.command("update")
@@ -340,7 +372,7 @@ model.command("record").description("Record honest native completion metadata in
   .option("--json", "machine-readable output", false)
   .action(opts => { const result = recordTaskRouting(process.cwd(), opts.task, opts.invocation, { model: opts.observedModel, provider: opts.observedProvider, evidenceReference: opts.evidence, failure: opts.failure, artifactsValidated: opts.artifactsValidated }, deps.now()); deps.out(JSON.stringify(result, null, 2)); process.exitCode = result.may_finalize ? 0 : 1; });
 model.command("list").description("List mappings and evidence state").action(() => { process.exitCode = runModelListCommand(process.cwd(), deps); });
-model.command("set").description("Interactively map a capability to a model, or set a pending mapping with all arguments").argument("[agent-id]").argument("[capability]").argument("[model]").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed change", false).addHelpText("after", `
+model.command("set").description("Interactively map a capability to a model, or set a pending mapping with all arguments").argument("[agent-id]").argument("[capability]").argument("[model]").option("--scope <project|global>", "with all three arguments: machine-local project mapping (default) or machine-global default").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed change", false).addHelpText("after", `
 With no arguments, choose a coding agent, capability and discovered or custom model.
 New mappings and changed model IDs record pending evidence. Existing mappings offer
 Change, Verify (local execution attestation), Remove and Back. With all three arguments,
@@ -351,7 +383,10 @@ Mappings are optional for Workspace Knowledge; the coding agent may use native m
   const supplied = [agentId, capability, modelId].filter((value) => value !== undefined).length;
   if (supplied === 0) { process.exitCode = await runFocusedModelManagement(process.cwd(), opts, deps); return; }
   if (supplied !== 3) throw new CliError("Provide all three values—<agent-id> <capability> <model>—or omit all values for the interactive journey.");
-  process.exitCode = await runModelSetCommand(process.cwd(), agentId!, capability!, modelId!, opts, deps);
+  const modelScope = opts.scope ?? "project"; if (modelScope !== "project" && modelScope !== "global") throw new CliError("--scope requires project or global.");
+  process.exitCode = modelScope === "global"
+    ? await runModelSetGlobalCommand(agentId!, capability!, modelId!, opts, deps)
+    : await runModelSetCommand(process.cwd(), agentId!, capability!, modelId!, opts, deps);
 });
 model.command("remove").description("Remove one or all machine-local mappings for an agent").argument("<agent-id>").argument("[capability]").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed removal", false).action(async (agentId, capability, opts) => { process.exitCode = await runModelRemoveCommand(process.cwd(), agentId, capability, opts, deps); });
 
@@ -372,11 +407,12 @@ skill.command("add")
   .option("--phase <phase>", "suggest in a lifecycle phase; repeatable", (value: string, previous: string[]) => [...previous, value], [])
   .option("--path-prefix <path>", "match a repository-relative path prefix; repeatable", (value: string, previous: string[]) => [...previous, value], [])
   .option("--topic <topic>", "match an exact task topic; repeatable", (value: string, previous: string[]) => [...previous, value], [])
+  .option("--allow-model-invocation", "let the coding agent auto-load this skill (default: explicit-only, because imported content is untrusted)", false)
   .option("--source-url <url>", "optional upstream URL recorded as provenance")
   .option("--source-revision <revision>", "optional pinned upstream version or revision recorded as provenance")
   .option("--dry-run", "preview changes without writing", false)
   .option("--yes", "approve the reviewed change", false)
-  .action(async (opts: { scope?: string; path?: string; name?: string; request?: string; policy?: string; phase: string[]; pathPrefix: string[]; topic: string[]; sourceUrl?: string; sourceRevision?: string; dryRun: boolean; yes: boolean }) => {
+  .action(async (opts: { scope?: string; path?: string; name?: string; request?: string; policy?: string; phase: string[]; pathPrefix: string[]; topic: string[]; sourceUrl?: string; sourceRevision?: string; allowModelInvocation?: boolean; dryRun: boolean; yes: boolean }) => {
     process.exitCode = await runSkillAddCommand(process.cwd(), opts, deps, interactiveSkillAddPrompts);
   });
 skill.command("list").description("List global and project custom skills").action(() => {
@@ -387,7 +423,7 @@ skillMap.command("list").description("List project skill mappings").action(() =>
 skillMap.command("set").description("Suggest an installed skill in matching phases")
   .argument("<skill-id>")
   .requiredOption("--scope <global|project>", "skill ownership")
-  .option("--phase <phase>", "delivery phase; repeatable (required)", (value: string, previous: string[]) => [...previous, value], [])
+  .option("--phase <phase>", "delivery phase; repeatable (required). Also give at least one --path-prefix or --topic", (value: string, previous: string[]) => [...previous, value], [])
   .option("--path-prefix <path>", "repository-relative path prefix; repeatable", (value: string, previous: string[]) => [...previous, value], [])
   .option("--topic <topic>", "exact task topic; repeatable", (value: string, previous: string[]) => [...previous, value], [])
   .option("--dry-run", "preview mapping", false).option("--yes", "approve reviewed mapping", false)
@@ -507,6 +543,7 @@ program
     if (opts.approve === opts.abandon) {
       throw new CliError("Specify exactly one of --approve or --abandon.");
     }
+    await assertHumanClosureContext(opts.task, deps);
     process.exitCode = await runApproveCommand(
       process.cwd(),
       {
@@ -563,7 +600,7 @@ if (process.argv.length === 2) {
       deps.err("Cancelled. No files were changed.");
       process.exitCode = 1;
     } else {
-      renderError(deps, { what: String(error), state: [] });
+      renderError(deps, { what: describeUnexpectedError(error), state: [] });
       process.exitCode = 1;
     }
   });

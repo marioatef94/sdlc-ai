@@ -4,6 +4,7 @@ import { discoverNamespace } from "../framework/namespace-discovery.js";
 import { localPath } from "../framework/paths.js";
 import { resolveRefreshTargets } from "../knowledge/refresh-targets.js";
 import { validateKnowledgeRoot } from "../knowledge/validator.js";
+import { sourceChangesSince } from "../knowledge/source-drift.js";
 import type { Deps } from "../types/index.js";
 
 export interface KnowledgeStatusOptions {
@@ -72,6 +73,17 @@ export function runKnowledgeStatusCommand(
         };
       }
       const upToDate = baseline === validation.content_revision;
+      const head = readBaselineSourceHead(path.resolve(cwd), resolution.repositoryId);
+      const drift = upToDate && head ? sourceChangesSince(resolution.target.targetRepositoryPath, head) : null;
+      if (drift && drift.length) {
+        return {
+          repository_id: resolution.repositoryId,
+          recommendation: "recommended",
+          reason: `${drift.length} source file(s) changed since the knowledge baseline (${head!.slice(0, 7)}): ${drift.slice(0, 3).join(", ")}${drift.length > 3 ? ", …" : ""}`,
+          content_revision: validation.content_revision,
+          baseline_content_revision: baseline,
+        };
+      }
       return {
         repository_id: resolution.repositoryId,
         recommendation: upToDate ? "not-recommended" : "recommended",
@@ -101,6 +113,18 @@ export function runKnowledgeStatusCommand(
     }
   }
   return 0;
+}
+
+function readBaselineSourceHead(controlRoot: string, repositoryId: string): string | null {
+  const discovery = discoverNamespace(controlRoot);
+  if (discovery.status !== "configured") return null;
+  const file = path.join(controlRoot, localPath(discovery.ns, `knowledge-refresh/${repositoryId}.json`));
+  try {
+    const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+    return typeof parsed?.source_head === "string" ? parsed.source_head : null;
+  } catch {
+    return null;
+  }
 }
 
 function readBaselineRevision(controlRoot: string, repositoryId: string): string | null {

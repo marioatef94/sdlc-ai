@@ -169,7 +169,7 @@ availability, relevant capabilities, and local task state. It is distinct from
 Plan's independent readiness validation. It creates no phase or approval.
 Mandatory blockers use the existing Manual stop / Auto Mode pause policy;
 warnings retain their existing policy classification. A dirty repository still
-requires the explicit carry, isolated-worktree, or manual-clean choice below.
+requires an explicit choice below.
 
 Resolve the source, task ID/title, namespace, complete repo set, branch name, and every
 base entirely in memory before any write. A canonical Jira-style external ID such as
@@ -179,8 +179,8 @@ characters (for example `poimen-fix-search-icons`). If no keyword survives, allo
 first common two-digit namespace fallback such as `poimen-01`. Validate with
 `git check-ref-format --branch`.
 
-The project base is `source_control.default_base_branch`, defaulting to `master` when
-absent; `workspace.repos[].base_branch` overrides it. Resolve only an existing local base
+The project base is `source_control.default_base_branch` (detected from the repository at
+first configuration, `master` only when nothing is detectable); `workspace.repos[].base_branch` overrides it. Resolve only an existing local base
 or `refs/remotes/origin/<base>` without fetching. Preflight every target before mutation:
 valid worktree, resolvable base and revision, authorized repo, exact staged/modified/
 untracked status, unsafe Git-operation state, and no unrelated exact or case-insensitive
@@ -193,18 +193,33 @@ selection; pressing Enter selects nothing. The choices are:
 
 1. **Carry changes to the task branch.** Use normal safe `git switch -c <target> <base>`
    behavior in the current working directory. Preserve the index, unstaged changes, and
-   untracked files. Never force, merge, stash, commit, reset, clean, discard, or rewrite.
-   Disable this choice for unresolved conflicts or another unsafe Git operation state. If
-   Git rejects the carry, retain or restore the original branch and exact working state,
-   write no task artifacts, explain the failure, and offer choices 2 and 3 again.
-2. **Keep the current worktree unchanged (recommended).** Create the task branch from the
-   resolved base revision in a linked Git worktree under
+   untracked files. Never force, merge, stash, commit, reset, clean, or rewrite. Disable
+   this choice for unresolved conflicts or another unsafe Git operation state. If Git
+   rejects the carry, retain or restore the original branch and exact working state, write
+   no task artifacts, explain the failure, and offer the remaining choices again.
+2. **Stage all changes and move to the task branch.** Carry as in choice 1, then run
+   `git add -A`. Nothing is committed. Same availability rule as choice 1.
+3. **Discard tracked changes and switch (destructive).** Only after the human types the
+   exact repo ID (`--confirm-discard <repo-id>`): save a binary patch of the tracked staged
+   and unstaged changes under `{{paths.local}}/discarded/<task-id>/<repo-id>.patch`, then
+   switch with `--discard-changes`. Untracked files are never touched. Never offer this
+   choice as a default and never select it on the human's behalf.
+4. **Use an isolated Git worktree (optional).** Create the task branch from the resolved
+   base revision in a linked Git worktree under
    `{{paths.local}}/worktrees/<task-id>/<repo-id>/`. Leave the original branch, index,
    unstaged changes, and untracked files unchanged. Continue Requirements and every later
-   phase in this resolved worktree.
-3. **Clean manually and retry.** Make no Git, worktree, manifest, requirements, or other
+   phase in this resolved worktree. This is an option, not a recommendation.
+5. **Clean manually and retry.** Make no Git, worktree, manifest, requirements, or other
    lifecycle-artifact writes. Stay `WAITING_FOR_HUMAN`; after confirmation rerun the
    complete preflight and present the choices again if the repository remains dirty.
+
+No choice is preselected or recommended. Perform the transaction with
+`poimen task branch --task <task-id> --branch <name> [--repo <repo-id>=<path> ...]
+[--resolve <repo-id>=<carry|stage-and-carry|discard-and-switch|isolated-worktree|manual-clean> ...]
+[--confirm-discard <repo-id>]`: it exits 2 (`WAITING_FOR_HUMAN`) and prints the exact
+counts until every dirty repo has a human choice, and its `--json` output supplies the
+`source_control.repositories` and runtime worktree records. Do not run `git switch`,
+`git worktree`, `git add`, or `git checkout` for this purpose yourself.
 
 Collect a separate decision for every dirty target before applying any decision. Auto
 Mode pauses for the same explicit choices. In the manifest this uses the canonical
@@ -222,14 +237,15 @@ their exact dirty state, and remove only clean worktrees and uncommitted local b
 created by this attempt using normal non-force Git operations. Never remove a pre-existing
 or dirty linked worktree. An incomplete rollback is CRITICAL and reports exact repo state.
 Record branch, repo ID, base, base revision, `created | reused`, and
-`none | carried-to-task-branch | isolated-worktree` in `manifest.yaml -> source_control`.
+`none | carried-to-task-branch | staged-and-carried | discarded-before-switch | isolated-worktree` in `manifest.yaml -> source_control`.
 Record the namespace-relative isolated execution path only in
 `{{paths.local}}/tasks/<task-id>/runtime.yaml -> worktrees`; never put an absolute or
 machine-specific path in committed task artifacts. No source or implementation write may
 begin until every repo is on the recorded branch at its resolved execution path.
 
 This authorization is local-only. Never fetch, pull, push, publish, create a PR, configure
-tracking, merge, commit, stash, reset, clean, delete a user branch, or mutate a remote.
+tracking, merge, commit, stash, reset, clean, delete a user branch, or mutate a remote. The only
+exceptions are the explicitly confirmed discard of tracked changes and `git add -A` chosen above.
 Missing base/binding, unresolved repo set, invalid name, or unrelated collision remains
 BLOCKED before any branch is changed; a dirty repository follows the human-waiting flow.
 

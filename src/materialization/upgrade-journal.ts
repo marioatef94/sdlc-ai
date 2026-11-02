@@ -45,7 +45,32 @@ export function backupStamp(now: string): string {
   return now.replace(/[:.]/g, "-");
 }
 
+/** Journal ids are directory names we generated: a timestamp with an optional numeric suffix. */
+const JOURNAL_ID_SHAPE = /^[0-9A-Za-z][0-9A-Za-z-]*$/;
+
+export function assertJournalId(stamp: string): void {
+  if (!JOURNAL_ID_SHAPE.test(stamp)) throw new CliError(`Refusing journal with unsafe id "${stamp}".`);
+}
+
+/**
+ * Paths a Poimen upgrade can legitimately write. A journal is untrusted input
+ * (it lives in a writable, often agent-accessible directory), so recovery never
+ * restores outside this set and never inside .git.
+ */
+export function isRecoverableManagedPath(ns: NamespaceContext, relPath: string): boolean {
+  const normalized = relPath.split("\\").join("/");
+  if (!normalized || normalized.startsWith("/") || /^[A-Za-z]:/.test(normalized)) return false;
+  const parts = normalized.split("/");
+  if (parts.some((part) => !part || part === "." || part === ".." || part.toLowerCase() === ".git")) return false;
+  const lower = normalized.toLowerCase();
+  const prefixes = [ns.runtimeDir, ns.projectDir, ".claude", ".agents", ".codex", ".gemini", ".github/agents", ".github/instructions", ".github/prompts"]
+    .map((dir) => dir.split("\\").join("/").replace(/^\.\//, "").replace(/\/+$/, "").toLowerCase());
+  if (prefixes.some((dir) => dir && lower.startsWith(`${dir}/`))) return true;
+  return ["agents.md", "claude.md", "gemini.md", ".gitignore", ".github/copilot-instructions.md"].includes(lower);
+}
+
 export function journalDir(ns: NamespaceContext, stamp: string): string {
+  assertJournalId(stamp);
   return localPath(ns, `upgrade-backups/${stamp}`);
 }
 
@@ -68,7 +93,12 @@ export function readJournals(root: string, ns: NamespaceContext): UpgradeJournal
   for (const name of names) {
     const text = readTextIfExists(path.join(dir, name, "journal.json"));
     if (text === undefined) continue;
-    try { journals.push(JSON.parse(text) as UpgradeJournal); } catch { /* unreadable journal: reported by caller as unknown */ }
+    try {
+      const parsed = JSON.parse(text) as UpgradeJournal;
+      // The directory name is authoritative; never trust an id stored inside the file.
+      if (!JOURNAL_ID_SHAPE.test(name) || !parsed || !Array.isArray(parsed.files)) continue;
+      journals.push({ ...parsed, id: name });
+    } catch { /* unreadable journal: reported by caller as unknown */ }
   }
   return journals;
 }
@@ -140,7 +170,12 @@ export function recoverJournal(target: TargetRepoContext, ns: NamespaceContext, 
   const dir = path.join(target.root, journalDir(ns, journal.id));
   const restores: Array<{ relPath: string; content: string }> = [];
   const removals: string[] = [];
+  assertJournalId(journal.id);
   for (const file of journal.files) {
+    if (!isRecoverableManagedPath(ns, String(file.path))) {
+      report.problems.push(`${String(file.path)}: not a Poimen-managed path; recovery refuses to touch it`);
+      continue;
+    }
     const current = readTextIfExists(resolveManagedPath(target.root, file.path));
     const currentHash = current === undefined ? undefined : contentHash(current);
     if (file.existed) {

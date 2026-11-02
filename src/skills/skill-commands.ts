@@ -37,6 +37,8 @@ export interface SkillAddOptions {
   phase?: string[];
   pathPrefix?: string[];
   topic?: string[];
+  /** Imported skills are explicit-only (user-invoked) unless this is set. */
+  allowModelInvocation?: boolean;
   sourceUrl?: string;
   sourceRevision?: string;
 }
@@ -114,6 +116,9 @@ export async function runSkillAddCommand(
   const policy = opts.policy ?? (deps.isInteractive() && prompts.policy ? await prompts.policy() : "on-demand");
   if (policy === "on-demand" && (opts.phase?.length || opts.pathPrefix?.length || opts.topic?.length)) throw new CliError("Mapping conditions require --policy suggest.");
   if (policy !== "on-demand" && policy !== "suggest") throw new CliError("Require is unavailable: native invocation cannot be verified. Use on-demand or suggest.");
+  if (policy === "suggest" && !deps.isInteractive() && (!opts.phase?.length || !(opts.pathPrefix?.length || opts.topic?.length))) {
+    throw new CliError("--policy suggest requires --phase and at least one --path-prefix or --topic when no interactive terminal is attached.");
+  }
   const phases = policy === "suggest" ? (opts.phase?.length ? opts.phase : await prompts.phases?.() ?? []) : [];
   const conditions = policy === "suggest" ? (opts.pathPrefix?.length || opts.topic?.length ? { pathPrefix: opts.pathPrefix ?? [], topic: opts.topic ?? [] } : await prompts.conditions?.() ?? { pathPrefix: [], topic: [] }) : { pathPrefix: [], topic: [] };
 
@@ -127,6 +132,8 @@ export async function runSkillAddCommand(
   const upstreamUrl = provenanceValue("--source-url", opts.sourceUrl);
   const revision = provenanceValue("--source-revision", opts.sourceRevision);
 
+  if (id !== name.trim()) deps.out(`Note: skill ID "${id}" was derived from the name "${name.trim()}".`);
+  if (!opts.allowModelInvocation) deps.out("Note: imported skills are explicit-only (the agent will not auto-load them). Use --allow-model-invocation only for skills you trust.");
   const instructions = imported.body || `${name.trim()}\n`;
   const candidate: CanonicalSkill = {
     meta: {
@@ -136,9 +143,10 @@ export async function runSkillAddCommand(
       scope,
       status: "active",
       ...(request?.trim() ? { request: request.trim() } : {}),
-      invocation: { explicit_only: false },
+      invocation: { explicit_only: !opts.allowModelInvocation },
       source: {
-        imported_from: imported.importedFrom,
+        // Tracked project metadata must not embed machine-specific absolute paths.
+        imported_from: scope === "project" ? path.basename(imported.importedFrom) : imported.importedFrom,
         imported_at: new Date().toISOString(),
         ...(upstreamUrl ? { upstream_url: upstreamUrl } : {}),
         ...(revision ? { revision } : {}),
@@ -223,6 +231,9 @@ function skillOrigin(skill: CanonicalSkill): { label: string; target: string } {
       }
     } catch { /* Invalid upstream metadata; use the local source instead. */ }
   }
+  if (source?.imported_from && !path.isAbsolute(source.imported_from)) {
+    return { label: "Local folder", target: "" };
+  }
   if (source?.imported_from) {
     const imported = path.resolve(source.imported_from);
     return { label: "Local folder", target: pathToFileURL(path.basename(imported).toLowerCase() === "skill.md" ? path.dirname(imported) : imported).href };
@@ -233,9 +244,9 @@ function skillOrigin(skill: CanonicalSkill): { label: string; target: string } {
 function skillLink(label: string, target: string, enabled: boolean): string {
   const display = `${label} ↗`;
   // OSC 8 links work in modern terminals, including Windows Terminal.
-  // When redirected, preserve the destination in readable plain text.
+  // Redirected output keeps the column plain and aligned; the destination is appended after Status.
   if (!target) return label;
-  return enabled ? `\x1b]8;;${target}\x1b\\${display}\x1b]8;;\x1b\\` : `${display} (${target})`;
+  return enabled ? `\x1b]8;;${target}\x1b\\${display}\x1b]8;;\x1b\\` : display;
 }
 
 export function runSkillListCommand(cwd: string, deps: Pick<Deps, "out">, env: NodeJS.ProcessEnv = process.env): number {
@@ -256,7 +267,7 @@ export function runSkillListCommand(cwd: string, deps: Pick<Deps, "out">, env: N
   const widths = {
     id: Math.max(2, ...rows.map(row => row.id.length)),
     name: Math.max(10, ...rows.map(row => row.skill.meta.name.length)),
-    provider: Math.max(12, ...rows.map(row => skillOrigin(row.skill).label.length + 2)),
+    provider: Math.max(14, ...rows.map(row => skillOrigin(row.skill).label.length + 2)),
     scope: 7,
   };
   deps.out(`${"ID".padEnd(widths.id)}  ${"Skill Name".padEnd(widths.name)}  ${"Org / Provider".padEnd(widths.provider)}  ${"Scope".padEnd(widths.scope)}  Status`);
@@ -265,7 +276,12 @@ export function runSkillListCommand(cwd: string, deps: Pick<Deps, "out">, env: N
     const origin = skillOrigin(row.skill);
     const provider = skillLink(origin.label, origin.target, linked);
     const mapping = mappings.find(m => m.scope === row.scope.toLowerCase() && m.skill_id === row.id);
-    deps.out(`${row.id.padEnd(widths.id)}  ${row.skill.meta.name.padEnd(widths.name)}  ${provider}${" ".repeat(Math.max(0, widths.provider - origin.label.length - 2))}  ${row.scope.padEnd(widths.scope)}  ${row.skill.meta.status}${mapping?.policy === "suggest" ? " (suggest)" : ""}`);
+    const revision = row.skill.meta.source?.revision;
+    const details = [
+      ...(revision ? [`revision: ${revision}`] : []),
+      ...(!linked && origin.target ? [origin.target] : []),
+    ];
+    deps.out(`${row.id.padEnd(widths.id)}  ${row.skill.meta.name.padEnd(widths.name)}  ${provider}${" ".repeat(Math.max(0, widths.provider - origin.label.length - 2))}  ${row.scope.padEnd(widths.scope)}  ${row.skill.meta.status}${mapping?.policy === "suggest" ? " (suggest)" : ""}${details.length ? `  ${details.join("  ")}` : ""}`);
   }
   return 0;
 }
@@ -307,13 +323,14 @@ export async function runSkillRemoveCommand(
   const nativeRoot = nativeSkillRoot(scope, root, env);
   // Global skills live at the user level; earlier releases materialized them into the
   // invoking repository, so Poimen-managed copies there are cleaned up too (foreign files are preserved).
-  const roots = scope === "global" && path.resolve(nativeRoot) !== root ? [nativeRoot, root] : [nativeRoot];
+  // Never touch this repository's native files when a same-ID project skill owns them.
+  const roots = scope === "global" && path.resolve(nativeRoot) !== root && !inProject ? [nativeRoot, root] : [nativeRoot];
   // User-level cleanup checks every supported surface: removal only deletes Poimen-marked files,
   // and the adapters configured in the invoking project may differ from those that received the skill.
   const adaptersFor = (target: string): readonly string[] => scope === "global" && target === nativeRoot ? SUPPORTED_ADAPTERS : adapterIds;
   // Several adapters can share one native directory (e.g. .agents/skills); delete each path once.
   const uniqueByPath = <T extends { path: string }>(plan: readonly T[]): T[] => plan.filter((item, i) => plan.findIndex((other) => other.path === item.path) === i);
-  const removalPlans = roots.map((target) => ({ target, adapters: adaptersFor(target), plan: uniqueByPath(planSkillRemovalMaterialization(target, id, adaptersFor(target), skill)) }));
+  const removalPlans = roots.map((target) => ({ target, adapters: adaptersFor(target), plan: uniqueByPath(planSkillRemovalMaterialization(target, id, adaptersFor(target), skill, scope)) }));
   const removalPlan = removalPlans.flatMap((entry) => entry.plan.map((item) => ({ ...item, path: roots.length > 1 ? path.join(entry.target, item.path) : item.path })));
   const currentMappings = ns ? readMappings(root) : [];
   const mapped = currentMappings.some((m) => m.skill_id === id && m.scope === scope);

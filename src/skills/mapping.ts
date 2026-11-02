@@ -39,6 +39,8 @@ export function validateMapping(item: any): SkillMapping {
   if (item.policy !== "suggest") throw new CliError("Require is unavailable: native agent invocation cannot be verified reliably.");
   if (!Array.isArray(item.phases) || !item.phases.length || item.phases.some((phase: string) => !(DELIVERY_PHASES as readonly string[]).includes(phase))) throw new CliError("Mapping phases must name active delivery phases.");
   if (!Array.isArray(item.path_prefixes) || !Array.isArray(item.topics) || !item.path_prefixes.length && !item.topics.length) throw new CliError("Mapping needs at least one path prefix or topic condition.");
+  // Normalize harmless spellings (`./src`, `src/`, `src\x`) before the safety check.
+  item = { ...item, path_prefixes: item.path_prefixes.map((value: unknown) => typeof value === "string" ? value.replaceAll("\\", "/").replace(/^(\.\/)+/, "").replace(/\/+$/, "") : value) };
   for (const prefix of item.path_prefixes) {
     if (typeof prefix !== "string" || !prefix || prefix.startsWith("/") || /^[A-Za-z]:/.test(prefix) || prefix.replaceAll("\\", "/").split("/").some((part) => part === ".." || part === "." || !part)) throw new CliError(`Unsafe mapping path prefix: ${prefix}`);
   }
