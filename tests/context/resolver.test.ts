@@ -135,6 +135,23 @@ describe("deterministic federated context resolution", () => {
     expect(cost.diagnostics.filter((entry) => ["stale-refunds", "draft-refunds"].includes(entry.knowledge_id ?? "")).every((entry) => entry.state === "stale" || entry.state === "rejected")).toBe(true);
   });
 
+  it("does not trust approved labels in knowledge that changed since human approval (R09)", () => {
+    const fixture = workspaceFixture();
+    const base = defaultContextResolverIo();
+    const matching = resolveTaskContext(input(fixture, { contextMode: "cost-optimized", io: { ...base, approvalState: () => "matches-approved" } }));
+    expect(matching.selected_context.some((entry) => entry.knowledge_id === "refunds")).toBe(true);
+    expect(matching.selected_context.find((entry) => entry.knowledge_id === "refunds")?.trust).toBe("approved");
+
+    const drifted = resolveTaskContext(input(fixture, { contextMode: "cost-optimized", io: { ...base, approvalState: () => "changed-since-approval" } }));
+    expect(drifted.selected_context.some((entry) => entry.knowledge_id === "refunds")).toBe(false);
+    expect(drifted.diagnostics.some((entry) => entry.repo_id === "managed-service" && entry.reasons.some((reason) => reason.includes("changed since human approval")))).toBe(true);
+
+    const aware = resolveTaskContext(input(fixture, { io: { ...base, approvalState: () => "changed-since-approval" } }));
+    for (const entry of aware.selected_context.filter((item) => item.repo_id === "managed-service")) {
+      expect(["approved", "verified"].includes(entry.trust)).toBe(false);
+    }
+  });
+
   it("blocks unauthorized repositories, missing bindings, invalid bindings, and missing managed indexes", () => {
     const fixture = workspaceFixture();
     expect(resolveTaskContext(input(fixture, { repositories: { primary: "not-registered" } })).status).toBe("blocked");

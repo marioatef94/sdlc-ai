@@ -5,6 +5,7 @@ import { discoverNamespace } from "../framework/namespace-discovery.js";
 import { localPath } from "../framework/paths.js";
 import { resolveRefreshTargets } from "../knowledge/refresh-targets.js";
 import { validateKnowledgeRoot } from "../knowledge/validator.js";
+import { knowledgeApprovalState } from "../knowledge/approval-drift.js";
 import { sourceChangesSince } from "../knowledge/source-drift.js";
 import type { Deps } from "../types/index.js";
 
@@ -152,28 +153,6 @@ function readBaselineRevision(controlRoot: string, repositoryId: string): string
   }
 }
 
-/**
- * Compare persisted knowledge with the per-artifact hashes recorded when a human approved it.
- * Read-only. A changed approved document is not an error (implementation may reconcile
- * knowledge), but it must be visible so it is re-reviewed rather than silently trusted.
- */
 function approvalDrift(repoRoot: string, knowledgeRoot: string, repositoryId: string): NonNullable<KnowledgeStatusEntry["approval"]> {
-  const discovery = discoverNamespace(repoRoot);
-  if (discovery.status !== "configured") return { state: "unknown" };
-  let project: any;
-  try {
-    project = parseYaml(fs.readFileSync(path.join(repoRoot, discovery.ns.projectDir, "project.yaml"), "utf8"));
-  } catch (error) {
-    return { state: (error as NodeJS.ErrnoException).code === "ENOENT" ? "not-approved" : "unknown" };
-  }
-  const approval = project?.onboarding?.knowledge_approval;
-  if (!approval || (approval.repo_id && approval.repo_id !== repositoryId)) return { state: "not-approved" };
-  // content_revision is the semantic identity the approval workflow records; it is stable
-  // across the draft -> approved status change, so it is the comparable value.
-  const approvedRevision = typeof approval.content_revision === "string" ? approval.content_revision : null;
-  if (!approvedRevision) return { state: "unknown" };
-  const currentRevision = validateKnowledgeRoot(knowledgeRoot, repositoryId, false).content_revision;
-  return currentRevision === approvedRevision
-    ? { state: "matches-approved" }
-    : { state: "changed-since-approval" };
+  return { state: knowledgeApprovalState(repoRoot, knowledgeRoot, repositoryId) };
 }

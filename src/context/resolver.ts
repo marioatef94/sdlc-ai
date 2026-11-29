@@ -54,6 +54,12 @@ export function resolveTaskContext(input: ContextResolutionInput): ContextResolu
     const indexRevision = `sha256:${sha256(indexText)}`;
     const knowledgeRoot = path.dirname(indexFile);
     const references = parseIndexReferences(indexText);
+    let approvalDrifted = false;
+    try { approvalDrifted = io.approvalState?.(route.root, knowledgeRoot, route.repoId) === "changed-since-approval"; }
+    catch { approvalDrifted = false; }
+    if (approvalDrifted) {
+      diagnostics.push({ state: "stale", repo_id: route.repoId, reasons: ["knowledge changed since human approval; approved labels are treated as draft until it is re-approved"] });
+    }
     telemetry.candidate_index_entries_inspected += references.length;
     for (const reference of references) {
       let absolutePath: string;
@@ -70,8 +76,11 @@ export function resolveTaskContext(input: ContextResolutionInput): ContextResolu
       telemetry.estimated_bytes_loaded += frontmatter.bytesRead;
       telemetry.candidate_documents_identified += 1;
       const metadata = frontmatter.metadata ?? {};
-      const status = normalizeStatus(metadata.status);
-      const trust = normalizeTrust(metadata.trust, status);
+      const claimedStatus = normalizeStatus(metadata.status);
+      // Frontmatter is editable after approval: never let a drifted document keep approved trust.
+      const status = approvalDrifted && claimedStatus === "approved" ? "draft" : claimedStatus;
+      const claimedTrust = normalizeTrust(metadata.trust, claimedStatus);
+      const trust = approvalDrifted && (claimedTrust === "approved" || claimedTrust === "verified") ? "draft" : claimedTrust;
       const repoRelative = path.relative(route.root, absolutePath).replaceAll("\\", "/");
       const knowledgeId = stringValue(metadata.feature) ?? stringValue(metadata.id) ?? path.basename(reference, ".md");
       const reasons = matchTriggers({

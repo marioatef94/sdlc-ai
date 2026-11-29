@@ -122,6 +122,12 @@ export interface ContextResolverIo {
   readDocument(file: string): string;
   now(): string;
   monotonicMs(): number;
+  /**
+   * Optional: whether a repository's knowledge still matches its recorded human approval.
+   * When it reports `changed-since-approval`, approved/verified labels in that repository's
+   * documents are not trusted for selection (R09). Absent in injected test IO = no check.
+   */
+  approvalState?(repoRoot: string, knowledgeRoot: string, repoId: string): "matches-approved" | "changed-since-approval" | "not-approved" | "unknown";
 }
 
 export interface ResolvedRepositoryRoute {

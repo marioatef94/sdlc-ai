@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse as parseYaml } from "yaml";
 import type { ContextResolverIo } from "./types.js";
+import { knowledgeApprovalState } from "../knowledge/approval-drift.js";
 
 const FRONTMATTER_LIMIT = 64 * 1024;
 
@@ -14,6 +15,7 @@ export function defaultContextResolverIo(): ContextResolverIo {
     readDocument: (file) => fs.readFileSync(file, "utf8"),
     now: () => new Date().toISOString(),
     monotonicMs: () => Number(process.hrtime.bigint() / 1_000_000n),
+    approvalState: knowledgeApprovalState,
   };
 }
 
