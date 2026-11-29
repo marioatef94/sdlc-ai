@@ -267,6 +267,8 @@ describe("poimen setup", () => {
     const noTty = makeDeps({ isInteractive: () => false });
     expect(await runSetupCommand(root, { dryRun: false }, noTty.deps, prompts())).toBe(1);
     expect(noTty.errors.join("\n")).toContain("poimen config");
+    expect(noTty.errors.join("\n")).toMatch(/poimen config --agent <agent-id> --repo-id [a-z0-9<][^\s]* --yes/);
+    expect(noTty.errors.join("\n")).not.toContain("--agent <agent-id> --yes");
   });
 
   it("keeps terminal statuses readable with and without colors", () => {

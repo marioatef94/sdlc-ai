@@ -122,6 +122,14 @@ export async function runSetupCommand(
   }
 }
 
+function suggestedRepoId(cwd: string): string {
+  try {
+    return inferRepoId(path.resolve(cwd))?.value ?? "<repo-id>";
+  } catch {
+    return "<repo-id>";
+  }
+}
+
 async function runSetupWizard(
   cwd: string,
   opts: SetupOptions,
@@ -138,7 +146,7 @@ async function runSetupWizard(
       next: [
         "Rerun in an interactive terminal, or configure deterministically:",
         "",
-        "  poimen config --agent <agent-id> --yes",
+        `  poimen config --agent <agent-id> --repo-id ${suggestedRepoId(cwd)} --yes`,
       ],
     });
     return 1;
