@@ -65,12 +65,12 @@ export function runTaskBranchCommand(cwd: string, opts: TaskBranchOptions, deps:
         baseBranch: bases.get(repoId) ?? registry.find((entry) => entry.id === repoId)?.base_branch ?? projectBase,
       }))
     : [{ repoId: project.repo?.id ?? path.basename(root), path: root, baseBranch: bases.get(project.repo?.id ?? "") ?? projectBase }];
-  for (const [repoId] of bases) if (!targets.some((target) => target.repoId === repoId)) throw new CliError(`--base names unknown repo "${repoId}".`);
+  for (const [repoId] of bases) if (!targets.some((target) => target.repoId === repoId)) throw new CliError(`--base names unknown repo "${repoId}". Known repo IDs: ${targets.map((target) => target.repoId).join(", ")}.`);
 
   const resolutions: Record<string, DirtyRepositoryChoice> = {};
   for (const [repoId, choice] of parsePairs(opts.resolve, "--resolve")) {
     if (!(CHOICES as readonly string[]).includes(choice)) throw new CliError(`Unknown --resolve choice "${choice}". Use ${CHOICES.join(", ")}.`);
-    if (!targets.some((target) => target.repoId === repoId)) throw new CliError(`--resolve names unknown repo "${repoId}".`);
+    if (!targets.some((target) => target.repoId === repoId)) throw new CliError(`--resolve names unknown repo "${repoId}". Known repo IDs: ${targets.map((target) => target.repoId).join(", ")}.`);
     resolutions[repoId] = choice as DirtyRepositoryChoice;
   }
 

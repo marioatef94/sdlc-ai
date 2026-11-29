@@ -231,5 +231,5 @@ export class PoimenCommand {
 
 /** Usage mistakes render as one clean error with the exact help command to run. */
 function usageError(command: PoimenCommand, message: string): CliError {
-  return new CliError(`${message}. Run: ${command.pathNames().join(" ")} --help`);
+  return new CliError(`${message.replace(/\.+$/, "")}. Run: ${command.pathNames().join(" ")} --help`);
 }

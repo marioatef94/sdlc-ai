@@ -196,7 +196,7 @@ workspaceView.command("readiness")
   .option("--json", "emit structured readiness", false)
   .action((opts: { task?: string; json: boolean }) => { process.exitCode = runWorkspaceReadinessCommand(process.cwd(), opts.task, opts.json, deps); });
 
-const taskView = program.command("task").description("Read-only task views");
+const taskView = program.command("task").description("Task views (read-only) and local task branch provisioning");
 taskView.command("dashboard")
   .description("Render the full task dashboard from authoritative task artifacts")
   .requiredOption("--task <task-id>", "task ID")
