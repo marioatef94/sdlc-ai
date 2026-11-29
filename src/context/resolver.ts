@@ -10,6 +10,13 @@ import type { ContextDiagnostic, ContextResolutionInput, ContextResolutionResult
 const STATUSES = new Set<KnowledgeStatus>(["draft", "approved", "stale", "conflicted"]);
 const TRUST = new Set<KnowledgeTrust>(["verified", "approved", "draft", "stale", "conflicted", "external-untrusted"]);
 
+/** The authoritative approval record a route's knowledge is compared against, when the control project holds it. */
+function approvalRecordFor(project: any, repoId: string): unknown {
+  const member = (project?.workspace?.repos ?? []).find((repo: any) => repo?.id === repoId);
+  if (member) return member.knowledge?.approval ?? null;
+  return undefined;
+}
+
 /** Deterministic, index-first context selection. It never scans sibling repositories. */
 export function resolveTaskContext(input: ContextResolutionInput): ContextResolutionResult {
   const io = input.io ?? defaultContextResolverIo();
@@ -64,7 +71,17 @@ export function resolveTaskContext(input: ContextResolutionInput): ContextResolu
       if (approvalChecked) return approvalDrifted;
       approvalChecked = true;
       let reason = "knowledge changed since human approval; approved labels are treated as draft until it is re-approved";
-      try { approvalDrifted = io.approvalState?.(route.root, knowledgeRoot, route.repoId) === "changed-since-approval"; }
+      try {
+        const state = io.approvalState?.(route.root, knowledgeRoot, route.repoId, approvalRecordFor(input.project, route.repoId));
+        if (state === "changed-since-approval") approvalDrifted = true;
+        else if (state === "not-approved" || state === "unknown") {
+          // A document may only claim approval when a verifiable human approval record backs it (F04).
+          approvalDrifted = true;
+          reason = state === "not-approved"
+            ? "documents claim approval but no human approval record exists for this repository; approved labels are treated as draft"
+            : "the human approval record for this repository could not be read or has no content revision; approved labels are treated as draft";
+        }
+      }
       catch (error) {
         approvalDrifted = true;
         reason = `knowledge approval could not be verified (${error instanceof Error ? error.message : String(error)}); approved labels are treated as draft`;

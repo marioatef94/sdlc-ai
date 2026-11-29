@@ -7,6 +7,7 @@ import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { runContextBenchmark } from "../../src/context/benchmark.js";
 import { defaultContextResolverIo } from "../../src/context/index-reader.js";
 import { resolveTaskContext } from "../../src/context/resolver.js";
+import { validateKnowledgeRoot } from "../../src/knowledge/validator.js";
 import { normalizeTaskManifestContext, recordContextSelection } from "../../src/context/selection-recorder.js";
 import { serializeContextTelemetry } from "../../src/context/telemetry.js";
 import { normalizeKnowledgePlacementPolicy } from "../../src/context/repository-router.js";
@@ -154,6 +155,26 @@ describe("deterministic federated context resolution", () => {
     for (const entry of aware.selected_context.filter((item) => item.repo_id === "managed-service")) {
       expect(["approved", "verified"].includes(entry.trust)).toBe(false);
     }
+  });
+
+  it("binds workspace-member trust to the control repo's approval record (F04)", () => {
+    const fixture = workspaceFixture();
+    const knowledgeRoot = path.join(fixture.managed, "knowledge");
+    const refundsSelected = (project: any) => resolveTaskContext(input(fixture, { project, contextMode: "cost-optimized" }))
+      .selected_context.some((entry) => entry.knowledge_id === "refunds");
+    const withApproval = (revision: string) => {
+      const project = structuredClone(fixture.project);
+      project.workspace.repos[0].knowledge.approval = { repo_id: "managed-service", approved_at: "2026-08-01T00:00:00Z", actor_type: "human", content_revision: revision, artifact_hashes: {}, approved_coverage: "fixture" };
+      return project;
+    };
+    // No approval record: frontmatter alone cannot claim approval.
+    expect(refundsSelected(fixture.project)).toBe(false);
+    // A matching record restores approved trust.
+    const revision = validateKnowledgeRoot(knowledgeRoot, "managed-service", false).content_revision;
+    expect(refundsSelected(withApproval(revision))).toBe(true);
+    // Editing the member's knowledge after approval removes it again.
+    fs.appendFileSync(path.join(knowledgeRoot, "business", "refunds.md"), "Edited after approval.\n");
+    expect(refundsSelected(withApproval(revision))).toBe(false);
   });
 
   it("blocks unauthorized repositories, missing bindings, invalid bindings, and missing managed indexes", () => {
@@ -312,5 +333,16 @@ describe("structured persistence and bounded worker generation", () => {
     expect(fs.existsSync(path.join(taskDir, "envelopes"))).toBe(false);
     const persisted = parseYaml(fs.readFileSync(path.join(taskDir, "manifest.yaml"), "utf8")) as any;
     expect(persisted.context.resolver_status).toBe("blocked");
+  });
+});
+
+describe("knowledge approval record location contract", () => {
+  it("both approval workflows name the record locations context resolution reads (F04)", () => {
+    const root = path.resolve(import.meta.dirname, "..", "..");
+    for (const workflow of ["knowledge-approve.md", "workspace-knowledge.md"]) {
+      const text = fs.readFileSync(path.join(root, "framework", "workflows", workflow), "utf8");
+      expect(text).toContain("onboarding.knowledge_approval");
+      expect(text).toContain("workspace.repos[<repo-id>].knowledge.approval");
+    }
   });
 });

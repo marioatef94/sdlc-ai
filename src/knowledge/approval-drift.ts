@@ -8,20 +8,26 @@ export type KnowledgeApprovalState = "matches-approved" | "changed-since-approva
 
 /**
  * Compare persisted knowledge with the content revision recorded when a human approved it.
+ * `approvalRecord` is the authoritative record when the caller knows it (a workspace member's
+ * approval lives in the control repo under `workspace.repos[].knowledge.approval`); otherwise
+ * the repository's own `onboarding.knowledge_approval` is read.
  * Read-only. `content_revision` is the semantic identity the approval workflow records; it is
  * stable across the draft -> approved status change, so it is the comparable value.
  */
-export function knowledgeApprovalState(repoRoot: string, knowledgeRoot: string, repositoryId: string): KnowledgeApprovalState {
-  const discovery = discoverNamespace(repoRoot);
-  if (discovery.status !== "configured") return "unknown";
-  let project: any;
-  try {
-    project = parseYaml(fs.readFileSync(path.join(repoRoot, discovery.ns.projectDir, "project.yaml"), "utf8"));
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "ENOENT" ? "not-approved" : "unknown";
+export function knowledgeApprovalState(repoRoot: string, knowledgeRoot: string, repositoryId: string, approvalRecord?: unknown): KnowledgeApprovalState {
+  let approval: any = approvalRecord;
+  if (approval === undefined) {
+    const discovery = discoverNamespace(repoRoot);
+    if (discovery.status !== "configured") return "unknown";
+    let project: any;
+    try {
+      project = parseYaml(fs.readFileSync(path.join(repoRoot, discovery.ns.projectDir, "project.yaml"), "utf8"));
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === "ENOENT" ? "not-approved" : "unknown";
+    }
+    approval = project?.onboarding?.knowledge_approval;
   }
-  const approval = project?.onboarding?.knowledge_approval;
-  if (!approval || (approval.repo_id && approval.repo_id !== repositoryId)) return "not-approved";
+  if (!approval || typeof approval !== "object" || (approval.repo_id && approval.repo_id !== repositoryId)) return "not-approved";
   const approvedRevision = typeof approval.content_revision === "string" ? approval.content_revision : null;
   if (!approvedRevision) return "unknown";
   const currentRevision = validateKnowledgeRoot(knowledgeRoot, repositoryId, false).content_revision;

@@ -280,6 +280,11 @@ Transition only the selected repo's reviewed `draft` items to `approved`; update
 repo's initialization status; reconcile aggregate onboarding without approving siblings;
 record non-secret approval metadata (`repo_id`, timestamp, `actor_type: human`,
 deterministic revision/artifact hashes, coverage, and source commit when available);
+Record it in `project.yaml -> onboarding.knowledge_approval` for a standalone repository,
+or, for a workspace member, in the control repository's `project.yaml ->
+workspace.repos[<repo-id>].knowledge.approval`; context resolution trusts approved labels
+only when this record's `content_revision` matches the current knowledge.
+
 run the same target-specific approval-ready command again after persistence when available;
 revalidate persisted schemas, references, statuses, and postconditions; report; and stop.
 The semantic content revision must remain stable across draft-to-approved promotion.
