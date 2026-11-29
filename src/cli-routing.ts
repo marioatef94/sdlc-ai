@@ -189,6 +189,20 @@ export class PoimenCommand {
       throw usageError(command, `Unknown command '${stray}'`);
     }
     if (commandArgs.includes("--help") || commandArgs.includes("-h")) {
+      // Help must not hide a mistyped option: validate option names first.
+      try {
+        parseArgs({
+          args: commandArgs.filter((arg) => arg !== "--help" && arg !== "-h"),
+          options: Object.fromEntries(command.options.map((option) => [option.name, { type: option.type, multiple: option.multiple }])),
+          allowPositionals: true,
+          strict: true,
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if ((error as { code?: string }).code === "ERR_PARSE_ARGS_UNKNOWN_OPTION") {
+          throw usageError(command, message.replace(/^(Unknown option '[^']*')\..*$/s, "$1"));
+        }
+      }
       command.outputHelp();
       return;
     }

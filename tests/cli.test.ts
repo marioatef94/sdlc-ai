@@ -171,6 +171,18 @@ describe("cli surface", () => {
     expect(status.stdout).not.toContain("required readiness is satisfied");
   });
 
+  it("rejects an unknown option even when --help is present", () => {
+    for (const args of [["status", "--bogus", "--help"], ["status", "-h", "--bogus"]]) {
+      const res = runCli(args, os.tmpdir());
+      expect(res.status).toBe(1);
+      expect(res.stderr).toContain("Unknown option '--bogus'");
+      expect(res.stderr).toContain("Run: poimen status --help");
+      expect(res.stdout).not.toContain("Usage");
+    }
+    const ok = runCli(["status", "--help"], os.tmpdir());
+    expect(ok.status).toBe(0);
+  });
+
   it("config, status and task branch name Git as the problem when git is not executable", () => {
     const repo = makeRepo();
     dirs.push(repo);
