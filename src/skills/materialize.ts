@@ -4,7 +4,7 @@ import { parse as parseYaml } from "yaml";
 import { CliError, Plan, PlanEntry, TargetRepoContext } from "../types/index.js";
 import { NamespaceContext } from "../framework/namespace.js";
 import { projectPath } from "../framework/paths.js";
-import { readTextIfExists } from "../utils/filesystem.js";
+import { assertNoSymlinkEscape, readTextIfExists } from "../utils/filesystem.js";
 import { applyPlanWithValidation } from "../materialization/executor.js";
 import { CanonicalSkill, SkillScope } from "./types.js";
 import { listSkillIds, readSkill } from "./store.js";
@@ -102,14 +102,20 @@ export function describeInvocationPolicy(adapter: string, explicitOnly: boolean)
   }
 }
 
+/**
+ * True when `relative` cannot be written safely under `root`: a component is a
+ * dangling symlink or a symlink resolving outside the real root. Symlinks that
+ * resolve inside the root (e.g. `.claude -> native/claude`) are allowed.
+ */
 function hasSymlinkComponent(root: string, relative: string): boolean {
-  let current = root;
-  for (const part of relative.split("/")) {
-    current = path.join(current, part);
-    try { if (fs.lstatSync(current).isSymbolicLink()) return true; }
-    catch (error: any) { if (error?.code !== "ENOENT") throw error; }
+  try {
+    const rootReal = fs.realpathSync(root);
+    assertNoSymlinkEscape(rootReal, path.resolve(rootReal, relative), relative);
+    return false;
+  } catch (error) {
+    if (error instanceof CliError) return true;
+    throw error;
   }
-  return false;
 }
 
 function renderNativeSkillMd(skill: CanonicalSkill): string {

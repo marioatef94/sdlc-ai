@@ -55,6 +55,39 @@ describe("global Poimen home resolution", () => {
   });
 });
 
+describe("native skill symlink containment", () => {
+  function link(target: string, at: string): void {
+    fs.symlinkSync(target, at, process.platform === "win32" ? "junction" : "dir");
+  }
+
+  it("accepts a .claude symlink that resolves inside the repository", async () => {
+    const r = repo();
+    fs.mkdirSync(path.join(r, "native", "claude"), { recursive: true });
+    link(path.join(r, "native", "claude"), path.join(r, ".claude"));
+    await configureClaude(r);
+    const skillDir = writeSkillFixture(fs.mkdtempSync(path.join(os.tmpdir(), "poimen-skill-src-")));
+    dirs.push(skillDir);
+    const { env } = isolatedHome();
+    await runSkillAddCommand(r, { scope: "project", path: skillDir, name: "Linked Native", dryRun: false, yes: true }, makeDeps().deps, noPrompts, env);
+    expect(fs.existsSync(path.join(r, "native", "claude", "skills", "linked-native", "SKILL.md"))).toBe(true);
+  });
+
+  it("still refuses a native skill directory symlinked outside the repository", async () => {
+    const r = repo();
+    await configureClaude(r);
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-outside-"));
+    dirs.push(outside);
+    fs.rmSync(path.join(r, ".claude", "skills"), { recursive: true, force: true });
+    fs.mkdirSync(path.join(r, ".claude"), { recursive: true });
+    link(outside, path.join(r, ".claude", "skills"));
+    const skillDir = writeSkillFixture(fs.mkdtempSync(path.join(os.tmpdir(), "poimen-skill-src-")));
+    dirs.push(skillDir);
+    const { env } = isolatedHome();
+    await expect(runSkillAddCommand(r, { scope: "project", path: skillDir, name: "Escaping", dryRun: false, yes: true }, makeDeps().deps, noPrompts, env)).rejects.toThrow(/native surface could not be materialized/);
+    expect(fs.readdirSync(outside)).toEqual([]);
+  });
+});
+
 describe("poimen skill add", () => {
   it("adds a global skill without requiring a framework source checkout or any project configuration", async () => {
     const r = repo();
