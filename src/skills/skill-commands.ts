@@ -17,7 +17,10 @@ import {
 import { readImportSource } from "./import.js";
 import {
   applySkillMaterialization,
+  CODEX_POLICY_FILE,
   configuredAdapterIds,
+  describeInvocationPolicy,
+  isReservedSkillFile,
   nativeSkillRoot,
   planSkillMaterialization,
   planSkillRemovalMaterialization,
@@ -118,6 +121,12 @@ export async function runSkillAddCommand(
 
   const importPath = opts.path ?? await prompts.path();
   const imported = readImportSource(importPath);
+  // Codex reads invocation policy from agents/openai.yaml; Poimen generates it from the
+  // explicit-only choice, so an imported copy could silently re-enable implicit invocation.
+  const reserved = Object.keys(imported.files).filter(isReservedSkillFile);
+  if (reserved.length) {
+    throw new CliError(`Cannot import ${reserved.map((file) => `"${escapeTerminalControls(file)}"`).join(", ")}: ${CODEX_POLICY_FILE} is reserved for the Codex invocation policy Poimen generates from --allow-model-invocation. Remove it from the skill folder and try again. No files were changed.`);
+  }
   const name = opts.name ?? await prompts.name(imported.name);
   if (!name.trim()) throw new CliError("Skill name is required.");
   const request = opts.request !== undefined ? opts.request : (deps.isInteractive() ? await prompts.notes() : "");
@@ -205,6 +214,7 @@ export async function runSkillAddCommand(
   if (mapping) deps.out(`  UPDATE ${effectiveNs?.projectDir}/skill-mappings.yaml`);
   deps.out(`Source: ${imported.importedFrom}${upstreamUrl ? `; upstream ${upstreamUrl}` : ""}${revision ? `; revision ${revision}` : ""}`);
   deps.out(`Native adapters: ${adapterIds.length ? adapterIds.join(", ") : "none configured"}`);
+  for (const adapter of adapterIds) deps.out(`  Invocation (${adapter}): ${describeInvocationPolicy(adapter, candidate.meta.invocation.explicit_only)}`);
   if (scope === "global" && plan.length) deps.out(`Native surfaces: user-level (${nativeRoot}); available to every project without repository copies.`);
   deps.out("Limitation: native skill availability is materialized; actual agent invocation is not verified.");
   for (const entry of plan) {
