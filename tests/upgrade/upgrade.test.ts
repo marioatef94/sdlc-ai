@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "../test-api.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
-import { makeDeps, makeRepo, cleanup, snapshot, snapshotsEqual } from "../helpers.js";
+import { initRepoAt, makeDeps, makePlainDir, makeRepo, cleanup, snapshot, snapshotsEqual } from "../helpers.js";
 import { runConfigCommand } from "../../src/commands/config-command.js";
 import { resolvePoimenReadiness } from "../../src/readiness/resolver.js";
 import { renderPoimenStatus } from "../../src/ui/views/status.js";
@@ -26,9 +26,9 @@ function setOldVersion(root: string, version = "0.1.0-beta.0"): void {
 
 describe("workspace upgrade safety", () => {
   it("does not claim to find arbitrary directories", async () => {
-    const parent = makeRepo(); dirs.push(parent);
+    const parent = makePlainDir(); dirs.push(parent);
     const repo = path.join(parent, "first");
-    fs.mkdirSync(repo);
+    initRepoAt(repo);
     await configured(repo);
     expect(discoverUpgradeWorkspaces(repo).some(item => item.root === fs.realpathSync(repo))).toBe(true);
   });
@@ -85,12 +85,12 @@ describe("workspace upgrade safety", () => {
   });
 
   it("--root does not scan the caller's workspace outside the selected directory", async () => {
-    const parent = makeRepo(); dirs.push(parent);
+    const parent = makePlainDir(); dirs.push(parent);
     const outside = path.join(parent, "outside");
     const scanRoot = path.join(parent, "scan");
     const inside = path.join(scanRoot, "inside");
-    fs.mkdirSync(outside, { recursive: true });
-    fs.mkdirSync(inside, { recursive: true });
+    initRepoAt(outside);
+    initRepoAt(inside);
     await configured(outside);
     await configured(inside);
     const matches = discoverUpgradeWorkspaces(outside, scanRoot);
@@ -98,11 +98,11 @@ describe("workspace upgrade safety", () => {
   });
 
   it("previews the full selected batch before the one confirmation", async () => {
-    const parent = makeRepo(); dirs.push(parent);
+    const parent = makePlainDir(); dirs.push(parent);
     const first = path.join(parent, "a");
     const second = path.join(parent, "b");
-    fs.mkdirSync(first);
-    fs.mkdirSync(second);
+    initRepoAt(first);
+    initRepoAt(second);
     await configured(first);
     await configured(second);
     setOldVersion(first);
@@ -125,11 +125,11 @@ describe("workspace upgrade safety", () => {
   });
 
   it("blocks the entire batch if one selected workspace has an invalid plan", async () => {
-    const parent = makeRepo(); dirs.push(parent);
+    const parent = makePlainDir(); dirs.push(parent);
     const first = path.join(parent, "a");
     const second = path.join(parent, "b");
-    fs.mkdirSync(first);
-    fs.mkdirSync(second);
+    initRepoAt(first);
+    initRepoAt(second);
     await configured(first);
     await configured(second);
     setOldVersion(first);

@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
-import { makeDeps, makeRepo, cleanup, snapshot, snapshotsEqual } from "../helpers.js";
+import { initRepoAt, makeDeps, makePlainDir, makeRepo, cleanup, snapshot, snapshotsEqual } from "../helpers.js";
 import { runConfigCommand } from "../../src/commands/config-command.js";
 import { runUpgradeCommand } from "../../src/commands/upgrade-command.js";
 import { contentHash, LedgerEntry, serializeLedger } from "../../src/materialization/generation-ledger.js";
@@ -26,9 +26,9 @@ const ROUTING = "\n## Runtime model routing";
 const TEAM_NOTE = "Team note: our reviewers use the staging checklist.";
 
 async function configured(options: { spaced?: boolean; agents?: string[] } = {}): Promise<string> {
-  const parent = makeRepo(); dirs.push(parent);
+  const parent = makePlainDir(); dirs.push(parent);
   const root = options.spaced ? path.join(parent, "workspace with spaces") : parent;
-  fs.mkdirSync(root, { recursive: true });
+  initRepoAt(root);
   const { deps } = makeDeps();
   expect(await runConfigCommand(root, { agent: options.agents ?? ["claude-code"], repoId: "merge-test", dryRun: false, yes: true }, deps)).toBe(0);
   return root;
@@ -703,11 +703,11 @@ describe("durable apply and recovery", () => {
   });
 
   it("applies each workspace independently and reports mixed success", async () => {
-    const parent = makeRepo(); dirs.push(parent);
+    const parent = makePlainDir(); dirs.push(parent);
     const scan = path.join(parent, "projects with spaces");
     const [a, b] = [path.join(scan, "alpha one"), path.join(scan, "beta two")];
     for (const root of [a, b]) {
-      fs.mkdirSync(root, { recursive: true });
+      initRepoAt(root);
       const { deps } = makeDeps();
       expect(await runConfigCommand(root, { agent: ["claude-code"], repoId: "mixed-test", dryRun: false, yes: true }, deps)).toBe(0);
       const manifest = path.join(root, ".poimen", "manifest.yaml");

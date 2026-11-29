@@ -14,7 +14,7 @@ import type { AgentDetection } from "../../src/config/local-config.js";
 import { colorsEnabled, createTerminalPresentation } from "../../src/ui/terminal.js";
 import { SetupPrompts } from "../../src/ui/setup-prompts.js";
 import type { RepoRegistrationPrompts } from "../../src/ui/repo-prompts.js";
-import { cleanup, makeDeps as baseMakeDeps, makePlainDir, makeRepo, snapshot, snapshotsEqual } from "../helpers.js";
+import { cleanup, initRepoAt, makeDeps as baseMakeDeps, makePlainDir, makeRepo, snapshot, snapshotsEqual } from "../helpers.js";
 import { requestBack } from "../../src/ui/navigation.js";
 
 const dirs: string[] = [];
@@ -228,9 +228,9 @@ describe("poimen setup", () => {
   });
 
   it("is semantically equivalent to advanced config for equivalent values", async () => {
-    const setupParent = makeRepo(); const configParent = makeRepo(); dirs.push(setupParent, configParent);
+    const setupParent = makePlainDir(); const configParent = makePlainDir(); dirs.push(setupParent, configParent);
     const setupRoot = path.join(setupParent, "target"); const configRoot = path.join(configParent, "target");
-    fs.mkdirSync(setupRoot); fs.mkdirSync(configRoot);
+    initRepoAt(setupRoot); initRepoAt(configRoot);
     fs.writeFileSync(path.join(setupRoot, "package.json"), JSON.stringify({ name: "acme-sdlc" }));
     fs.writeFileSync(path.join(configRoot, "package.json"), JSON.stringify({ name: "acme-sdlc" }));
     const p = prompts({ namespace: async () => "acme", mode: async () => "workspace", workspaceRole: async () => "root", workspaceId: async () => "third-party-vendors" });
@@ -369,8 +369,8 @@ describe("poimen setup", () => {
     // on macOS os.tmpdir()'s parent segment is the single letter "T", which is
     // not a valid ID. A named parent keeps the low-confidence default present
     // on every OS.
-    const parent = makeRepo(); dirs.push(parent);
-    const root = path.join(parent, "control-repo"); fs.mkdirSync(root);
+    const parent = makePlainDir(); dirs.push(parent);
+    const root = path.join(parent, "control-repo"); initRepoAt(root);
     let repoDefault: string | undefined; let workspaceDefault: string | undefined;
     const p = prompts({ repoId: async (value?: string) => { repoDefault = value; return "confirmed-repo"; }, mode: async () => "workspace", workspaceId: async (value?: string) => { workspaceDefault = value; return "confirmed-workspace"; } });
     await runSetupCommand(root, { dryRun: true }, makeDeps().deps, p, undefined, undefined, registrationPrompts());

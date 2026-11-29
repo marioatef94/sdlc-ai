@@ -25,6 +25,14 @@ export function makeRepo(): string {
   return root;
 }
 
+/** Create `dir` (if needed) and make it its own Git repository top level. */
+export function initRepoAt(dir: string): string {
+  fs.mkdirSync(dir, { recursive: true });
+  const result = spawnSync("git", ["-C", dir, "init", "-q"], { encoding: "utf8", shell: false });
+  if (result.status !== 0) throw new Error(`git init failed in test fixture: ${result.stderr}`);
+  return dir;
+}
+
 /** An empty temporary directory that is deliberately NOT a Git repository. */
 export function makePlainDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "poimen-test-"));

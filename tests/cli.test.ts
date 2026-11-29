@@ -183,6 +183,39 @@ describe("cli surface", () => {
     expect(ok.status).toBe(0);
   });
 
+  it("config refuses a subdirectory of a Git repository with zero writes and names the top level", () => {
+    const parent = makeRepo(); dirs.push(parent);
+    const child = path.join(parent, "child-folder");
+    fs.mkdirSync(child);
+    const before = snapshot(parent);
+    const res = runCli(["config", "--agent", "claude-code", "--repo-id", "child", "--yes"], child);
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain("configures a whole repository");
+    expect(res.stderr).toContain(`cd ${fs.realpathSync(parent)}`);
+    expect(snapshotsEqual(before, snapshot(parent))).toBe(true);
+    expect(fs.existsSync(path.join(child, ".poimen-project"))).toBe(false);
+  });
+
+  it("config accepts a linked worktree and a submodule root as their own top level", () => {
+    const git = (cwd: string, ...args: string[]) => {
+      const r = spawnSync("git", ["-c", "protocol.file.allow=always", "-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8" });
+      if (r.status !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
+    };
+    const main = makeRepo(); dirs.push(main);
+    fs.writeFileSync(path.join(main, "a.txt"), "a");
+    git(main, "add", "."); git(main, "commit", "-qm", "init");
+    const linked = path.join(os.tmpdir(), `poimen-linked-${process.pid}-${Date.now()}`);
+    dirs.push(linked);
+    git(main, "worktree", "add", "-q", "-b", "wt", linked);
+    const wt = runCli(["config", "--agent", "claude-code", "--repo-id", "linked", "--dry-run"], linked);
+    expect(wt.status).toBe(0);
+
+    const outer = makeRepo(); dirs.push(outer);
+    git(outer, "submodule", "add", "-q", main, "sub");
+    const sub = runCli(["config", "--agent", "claude-code", "--repo-id", "sub", "--dry-run"], path.join(outer, "sub"));
+    expect(sub.status).toBe(0);
+  });
+
   it("config, status and task branch name Git as the problem when git is not executable", () => {
     const repo = makeRepo();
     dirs.push(repo);
