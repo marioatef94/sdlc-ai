@@ -18,7 +18,7 @@ import { applyPlan, applyPlanWithValidation } from "../materialization/executor.
 import { reconcileGlobalSkillsForAdapters } from "../skills/materialize.js";
 import { renderPreviewWithDisclosure } from "../ui/views/preview.js";
 import { renderCancelled } from "../ui/presenters/cancel.js";
-import { renderError, renderNotConfigured } from "../ui/presenters/error.js";
+import { renderError, renderPlanConflicts, renderNotConfigured } from "../ui/presenters/error.js";
 import { renderNoOp, renderSuccess } from "../ui/presenters/result.js";
 import { count, promptNavigationInstructions } from "../ui/prompt-theme.js";
 import { createTerminalPresentation } from "../ui/terminal.js";
@@ -456,10 +456,7 @@ async function runRepoManagement(
     return 0;
   }
   if (planHasConflicts(composition.plan)) {
-    renderError(deps, {
-      what: "Unresolved conflicts exist",
-      why: "Blocked entries are listed in the preview above. Nothing was applied.",
-    });
+    renderPlanConflicts(deps, composition.plan.entries.filter((entry) => entry.action === "CONFLICT"), "Blocked entries are listed in the preview above. Nothing was applied.");
     return 1;
   }
   const approved = opts.yes
@@ -511,10 +508,7 @@ export async function runConfigurationCommand(
     return 0;
   }
   if (planHasConflicts(plan)) {
-    renderError(deps, {
-      what: "Unresolved conflicts exist",
-      why: "Nothing was applied; an atomic apply requires a conflict-free plan.",
-    });
+    renderPlanConflicts(deps, plan.entries.filter((entry) => entry.action === "CONFLICT"), "Nothing was applied; an atomic apply requires a conflict-free plan.");
     return 1;
   }
   const terminal = createTerminalPresentation();

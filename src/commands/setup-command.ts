@@ -42,7 +42,7 @@ import { planHasConflicts, planWrites } from "../materialization/planner.js";
 import { renderPreviewWithDisclosure } from "../ui/views/preview.js";
 import { readTextIfExists } from "../utils/filesystem.js";
 import { renderCancelled } from "../ui/presenters/cancel.js";
-import { renderError } from "../ui/presenters/error.js";
+import { renderError, renderPlanConflicts } from "../ui/presenters/error.js";
 import { renderNoOp, renderSuccess } from "../ui/presenters/result.js";
 import { count, promptNavigationInstructions } from "../ui/prompt-theme.js";
 import { renderAgentsTable } from "../ui/views/agents.js";
@@ -415,10 +415,7 @@ async function runSetupWizard(
   deps.out("");
 
   if (planHasConflicts(prepared.plan)) {
-    renderError(deps, {
-      what: "Unresolved conflicts exist",
-      why: "Blocked entries are listed in the preview above. Nothing was applied.",
-    });
+    renderPlanConflicts(deps, prepared.plan.entries.filter((entry) => entry.action === "CONFLICT"), "Blocked entries are listed in the preview above. Nothing was applied.");
     return 1;
   }
   if (opts.dryRun) {

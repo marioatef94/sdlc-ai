@@ -503,7 +503,11 @@ describe("workspace-aware setup registration", () => {
     expect(await runSetupCommand(root, { dryRun: false }, t.deps, setupPrompts("workspace"), undefined, setupServices(), registrationPrompts([input]))).toBe(1);
 
     expect(snapshot(root)).toEqual(before);
-    expect(t.errors.join("\n")).toContain("Unresolved conflicts");
+    const errors = t.errors.join("\n");
+    expect(errors).toContain("Unresolved conflicts");
+    // The blocked path is named in full with a corrective action, not left at a dead end.
+    expect(errors).toContain(".claude/skills/poimen-plan/SKILL.md");
+    expect(errors).toContain("Move or rename each blocked file");
   });
 
   it("apply failure is not reported as completion and skips post-validation", async () => {
