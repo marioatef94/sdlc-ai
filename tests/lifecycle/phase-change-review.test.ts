@@ -55,6 +55,19 @@ describe("phase-scoped file-change identity", () => {
     expect(review.changes.find((change) => change.change === "RENAMED")?.previous_path).toBe("renamed.txt");
   });
 
+  it("marks a rename unexpected when only its destination is authorized (SEC-10)", () => {
+    const target = repo();
+    const destinationOnly: AuthorizedWrite[] = [{ repo_id: "app", pattern: "src/**", responsibility: "repository", why: "Approved", review_focus: "Behavior" }];
+    const baseline = createPhaseChangeBaseline("implementation", [target], destinationOnly, "2026-08-26T10:00:00Z", "run-1");
+    fs.mkdirSync(path.join(target.root, "src"));
+    fs.renameSync(path.join(target.root, "renamed.txt"), path.join(target.root, "src/moved.txt"));
+    const review = completePhaseChangeReview(baseline, [target], "passed", "2026-08-26T10:01:00Z");
+    const rename = review.changes.find((change) => change.change === "RENAMED");
+    expect(rename?.previous_path).toBe("renamed.txt");
+    expect(rename?.authorization).toBe("unexpected");
+    expect(rename?.why).toContain("renamed.txt");
+  });
+
   it("reports the required no-change result", () => {
     const target = repo();
     const baseline = createPhaseChangeBaseline("analysis", [target], rules(), "2026-08-26T10:00:00Z");

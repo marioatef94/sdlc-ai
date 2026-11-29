@@ -12,7 +12,7 @@ import { localPath, projectPath } from "../framework/paths.js";
 import { validateKnowledgeReconciliation, type KnowledgeReconciliationCheck } from "../lifecycle/knowledge-reconciliation.js";
 import type { Deps } from "../types/index.js";
 import { CliError } from "../types/index.js";
-import { applyStaged } from "../utils/filesystem.js";
+import { applyStaged, writeContainedFile } from "../utils/filesystem.js";
 import { SchemaValidator } from "../validation/schema-validator.js";
 import { generateWorkerEnvelope, validateEnvelopePersistence } from "../workers/envelope-generator.js";
 import { matchMappings } from "../skills/mapping.js";
@@ -140,9 +140,8 @@ export function runContextResolveCommand(cwd: string, opts: ContextResolveOption
   applyStaged(root, writes);
   if (skillSuggestions.length) {
     const evidenceFile = path.join(root, localPath(ns, `tasks/${opts.task}/skill-routing.jsonl`));
-    fs.mkdirSync(path.dirname(evidenceFile), { recursive: true });
     for (const suggestion of skillSuggestions) {
-      fs.appendFileSync(evidenceFile, JSON.stringify({ at: now, phase, skill_id: suggestion.mapping.skill_id, scope: suggestion.mapping.scope, content_identity: suggestion.content_identity, matched_rule: suggestion.reason, selection: "suggested", invocation: "unverified", outcome: "candidate" }) + "\n");
+      writeContainedFile(root, evidenceFile, JSON.stringify({ at: now, phase, skill_id: suggestion.mapping.skill_id, scope: suggestion.mapping.scope, content_identity: suggestion.content_identity, matched_rule: suggestion.reason, selection: "suggested", invocation: "unverified", outcome: "candidate" }) + "\n", { append: true });
     }
   }
   const output = {

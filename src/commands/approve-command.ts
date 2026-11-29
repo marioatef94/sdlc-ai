@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { applyStaged, resolveManagedPath } from "../utils/filesystem.js";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
 import { CliError, type Deps } from "../types/index.js";
@@ -57,7 +58,8 @@ export async function runApproveCommand(cwd: string, options: ApproveCommandOpti
     throw new CliError("Workspace members cannot own lifecycle task closure. Run this command from the workspace control repo.");
   }
   const manifestRel = `${ns.tasksDir}/${options.taskId}/manifest.yaml`;
-  const manifestPath = path.join(root, manifestRel);
+  // Rejects a task directory or manifest that is a symlink out of the repository (SEC-04).
+  const manifestPath = resolveManagedPath(root, manifestRel);
   if (!fs.existsSync(manifestPath)) {
     throw new CliError(`No manifest found for task "${options.taskId}" at ${manifestRel}.`);
   }
@@ -82,7 +84,7 @@ export async function runApproveCommand(cwd: string, options: ApproveCommandOpti
       return 1;
     }
     const next = applyApprove(manifest, decision);
-    fs.writeFileSync(manifestPath, stringifyYaml(next));
+    applyStaged(root, [{ relPath: manifestRel, content: stringifyYaml(next) }]);
     report(deps, options.json, { task_id: options.taskId, disposition: "approve", ok: true, reasons: [] });
     return 0;
   }
@@ -93,7 +95,7 @@ export async function runApproveCommand(cwd: string, options: ApproveCommandOpti
     return 1;
   }
   const next = applyAbandon(manifest, decision);
-  fs.writeFileSync(manifestPath, stringifyYaml(next));
+  applyStaged(root, [{ relPath: manifestRel, content: stringifyYaml(next) }]);
   report(deps, options.json, { task_id: options.taskId, disposition: "abandon", ok: true, reasons: [] });
   return 0;
 }

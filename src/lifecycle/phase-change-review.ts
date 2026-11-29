@@ -216,18 +216,28 @@ function responsibilityFor(pathname: string): PhaseChangeResponsibility {
   return "repository";
 }
 
-function classifyChange(change: Omit<PhaseFileChange, "authorization" | "responsibility" | "why" | "review_focus">, rules: AuthorizedWrite[]): PhaseFileChange {
-  const rule = rules.find((candidate) => candidate.repo_id === change.repo_id && globMatches(candidate.pattern, change.path))
+function ruleFor(repoId: string, pathname: string, rules: AuthorizedWrite[]): AuthorizedWrite | undefined {
+  return rules.find((candidate) => candidate.repo_id === repoId && globMatches(candidate.pattern, pathname))
     // Poimen's own context-resolution telemetry is written by `poimen context resolve`, not by the agent.
-    ?? (/^\.poimen-local\/tasks\/[^/]+\/context-telemetry\.jsonl$/.test(change.path)
-      ? { repo_id: change.repo_id, pattern: change.path, responsibility: "local-runtime" as const, why: "Written by poimen context resolve", review_focus: "Machine-local telemetry only" } as AuthorizedWrite
+    ?? (/^\.poimen-local\/tasks\/[^/]+\/context-telemetry\.jsonl$/.test(pathname)
+      ? { repo_id: repoId, pattern: pathname, responsibility: "local-runtime" as const, why: "Written by poimen context resolve", review_focus: "Machine-local telemetry only" } as AuthorizedWrite
       : undefined);
+}
+
+function classifyChange(change: Omit<PhaseFileChange, "authorization" | "responsibility" | "why" | "review_focus">, rules: AuthorizedWrite[]): PhaseFileChange {
+  const destinationRule = ruleFor(change.repo_id, change.path, rules);
+  // A rename removes its source path: both sides must be authorized, or the removal of an
+  // unauthorized file would be hidden behind an authorized destination.
+  const sourceAuthorized = change.change !== "RENAMED" || !change.previous_path || Boolean(ruleFor(change.repo_id, change.previous_path, rules));
+  const rule = sourceAuthorized ? destinationRule : undefined;
   const responsibility = rule?.responsibility ?? responsibilityFor(change.path);
   return {
     ...change,
     authorization: rule ? "expected" : "unexpected",
     responsibility,
-    why: rule?.why ?? (rule ? "Authorized phase output" : "Not covered by the phase's authorized write set or approved scope"),
+    why: rule?.why ?? (rule ? "Authorized phase output"
+      : destinationRule && !sourceAuthorized ? `Rename source ${change.previous_path} is not covered by the phase's authorized write set`
+      : "Not covered by the phase's authorized write set or approved scope"),
     review_focus: rule?.review_focus ?? (rule ? "Confirm the intended phase result" : "Scope authorization and unintended side effects"),
   };
 }

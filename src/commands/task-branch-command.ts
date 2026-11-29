@@ -81,6 +81,7 @@ export function runTaskBranchCommand(cwd: string, opts: TaskBranchOptions, deps:
     resolutions,
     discardConfirmed: opts.confirmDiscard,
     discardBackupDir: path.resolve(root, localPath(ns, `discarded/${opts.task}`)),
+    discardBackupRoot: root,
   });
 
   if (plan.status === "waiting-for-human") {

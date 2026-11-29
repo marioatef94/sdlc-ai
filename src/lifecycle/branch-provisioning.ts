@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { writeContainedFile } from "../utils/filesystem.js";
 import { spawnSync } from "node:child_process";
 import { CliError } from "../types/index.js";
 
@@ -54,6 +55,8 @@ export interface BranchProvisionOptions {
    */
   discardConfirmed?: readonly string[];
   discardBackupDir?: string;
+  /** Containment root for discard backups (the control repository); defaults to the backup dir. */
+  discardBackupRoot?: string;
 }
 
 export interface BranchProvisioningPrompt {
@@ -87,6 +90,7 @@ interface PreparedTarget {
 export interface BranchProvisioningPlan {
   /** Where discarded tracked changes are saved as a patch (discard-and-switch only). */
   discardBackupDir?: string;
+  discardBackupRoot?: string;
   status: "ready" | "waiting-for-human";
   branch: string;
   waiting_reason?: "dirty-resolution-required" | "manual-clean" | "carry-unavailable";
@@ -324,6 +328,7 @@ export function planTaskBranchProvisioning(
 
   return {
     ...(options.discardBackupDir ? { discardBackupDir: options.discardBackupDir } : {}),
+    ...(options.discardBackupRoot ? { discardBackupRoot: options.discardBackupRoot } : {}),
     status: waitingReason ? "waiting-for-human" : "ready",
     branch,
     ...(waitingReason ? { waiting_reason: waitingReason } : {}),
@@ -474,11 +479,13 @@ function saveDiscardPatch(plan: BranchProvisioningPlan, item: PreparedTarget, ru
   const combined = capture(["diff", "HEAD", "--binary"], "changes");
   const staged = capture(["diff", "--cached", "--binary"], "staged changes");
   const unstaged = capture(["diff", "--binary"], "unstaged changes");
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const containment = plan.discardBackupRoot ?? dir;
+  fs.mkdirSync(containment, { recursive: true, mode: 0o700 });
   const file = path.join(dir, `${item.target.repoId}.patch`);
-  fs.writeFileSync(file, combined, { encoding: "utf8", mode: 0o600 });
-  fs.writeFileSync(path.join(dir, `${item.target.repoId}.staged.patch`), staged, { encoding: "utf8", mode: 0o600 });
-  fs.writeFileSync(path.join(dir, `${item.target.repoId}.unstaged.patch`), unstaged, { encoding: "utf8", mode: 0o600 });
+  const save = (target: string, content: string) => writeContainedFile(containment, target, content, { mode: 0o600 });
+  save(file, combined);
+  save(path.join(dir, `${item.target.repoId}.staged.patch`), staged);
+  save(path.join(dir, `${item.target.repoId}.unstaged.patch`), unstaged);
   return file;
 }
 
