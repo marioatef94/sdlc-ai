@@ -501,8 +501,15 @@ export function recordBranchProvisioning(
   };
 }
 
+/**
+ * Ordinary switches also pass `--no-overwrite-ignore` so Git itself refuses to replace ignored
+ * files, as a second safeguard behind the obstruction preflight. Every Git with `git switch`
+ * (2.23+) supports it. `--discard-changes` keeps Git's default, so the preflight is the guard.
+ */
+const PROTECT_IGNORED = "--no-overwrite-ignore";
+
 function switchArgs(branch: string, item: PreparedTarget, discard = false): string[] {
-  const force = discard ? ["--discard-changes"] : [];
+  const force = discard ? ["--discard-changes"] : [PROTECT_IGNORED];
   if (item.action === "reuse-local") return ["switch", ...force, branch];
   const start = item.action === "reuse-remote" ? `refs/remotes/origin/${branch}` : item.baseRef;
   return item.action === "reuse-remote"
@@ -591,7 +598,10 @@ function assertSwitchUnobstructed(branch: string, item: PreparedTarget, runner: 
 /**
  * Paths a switch to `start` would write over without Git protecting them: an untracked or
  * ignored file, symlink, or non-empty directory at (or a non-directory at an ancestor of) a
- * path the target tree tracks and the index does not. A plain switch only rewrites paths that
+ * path the target tree tracks and the index does not. A tracked path is checked too, for a
+ * file/directory replacement: a working-tree directory holding untracked or ignored content
+ * where the index tracks a file, or an untracked file at an ancestor of a tracked path. Such
+ * content is in no recovery patch and Git replaces it. A plain switch only rewrites paths that
  * differ between HEAD and the target; `--discard-changes` rewrites every target path.
  * Paths are handled as raw bytes (latin1 keys) so non-UTF-8 names are checked exactly.
  */
@@ -634,7 +644,8 @@ function switchObstructions(item: PreparedTarget, start: string, discard: boolea
   };
   const found = new Set<string>();
   for (const [rel, entry] of targetTree) {
-    if (index.has(rel) || headTree?.get(rel) === entry) continue;
+    if (headTree?.get(rel) === entry) continue;
+    const tracked = index.has(rel);
     const segments = rel.split("/");
     for (let depth = 1; depth < segments.length; depth += 1) {
       const ancestor = segments.slice(0, depth).join("/");
@@ -644,7 +655,8 @@ function switchObstructions(item: PreparedTarget, start: string, discard: boolea
       if (!stat.isDirectory()) { found.add(ancestor); break; }
     }
     const stat = onDisk(rel);
-    if (stat && (!stat.isDirectory() || holdsUntracked(rel))) found.add(rel);
+    if (!stat) continue;
+    if (tracked ? stat.isDirectory() && holdsUntracked(rel) : !stat.isDirectory() || holdsUntracked(rel)) found.add(rel);
   }
   return [...found].sort().map((rel) => Buffer.from(rel, "latin1").toString("utf8"));
 }
@@ -671,9 +683,7 @@ function rollback(
         }
       }
     } else {
-      const restoreArgs = item.originalBranch
-        ? ["switch", item.originalBranch]
-        : ["switch", "--detach", item.originalRevision];
+      const restoreArgs = restoreSwitchArgs(item);
       const restore = runner(item.target.path, restoreArgs);
       if (restore.status !== 0) {
         errors.push(`${item.target.repoId}: restore failed`);
@@ -694,11 +704,17 @@ function rollback(
   return errors;
 }
 
+function restoreSwitchArgs(item: PreparedTarget): string[] {
+  return item.originalBranch
+    ? ["switch", PROTECT_IGNORED, item.originalBranch]
+    : ["switch", PROTECT_IGNORED, "--detach", item.originalRevision];
+}
+
 function ensureCarryFailureDidNotMutate(item: PreparedTarget, branch: string, runner: GitRunner): void {
   const current = runner(item.target.path, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
   const currentBranch = current.status === 0 ? current.stdout.trim() : null;
   if (currentBranch !== item.originalBranch) {
-    const restoreArgs = item.originalBranch ? ["switch", item.originalBranch] : ["switch", "--detach", item.originalRevision];
+    const restoreArgs = restoreSwitchArgs(item);
     const restore = runner(item.target.path, restoreArgs);
     if (restore.status !== 0) throw new CliError(`Carry failed for "${item.target.repoId}" and the original branch could not be restored.`);
   }
