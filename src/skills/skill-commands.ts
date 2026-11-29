@@ -2,10 +2,12 @@ import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 import * as fs from "node:fs";
 import { CliError, type Deps } from "../types/index.js";
+import { resolveManagedPath } from "../utils/filesystem.js";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
 import {
   listSkillIds,
   readSkill,
+  planSkillFilesRemoval,
   removeSkillFiles,
   skillsAreIdentical,
   skillsRootForScope,
@@ -364,6 +366,14 @@ export async function runSkillRemoveCommand(
   if (!opts.yes && !await deps.confirm(`Remove skill "${id}" (${scope})?`)) {
     deps.out("Cancelled. No files were changed.");
     return 1;
+  }
+
+  // Validate the whole removal before changing anything: the canonical entry (anchored
+  // store, plain directory, matching metadata) and every native deletion path. A refusal
+  // here leaves both the canonical store and every native agent directory untouched.
+  planSkillFilesRemoval(scope, id, root, scope === "project" ? ns : undefined, env);
+  for (const { target, plan } of removalPlans) {
+    for (const entry of plan) if (entry.action === "DELETE") resolveManagedPath(target, entry.path);
   }
 
   for (const { target, adapters, plan } of removalPlans) {
