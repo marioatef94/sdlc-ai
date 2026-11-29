@@ -299,6 +299,7 @@ export async function runSkillRemoveCommand(
   deps: Pick<Deps, "out" | "confirm">,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<number> {
+  validateSkillId(id);
   const root = path.resolve(cwd);
   const ns = resolveNamespace(root);
   const inGlobal = Boolean(readSkill("global", id, root, undefined, env));

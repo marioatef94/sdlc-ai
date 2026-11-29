@@ -464,3 +464,40 @@ describe("project skill routing and complete imports", () => {
     await expect(runSkillAddCommand(r, { scope: "project", path: source, name: "Collision Skill", dryRun: false, yes: true }, makeDeps().deps, noPrompts, env)).rejects.toThrow(/materialized/);
   });
 });
+
+// SEC-02 regression: a skill id is a single path segment. Traversal ids must be rejected
+// before any filesystem access, and removal must never follow a store entry outside the store.
+describe("skill id containment", () => {
+  it("rejects traversal ids on remove before touching the filesystem", async () => {
+    const r = repo();
+    const { env, home } = isolatedHome();
+    const victim = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-victim-"));
+    dirs.push(victim);
+    fs.writeFileSync(path.join(victim, "skill.yaml"), "id: victim\n");
+    fs.writeFileSync(path.join(victim, "keep.txt"), "keep");
+    const relative = path.relative(path.join(home, "skills"), victim);
+    const t = makeDeps();
+    await expect(runSkillRemoveCommand(r, relative, { scope: "global", dryRun: false, yes: true }, t.deps, env)).rejects.toThrow(/Invalid skill id/);
+    await expect(runSkillRemoveCommand(r, "../../x", { scope: "global", dryRun: false, yes: true }, t.deps, env)).rejects.toThrow(/Invalid skill id/);
+    expect(fs.readFileSync(path.join(victim, "keep.txt"), "utf8")).toBe("keep");
+    expect(() => readSkill("global", "a/../../b", r, undefined, env)).toThrow(/Invalid skill id/);
+  });
+
+  it("refuses to remove a store entry that is a symlink to elsewhere", async () => {
+    const r = repo();
+    const { env, home } = isolatedHome();
+    const victim = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-victim-"));
+    dirs.push(victim);
+    fs.writeFileSync(path.join(victim, "skill.yaml"), "id: linked-skill\n");
+    fs.writeFileSync(path.join(victim, "instructions.md"), "x\n");
+    fs.mkdirSync(path.join(home, "skills"), { recursive: true });
+    try {
+      fs.symlinkSync(victim, path.join(home, "skills", "linked-skill"), process.platform === "win32" ? "junction" : "dir");
+    } catch {
+      return;
+    }
+    const t = makeDeps();
+    await expect(runSkillRemoveCommand(r, "linked-skill", { scope: "global", dryRun: false, yes: true }, t.deps, env)).rejects.toThrow(/not a plain directory/);
+    expect(fs.existsSync(path.join(victim, "skill.yaml"))).toBe(true);
+  });
+});

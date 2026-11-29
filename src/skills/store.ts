@@ -25,6 +25,8 @@ export function skillsRootForScope(scope: SkillScope, projectRoot: string, ns: N
 }
 
 function skillDir(scope: SkillScope, id: string, projectRoot: string, ns: NamespaceContext | undefined, env?: NodeJS.ProcessEnv): string {
+  // Single chokepoint for every read/write/delete: an id is a path segment, never a path.
+  validateSkillId(id);
   return path.join(skillsRootForScope(scope, projectRoot, ns, env), id);
 }
 
@@ -89,7 +91,18 @@ export function writeSkill(scope: SkillScope, skill: CanonicalSkill, projectRoot
 
 export function removeSkillFiles(scope: SkillScope, id: string, projectRoot: string, ns: NamespaceContext | undefined, env?: NodeJS.ProcessEnv): void {
   const dir = skillDir(scope, id, projectRoot, ns, env);
-  if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+  const stat = fs.lstatSync(dir, { throwIfNoEntry: false });
+  if (!stat) return;
+  if (stat.isSymbolicLink() || !stat.isDirectory()) throw new CliError(`Refusing to remove skill "${id}": ${dir} is not a plain directory.`);
+  const rootReal = fs.realpathSync(skillsRootForScope(scope, projectRoot, ns, env));
+  const dirReal = fs.realpathSync(dir);
+  if (path.dirname(dirReal) !== rootReal) throw new CliError(`Refusing to remove skill "${id}": ${dir} resolves outside the ${scope} skill store.`);
+  const metaFile = metaPath(dir);
+  if (fs.existsSync(metaFile)) {
+    const meta = parseYaml(fs.readFileSync(metaFile, "utf8")) as Partial<CanonicalSkillMeta> | null;
+    if (meta?.id !== id) throw new CliError(`Refusing to remove skill "${id}": stored skill.yaml declares id "${String(meta?.id)}".`);
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
 }
 
 function atomicWrite(file: string, content: string): void {
