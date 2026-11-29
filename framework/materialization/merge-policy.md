@@ -180,7 +180,7 @@ reconstructed or inferred.
 
 Only clean merges with a verified baseline, a validated format, and no
 invariant violation are group-safe (`--strategy smart`). The interactive
-**Accept All Safe Merges** option (D-090) covers those plus one legacy shape:
+**Accept All Safe Merges** option (D-092) covers those plus one legacy shape:
 a non-empty local file that only lacks lines the current render adds, so the
 proposal is the render itself and no local line is dropped. Interactively the
 CLI first prints a consolidated summary per workspace (safely merged,

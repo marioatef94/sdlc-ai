@@ -3228,10 +3228,39 @@ targeted Smart Merge/journal regressions, docs tests, and CI where accessible.
 Public: new `--strategy`, `--recover`, `--resolve …=merge`, the interactive
 menu, ledger v2, and the baseline store. Human review remains final.
 
-## D-090 — Smart Merge bulk approval
+## D-091 — Machine-global model defaults, project override and safe terminal navigation
 
 ```yaml
-id: D-090
+id: D-091
+category: model-routing-and-cli
+type: behavioral
+status: accepted
+date: 2026-10-31
+implementation_status: in-review
+```
+
+**Current state:** `poimen model set` stored mappings only in each project local config. A separate Inquirer prompt attempted to capture Escape concurrently with an active question. Codex has an adapter-supported model catalog, while Claude Code has an interactive account-scoped `/model` picker, not a proven machine-readable catalog.
+
+**Problem:** Users operating Claude and Codex across several projects must repeatedly configure models, may encounter aborted interactive sessions, and need to navigate Back without losing a partially completed journey.
+
+**Options:** Preserve per-project mappings; duplicate one config across repositories; or provide machine-global defaults with explicit project overrides and shared abortable navigation.
+
+**Decision:** Offer Global and Project in the interactive model wizard. Store global model IDs and non-secret verification state in `POIMEN_HOME/model-mappings.yaml` and project overrides in the existing ignored `.<namespace>-local/config.yaml`. Resolve each (agent, capability) pair with project precedence; never turn a pending project override into a verified global mapping. Do not enable agents globally or change coding agent without human decision. Inquirer Back must abort the current prompt through the native AbortSignal interface before navigating, not race two independent prompts. No implicit human approval or lifecycle advancement.
+
+**Discovery:** Use only supported native APIs. Codex catalog via read-only app-server `model/list`; Claude Code exposes its own `/model` picker. Do not fabricate account eligibility, supported IDs, or successful execution. When the native catalog is unavailable, label the manual fallback clearly; full automatic Claude discovery is still unverified.
+
+**Trade-offs:** Machine-global mapping simplifies current and future project setup but inherits into all configured projects on the same machine; per-project overrides and conservative verification block unexpected dispatch. Global file and CLI behavior need cross-platform smoke tests. Native Escape behavior must be tested on real terminals; a mocked keypress unit test is not equivalent.
+
+**Affected sources:** `src/models/global-mappings.ts`, `src/models/runtime.ts`, `src/models/management.ts`, `src/ui/navigation.ts`, `src/ui/native-prompts.ts`, interactive prompt modules, tests, governance model routing and companion `poimen-docs`.
+
+**Validation:** `npm run build`, `npm run test`, `npm run test:package`, GitHub Actions across Windows/macOS/Linux, docs `npm test`, and actual Claude/Codex native terminal pilot. CI success must not be claimed until observed. Global/navigation behavior does not override human review, guardrails, task closure or credentials boundaries.
+
+**Public-repository impact:** New optional machine-local global model file, user-visible Global/Project selector and Back behavior; no new secrets or tracked project configuration. Maintain separate Poimen and docs PRs. Human review remains final.
+
+## D-092 — Smart Merge bulk approval
+
+```yaml
+id: D-092
 category: materialization-upgrade
 type: behavioral
 status: accepted
@@ -3266,32 +3295,3 @@ backed up, and the final confirmation still applies.
 
 **Validation:** `npm run test` with 1-, 16-, and mixed-conflict bulk cases,
 cancellation, rollback, and per-file regression tests.
-
-## D-091 — Machine-global model defaults, project override and safe terminal navigation
-
-```yaml
-id: D-091
-category: model-routing-and-cli
-type: behavioral
-status: accepted
-date: 2026-10-31
-implementation_status: in-review
-```
-
-**Current state:** `poimen model set` stored mappings only in each project local config. A separate Inquirer prompt attempted to capture Escape concurrently with an active question. Codex has an adapter-supported model catalog, while Claude Code has an interactive account-scoped `/model` picker, not a proven machine-readable catalog.
-
-**Problem:** Users operating Claude and Codex across several projects must repeatedly configure models, may encounter aborted interactive sessions, and need to navigate Back without losing a partially completed journey.
-
-**Options:** Preserve per-project mappings; duplicate one config across repositories; or provide machine-global defaults with explicit project overrides and shared abortable navigation.
-
-**Decision:** Offer Global and Project in the interactive model wizard. Store global model IDs and non-secret verification state in `POIMEN_HOME/model-mappings.yaml` and project overrides in the existing ignored `.<namespace>-local/config.yaml`. Resolve each (agent, capability) pair with project precedence; never turn a pending project override into a verified global mapping. Do not enable agents globally or change coding agent without human decision. Inquirer Back must abort the current prompt through the native AbortSignal interface before navigating, not race two independent prompts. No implicit human approval or lifecycle advancement.
-
-**Discovery:** Use only supported native APIs. Codex catalog via read-only app-server `model/list`; Claude Code exposes its own `/model` picker. Do not fabricate account eligibility, supported IDs, or successful execution. When the native catalog is unavailable, label the manual fallback clearly; full automatic Claude discovery is still unverified.
-
-**Trade-offs:** Machine-global mapping simplifies current and future project setup but inherits into all configured projects on the same machine; per-project overrides and conservative verification block unexpected dispatch. Global file and CLI behavior need cross-platform smoke tests. Native Escape behavior must be tested on real terminals; a mocked keypress unit test is not equivalent.
-
-**Affected sources:** `src/models/global-mappings.ts`, `src/models/runtime.ts`, `src/models/management.ts`, `src/ui/navigation.ts`, `src/ui/native-prompts.ts`, interactive prompt modules, tests, governance model routing and companion `poimen-docs`.
-
-**Validation:** `npm run build`, `npm run test`, `npm run test:package`, GitHub Actions across Windows/macOS/Linux, docs `npm test`, and actual Claude/Codex native terminal pilot. CI success must not be claimed until observed. Global/navigation behavior does not override human review, guardrails, task closure or credentials boundaries.
-
-**Public-repository impact:** New optional machine-local global model file, user-visible Global/Project selector and Back behavior; no new secrets or tracked project configuration. Maintain separate Poimen and docs PRs. Human review remains final.
