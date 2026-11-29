@@ -16,6 +16,7 @@ import { planRuntimeSnapshot } from "../materialization/runtime-snapshot.js";
 import { withLedgerEntry } from "../materialization/generation-ledger.js";
 import { applyPlan, applyPlanWithValidation } from "../materialization/executor.js";
 import { reconcileGlobalSkillsForAdapters } from "../skills/materialize.js";
+import { listSkillIds } from "../skills/store.js";
 import { renderPreviewWithDisclosure } from "../ui/views/preview.js";
 import { rejectStalePlan, snapshotPlanTargets } from "../materialization/stale-plan.js";
 import { renderCancelled } from "../ui/presenters/cancel.js";
@@ -531,6 +532,10 @@ export async function runConfigurationCommand(
     return 0;
   }
 
+  // Validate the global skill store (the same containment check the store applies) BEFORE any
+  // write: a redirected store must block with zero changes, not fail after the apply (F08).
+  listSkillIds("global", target.root, ns);
+
   let approved: boolean;
   if (opts.yes) {
     approved = true;
@@ -555,7 +560,12 @@ export async function runConfigurationCommand(
 
   if (rejectStalePlan(target.root, reviewed, deps)) return 1;
   const written = applyPreparedConfiguration(prepared, deps);
-  reconcileGlobalSkillsForAdapters(target.root, ns, descriptors.map((current) => String(current.adapter.id)), deps.out);
+  try {
+    reconcileGlobalSkillsForAdapters(target.root, ns, descriptors.map((current) => String(current.adapter.id)), deps.out);
+  } catch (error) {
+    // The configuration is already written and validated; never claim otherwise (F08).
+    deps.err(`Warning: configuration was applied; global skills were not reconciled: ${error instanceof Error ? error.message.replace(/\s*No files were changed\.?$/, "") : String(error)}. Fix the cause and rerun.`);
+  }
   deps.out("");
   if (opts.presentation === "setup") renderSuccess(terminal, deps, "Poimen setup completed");
   else deps.out(`Applied ${count(written, "file change")}.`);

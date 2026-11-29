@@ -1,5 +1,6 @@
 import { describe, expect, it, afterEach } from "../test-api.js";
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import { spawnSync } from "node:child_process";
 import { parse as parseYaml } from "yaml";
@@ -777,5 +778,51 @@ describe("poimen config", () => {
         expect(rx.test(content), `${p} matches ${rx}`).toBe(false);
       }
     }
+  });
+});
+
+describe("F08: global skill store failures around configuration", () => {
+  async function withHome<T>(home: string, run: () => Promise<T>): Promise<T> {
+    const saved = process.env.POIMEN_HOME;
+    process.env.POIMEN_HOME = home;
+    try { return await run(); } finally {
+      if (saved === undefined) delete process.env.POIMEN_HOME; else process.env.POIMEN_HOME = saved;
+    }
+  }
+  function tempDir(prefix: string): string {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+    dirs.push(d);
+    return d;
+  }
+
+  it("a global skill store redirected outside the home blocks before any write", async () => {
+    const r = repo();
+    const home = tempDir("poimen-home-");
+    const outside = tempDir("poimen-outside-");
+    fs.symlinkSync(outside, path.join(home, "skills"), "dir");
+    const t = makeDeps();
+    await withHome(home, async () => {
+      await expect(runConfigCommand(r, { agent: ["claude-code"], dryRun: false, yes: true }, t.deps))
+        .rejects.toThrow(/resolves outside the configured Poimen home.*No files were changed/);
+    });
+    expect(fs.existsSync(path.join(r, "CLAUDE.md"))).toBe(false);
+    expect(fs.existsSync(path.join(r, ".poimen-project"))).toBe(false);
+  });
+
+  it("a reconciliation failure after a successful apply is a warning, exit 0, with accurate state", async () => {
+    const r = repo();
+    const home = tempDir("poimen-home-");
+    const skill = path.join(home, "skills", "demo");
+    fs.mkdirSync(path.join(skill, "files"), { recursive: true });
+    fs.writeFileSync(path.join(skill, "skill.yaml"), "name: demo\n");
+    fs.symlinkSync("/etc/hostname", path.join(skill, "files", "link"));
+    const t = makeDeps();
+    const code = await withHome(home, () => runConfigCommand(r, { agent: ["claude-code"], dryRun: false, yes: true }, t.deps));
+    expect(code).toBe(0);
+    expect(fs.existsSync(path.join(r, "CLAUDE.md"))).toBe(true);
+    const errors = t.errors.join("\n");
+    expect(errors).toMatch(/configuration was applied; global skills were not reconciled: .*Unsafe stored skill symlink/);
+    expect(errors).not.toContain("No files were changed");
+    expect(t.output.join("\n")).toContain("Applied");
   });
 });
