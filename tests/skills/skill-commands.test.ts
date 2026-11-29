@@ -530,4 +530,18 @@ describe("skill add preview safety", () => {
     const t = makeDeps();
     await expect(runSkillAddCommand(r, { scope: "global", path: src, name: "Fixture Skill", dryRun: true, yes: false, sourceUrl: "https://user:tok3n@example.invalid/skill" } as any, t.deps, noPrompts, env)).rejects.toThrow(/remove credentials/);
   });
+
+  it("global removal preview names the specific skill directory, not the whole Poimen home", async () => {
+    const r = repo();
+    await configureClaude(r);
+    const skillDir = writeSkillFixture(fs.mkdtempSync(path.join(os.tmpdir(), "poimen-skill-src-")));
+    dirs.push(skillDir);
+    const { env, home } = isolatedHome();
+    await runSkillAddCommand(r, { scope: "global", path: skillDir, name: "Global Preview", dryRun: false, yes: true }, makeDeps().deps, noPrompts, env);
+    const { deps, output } = makeDeps();
+    expect(await runSkillRemoveCommand(r, "global-preview", { scope: "global", dryRun: true, yes: false }, deps, env)).toBe(0);
+    const text = output.join("\n");
+    expect(text).not.toContain("global Poimen home");
+    expect(text).toContain(`Canonical: ${path.join(home, "skills", "global-preview")} (will be deleted)`);
+  });
 });

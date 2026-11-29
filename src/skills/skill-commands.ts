@@ -349,7 +349,8 @@ export async function runSkillRemoveCommand(
   const toDelete = removalPlan.filter((entry) => entry.action === "DELETE");
 
   deps.out(`Skill: ${id}, scope: ${scope}`);
-  deps.out(`Canonical: ${scope === "global" ? "global Poimen home" : `${ns?.projectDir}/skills/${id}`} (will be deleted)`);
+  const canonicalDir = scope === "global" ? path.join(skillsRootForScope("global", root, undefined, env), id) : `${ns?.projectDir}/skills/${id}`;
+  deps.out(`Canonical: ${canonicalDir} (will be deleted)`);
   if (mapped) deps.out(`  REMOVE ${ns?.projectDir}/skill-mappings.yaml entry for ${id}`);
   for (const entry of toDelete) deps.out(`  DELETE ${entry.path} (${entry.owner})`);
   for (const entry of removalPlan.filter((entry) => entry.action === "PRESERVE")) {
