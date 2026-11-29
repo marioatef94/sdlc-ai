@@ -146,7 +146,7 @@ export function formatDirtyWorktreePrompt(prompt: BranchProvisioningPrompt): str
     "3. Discard tracked changes and switch (destructive)",
     `   Tracked staged and unstaged changes are discarded before switching to ${prompt.target_branch};`,
     "   they are first saved as a patch. Untracked files are never touched.",
-    "   Requires typing the repository ID to confirm.",
+    "   Requires explicit confirmation: --confirm-discard <repository-id>.",
     "",
     "4. Use an isolated Git worktree (optional)",
     `   Leave ${prompt.current_branch ?? "detached HEAD"} and its changes exactly where they are and`,

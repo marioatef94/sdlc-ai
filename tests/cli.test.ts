@@ -61,7 +61,8 @@ describe("cli surface", () => {
   it("rejects the removed integration option", () => {
     const result = runCli(["config", ["--manage", "-integrations"].join("")], makeRepo());
     expect(result.status).not.toBe(0);
-    expect(result.stderr).toContain("unknown option");
+    expect(result.stderr).toContain("Unknown option");
+    expect(result.stderr).toContain("--help");
   });
 
   it("setup fails clearly without an interactive terminal and emits no ANSI sequences", () => {
@@ -82,7 +83,7 @@ describe("cli surface", () => {
     for (const args of [["init"], ["connect", "workspace"]]) {
       const result = runCli(args, os.tmpdir());
       expect(result.status).not.toBe(0);
-      expect(result.stderr).toContain("unknown command");
+      expect(result.stderr).toContain("Unknown command");
     }
   });
 
@@ -106,7 +107,7 @@ describe("cli surface", () => {
     const spacedPath = runCli(["repo", "update", "service-a", "--path", path.join(empty, "repo with spaces"), "--dry-run"], empty);
     expect(spacedPath.status).toBe(1);
     expect(spacedPath.stderr).not.toContain("too many arguments");
-    expect(spacedPath.stderr).not.toContain("unknown option");
+    expect(spacedPath.stderr).not.toMatch(/unknown option/i);
   });
 
   it("keeps help, version, and non-TTY bare output wordmark-free", () => {

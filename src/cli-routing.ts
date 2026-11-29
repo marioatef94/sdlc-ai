@@ -1,4 +1,5 @@
 import { parseArgs } from "node:util";
+import { CliError } from "./types/index.js";
 
 type OptionValue = string | boolean | string[] | undefined;
 type ParsedOptions = Record<string, OptionValue>;
@@ -130,7 +131,7 @@ export class PoimenCommand {
     process.stdout.write(this.helpText());
   }
 
-  private pathNames(): string[] {
+  pathNames(): string[] {
     const names: string[] = [];
     let cursor: PoimenCommand | undefined = this;
     while (cursor) {
@@ -198,10 +199,12 @@ export class PoimenCommand {
       positionals = parsed.positionals;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      throw new Error(message.replace(/^Unknown option/, "unknown option").replace(/^Option/, "option"));
+      // Keep node:util's first sentence; its "positional argument" advice confuses CLI users.
+      const first = message.replace(/^option/, "Option").replace(/^(Unknown option '[^']*')\..*$/s, "$1");
+      throw usageError(command, first);
     }
 
-    if (command.children.size && positionals.length) throw new Error(`unknown command '${positionals[0]}'`);
+    if (command.children.size && positionals.length) throw usageError(command, `Unknown command '${positionals[0]}'`);
     if (!command.handler) {
       command.outputHelp();
       if (command !== this) process.exitCode = 1;
@@ -211,7 +214,7 @@ export class PoimenCommand {
     const parsedOptions: ParsedOptions = {};
     for (const option of command.options) {
       const value = values[option.name] ?? option.defaultValue;
-      if (option.required && value === undefined) throw new Error(`required option '--${option.name} <${option.valueLabel}>' not specified`);
+      if (option.required && value === undefined) throw usageError(command, `Required option '--${option.name} <${option.valueLabel}>' not specified`);
       parsedOptions[option.property] = value;
     }
 
@@ -224,4 +227,9 @@ export class PoimenCommand {
     if (positionals.length > command.arguments.length) throw new Error(`too many arguments: ${positionals.slice(command.arguments.length).join(" ")}`);
     await command.handler(...positionalValues, parsedOptions);
   }
+}
+
+/** Usage mistakes render as one clean error with the exact help command to run. */
+function usageError(command: PoimenCommand, message: string): CliError {
+  return new CliError(`${message}. Run: ${command.pathNames().join(" ")} --help`);
 }

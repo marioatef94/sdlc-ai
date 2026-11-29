@@ -594,8 +594,8 @@ function renderFirstRun(): void {
     deps.out("");
     deps.out("Get started");
     deps.out("  1. poimen setup                     Configure agents and identity");
-    deps.out("  2. <agent>: <namespace>-init        Initialize repo knowledge");
-    deps.out("  3. <agent>: <namespace>-requirements   Begin the lifecycle");
+    deps.out("  2. In your agent: /poimen-knowledge --here   Build repo knowledge (Codex: $poimen-knowledge)");
+    deps.out("  3. In your agent: /poimen-requirements \"<request>\"   Start a task");
   }
   deps.out("");
 }
