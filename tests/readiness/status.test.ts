@@ -45,16 +45,16 @@ function addWorkspaceRepo(root: string, id: string, binding?: string): void {
   fs.writeFileSync(localFile, serializeLocalConfig(local));
 }
 
-function writeKnowledge(root: string, repoId: string, status: "draft" | "approved", coverage = "business-only"): void {
-  writeKnowledgeAt(path.join(root, ".poimen-project", "knowledge"), repoId, status, coverage);
+function writeKnowledge(root: string, repoId: string, status: "draft" | "approved", coverage = "business-only", fullScan = coverage === "complete"): void {
+  writeKnowledgeAt(path.join(root, ".poimen-project", "knowledge"), repoId, status, coverage, fullScan);
 }
 
-function writeKnowledgeAt(base: string, repoId: string, status: "draft" | "approved", coverage = "business-only"): void {
-  const categories = coverage === "complete" ? ["architecture", "business", "contracts", "data", "testing", "operations"] : ["business"];
-  const categoryCoverage = coverage === "complete" ? `\ncategory_coverage:\n${categories.map((category) => `  - category: ${category}\n    status: covered`).join("\n")}` : "";
+function writeKnowledgeAt(base: string, repoId: string, status: "draft" | "approved", coverage = "business-only", fullScan = coverage === "complete"): void {
+  const categories = fullScan ? ["architecture", "business", "contracts", "data", "testing", "operations"] : ["business"];
+  const categoryCoverage = fullScan ? `\ncategory_coverage:\n${categories.map((category) => `  - category: ${category}\n    status: covered`).join("\n")}` : "";
   const links = categories.map((category) => `- [${category}](${category}/feature.md)`).join("\n");
   fs.mkdirSync(base, { recursive: true });
-  fs.writeFileSync(path.join(base, "index.md"), `---\nlayout: repo-feature-oriented\nrepo_id: ${repoId}\nscan_mode: ${coverage === "complete" ? "full" : "business"}\ncoverage: ${coverage}\nstatus: ${status}\ntrust: ${status}${categoryCoverage}\n---\n# Knowledge\n${links}\n`);
+  fs.writeFileSync(path.join(base, "index.md"), `---\nlayout: repo-feature-oriented\nrepo_id: ${repoId}\nscan_mode: ${fullScan ? "full" : "business"}\ncoverage: ${JSON.stringify(coverage)}\nstatus: ${status}\ntrust: ${status}${categoryCoverage}\n---\n# Knowledge\n${links}\n`);
   for (const category of categories) {
     fs.mkdirSync(path.join(base, category), { recursive: true });
     fs.writeFileSync(path.join(base, category, "feature.md"), `---\nfeature: feature\ncategory: ${category}\nstatus: ${status}\ntrust: ${status}\nowner: test\ntopic_triggers: [feature]\npath_triggers: [src/**]\nlast_validated: null\nevidence: [README.md]\n---\n# Feature\nEvidence-backed content.\n`);
@@ -152,6 +152,22 @@ describe("poimen status readiness", () => {
     report = resolvePoimenReadiness(root);
     expect(report.repositories[0]!.knowledge).toBe("approved");
     expect(report.next.kind).toBe("requirements");
+  });
+
+  it("treats agent-written full coverage with precise detail as complete, and bounded text as partial", async () => {
+    const root = await configured();
+    const project: any = parseYaml(fs.readFileSync(path.join(root, ".poimen-project", "project.yaml"), "utf8"));
+    const repoId = project.repo.id;
+    // Exact text a real Claude Code Workspace Knowledge run recorded for a complete scan.
+    writeKnowledge(root, repoId, "approved", "Full — all 5 tracked files inspected (src/cart.js, README.md)", true);
+    let report = resolvePoimenReadiness(root);
+    expect(report.repositories[0]!.knowledge).toBe("approved");
+    expect(report.next.kind).toBe("requirements");
+    for (const bounded of ["fullstack services only", "business scan: src/billing only", "partial — full later"]) {
+      writeKnowledge(root, repoId, "approved", bounded, true);
+      report = resolvePoimenReadiness(root);
+      expect(report.repositories[0]!.knowledge).toBe("partial");
+    }
   });
 
   it("shows active manual and paused Auto tasks from persisted manifests", async () => {

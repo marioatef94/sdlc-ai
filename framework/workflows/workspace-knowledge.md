@@ -340,6 +340,9 @@ not advance a product-delivery lifecycle phase.
 Only `full` may produce complete-repo coverage, and only when every allowed path was
 actually inspected and validated. `business`, `technical`, `feature`, `changed`, and
 `paths` always record bounded coverage and must never mark the complete repo initialized.
+Record complete-repo coverage in the root index `coverage` field as `full`, optionally followed
+by precise detail (for example `full — all 42 tracked files inspected`). Bounded coverage must
+never begin with the word `full` or `complete` (for example `business scan: src/billing only`).
 
 | Mode | Required output boundary |
 |---|---|

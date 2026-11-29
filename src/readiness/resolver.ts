@@ -168,6 +168,8 @@ function repositoryReadinessFromRoute(root: string, ns: NamespaceContext, projec
   }
 }
 
+const COMPLETE_COVERAGE = /^(complete|full)(?![\p{L}\p{N}_-])/iu;
+
 function knowledgeForRoot(id: string, knowledgeRoot: string, binding: RepositoryReadiness["binding"]): RepositoryReadiness {
   if (!fs.existsSync(knowledgeRoot)) return { id, registration: "ready", binding, knowledge: "absent", knowledgeLabel: "Not initialized" };
   const validation = validateKnowledgeRoot(knowledgeRoot, id, false);
@@ -177,7 +179,10 @@ function knowledgeForRoot(id: string, knowledgeRoot: string, binding: Repository
   if (validation.status === "invalid") return { id, registration: "ready", binding, knowledge: "invalid", knowledgeLabel: "Invalid", coverage, detail: validation.errors[0] };
   if (persisted === "conflicted") return { id, registration: "ready", binding, knowledge: "conflicted", knowledgeLabel: "Conflicted", coverage };
   if (persisted === "stale") return { id, registration: "ready", binding, knowledge: "stale", knowledgeLabel: "Stale", coverage };
-  const bounded = validation.scan_mode !== "full" || !/^(complete|full)$/i.test(coverage ?? "");
+  // Complete-repo coverage is recorded as `full` or `complete`, optionally followed by a
+  // precise detail (`Full — all 5 tracked files inspected (...)`); see the Workspace Knowledge
+  // coverage rules. Bounded scans must never start with either word.
+  const bounded = validation.scan_mode !== "full" || !COMPLETE_COVERAGE.test(coverage ?? "");
   if (bounded) return { id, registration: "ready", binding, knowledge: "partial", knowledgeLabel: `Partially initialized (${persisted})`, coverage: coverage ?? `${validation.scan_mode ?? "bounded"} scan` };
   const label = persisted === "approved" ? "Approved" : "Draft";
   return { id, registration: "ready", binding, knowledge: ["approved", "stale"].includes(persisted) ? persisted : "draft", knowledgeLabel: label, coverage };
