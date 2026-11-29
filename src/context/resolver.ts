@@ -54,12 +54,24 @@ export function resolveTaskContext(input: ContextResolutionInput): ContextResolu
     const indexRevision = `sha256:${sha256(indexText)}`;
     const knowledgeRoot = path.dirname(indexFile);
     const references = parseIndexReferences(indexText);
+    // Verified lazily: only when a document in this repository claims approved/verified trust, so
+    // repositories without such claims pay nothing (N03). A recorded approval that cannot be
+    // compared (an oversized or unreadable document makes the revision uncomputable) is
+    // unverified, never "unchanged": fail closed to draft trust (N02).
+    let approvalChecked = false;
     let approvalDrifted = false;
-    try { approvalDrifted = io.approvalState?.(route.root, knowledgeRoot, route.repoId) === "changed-since-approval"; }
-    catch { approvalDrifted = false; }
-    if (approvalDrifted) {
-      diagnostics.push({ state: "stale", repo_id: route.repoId, reasons: ["knowledge changed since human approval; approved labels are treated as draft until it is re-approved"] });
-    }
+    const approvalDrift = (): boolean => {
+      if (approvalChecked) return approvalDrifted;
+      approvalChecked = true;
+      let reason = "knowledge changed since human approval; approved labels are treated as draft until it is re-approved";
+      try { approvalDrifted = io.approvalState?.(route.root, knowledgeRoot, route.repoId) === "changed-since-approval"; }
+      catch (error) {
+        approvalDrifted = true;
+        reason = `knowledge approval could not be verified (${error instanceof Error ? error.message : String(error)}); approved labels are treated as draft`;
+      }
+      if (approvalDrifted) diagnostics.push({ state: "stale", repo_id: route.repoId, reasons: [reason] });
+      return approvalDrifted;
+    };
     telemetry.candidate_index_entries_inspected += references.length;
     for (const reference of references) {
       let absolutePath: string;
@@ -77,10 +89,12 @@ export function resolveTaskContext(input: ContextResolutionInput): ContextResolu
       telemetry.candidate_documents_identified += 1;
       const metadata = frontmatter.metadata ?? {};
       const claimedStatus = normalizeStatus(metadata.status);
-      // Frontmatter is editable after approval: never let a drifted document keep approved trust.
-      const status = approvalDrifted && claimedStatus === "approved" ? "draft" : claimedStatus;
       const claimedTrust = normalizeTrust(metadata.trust, claimedStatus);
-      const trust = approvalDrifted && (claimedTrust === "approved" || claimedTrust === "verified") ? "draft" : claimedTrust;
+      // Frontmatter is editable after approval: never let a drifted document keep approved trust.
+      const claimsApproval = claimedStatus === "approved" || claimedTrust === "approved" || claimedTrust === "verified";
+      const drifted = claimsApproval && approvalDrift();
+      const status = drifted && claimedStatus === "approved" ? "draft" : claimedStatus;
+      const trust = drifted && (claimedTrust === "approved" || claimedTrust === "verified") ? "draft" : claimedTrust;
       const repoRelative = path.relative(route.root, absolutePath).replaceAll("\\", "/");
       const knowledgeId = stringValue(metadata.feature) ?? stringValue(metadata.id) ?? path.basename(reference, ".md");
       const reasons = matchTriggers({

@@ -146,6 +146,10 @@ describe("deterministic federated context resolution", () => {
     expect(drifted.selected_context.some((entry) => entry.knowledge_id === "refunds")).toBe(false);
     expect(drifted.diagnostics.some((entry) => entry.repo_id === "managed-service" && entry.reasons.some((reason) => reason.includes("changed since human approval")))).toBe(true);
 
+    const unverifiable = resolveTaskContext(input(fixture, { contextMode: "cost-optimized", io: { ...base, approvalState: () => { throw new Error("Knowledge document main.md is too large"); } } }));
+    expect(unverifiable.selected_context.some((entry) => entry.knowledge_id === "refunds")).toBe(false);
+    expect(unverifiable.diagnostics.some((entry) => entry.reasons.some((reason) => reason.includes("could not be verified")))).toBe(true);
+
     const aware = resolveTaskContext(input(fixture, { io: { ...base, approvalState: () => "changed-since-approval" } }));
     for (const entry of aware.selected_context.filter((item) => item.repo_id === "managed-service")) {
       expect(["approved", "verified"].includes(entry.trust)).toBe(false);
