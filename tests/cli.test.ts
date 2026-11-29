@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
-import { cleanup, makeDeps, makeRepo, snapshot, snapshotsEqual } from "./helpers.js";
+import { cleanup, makeDeps, makePlainDir, makeRepo, snapshot, snapshotsEqual } from "./helpers.js";
 import { runConfigCommand } from "../src/commands/config-command.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -13,6 +13,12 @@ const PACKAGE_VERSION = JSON.parse(fs.readFileSync(path.resolve(HERE, "..", "pac
 
 function runCli(args: string[], cwd: string) {
   return spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: "utf8", timeout: 30_000 });
+}
+
+function runCliWithoutGit(args: string[], cwd: string) {
+  const emptyBin = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-nogit-bin-"));
+  dirs.push(emptyBin);
+  return spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: "utf8", timeout: 30_000, env: { ...process.env, PATH: emptyBin } });
 }
 
 const dirs: string[] = [];
@@ -108,6 +114,7 @@ describe("cli surface", () => {
   it("preserves equals-form, repeated options, positional validation, and paths containing spaces", () => {
     const empty = fs.mkdtempSync(path.join(os.tmpdir(), "poimen cli space "));
     dirs.push(empty);
+    expect(spawnSync("git", ["-C", empty, "init", "-q"]).status).toBe(0);
     const repeated = runCli(["config", "--agent=claude-code", "--agent", "codex", "--dry-run"], empty);
     expect(repeated.status).toBe(0);
     expect(repeated.stdout).toContain("Poimen configuration plan for");
@@ -135,7 +142,7 @@ describe("cli surface", () => {
   });
 
   it("first config runs in a bare application repo containing no .poimen/** (or any Poimen path)", () => {
-    const empty = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-empty-"));
+    const empty = makeRepo();
     dirs.push(empty);
     expect(fs.existsSync(path.join(empty, ".poimen"))).toBe(false);
     const res = runCli(["config", "--agent", "claude-code", "--dry-run"], empty);
@@ -144,6 +151,41 @@ describe("cli surface", () => {
     // Framework assets came from the installed package, not from the target repo.
     expect(fs.existsSync(path.join(empty, ".poimen"))).toBe(false);
     expect(fs.existsSync(path.join(empty, "framework"))).toBe(false);
+  });
+
+  it("config and status enforce the Git prerequisite (non-Git directory)", () => {
+    const plain = makePlainDir();
+    dirs.push(plain);
+    const before = snapshot(plain);
+    for (const args of [["config", "--agent", "claude-code", "--repo-id", "plain-dir", "--yes"], ["config", "--agent", "claude-code", "--mode", "workspace", "--workspace-id", "ws", "--repo-id", "plain-dir", "--yes"]]) {
+      const res = runCli(args, plain);
+      expect(res.status).toBe(1);
+      expect(res.stderr).toContain("ERROR");
+      expect(res.stderr).toContain("not inside a Git work tree");
+      expect(res.stderr).toContain("git init");
+    }
+    expect(snapshotsEqual(before, snapshot(plain))).toBe(true);
+    const status = runCli(["status"], plain);
+    expect(status.stdout).toMatch(/BLOCKED\s+.*not inside a Git work tree/);
+    expect(status.stdout).not.toContain("required readiness is satisfied");
+  });
+
+  it("config, status and task branch name Git as the problem when git is not executable", () => {
+    const repo = makeRepo();
+    dirs.push(repo);
+    const before = snapshot(repo);
+    const config = runCliWithoutGit(["config", "--agent", "claude-code", "--repo-id", "nogit-repo", "--yes"], repo);
+    expect(config.status).toBe(1);
+    expect(config.stderr).toContain("Git is required but could not be executed");
+    expect(snapshotsEqual(before, snapshot(repo))).toBe(true);
+    const status = runCliWithoutGit(["status"], repo);
+    expect(status.stdout).toMatch(/BLOCKED\s+Git is required but could not be executed/);
+
+    expect(runCli(["config", "--agent", "claude-code", "--repo-id", "nogit-repo", "--yes"], repo).status).toBe(0);
+    const branch = runCliWithoutGit(["task", "branch", "--task", "local-nogit", "--branch", "task/nogit", "--json"], repo);
+    expect(branch.status).toBe(1);
+    expect(branch.stderr).not.toContain("Invalid task branch name");
+    expect(branch.stderr).toMatch(/Git/);
   });
 
   it("unknown agent fails catalog membership with a clear error and zero writes", async () => {

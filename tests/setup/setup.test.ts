@@ -14,7 +14,7 @@ import type { AgentDetection } from "../../src/config/local-config.js";
 import { colorsEnabled, createTerminalPresentation } from "../../src/ui/terminal.js";
 import { SetupPrompts } from "../../src/ui/setup-prompts.js";
 import type { RepoRegistrationPrompts } from "../../src/ui/repo-prompts.js";
-import { cleanup, makeDeps as baseMakeDeps, makeRepo, snapshot, snapshotsEqual } from "../helpers.js";
+import { cleanup, makeDeps as baseMakeDeps, makePlainDir, makeRepo, snapshot, snapshotsEqual } from "../helpers.js";
 import { requestBack } from "../../src/ui/navigation.js";
 
 const dirs: string[] = [];
@@ -269,6 +269,14 @@ describe("poimen setup", () => {
     expect(noTty.errors.join("\n")).toContain("poimen config");
     expect(noTty.errors.join("\n")).toMatch(/poimen config --agent <agent-id> --repo-id [a-z0-9<][^\s]* --yes/);
     expect(noTty.errors.join("\n")).not.toContain("--agent <agent-id> --yes");
+  });
+
+  it("refuses setup outside a Git work tree with zero writes", async () => {
+    const root = makePlainDir(); dirs.push(root);
+    const before = snapshot(root); const t = makeDeps();
+    expect(await runSetupCommand(root, { dryRun: false }, t.deps, prompts())).toBe(1);
+    expect(t.errors.join("\n")).toContain("not inside a Git work tree");
+    expect(snapshotsEqual(before, snapshot(root))).toBe(true);
   });
 
   it("keeps terminal statuses readable with and without colors", () => {

@@ -1,4 +1,5 @@
 import { parse as parseYaml } from "yaml";
+import { checkGitPrerequisite } from "../utils/git-prerequisite.js";
 import * as path from "node:path";
 import * as fs from "node:fs";
 import { createHash } from "node:crypto";
@@ -621,6 +622,8 @@ export function prepareConfigurationCommand(
   ctxOverride?: FrameworkContext,
   detectionOverrides?: Record<string, AgentDetection>,
 ): PreparedConfiguration | undefined {
+  const gitFailure = checkGitPrerequisite(cwd);
+  if (gitFailure) throw new CliError(gitFailure.message);
   let ctx = ctxOverride ?? loadFramework();
   const target: TargetRepoContext = { root: path.resolve(cwd) };
   const agents = [...new Set(opts.agents)];

@@ -17,6 +17,7 @@ import {
   SwitchObstructedError,
   taskManifestAllowsBranchReuse,
   type DirtyRepositoryChoice,
+  assertValidGitBranchName,
   type GitRunner,
 } from "../../src/lifecycle/branch-provisioning.js";
 import { resolveRepositoryRoutes } from "../../src/context/repository-router.js";
@@ -98,6 +99,18 @@ describe("requirements task branch naming", () => {
     expect(deriveRequirementsBranchName({ namespace: "poimen", title: "a".repeat(100) }).length).toBeLessThanOrEqual(48);
     expect(deriveRequirementsBranchName({ namespace: "poimen", title: "بحث", existingNames: ["poimen-01"] }))
       .toBe("poimen-02");
+  });
+});
+
+describe("task branch name validation", () => {
+  it("distinguishes an invalid name from a git execution failure", () => {
+    expect(() => assertValidGitBranchName("bad name", () => ({ status: 1, stdout: "", stderr: "" })))
+      .toThrow(/Invalid task branch name "bad name"/);
+    expect(() => assertValidGitBranchName("task/ok", () => ({ status: null, stdout: "", stderr: "" })))
+      .toThrow(/Git could not be executed/);
+    expect(() => assertValidGitBranchName("task/ok", () => ({ status: 128, stdout: "", stderr: "fatal: boom" })))
+      .toThrow(/Git could not be executed.*fatal: boom/);
+    expect(() => assertValidGitBranchName("task/ok", () => ({ status: 0, stdout: "", stderr: "" }))).not.toThrow();
   });
 });
 

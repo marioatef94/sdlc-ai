@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { checkGitPrerequisite } from "../utils/git-prerequisite.js";
 import { parse as parseYaml } from "yaml";
 import { loadAdapterDescriptor, loadFramework } from "../config/framework-loader.js";
 import { readNormalizedOperatingIdentity } from "../config/scope.js";
@@ -78,6 +79,13 @@ export interface PoimenReadiness {
 }
 
 export function resolvePoimenReadiness(cwd: string): PoimenReadiness {
+  const readiness = resolveConfiguredReadiness(cwd);
+  const gitFailure = checkGitPrerequisite(cwd);
+  if (!gitFailure) return readiness;
+  return { ...readiness, blockers: unique([gitFailure.message, ...readiness.blockers]) };
+}
+
+function resolveConfiguredReadiness(cwd: string): PoimenReadiness {
   const root = path.resolve(cwd);
   const discovery = discoverNamespace(root);
   if (discovery.status !== "configured") {

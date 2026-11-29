@@ -258,7 +258,10 @@ export function assertValidGitBranchName(name: string, runner: GitRunner = runGi
     throw new CliError(`Invalid task branch name "${name}".`);
   }
   const result = runner(process.cwd(), ["check-ref-format", "--branch", name]);
-  if (result.status !== 0) throw new CliError(`Invalid task branch name "${name}".`);
+  if (result.status === 1) throw new CliError(`Invalid task branch name "${name}".`);
+  if (result.status !== 0) {
+    throw new CliError(`Git could not be executed to validate task branch name "${name}": ${result.stderr.trim() || "git is unavailable. Install Git or add it to PATH"}.`);
+  }
 }
 
 /**

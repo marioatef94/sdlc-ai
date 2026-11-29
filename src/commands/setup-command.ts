@@ -1,4 +1,5 @@
 import * as fs from "node:fs";
+import { checkGitPrerequisite } from "../utils/git-prerequisite.js";
 import * as path from "node:path";
 import { parse as parseYaml } from "yaml";
 import {
@@ -149,6 +150,11 @@ async function runSetupWizard(
         `  poimen config --agent <agent-id> --repo-id ${suggestedRepoId(cwd)} --yes`,
       ],
     });
+    return 1;
+  }
+  const gitFailure = checkGitPrerequisite(cwd);
+  if (gitFailure) {
+    renderError(deps, { what: "Git prerequisite is not met", why: gitFailure.message });
     return 1;
   }
   let ctx = ctxOverride ?? loadFramework();

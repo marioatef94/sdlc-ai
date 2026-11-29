@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "../test-api.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { spawnSync } from "node:child_process";
-import { cleanup, makeDeps, makeRepo } from "../helpers.js";
+import { cleanup, makeDeps, makePlainDir } from "../helpers.js";
 import { runConfigCommand } from "../../src/commands/config-command.js";
 import { runTaskBranchCommand } from "../../src/commands/task-branch-command.js";
 import { runKnowledgeStatusCommand } from "../../src/commands/knowledge-status-command.js";
@@ -18,7 +18,7 @@ function git(root: string, ...args: string[]): string {
 }
 
 async function configuredRepo(): Promise<string> {
-  const root = makeRepo();
+  const root = makePlainDir();
   dirs.push(root);
   git(root, "init", "-q", "-b", "main");
   fs.writeFileSync(path.join(root, "package.json"), '{"name":"audit-app"}\n');
