@@ -85,6 +85,19 @@ npm run build
 npm link
 ```
 
+To update a linked checkout later, rebuild in place; the `poimen` link keeps working:
+
+```bash
+cd poimen
+git pull
+npm ci
+npm run build
+```
+
+Then refresh repositories you already configured, for example `poimen upgrade --root ~/code`
+(or `poimen upgrade --workspace /path/to/your-project`). See
+[Upgrade existing Poimen workspaces](#upgrade-existing-poimen-workspaces-beta).
+
 Then leave the Poimen checkout and enter the Git repository you want to configure:
 
 ```bash
