@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { writeContainedFile } from "../utils/filesystem.js";
 import { spawnSync } from "node:child_process";
+import { gitProbeEnv } from "../utils/git-prerequisite.js";
 import { CliError } from "../types/index.js";
 
 export const DEFAULT_BASE_BRANCH = "master";
@@ -208,7 +209,7 @@ const RAW_MAX_BUFFER = 256 * 1024 * 1024;
 const runGit: GitRunner = (cwd, args, options = {}) => {
   if (options.raw) {
     const result = spawnSync("git", ["-C", cwd, ...args], {
-      shell: false, timeout: 15_000, maxBuffer: RAW_MAX_BUFFER,
+      shell: false, timeout: 15_000, maxBuffer: RAW_MAX_BUFFER, env: gitProbeEnv(),
     });
     const bytes = result.stdout ?? Buffer.alloc(0);
     return {
@@ -219,7 +220,7 @@ const runGit: GitRunner = (cwd, args, options = {}) => {
     };
   }
   const result = spawnSync("git", ["-C", cwd, ...args], {
-    encoding: "utf8", shell: false, timeout: 15_000,
+    encoding: "utf8", shell: false, timeout: 15_000, env: gitProbeEnv(),
   });
   return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
 };
@@ -258,7 +259,7 @@ export function assertValidGitBranchName(name: string, runner: GitRunner = runGi
     throw new CliError(`Invalid task branch name "${name}".`);
   }
   const result = runner(process.cwd(), ["check-ref-format", "--branch", name]);
-  if (result.status === 1) throw new CliError(`Invalid task branch name "${name}".`);
+  if (typeof result.status === "number" && result.status !== 0) throw new CliError(`Invalid task branch name "${name}".`);
   if (result.status !== 0) {
     throw new CliError(`Git could not be executed to validate task branch name "${name}": ${result.stderr.trim() || "git is unavailable. Install Git or add it to PATH"}.`);
   }

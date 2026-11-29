@@ -103,13 +103,19 @@ describe("requirements task branch naming", () => {
 });
 
 describe("task branch name validation", () => {
+  it("reports a real git check-ref-format exit 128 as an invalid name, not an execution failure", () => {
+    expect(() => assertValidGitBranchName("bad name")).toThrow(/Invalid task branch name "bad name"/);
+  });
+
   it("distinguishes an invalid name from a git execution failure", () => {
     expect(() => assertValidGitBranchName("bad name", () => ({ status: 1, stdout: "", stderr: "" })))
       .toThrow(/Invalid task branch name "bad name"/);
     expect(() => assertValidGitBranchName("task/ok", () => ({ status: null, stdout: "", stderr: "" })))
       .toThrow(/Git could not be executed/);
-    expect(() => assertValidGitBranchName("task/ok", () => ({ status: 128, stdout: "", stderr: "fatal: boom" })))
-      .toThrow(/Git could not be executed.*fatal: boom/);
+    expect(() => assertValidGitBranchName("task/ok", () => ({ status: null, stdout: "", stderr: "spawn git ENOENT" })))
+      .toThrow(/Git could not be executed.*ENOENT/);
+    expect(() => assertValidGitBranchName("bad name", () => ({ status: 128, stdout: "", stderr: "fatal: bad" })))
+      .toThrow(/Invalid task branch name "bad name"/);
     expect(() => assertValidGitBranchName("task/ok", () => ({ status: 0, stdout: "", stderr: "" }))).not.toThrow();
   });
 });
