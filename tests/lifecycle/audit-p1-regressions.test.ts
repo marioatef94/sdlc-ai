@@ -102,6 +102,17 @@ describe("task branch dirty-tree choices (BUG-06)", () => {
     expect(fs.readFileSync(path.join(root, "app.js"), "utf8").replace(/\r\n/g, "\n")).toBe("one\n");
   });
 
+  it("discard backups ignore a configured external diff driver (review finding)", async () => {
+    const root = await configuredRepo();
+    dirty(root);
+    // A diff driver that prints nothing and succeeds would otherwise produce an empty "backup".
+    git(root, "config", "diff.external", "true");
+    expect(runTaskBranchCommand(root, options({ resolve: ["audit-app=discard-and-switch"], confirmDiscard: ["audit-app"] }), makeDeps().deps)).toBe(0);
+    const dir = path.join(root, ".poimen-local/discarded/T-1");
+    expect(fs.readFileSync(path.join(dir, "audit-app.patch"), "utf8")).toContain("+wip");
+    expect(fs.readFileSync(path.join(dir, "audit-app.staged.patch"), "utf8")).toContain("staged.txt");
+  });
+
   it("manual-clean leaves the repository untouched", async () => {
     const root = await configuredRepo();
     dirty(root);

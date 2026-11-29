@@ -2,6 +2,7 @@ import { describe, expect, it } from "../test-api.js";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { spawnSync } from "node:child_process";
 import { applyStaged, readBoundedText, resolveManagedPath, writeContainedFile } from "../../src/utils/filesystem.js";
 
 // SEC-01 / SEC-04 regression: managed writes must never escape the repo through a
@@ -120,6 +121,59 @@ describe("managed write containment", () => {
       expect(readBoundedText(file, 64, "catalog")).toBe("a: 1\n");
       fs.writeFileSync(file, "x".repeat(65));
       expect(() => readBoundedText(file, 64, "catalog")).toThrow(/too large/);
+    } finally {
+      cleanup();
+    }
+  });
+  it("updates an in-repo leaf symlink through to its target instead of replacing the link", () => {
+    const { root, cleanup } = fixture();
+    try {
+      fs.writeFileSync(path.join(root, "AGENTS.md"), "shared\n");
+      try { fs.symlinkSync("AGENTS.md", path.join(root, "CLAUDE.md")); } catch { return; }
+      applyStaged(root, [{ relPath: "CLAUDE.md", content: "updated\n" }]);
+      expect(fs.lstatSync(path.join(root, "CLAUDE.md")).isSymbolicLink()).toBe(true);
+      expect(fs.readFileSync(path.join(root, "AGENTS.md"), "utf8")).toBe("updated\n");
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("rollback restores a file without touching an untouched leaf symlink that points outside", () => {
+    const { root, outside, cleanup } = fixture();
+    try {
+      fs.writeFileSync(path.join(root, "a.md"), "original-a");
+      try { fs.symlinkSync(path.join(outside, "sentinel.txt"), path.join(root, "external-link")); } catch { return; }
+      let calls = 0;
+      expect(() => applyStaged(root, [{ relPath: "a.md", content: "new-a" }, { relPath: "b.md", content: "new-b" }], {
+        renameSync: (from, to) => { calls += 1; if (calls === 2) { const err = new Error("injected") as NodeJS.ErrnoException; err.code = "EIO"; throw err; } fs.renameSync(from, to); },
+      })).toThrow(/rolled back/);
+      expect(fs.readFileSync(path.join(root, "a.md"), "utf8")).toBe("original-a");
+      expect(fs.lstatSync(path.join(root, "external-link")).isSymbolicLink()).toBe(true);
+      expect(fs.readFileSync(path.join(outside, "sentinel.txt"), "utf8")).toBe("untouched");
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("allows a first path segment that merely starts with two dots", () => {
+    const { root, cleanup } = fixture();
+    try {
+      applyStaged(root, [{ relPath: "..notes/file.md", content: "ok" }]);
+      expect(fs.readFileSync(path.join(root, "..notes/file.md"), "utf8")).toBe("ok");
+      expect(() => resolveManagedPath(root, "../escape.md")).toThrow(/unsafe managed path/i);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("readBoundedText refuses a FIFO instead of blocking (SEC-11)", () => {
+    if (process.platform === "win32") return;
+    const { root, cleanup } = fixture();
+    try {
+      const fifo = path.join(root, "catalog.yaml");
+      const made = spawnSync("mkfifo", [fifo]);
+      if (made.status !== 0) return;
+      expect(() => readBoundedText(fifo, 64, "catalog")).toThrow(/not a regular file/);
     } finally {
       cleanup();
     }

@@ -125,6 +125,8 @@ export interface PreparedConfiguration {
   descriptors: readonly ReturnType<typeof loadAdapterDescriptor>[];
   detections: Record<string, AgentDetection>;
   plan: Plan;
+  /** Byte fingerprints of every target the plan will change, taken when the plan was built (SEC-08). */
+  reviewed?: ReadonlyMap<string, string>;
 }
 
 export async function runConfigCommand(
@@ -528,9 +530,6 @@ export async function runConfigurationCommand(
     return 0;
   }
 
-  // Snapshot what the human is reviewing; the apply must not overwrite a newer edit (SEC-08).
-  const reviewedTargets = plan.entries.filter((entry) => entry.action === "CREATE" || entry.action === "UPDATE" || entry.action === "DELETE").map((entry) => entry.path);
-  const reviewed = new Map(reviewedTargets.map((relPath) => [relPath, targetFingerprint(target.root, relPath)]));
   let approved: boolean;
   if (opts.yes) {
     approved = true;
@@ -553,15 +552,7 @@ export async function runConfigurationCommand(
     return 1;
   }
 
-  const stale = [...reviewed].filter(([relPath, fingerprint]) => targetFingerprint(target.root, relPath) !== fingerprint).map(([relPath]) => relPath);
-  if (stale.length) {
-    renderError(deps, {
-      what: "Files changed while the plan was being reviewed",
-      why: `Changed since preview: ${stale.join(", ")}. Nothing was applied, so your newer edits are kept.`,
-      next: ["Rerun the same command to review a fresh plan."],
-    });
-    return 1;
-  }
+  if (!assertPlanStillCurrent(prepared, deps)) return 1;
   const written = applyPreparedConfiguration(prepared, deps);
   reconcileGlobalSkillsForAdapters(target.root, ns, descriptors.map((current) => String(current.adapter.id)), deps.out);
   deps.out("");
@@ -660,7 +651,10 @@ export function prepareConfigurationCommand(
   if (opts.contextStrategy !== undefined) applyContextStrategyOption(target, ns, plan, opts.contextStrategy);
   plan.entries.push(...buildRuntimeSnapshotEntries(ctx, target, ns, scope, agents));
   plan.entries = withLedgerEntry(plan, target, ns).entries;
-  const prepared = { ctx, target, ns, scope, descriptors, detections, plan };
+  const reviewed = new Map(plan.entries
+    .filter((entry) => entry.action === "CREATE" || entry.action === "UPDATE" || entry.action === "DELETE")
+    .map((entry) => [entry.path, targetFingerprint(target.root, entry.path)] as const));
+  const prepared = { ctx, target, ns, scope, descriptors, detections, plan, reviewed };
   validatePreparedConfiguration(prepared);
   return prepared;
 }
@@ -955,4 +949,22 @@ function targetFingerprint(root: string, relPath: string): string {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return "absent";
     return `unreadable:${(error as NodeJS.ErrnoException).code ?? "error"}`;
   }
+}
+
+/**
+ * True when no target changed since the plan was built. Otherwise renders why nothing was
+ * applied and returns false. Shared by `poimen config` and `poimen setup` (SEC-08).
+ */
+export function assertPlanStillCurrent(prepared: PreparedConfiguration, deps: Pick<Deps, "err">): boolean {
+  if (!prepared.reviewed) return true;
+  const stale = [...prepared.reviewed]
+    .filter(([relPath, fingerprint]) => targetFingerprint(prepared.target.root, relPath) !== fingerprint)
+    .map(([relPath]) => relPath);
+  if (!stale.length) return true;
+  renderError(deps, {
+    what: "Files changed while the plan was being reviewed",
+    why: `Changed since preview: ${stale.join(", ")}. Nothing was applied, so your newer edits are kept.`,
+    next: ["Rerun the same command to review a fresh plan."],
+  });
+  return false;
 }

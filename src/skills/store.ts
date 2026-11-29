@@ -89,12 +89,24 @@ export function writeSkill(scope: SkillScope, skill: CanonicalSkill, projectRoot
   }
 }
 
-export function removeSkillFiles(scope: SkillScope, id: string, projectRoot: string, ns: NamespaceContext | undefined, env?: NodeJS.ProcessEnv): void {
+/**
+ * Every precondition for deleting a canonical skill, checked before anything is deleted
+ * (including native copies). Throws on any doubt; returns the directory to delete.
+ */
+export function assertSkillRemovable(scope: SkillScope, id: string, projectRoot: string, ns: NamespaceContext | undefined, env?: NodeJS.ProcessEnv): string | undefined {
   const dir = skillDir(scope, id, projectRoot, ns, env);
   const stat = fs.lstatSync(dir, { throwIfNoEntry: false });
-  if (!stat) return;
+  if (!stat) return undefined;
   if (stat.isSymbolicLink() || !stat.isDirectory()) throw new CliError(`Refusing to remove skill "${id}": ${dir} is not a plain directory.`);
-  const rootReal = fs.realpathSync(skillsRootForScope(scope, projectRoot, ns, env));
+  const storeRoot = skillsRootForScope(scope, projectRoot, ns, env);
+  const rootReal = fs.realpathSync(storeRoot);
+  if (scope === "project") {
+    // A project store redirected outside the repository is never trusted as a deletion root.
+    const projectReal = fs.realpathSync(projectRoot);
+    if (rootReal !== projectReal && !rootReal.startsWith(projectReal + path.sep)) {
+      throw new CliError(`Refusing to remove skill "${id}": the project skill store resolves outside the repository (${rootReal}).`);
+    }
+  }
   const dirReal = fs.realpathSync(dir);
   if (path.dirname(dirReal) !== rootReal) throw new CliError(`Refusing to remove skill "${id}": ${dir} resolves outside the ${scope} skill store.`);
   const metaFile = metaPath(dir);
@@ -102,7 +114,12 @@ export function removeSkillFiles(scope: SkillScope, id: string, projectRoot: str
     const meta = parseYaml(fs.readFileSync(metaFile, "utf8")) as Partial<CanonicalSkillMeta> | null;
     if (meta?.id !== id) throw new CliError(`Refusing to remove skill "${id}": stored skill.yaml declares id "${String(meta?.id)}".`);
   }
-  fs.rmSync(dir, { recursive: true, force: true });
+  return dir;
+}
+
+export function removeSkillFiles(scope: SkillScope, id: string, projectRoot: string, ns: NamespaceContext | undefined, env?: NodeJS.ProcessEnv): void {
+  const dir = assertSkillRemovable(scope, id, projectRoot, ns, env);
+  if (dir) fs.rmSync(dir, { recursive: true, force: true });
 }
 
 function atomicWrite(file: string, content: string): void {

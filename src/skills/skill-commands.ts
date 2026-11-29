@@ -10,6 +10,7 @@ import {
   skillsAreIdentical,
   skillsRootForScope,
   validateSkillId,
+  assertSkillRemovable,
   writeSkill,
 } from "./store.js";
 import { readImportSource } from "./import.js";
@@ -49,6 +50,9 @@ function provenanceValue(label: string, value: string | undefined): string | und
   const trimmed = value.trim();
   if (!trimmed || trimmed.length > 500 || /[\r\n\0]/.test(trimmed)) throw new CliError(`Invalid ${label}: provide a non-empty single-line value of at most 500 characters.`);
   if (/^[a-z][a-z0-9+.-]*:\/\/[^/@\s]*@/i.test(trimmed)) throw new CliError(`Invalid ${label}: remove credentials from the URL (user:password@ or token@). No files were changed.`);
+  if (/[?&#](?:[^=&#]*[-_.])?(?:token|access[-_]?token|api[-_]?key|key|secret|password|passwd|pwd|auth|authorization|credential|sig|signature|x-amz-signature|x-amz-credential|x-goog-signature|sv|se|sp)=/i.test(trimmed)) {
+    throw new CliError(`Invalid ${label}: the URL carries a credential or signature query parameter; use a plain URL without secrets. No files were changed.`);
+  }
   return trimmed;
 }
 
@@ -206,10 +210,10 @@ export async function runSkillAddCommand(
   if (scope === "global" && plan.length) deps.out(`Native surfaces: user-level (${nativeRoot}); available to every project without repository copies.`);
   deps.out("Limitation: native skill availability is materialized; actual agent invocation is not verified.");
   for (const entry of plan) {
-    if (entry.action === "CREATE" || entry.action === "UPDATE") deps.out(`  ${entry.action} ${entry.path} (${entry.owner})`);
+    if (entry.action === "CREATE" || entry.action === "UPDATE") deps.out(`  ${entry.action} ${escapeTerminalControls(entry.path)} (${entry.owner})`);
   }
   if (conflicts.length) {
-    for (const entry of conflicts) deps.out(`  CONFLICT ${entry.path} (${entry.owner}): ${entry.reason}`);
+    for (const entry of conflicts) deps.out(`  CONFLICT ${escapeTerminalControls(entry.path)} (${entry.owner}): ${escapeTerminalControls(entry.reason)}`);
     throw new CliError("Cannot add this skill: a configured coding agent's native surface could not be materialized. No files were changed.");
   }
 
@@ -330,6 +334,8 @@ export async function runSkillRemoveCommand(
     scope = inGlobal ? "global" : "project";
   }
 
+  // Validate the canonical store before planning or deleting anything, native copies included.
+  assertSkillRemovable(scope, id, root, scope === "project" ? ns : undefined, env);
   const adapterIds = configuredAdapterIds(root, ns ?? ({ projectDir: "" } as NamespaceContext));
   const skill = readSkill(scope, id, root, scope === "project" ? ns : undefined, env)!;
   const nativeRoot = nativeSkillRoot(scope, root, env);

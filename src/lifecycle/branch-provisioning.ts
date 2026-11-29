@@ -467,6 +467,8 @@ function switchArgs(branch: string, item: PreparedTarget, discard = false): stri
  * `diff HEAD` alone is not enough: a staged change whose working-tree copy was reverted
  * produces an empty HEAD diff. The index and working tree are therefore saved separately
  * (restore with `git apply --index <id>.staged.patch` then `git apply <id>.unstaged.patch`).
+ * External diff drivers and textconv are disabled so a configured driver can never turn the
+ * backup into an unusable human-readable report.
  */
 function saveDiscardPatch(plan: BranchProvisioningPlan, item: PreparedTarget, runner: GitRunner): string {
   const dir = plan.discardBackupDir;
@@ -476,9 +478,9 @@ function saveDiscardPatch(plan: BranchProvisioningPlan, item: PreparedTarget, ru
     if (result.status !== 0) throw new CliError(`Could not back up ${label} in "${item.target.repoId}" before discarding: ${gitFailure(result)}`);
     return result.stdout;
   };
-  const combined = capture(["diff", "HEAD", "--binary"], "changes");
-  const staged = capture(["diff", "--cached", "--binary"], "staged changes");
-  const unstaged = capture(["diff", "--binary"], "unstaged changes");
+  const combined = capture(["diff", "HEAD", "--binary", "--no-ext-diff", "--no-textconv", "--no-color"], "changes");
+  const staged = capture(["diff", "--cached", "--binary", "--no-ext-diff", "--no-textconv", "--no-color"], "staged changes");
+  const unstaged = capture(["diff", "--binary", "--no-ext-diff", "--no-textconv", "--no-color"], "unstaged changes");
   const containment = plan.discardBackupRoot ?? dir;
   fs.mkdirSync(containment, { recursive: true, mode: 0o700 });
   const file = path.join(dir, `${item.target.repoId}.patch`);

@@ -1,6 +1,7 @@
 # Poimen task manifest
 # Copy to: {{paths.tasks}}/<task-id>/manifest.yaml
-# Storage: tracked in standalone mode; machine-local and gitignored in workspace-control mode.
+# Storage: wherever the runtime manifest paths.tasks points (machine-local and gitignored by default;
+# tracked only for a standalone repo configured with tracked task history).
 #
 # Task ID rules:
 # - When an external work item exists, use its identifier.

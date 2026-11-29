@@ -6,6 +6,7 @@ import {
   detectAdapterRuntime,
   postValidateConfiguration,
   prepareConfigurationCommand,
+  assertPlanStillCurrent,
   validatePreparedConfiguration,
   type PreparedConfiguration,
 } from "./config-command.js";
@@ -434,6 +435,7 @@ async function runSetupWizard(
     renderCancelled(deps, "Setup");
     return 1;
   }
+  if (!assertPlanStillCurrent(prepared, deps)) return 1;
 
   const written = progress.run("Applying and validating Poimen setup changes", () => {
     const applied = services.applyPlan(prepared);

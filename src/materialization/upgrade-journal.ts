@@ -75,8 +75,9 @@ export function journalDir(ns: NamespaceContext, stamp: string): string {
   return localPath(ns, `upgrade-backups/${stamp}`);
 }
 
+/** Journal paths are contained like every managed path: a linked backup directory is refused. */
 function journalFile(root: string, ns: NamespaceContext, stamp: string): string {
-  return path.join(root, journalDir(ns, stamp), "journal.json");
+  return resolveManagedPath(root, `${journalDir(ns, stamp)}/journal.json`);
 }
 
 function writeJournal(root: string, ns: NamespaceContext, journal: UpgradeJournal): void {
@@ -88,12 +89,16 @@ function writeJournal(root: string, ns: NamespaceContext, journal: UpgradeJourna
 }
 
 export function readJournals(root: string, ns: NamespaceContext): UpgradeJournal[] {
-  const dir = path.join(root, localPath(ns, "upgrade-backups"));
+  let dir: string;
+  try { dir = resolveManagedPath(root, localPath(ns, "upgrade-backups")); } catch { return []; }
   let names: string[] = [];
   try { names = fs.readdirSync(dir).sort(); } catch { return []; }
   const journals: UpgradeJournal[] = [];
   for (const name of names) {
-    const text = readTextIfExists(path.join(dir, name, "journal.json"));
+    if (!JOURNAL_ID_SHAPE.test(name)) continue;
+    let journalPath: string;
+    try { journalPath = journalFile(root, ns, name); } catch { continue; } // linked journal dir: ignored, never trusted
+    const text = readTextIfExists(journalPath);
     if (text === undefined) continue;
     try {
       const parsed = JSON.parse(text) as UpgradeJournal;
@@ -209,7 +214,7 @@ export interface RecoveryReport { restored: string[]; removed: string[]; unchang
  */
 export function recoverJournal(target: TargetRepoContext, ns: NamespaceContext, journal: UpgradeJournal): RecoveryReport {
   const report: RecoveryReport = { restored: [], removed: [], unchanged: [], problems: [] };
-  const dir = path.join(target.root, journalDir(ns, journal.id));
+  const dir = resolveManagedPath(target.root, journalDir(ns, journal.id));
   const restores: Array<{ relPath: string; content: string }> = [];
   const removals: string[] = [];
   assertJournalId(journal.id);
@@ -223,7 +228,7 @@ export function recoverJournal(target: TargetRepoContext, ns: NamespaceContext, 
     if (file.existed) {
       if (currentHash === file.before_sha256) { report.unchanged.push(file.path); continue; }
       const appliedOrMissing = current === undefined ? file.after_sha256 === undefined : currentHash === file.after_sha256;
-      const backup = readTextIfExists(path.join(dir, "files", ...file.path.split("/")));
+      const backup = readTextIfExists(resolveManagedPath(target.root, `${journalDir(ns, journal.id)}/files/${file.path}`));
       if (!appliedOrMissing) report.problems.push(`${file.path}: changed after the interrupted upgrade; restore it manually from ${journalDir(ns, journal.id)}/files/`);
       else if (backup === undefined || contentHash(backup) !== file.before_sha256) report.problems.push(`${file.path}: backup is missing or does not match its recorded hash`);
       else restores.push({ relPath: file.path, content: backup });

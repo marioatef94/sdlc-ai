@@ -9,11 +9,29 @@ import { CliError } from "../types/index.js";
  * Never follows a symlink outside the repo root; rejects traversal.
  */
 
-/** Read repository-controlled text with an upper bound so a hostile file cannot exhaust memory (SEC-11). */
+/**
+ * Read repository-controlled text with an upper bound so a hostile file cannot exhaust memory
+ * (SEC-11). One descriptor is opened and checked to be a regular file, and the bytes actually
+ * read are capped, so a FIFO/device or a file growing after the check cannot bypass the limit.
+ */
 export function readBoundedText(file: string, maxBytes: number, label: string): string {
-  const size = fs.statSync(file).size;
-  if (size > maxBytes) throw new CliError(`${label} is too large (${size} bytes; limit ${maxBytes}). No files were changed.`);
-  return fs.readFileSync(file, "utf8");
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0));
+  try {
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile()) throw new CliError(`${label} is not a regular file. No files were changed.`);
+    if (stat.size > maxBytes) throw new CliError(`${label} is too large (${stat.size} bytes; limit ${maxBytes}). No files were changed.`);
+    const buffer = Buffer.alloc(maxBytes + 1);
+    let total = 0;
+    for (;;) {
+      const read = fs.readSync(fd, buffer, total, buffer.length - total, null);
+      if (read === 0) break;
+      total += read;
+      if (total > maxBytes) throw new CliError(`${label} is too large (more than ${maxBytes} bytes). No files were changed.`);
+    }
+    return buffer.subarray(0, total).toString("utf8");
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 
 export function readTextIfExists(file: string): string | undefined {
@@ -38,7 +56,7 @@ function isWithin(rootReal: string, candidate: string): boolean {
 export function assertNoSymlinkEscape(rootReal: string, abs: string, label: string): void {
   const rel = path.relative(rootReal, abs);
   if (rel === "") return;
-  if (rel.startsWith("..") || path.isAbsolute(rel)) {
+  if (rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
     throw new CliError(`Managed path escapes repo root: ${label}`);
   }
   let current = rootReal;
@@ -111,8 +129,14 @@ export function writeContainedFile(
   assertNoSymlinkEscape(rootReal, abs, path.relative(rootReal, abs));
   fs.mkdirSync(path.dirname(abs), { recursive: true });
   assertNoSymlinkEscape(rootReal, abs, path.relative(rootReal, abs));
-  if (options.append) fs.appendFileSync(abs, content, { mode: options.mode });
-  else fs.writeFileSync(abs, content, { mode: options.mode });
+  // O_NOFOLLOW (where the platform has it) closes the window between the check and the open.
+  const flags = fs.constants.O_WRONLY | fs.constants.O_CREAT | (options.append ? fs.constants.O_APPEND : fs.constants.O_TRUNC) | (fs.constants.O_NOFOLLOW ?? 0);
+  const fd = fs.openSync(abs, flags, options.mode ?? 0o666);
+  try {
+    fs.writeSync(fd, typeof content === "string" ? Buffer.from(content, "utf8") : content);
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 
 export interface StagedWrite {
@@ -169,24 +193,34 @@ export function applyStaged(root: string, writes: StagedWrite[], options: ApplyS
   const committed = new Set<string>();
   try {
     for (const w of writes) {
-      const target = resolveManagedPath(root, w.relPath);
+      let target = resolveManagedPath(root, w.relPath);
       fs.mkdirSync(path.dirname(target), { recursive: true });
       // Re-check after creating directories: nothing may have been created through a link.
       resolveManagedPath(root, w.relPath);
+      // An in-repo leaf symlink (e.g. CLAUDE.md -> AGENTS.md) is updated through to its target,
+      // never replaced; resolveManagedPath has already refused links that leave the repo.
+      if (fs.lstatSync(target, { throwIfNoEntry: false })?.isSymbolicLink()) target = fs.realpathSync(target);
       const tmp = `${target}.poimen-tmp-${process.pid}-${randomUUID()}`;
       fs.writeFileSync(tmp, w.content, { encoding: "utf8", flag: "wx" });
       staged.push({ target, tmp });
       if (!originals.has(target)) originals.set(target, captureOriginal(target));
     }
+    const rootReal = fs.realpathSync(root);
     for (const s of staged) {
+      // Re-validate immediately before committing: a parent swapped for a link after staging
+      // must not redirect the rename outside the repo.
+      assertNoSymlinkEscape(rootReal, path.dirname(s.target), path.relative(rootReal, s.target));
       renameWithRetry(s.tmp, s.target, renameSync, retryCount, retryDelayMs);
       committed.add(s.target);
     }
   } catch (e) {
-    // Roll back: restore originals, remove leftover temp files.
+    // Roll back: restore originals, remove leftover temp files. Every restore is re-validated
+    // against the repo root, and any restore that could not be completed is reported.
+    const rootReal = fs.realpathSync(root);
+    const unrestored: string[] = [];
     for (const s of staged) {
       try {
-        if (fs.existsSync(s.tmp)) fs.rmSync(s.tmp);
+        if (fs.lstatSync(s.tmp, { throwIfNoEntry: false })) fs.rmSync(s.tmp);
       } catch {
         /* best-effort temp cleanup; original restore below is what matters */
       }
@@ -196,12 +230,18 @@ export function applyStaged(root: string, writes: StagedWrite[], options: ApplyS
       committed.delete(s.target);
       const orig = originals.get(s.target);
       try {
+        assertNoSymlinkEscape(rootReal, path.dirname(s.target), path.relative(rootReal, s.target));
         if (fs.lstatSync(s.target, { throwIfNoEntry: false })) fs.rmSync(s.target);
         if (orig?.kind === "file") fs.writeFileSync(s.target, orig.content, { flag: "wx" });
         else if (orig?.kind === "link") fs.symlinkSync(orig.target, s.target);
       } catch {
-        /* keep first error primary */
+        unrestored.push(path.relative(rootReal, s.target));
       }
+    }
+    if (unrestored.length) {
+      const error = new CliError(`Apply failed and rollback is incomplete; restore these files from Git or backups: ${unrestored.join(", ")}. Cause: ${e instanceof Error ? e.message : String(e)}`);
+      error.state = `Rollback incomplete for ${unrestored.length} file(s).`;
+      throw error;
     }
     throw e instanceof CliError ? e : new CliError(`Apply failed and was rolled back: ${String(e)}`);
   }

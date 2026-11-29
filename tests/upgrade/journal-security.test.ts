@@ -89,3 +89,26 @@ describe("upgrade journal file safety (SEC-05)", () => {
     }
   });
 });
+
+// Review finding: recovery read and rewrote journals through an unchecked backup directory.
+describe("upgrade journal containment", () => {
+  it("ignores an in-progress journal whose backup directory links outside the repo", async () => {
+    const { readJournals, journalDir } = await import("../../src/materialization/upgrade-journal.js");
+    const { buildNamespaceContext } = await import("../../src/framework/namespace.js");
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-journal-link-"));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-journal-outside-"));
+    try {
+      const ns = buildNamespaceContext("poimen");
+      const stamp = "20261129T000000Z";
+      fs.writeFileSync(path.join(outside, "journal.json"), JSON.stringify({ schema_version: 1, id: stamp, status: "in-progress", files: [] }));
+      const linkPath = path.join(root, journalDir(ns, stamp));
+      fs.mkdirSync(path.dirname(linkPath), { recursive: true });
+      try { fs.symlinkSync(outside, linkPath, process.platform === "win32" ? "junction" : "dir"); } catch { return; }
+      expect(readJournals(root, ns)).toEqual([]);
+      expect(fs.readdirSync(outside)).toEqual(["journal.json"]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+});

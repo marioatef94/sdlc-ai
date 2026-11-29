@@ -2,13 +2,18 @@
 # Requires: a GitHub environment named "npm-publish" with required reviewers, and either
 # npm Trusted Publishing configured for this repository/workflow (preferred, no token)
 # or an NPM_TOKEN environment secret (granular, publish-only, scoped to "poimen").
+#
+# Two jobs by design: "verify" builds, tests and packs with read-only permissions and no
+# publishing credentials (it runs dependency install and package scripts). "publish" gets
+# the OIDC token only after verification, runs no package scripts, and publishes the exact
+# tarball that "verify" produced.
 name: Release to npm
 
 on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Pack and verify only; do not publish"
+        description: "Verify and pack only; do not publish"
         type: boolean
         default: true
 
@@ -20,20 +25,21 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
+  verify:
     runs-on: ubuntu-latest
-    environment: npm-publish
     permissions:
       contents: read
-      id-token: write # npm provenance / trusted publishing only
+    outputs:
+      tarball: ${{ steps.pack.outputs.tarball }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-          registry-url: https://registry.npmjs.org
 
       - name: Install dependencies from lockfile
         run: npm ci
@@ -52,11 +58,48 @@ jobs:
             echo "::error::$name@$version is already published"; exit 1
           fi
 
-      - name: Pack (dry run)
-        run: npm publish --dry-run --provenance
+      - name: Pack
+        id: pack
+        run: |
+          file=$(npm pack --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s)[0].filename))')
+          sha256sum "$file" | tee tarball.sha256
+          echo "tarball=$file" >> "$GITHUB_OUTPUT"
 
-      - name: Publish
-        if: ${{ !inputs.dry_run }}
-        run: npm publish --provenance
+      - name: Upload verified tarball
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-tarball
+          path: |
+            ${{ steps.pack.outputs.tarball }}
+            tarball.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: verify
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    environment: npm-publish
+    permissions:
+      contents: read
+      id-token: write # npm provenance / trusted publishing only
+    steps:
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - name: Download verified tarball
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-tarball
+
+      - name: Check tarball integrity
+        run: sha256sum --check tarball.sha256
+
+      - name: Publish the verified tarball (no package scripts run)
+        run: npm publish "./$TARBALL" --provenance --ignore-scripts
         env:
+          TARBALL: ${{ needs.verify.outputs.tarball }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
