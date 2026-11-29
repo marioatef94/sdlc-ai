@@ -18,6 +18,46 @@ export function readTextIfExists(file: string): string | undefined {
   }
 }
 
+function isWithin(rootReal: string, candidate: string): boolean {
+  return candidate === rootReal || candidate.startsWith(rootReal + path.sep);
+}
+
+/**
+ * Refuse when any existing component of `abs` (every ancestor from the real root
+ * downward, and the leaf itself) resolves outside `rootReal` through a symlink.
+ * Checking from the root down matters: a linked ancestor above a not-yet-created
+ * directory must still be caught before `mkdirSync({ recursive: true })` runs.
+ */
+export function assertNoSymlinkEscape(rootReal: string, abs: string, label: string): void {
+  const rel = path.relative(rootReal, abs);
+  if (rel === "") return;
+  if (rel.startsWith("..") || path.isAbsolute(rel)) {
+    throw new CliError(`Managed path escapes repo root: ${label}`);
+  }
+  let current = rootReal;
+  for (const segment of rel.split(path.sep)) {
+    current = path.join(current, segment);
+    let stat: fs.Stats;
+    try {
+      stat = fs.lstatSync(current);
+    } catch (e: unknown) {
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") return; // nothing below exists yet
+      throw e;
+    }
+    if (stat.isSymbolicLink()) {
+      let real: string;
+      try {
+        real = fs.realpathSync(current);
+      } catch {
+        throw new CliError(`Refusing to write through a dangling symlink: ${label}`);
+      }
+      if (!isWithin(rootReal, real)) {
+        throw new CliError(`Refusing to write through a symlink outside the repo: ${label}`);
+      }
+    }
+  }
+}
+
 /** Resolve a repo-relative managed path; reject traversal and out-of-root symlinks. */
 export function resolveManagedPath(root: string, relPath: string): string {
   if (path.isAbsolute(relPath) || relPath.split(/[\\/]/).includes("..")) {
@@ -27,21 +67,45 @@ export function resolveManagedPath(root: string, relPath: string): string {
   // os.tmpdir() /var -> /private/var) does not make an in-root path look external.
   const rootReal = fs.realpathSync(root);
   const abs = path.resolve(rootReal, relPath);
-  if (!abs.startsWith(rootReal + path.sep) && abs !== rootReal) {
+  if (!isWithin(rootReal, abs)) {
     throw new CliError(`Managed path escapes repo root: ${relPath}`);
   }
-  // Walk existing ancestors; if any resolves (via symlink) outside root, refuse.
-  let dir = path.dirname(abs);
-  while (dir.length >= rootReal.length && fs.existsSync(dir)) {
-    const real = fs.realpathSync(dir);
-    if (!(real === rootReal || real.startsWith(rootReal + path.sep))) {
-      throw new CliError(`Refusing to write through a symlink outside the repo: ${relPath}`);
-    }
-    const parent = path.dirname(dir);
-    if (parent === dir) break;
-    dir = parent;
-  }
+  assertNoSymlinkEscape(rootReal, abs, relPath);
   return abs;
+}
+
+/** Contained write for paths outside applyStaged (task state, backups, appends). */
+export function writeContainedFile(
+  root: string,
+  absTarget: string,
+  content: string | Uint8Array,
+  options: { append?: boolean; mode?: number } = {},
+): void {
+  const rootReal = fs.realpathSync(root);
+  const parentReal = (() => {
+    // Resolve the deepest existing ancestor so a pre-existing /var -> /private/var style
+    // alias on the target does not look external.
+    let dir = path.dirname(path.resolve(absTarget));
+    const missing: string[] = [];
+    for (;;) {
+      try {
+        return path.join(fs.realpathSync(dir), ...missing.reverse());
+      } catch (e: unknown) {
+        if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+        const parent = path.dirname(dir);
+        if (parent === dir) throw e;
+        missing.push(path.basename(dir));
+        dir = parent;
+      }
+    }
+  })();
+  const abs = path.join(parentReal, path.basename(absTarget));
+  if (!isWithin(rootReal, abs)) throw new CliError(`Refusing to write outside ${rootReal}: ${absTarget}`);
+  assertNoSymlinkEscape(rootReal, abs, path.relative(rootReal, abs));
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  assertNoSymlinkEscape(rootReal, abs, path.relative(rootReal, abs));
+  if (options.append) fs.appendFileSync(abs, content, { mode: options.mode });
+  else fs.writeFileSync(abs, content, { mode: options.mode });
 }
 
 export interface StagedWrite {
@@ -91,21 +155,25 @@ function renameWithRetry(
  */
 export function applyStaged(root: string, writes: StagedWrite[], options: ApplyStagedOptions = {}): void {
   const staged: Array<{ target: string; tmp: string }> = [];
-  const originals = new Map<string, string | undefined>();
+  const originals = new Map<string, { kind: "missing" } | { kind: "file"; content: Buffer } | { kind: "link"; target: string }>();
   const renameSync = options.renameSync ?? fs.renameSync;
   const retryCount = options.retryCount ?? 4;
   const retryDelayMs = options.retryDelayMs ?? 25;
+  const committed = new Set<string>();
   try {
     for (const w of writes) {
       const target = resolveManagedPath(root, w.relPath);
       fs.mkdirSync(path.dirname(target), { recursive: true });
+      // Re-check after creating directories: nothing may have been created through a link.
+      resolveManagedPath(root, w.relPath);
       const tmp = `${target}.poimen-tmp-${process.pid}-${randomUUID()}`;
-      fs.writeFileSync(tmp, w.content, "utf8");
-      originals.set(target, readTextIfExists(target));
+      fs.writeFileSync(tmp, w.content, { encoding: "utf8", flag: "wx" });
       staged.push({ target, tmp });
+      if (!originals.has(target)) originals.set(target, captureOriginal(target));
     }
     for (const s of staged) {
       renameWithRetry(s.tmp, s.target, renameSync, retryCount, retryDelayMs);
+      committed.add(s.target);
     }
   } catch (e) {
     // Roll back: restore originals, remove leftover temp files.
@@ -115,19 +183,28 @@ export function applyStaged(root: string, writes: StagedWrite[], options: ApplyS
       } catch {
         /* best-effort temp cleanup; original restore below is what matters */
       }
+      // Only restore targets whose rename actually happened; untouched targets keep their
+      // current state (including symlinks, which must never be written through).
+      if (!committed.has(s.target)) continue;
+      committed.delete(s.target);
       const orig = originals.get(s.target);
       try {
-        if (orig === undefined) {
-          if (fs.existsSync(s.target)) fs.rmSync(s.target);
-        } else {
-          fs.writeFileSync(s.target, orig, "utf8");
-        }
+        if (fs.lstatSync(s.target, { throwIfNoEntry: false })) fs.rmSync(s.target);
+        if (orig?.kind === "file") fs.writeFileSync(s.target, orig.content, { flag: "wx" });
+        else if (orig?.kind === "link") fs.symlinkSync(orig.target, s.target);
       } catch {
         /* keep first error primary */
       }
     }
     throw e instanceof CliError ? e : new CliError(`Apply failed and was rolled back: ${String(e)}`);
   }
+}
+
+function captureOriginal(target: string): { kind: "missing" } | { kind: "file"; content: Buffer } | { kind: "link"; target: string } {
+  const stat = fs.lstatSync(target, { throwIfNoEntry: false });
+  if (!stat) return { kind: "missing" };
+  if (stat.isSymbolicLink()) return { kind: "link", target: fs.readlinkSync(target) };
+  return { kind: "file", content: fs.readFileSync(target) };
 }
 
 /** Recursive relative-path → content map (for tests and snapshots). */
