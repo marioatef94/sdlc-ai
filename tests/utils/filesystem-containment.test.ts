@@ -2,7 +2,7 @@ import { describe, expect, it } from "../test-api.js";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { applyStaged, resolveManagedPath, writeContainedFile } from "../../src/utils/filesystem.js";
+import { applyStaged, readBoundedText, resolveManagedPath, writeContainedFile } from "../../src/utils/filesystem.js";
 
 // SEC-01 / SEC-04 regression: managed writes must never escape the repo through a
 // symlinked ancestor, including one sitting above directories that do not exist yet.
@@ -108,6 +108,18 @@ describe("managed write containment", () => {
       expect(listing(outside)).toEqual(["sentinel.txt"]);
       writeContainedFile(root, path.join(root, "state/ok.txt"), "fine");
       expect(fs.readFileSync(path.join(root, "state/ok.txt"), "utf8")).toBe("fine");
+    } finally {
+      cleanup();
+    }
+  });
+  it("readBoundedText rejects oversized repository-controlled files (SEC-11)", () => {
+    const { root, cleanup } = fixture();
+    try {
+      const file = path.join(root, "catalog.yaml");
+      fs.writeFileSync(file, "a: 1\n");
+      expect(readBoundedText(file, 64, "catalog")).toBe("a: 1\n");
+      fs.writeFileSync(file, "x".repeat(65));
+      expect(() => readBoundedText(file, 64, "catalog")).toThrow(/too large/);
     } finally {
       cleanup();
     }

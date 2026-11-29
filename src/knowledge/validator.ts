@@ -1,6 +1,7 @@
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { readBoundedText } from "../utils/filesystem.js";
 import { parse as parseYaml } from "yaml";
 
 export const KNOWLEDGE_CATEGORIES = [
@@ -428,7 +429,7 @@ function validateLinks(files: ParsedKnowledgeFile[], knowledgeRoot: string, erro
 }
 
 function parseKnowledgeFile(root: string, absolutePath: string, errors: string[]): ParsedKnowledgeFile {
-  const text = fs.readFileSync(absolutePath, "utf8").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
+  const text = readBoundedText(absolutePath, 2 * 1024 * 1024, `Knowledge document ${path.basename(absolutePath)}`).replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
   const relativePath = path.relative(root, absolutePath).replaceAll("\\", "/");
   if (!text.startsWith("---\n")) return { relativePath, absolutePath, text, body: text, metadata: null };
   const end = text.indexOf("\n---\n", 4);

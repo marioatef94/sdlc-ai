@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { readBoundedText } from "../utils/filesystem.js";
 import { parse as parseYaml } from "yaml";
 import type { FrameworkContext } from "../types/index.js";
 import type { NamespaceContext } from "../framework/namespace.js";
@@ -36,7 +37,7 @@ export function withProjectIntegrationCatalog(
   if (!fs.existsSync(file)) return ctx;
   let extension: any;
   try {
-    extension = parseYaml(fs.readFileSync(file, "utf8")) ?? {};
+    extension = parseYaml(readBoundedText(file, 1024 * 1024, rel), { maxAliasCount: 100 }) ?? {};
   } catch (error) {
     throw new CliError(`Custom integration catalog is not valid YAML: ${rel}: ${String(error)}`);
   }

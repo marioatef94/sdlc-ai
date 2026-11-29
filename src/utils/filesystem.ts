@@ -9,6 +9,13 @@ import { CliError } from "../types/index.js";
  * Never follows a symlink outside the repo root; rejects traversal.
  */
 
+/** Read repository-controlled text with an upper bound so a hostile file cannot exhaust memory (SEC-11). */
+export function readBoundedText(file: string, maxBytes: number, label: string): string {
+  const size = fs.statSync(file).size;
+  if (size > maxBytes) throw new CliError(`${label} is too large (${size} bytes; limit ${maxBytes}). No files were changed.`);
+  return fs.readFileSync(file, "utf8");
+}
+
 export function readTextIfExists(file: string): string | undefined {
   try {
     return fs.readFileSync(file, "utf8");
