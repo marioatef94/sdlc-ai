@@ -2,6 +2,8 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
 import { localPath } from "../framework/paths.js";
+import { assertRepoId } from "../config/scope.js";
+import { writeContainedFile } from "../utils/filesystem.js";
 import { currentSourceHead } from "./source-drift.js";
 import { KNOWLEDGE_CATEGORIES, validateKnowledgeRoot, type KnowledgeValidationResult } from "./validator.js";
 import type { KnowledgeValidationTarget } from "./target-resolver.js";
@@ -87,7 +89,7 @@ export function refreshRepositoryKnowledge(
   const demoted = demoteChangedApprovedFiles(target.targetKnowledgeRoot, baseline, validation);
   if (demoted.length) recomputeAggregateStatuses(target.targetKnowledgeRoot, validation.layout);
   const finalValidation = demoted.length ? recomputeAfterDemotion(target, repoId) : validation;
-  writeBaseline(baselineFile, {
+  writeBaseline(target.controlRoot, baselineFile, {
     source_head: currentSourceHead(target.targetRepositoryPath),
     content_revision: finalValidation.content_revision,
     artifact_hashes: finalValidation.artifact_hashes,
@@ -148,6 +150,8 @@ function demoteApprovedFrontmatter(text: string): string | null {
 function baselinePath(controlRoot: string, target: KnowledgeValidationTarget): string {
   const discovery = discoverNamespace(controlRoot);
   if (discovery.status !== "configured") throw new Error("Refresh requires a configured Poimen namespace.");
+  // Defence in depth: the id is validated at resolution, but it is also a filename here.
+  assertRepoId(target.targetRepositoryId);
   return path.join(controlRoot, localPath(discovery.ns, `knowledge-refresh/${target.targetRepositoryId}.json`));
 }
 
@@ -160,9 +164,8 @@ function readBaseline(file: string): RefreshBaseline | null {
   }
 }
 
-function writeBaseline(file: string, baseline: RefreshBaseline): void {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, `${JSON.stringify(baseline, null, 2)}\n`);
+function writeBaseline(controlRoot: string, file: string, baseline: RefreshBaseline): void {
+  writeContainedFile(controlRoot, file, `${JSON.stringify(baseline, null, 2)}\n`);
 }
 
 function portablePath(value: string): string {

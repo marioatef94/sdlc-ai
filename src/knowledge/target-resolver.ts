@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse as parseYaml } from "yaml";
-import { assertRepoId, readCompleteCurrentIdentity, validateIdentity } from "../config/scope.js";
+import { assertRepoId, assertWorkspaceId, readCompleteCurrentIdentity, validateIdentity } from "../config/scope.js";
 import { resolveRepositoryFile, resolveRepositoryTarget } from "../context/repository-router.js";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
 import { localPath, projectPath } from "../framework/paths.js";
@@ -41,6 +41,9 @@ export function resolveKnowledgeValidationTarget(
 
   const manifestIdentity = discovery.manifest.identity;
   if (!manifestIdentity?.repo.id) throw new CliError("The runtime manifest does not declare identity.repo.id.");
+  // The manifest is repository-controlled; its id becomes a path segment downstream.
+  assertRepoId(manifestIdentity.repo.id);
+  if (manifestIdentity.workspace?.id) assertWorkspaceId(manifestIdentity.workspace.id);
   if (!repositoryId) {
     return {
       controlRoot,
