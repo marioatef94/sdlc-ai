@@ -103,6 +103,8 @@ try {
   const installRoot = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-package-install-"));
   const targetRoot = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-package-target-"));
   temporaryRoots.push(installRoot, targetRoot);
+  // Poimen configures a Git work tree; the smoke target must be one, like a real user repository.
+  run("git", ["init", "--quiet", targetRoot], { cwd: targetRoot });
   fs.writeFileSync(path.join(installRoot, "package.json"), '{"name":"poimen-package-smoke","private":true}\n');
   // Cache-first, not cache-only. `npm ci` populates the npm cache from the
   // lockfile's resolved tarball URLs and never fetches registry packuments;
