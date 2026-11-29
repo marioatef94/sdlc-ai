@@ -27,6 +27,8 @@ export function detectDefaultBaseBranch(root: string): string {
   }
   const current = git(root, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
   if (current && branchExists(root, current)) return current;
+  // Unborn branch (git init before the first commit): HEAD still names the intended branch.
+  if (current && git(root, ["rev-parse", "--verify", "--quiet", "HEAD"]) === undefined) return current;
   for (const candidate of ["main", "master"]) if (branchExists(root, candidate)) return candidate;
   return FALLBACK_BASE_BRANCH;
 }

@@ -34,6 +34,15 @@ describe("default base branch detection (BUG-05)", () => {
     expect(detectDefaultBaseBranch(plain)).toBe("master");
   });
 
+  it("uses the unborn initial branch before the first commit", () => {
+    for (const branch of ["main", "trunk"]) {
+      const root = makeRepo();
+      dirs.push(root);
+      git(root, "init", "-q", "-b", branch);
+      expect(detectDefaultBaseBranch(root)).toBe(branch);
+    }
+  });
+
   it("first configuration records the detected branch instead of master", async () => {
     const root = gitRepo("main");
     expect(await runConfigCommand(root, { agent: ["claude-code"], dryRun: false, yes: false }, makeDeps().deps)).toBe(0);
