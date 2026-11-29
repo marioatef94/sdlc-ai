@@ -211,6 +211,14 @@ and exactly one concise reference to every repo-local feature document. Generate
 artifacts supported by inspected evidence. Every newly generated or replaced document is
 `draft`, even when explicitly migrating content previously marked approved.
 
+Every document's frontmatter `owner` must be non-empty. Use the owning team or person only
+when repository evidence names one (for example `CODEOWNERS` or package maintainer
+metadata); otherwise write `owner: unassigned`. Never leave `owner: ""` and never invent an
+owner. A category may be `covered` only when at least one feature document exists directly
+under `knowledge/<category>/`; `knowledge/system/` documents do not count toward category
+coverage. Check both rules in the artifact plan before the second confirmation, so the
+post-write validation does not fail on a predictable omission.
+
 Legacy flat and service-oriented layouts remain readable. Never migrate them implicitly;
 migration is a distinct, human-approved artifact plan.
 

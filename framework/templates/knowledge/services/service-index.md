@@ -1,7 +1,7 @@
 ---
 service: ""
 purpose: ""
-owner: ""
+owner: unassigned
 status: draft
 trust: draft
 category_coverage:
