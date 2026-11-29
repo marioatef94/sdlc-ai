@@ -81,22 +81,46 @@ function provenanceValue(label: string, value: string | undefined): string | und
 }
 
 /**
- * A URL-shaped source is parsed, checked for credentials in userinfo, query, and fragment,
- * and stored in its parsed (normalized, percent-encoded) form.
+ * Credential-shaped names anywhere after the first `?` or `#`, however the query or fragment
+ * is nested (`#state=x?access_token=y`, `#/route?key=z`, `?a=1#b?token=2`). Parsing the
+ * fragment as one query string misses embedded parameters, so the raw tail is split on every
+ * separator.
  */
-function provenanceUrl(label: string, value: string | undefined): string | undefined {
+function credentialNamesInTail(tail: string): string[] {
+  const names: string[] = [];
+  for (const piece of tail.split(/[?&#;]/)) {
+    const eq = piece.indexOf("=");
+    if (eq <= 0) continue;
+    let name = piece.slice(0, eq);
+    try { name = decodeURIComponent(name); } catch { /* keep the raw name */ }
+    for (const candidate of name.split("/")) if (candidate && looksLikeCredentialParam(candidate)) names.push(candidate);
+  }
+  return [...new Set(names)];
+}
+
+/**
+ * Provenance policy: a URL-shaped source must be http(s) without userinfo. Credential-named
+ * query/fragment parameters are rejected; every other query and fragment is dropped, so
+ * nothing from them is stored or printed. Returns the stored form and whether anything was removed.
+ */
+function provenanceUrl(label: string, value: string | undefined): { url: string | undefined; stripped: boolean } {
   const trimmed = provenanceValue(label, value);
-  if (trimmed === undefined || !/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed === undefined || !/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) return { url: trimmed, stripped: false };
   let url: URL;
   try { url = new URL(trimmed); } catch { throw new CliError(`Invalid ${label}: not a valid URL. No files were changed.`); }
+  if (url.protocol !== "https:" && url.protocol !== "http:") throw new CliError(`Invalid ${label}: only http(s) URLs are accepted as provenance. No files were changed.`);
   if (url.username || url.password) throw new CliError(`Invalid ${label}: remove credentials from the URL (user:password@ or token@). No files were changed.`);
-  const fragment = url.hash.replace(/^#/, "");
-  const found = [...credentialParams(url.searchParams), ...(fragment.includes("=") ? credentialParams(new URLSearchParams(fragment)) : [])];
+  const tailStart = trimmed.search(/[?#]/);
+  const tail = tailStart === -1 ? "" : trimmed.slice(tailStart);
+  const found = credentialNamesInTail(tail);
   if (found.length) {
-    throw new CliError(`Invalid ${label}: remove credential-bearing query or fragment parameters (${[...new Set(found)].map((name) => escapeTerminalControls(name, { singleLine: true })).join(", ")}) from the URL. No files were changed.`);
+    throw new CliError(`Invalid ${label}: remove credential-bearing query or fragment parameters (${found.map((name) => escapeTerminalControls(name, { singleLine: true })).join(", ")}) from the URL. No files were changed.`);
   }
+  const stripped = tail.length > 0;
+  url.search = "";
+  url.hash = "";
   if (url.href.length > 500) throw new CliError(`Invalid ${label}: provide a non-empty single-line value of at most 500 characters.`);
-  return url.href;
+  return { url: url.href, stripped };
 }
 
 export interface SkillAddPrompts {
@@ -183,10 +207,11 @@ export async function runSkillAddCommand(
 
   const id = deriveIdFromName(name);
   validateSkillId(id);
-  const upstreamUrl = provenanceUrl("--source-url", opts.sourceUrl);
+  const { url: upstreamUrl, stripped: urlStripped } = provenanceUrl("--source-url", opts.sourceUrl);
   const revision = provenanceValue("--source-revision", opts.sourceRevision);
 
   if (id !== name.trim()) deps.out(`Note: skill ID "${id}" was derived from the name "${field(name.trim())}".`);
+  if (urlStripped) deps.out("Note: the query string and fragment were removed from --source-url; only the scheme, host, and path are recorded as provenance.");
   if (!opts.allowModelInvocation) deps.out("Note: imported skills are explicit-only (the agent will not auto-load them). Use --allow-model-invocation only for skills you trust.");
   const instructions = imported.body || `${name.trim()}\n`;
   const candidate: CanonicalSkill = {

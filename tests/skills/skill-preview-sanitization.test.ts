@@ -121,12 +121,53 @@ describe("R10: skill preview sanitization", () => {
     }
   });
 
-  it("accepts ordinary query/fragment parameters and stores the parsed, normalized URL", async () => {
+  it("strips ordinary query/fragment from stored provenance and tells the user", async () => {
     const r = repo();
     const env = isolatedEnv();
     const sourceUrl = "HTTPS://Example.TEST/skills/a‮b?ref=main&path=skills/demo&author=me#L10";
-    expect(await runSkillAddCommand(r, { scope: "global", path: skillSource(), name: "Url Skill", sourceUrl, dryRun: false, yes: true } as any, makeDeps().deps, noPrompts, env)).toBe(0);
+    const t = makeDeps();
+    expect(await runSkillAddCommand(r, { scope: "global", path: skillSource(), name: "Url Skill", sourceUrl, dryRun: false, yes: true } as any, t.deps, noPrompts, env)).toBe(0);
     const stored = readSkill("global", "url-skill", r, undefined, env)!.meta.source?.upstream_url;
-    expect(stored).toBe("https://example.test/skills/a%E2%80%AEb?ref=main&path=skills/demo&author=me#L10");
+    expect(stored).toBe("https://example.test/skills/a%E2%80%AEb");
+    const out = t.output.join("\n");
+    expect(out).toContain("query string and fragment were removed");
+    expect(out).not.toContain("ref=main");
+    expect(out).not.toContain("L10");
+  });
+
+  // F11: nested query-in-fragment credentials must not be persisted or printed.
+  const nestedRejected = [
+    "https://example.invalid/#state=x?access_token=dummy",
+    "https://example.invalid/#access_token=x",
+    "https://example.invalid/?a=1#b?token=2",
+    "https://example.invalid/#/path?key=3",
+  ];
+  for (const sourceUrl of nestedRejected) {
+    it(`rejects nested credential ${sourceUrl} with zero writes and no echo`, async () => {
+      const r = repo();
+      const env = isolatedEnv();
+      const t = makeDeps();
+      await expect(runSkillAddCommand(r, { scope: "global", path: skillSource(), name: "Url Skill", sourceUrl, dryRun: false, yes: true } as any, t.deps, noPrompts, env))
+        .rejects.toThrow(/remove credential-bearing query or fragment parameters.*No files were changed/);
+      expect(fs.readdirSync(env.POIMEN_HOME!)).toEqual([]);
+      expect(t.output.join("\n")).not.toMatch(/dummy|=x|=2|=3/);
+    });
+  }
+
+  it("strips non-credential nested fragment/query content completely", async () => {
+    const r = repo();
+    const env = isolatedEnv();
+    expect(await runSkillAddCommand(r, { scope: "global", path: skillSource(), name: "Url Skill", sourceUrl: "https://example.test/repo/skill?a=1#b?c=2", dryRun: false, yes: true } as any, makeDeps().deps, noPrompts, env)).toBe(0);
+    expect(readSkill("global", "url-skill", r, undefined, env)!.meta.source?.upstream_url).toBe("https://example.test/repo/skill");
+    const yaml = fs.readFileSync(path.join(env.POIMEN_HOME!, "skills/url-skill/skill.yaml"), "utf8");
+    expect(yaml).not.toMatch(/[?#]/);
+  });
+
+  it("rejects non-http(s) URL schemes", async () => {
+    const r = repo();
+    const env = isolatedEnv();
+    for (const sourceUrl of ["file:///etc/passwd", "ftp://example.test/x", "javascript://x/%0aalert(1)"]) {
+      await expect(runSkillAddCommand(r, { scope: "global", path: skillSource(), name: "Url Skill", sourceUrl, dryRun: true, yes: false } as any, makeDeps().deps, noPrompts, env)).rejects.toThrow(/only http\(s\)/);
+    }
   });
 });
