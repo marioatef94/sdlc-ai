@@ -221,6 +221,17 @@ describe("workspace-aware setup registration", () => {
     expect(fs.existsSync(path.join(root, ".poimen"))).toBe(false);
   });
 
+  it("setup aborts when a planned file is created while an earlier setup prompt is open (R03)", async () => {
+    const root = controlRepo();
+    const edited = "# Written while the integrations prompt was open\n";
+    const t = makeDeps();
+    // Another editor creates CLAUDE.md while the user is still answering "configure integrations?".
+    const prompts: IntegrationPrompts = { ...integrationPrompts({} as IntegrationConfigurationInput), configureNow: async () => { fs.writeFileSync(path.join(root, "CLAUDE.md"), edited); return false; } };
+    expect(await runSetupCommand(root, { dryRun: false }, t.deps, setupPrompts("standalone"), undefined, setupServices(), registrationPrompts([]), prompts)).toBe(1);
+    expect(t.errors.join("\n")).toContain("CLAUDE.md");
+    expect(fs.readFileSync(path.join(root, "CLAUDE.md"), "utf8")).toBe(edited);
+  });
+
   it("standalone setup never offers repo registration and renders native handoff", async () => {
     const root = controlRepo(); const t = makeDeps();
     const repoPrompts = registrationPrompts([], {

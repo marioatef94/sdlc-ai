@@ -306,6 +306,9 @@ async function runSetupWizard(
     "Configuration plan prepared",
   );
   if (!prepared) return 1;
+  // The base plan already reflects the disk; snapshot it now, before the repo and integration
+  // prompts, so an edit made while any later prompt is open is still caught (R03).
+  const baseReviewed = snapshotPlanTargets(prepared.target.root, prepared.plan);
 
   const base = composeRepoRegistrations(prepared.target, prepared.ns, prepared.plan, []);
   const registrationInputs: RepoRegistrationInput[] = [];
@@ -449,7 +452,8 @@ async function runSetupWizard(
     return 1;
   }
 
-  if (rejectStalePlan(prepared.target.root, reviewed, deps)) return 1;
+  // The earliest fingerprint of each target is the baseline the human reviewed against.
+  if (rejectStalePlan(prepared.target.root, new Map([...reviewed, ...baseReviewed]), deps)) return 1;
   const written = progress.run("Applying and validating Poimen setup changes", () => {
     const applied = services.applyPlan(prepared);
     try {
