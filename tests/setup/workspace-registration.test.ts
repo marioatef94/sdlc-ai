@@ -551,3 +551,20 @@ function exitPrompt(): Error {
   error.name = "ExitPromptError";
   return error;
 }
+
+// Regression: scripted `repo add --path ... --yes` retried a failed validation forever because
+// the scripted prompt always returns the same flag value (100% CPU hang on duplicate paths).
+describe("scripted repo registration fails fast", () => {
+  it("rejects an invalid scripted path instead of re-prompting", async () => {
+    const { collectRepoRegistration, scriptedRepoRegistrationPrompts } = await import("../../src/ui/repo-prompts.js");
+    const root = controlRepo();
+    const t = makeDeps();
+    const missing = path.join(root, "does-not-exist");
+    const outcome = await Promise.race([
+      collectRepoRegistration(root, { mode: "workspace", repo: { id: "control-repo" }, workspace: { id: "platform-workspace", role: "root", repos: [] } }, { repo_connections: {} }, [], scriptedRepoRegistrationPrompts({ path: missing, id: "ghost" }), t.deps).then(() => "resolved", (error: Error) => error.message),
+      new Promise<string>((resolve) => setTimeout(() => resolve("TIMEOUT: looped"), 5000)),
+    ]);
+    expect(outcome).toContain("does-not-exist");
+    expect(outcome).not.toContain("TIMEOUT");
+  });
+});
