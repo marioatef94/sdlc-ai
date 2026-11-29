@@ -9,7 +9,7 @@ import type { LogicalMcpConnection } from "../types/index.js";
 import { compatibleTransports } from "../integrations/configuration.js";
 import type { CustomCapabilityInput, CustomProviderInput } from "../integrations/custom-authoring.js";
 import {
-  checkboxInstructions,
+  checkboxPromptTheme,
   poimenPromptTheme,
   question,
   requireSelection,
@@ -96,7 +96,7 @@ export interface IntegrationPrompts {
 export const interactiveIntegrationPrompts: IntegrationPrompts = {
   navigation: true,
   configureNow: (_initial) => yesNoPrompt("Prepare integrations for this workspace"),
-  action: (initial) => select({
+  action: (initial) => select<IntegrationAction>({
     message: selection("Select an action"),
     default: initial,
     choices: [
@@ -146,8 +146,7 @@ export const interactiveIntegrationPrompts: IntegrationPrompts = {
           ...navigation,
           { value: OTHER_CHOICE_VALUE, name: "Other (classify an existing integration)", checked: false },
         ],
-        instructions: checkboxInstructions(),
-        theme: poimenPromptTheme,
+        theme: checkboxPromptTheme(),
       });
       for (const id of pageIds) chosenSet.delete(id);
       for (const id of chosen) if (pageIds.has(id)) chosenSet.add(id);
@@ -189,8 +188,7 @@ export const interactiveIntegrationPrompts: IntegrationPrompts = {
           ...navigation,
           { value: OTHER_CHOICE_VALUE, name: "Other (classify an existing integration)", checked: false },
         ],
-        instructions: checkboxInstructions(),
-        theme: poimenPromptTheme,
+        theme: checkboxPromptTheme(),
       });
       for (const id of pageIds) chosenSet.delete(id);
       for (const id of chosen) if (pageIds.has(id)) chosenSet.add(id);
@@ -226,8 +224,7 @@ export const interactiveIntegrationPrompts: IntegrationPrompts = {
     choices,
     required: true,
     validate: requireSelection,
-    instructions: checkboxInstructions(),
-    theme: poimenPromptTheme,
+    theme: checkboxPromptTheme(),
   }),
   enabled: (_initial) => yesNoPrompt("Enable this integration"),
   activation: (initial) => select({ message: selection("Select the activation policy"), default: initial, choices: [
@@ -439,7 +436,6 @@ function transportsCheckbox(message: string): Promise<string[]> {
     choices: ["native-integration", "cli", "mcp", "api"].map((value) => ({ value, name: display(value) })),
     required: true,
     validate: requireSelectionOf("transport"),
-    instructions: checkboxInstructions(),
-    theme: poimenPromptTheme,
+    theme: checkboxPromptTheme(),
   });
 }

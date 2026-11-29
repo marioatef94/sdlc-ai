@@ -1,5 +1,5 @@
 import { checkbox, input, select } from "./native-prompts.js";
-import { checkboxInstructions, poimenPromptTheme, question, requireSelection, selection } from "./prompt-theme.js";
+import { checkboxPromptTheme, poimenPromptTheme, question, requireSelection, selection } from "./prompt-theme.js";
 
 export interface SetupChoice { value: string; name: string; checked?: boolean; }
 export interface SetupPrompts {
@@ -20,8 +20,7 @@ export const interactiveSetupPrompts: SetupPrompts = {
     choices,
     required: true,
     validate: requireSelection,
-    instructions: checkboxInstructions(),
-    theme: poimenPromptTheme,
+    theme: checkboxPromptTheme(),
   }),
   useDefaultNamespace: (initial) => select({
     message: selection(`Use the default namespace "${initial}"?`),
