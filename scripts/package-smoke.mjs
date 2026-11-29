@@ -64,13 +64,25 @@ function snapshot(root) {
 }
 
 try {
-  const packOutput = run(process.execPath, [npmCli, "pack", "--json", "--silent", "--ignore-scripts=false"]);
-  const packResult = JSON.parse(packOutput);
-  if (!Array.isArray(packResult) || typeof packResult[0]?.filename !== "string") {
-    throw new Error(`npm pack returned an unexpected result: ${packOutput}`);
+  // When POIMEN_PACKAGE_TARBALL is set (release workflow), verify that exact,
+  // already-packed tarball instead of packing again, and leave it in place so the
+  // verified bytes are the ones that get published.
+  const providedTarball = process.env.POIMEN_PACKAGE_TARBALL;
+  let packedFiles;
+  if (providedTarball) {
+    tarballPath = path.resolve(providedTarball);
+    if (!fs.existsSync(tarballPath)) throw new Error(`POIMEN_PACKAGE_TARBALL does not exist: ${tarballPath}`);
+    const listing = run("tar", ["-tzf", tarballPath]);
+    packedFiles = new Set(listing.split(/\r?\n/).filter(Boolean).map((entry) => entry.replaceAll("\\", "/").replace(/^package\//, "")));
+  } else {
+    const packOutput = run(process.execPath, [npmCli, "pack", "--json", "--silent", "--ignore-scripts=false"]);
+    const packResult = JSON.parse(packOutput);
+    if (!Array.isArray(packResult) || typeof packResult[0]?.filename !== "string") {
+      throw new Error(`npm pack returned an unexpected result: ${packOutput}`);
+    }
+    tarballPath = path.join(repoRoot, packResult[0].filename);
+    packedFiles = new Set(packResult[0].files.map((entry) => entry.path.replaceAll("\\", "/")));
   }
-  tarballPath = path.join(repoRoot, packResult[0].filename);
-  const packedFiles = new Set(packResult[0].files.map((entry) => entry.path.replaceAll("\\", "/")));
   for (const required of ["package.json"]) {
     if (!packedFiles.has(required)) throw new Error(`Packed artifact is missing ${required}`);
   }
@@ -238,5 +250,5 @@ workspace:
   process.stdout.write(`Package smoke passed: ${path.basename(tarballPath)} installed from the packed tarball (cache-first); resolved runtime dependencies: ${resolvedDependencies.join(", ")}; testing report assets materialized; workspace-member validation and isolated dry-run succeeded.\n`);
 } finally {
   for (const root of temporaryRoots) fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
-  if (tarballPath) fs.rmSync(tarballPath, { force: true, maxRetries: 5, retryDelay: 50 });
+  if (tarballPath && !process.env.POIMEN_PACKAGE_TARBALL) fs.rmSync(tarballPath, { force: true, maxRetries: 5, retryDelay: 50 });
 }

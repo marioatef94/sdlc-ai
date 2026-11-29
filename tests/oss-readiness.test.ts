@@ -14,6 +14,42 @@ describe("open-source readiness", () => {
     expect(manifest.engines.node).toBe("^22.13.0 || >=23.5.0");
   });
 
+  it("release workflow separates verification from publication", async () => {
+    const { parse } = await import("yaml");
+    const text = fs.readFileSync(path.join(repoRoot, ".github/workflows/release.yml"), "utf8");
+    const workflow = parse(text);
+    const { verify, publish } = workflow.jobs;
+    expect(Object.keys(workflow.jobs).sort()).toEqual(["publish", "verify"]);
+    expect(workflow.permissions).toEqual({ contents: "read" });
+    // verify runs untrusted ref code: read-only, no OIDC token.
+    expect(verify.permissions).toEqual({ contents: "read" });
+    expect(verify.permissions["id-token"]).toBeUndefined();
+    expect(verify.environment).toBeUndefined();
+    const verifyRuns = verify.steps.map((step: any) => String(step.run ?? "")).join("\n");
+    for (const command of ["npm ci", "npm test", "npm pack", "npm run test:package"]) expect(verifyRuns).toContain(command);
+    expect(verify.steps.some((step: any) => /^actions\/upload-artifact@[0-9a-f]{40}\b/.test(step.uses ?? ""))).toBe(true);
+    // publish: gated, protected, minimal permissions, publishes only the verified tarball.
+    expect(publish.needs).toBe("verify");
+    expect(publish.environment).toBe("npm-publish");
+    expect(publish.permissions).toEqual({ contents: "read", "id-token": "write" });
+    expect(publish.if).toContain("inputs.dry_run");
+    expect(publish.if).toContain("refs/heads/main");
+    expect(publish.if).toContain("refs/tags/");
+    const publishUses = publish.steps.map((step: any) => String(step.uses ?? ""));
+    expect(publishUses.some((uses: string) => uses.startsWith("actions/checkout"))).toBe(false);
+    expect(publishUses.some((uses: string) => /^actions\/download-artifact@[0-9a-f]{40}\b/.test(uses))).toBe(true);
+    const publishRuns = publish.steps.map((step: any) => String(step.run ?? "")).join("\n");
+    expect(publishRuns).not.toContain("npm ci");
+    expect(publishRuns).toMatch(/npm publish "release\/\$\{TARBALL\}"/);
+    expect(publishRuns).toContain("--ignore-scripts");
+    expect(publishRuns).toContain("--provenance");
+    expect(publishRuns).toContain("--tag beta");
+    // Every third-party action is pinned to a full commit SHA.
+    for (const job of [verify, publish]) {
+      for (const step of job.steps) if (step.uses) expect(step.uses).toMatch(/@[0-9a-f]{40}$/);
+    }
+  });
+
   it("contains no residual client-specific naming outside build output", () => {
     // Assemble the term at runtime so this assertion file is not itself a match.
     const clientTerm = ["kon", "ovo"].join("");

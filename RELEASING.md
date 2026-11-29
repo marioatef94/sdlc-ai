@@ -9,14 +9,30 @@ merge or tag. This guide is for maintainers.
    The name was unclaimed on 2026-11-29.
 2. Enable two-factor authentication on the npm account that owns the package.
 3. In GitHub → Settings → Environments, create an environment named `npm-publish`
-   and add yourself as a **required reviewer**. Every publish run then waits for your
-   approval.
-4. Choose how the workflow authenticates:
-   - **Preferred:** npm Trusted Publishing. On npmjs.com → package → Settings →
-     Trusted Publisher, add GitHub Actions with this repository and the workflow file
-     `release.yml`. No token is stored anywhere.
-   - **Alternative:** create a granular npm access token that can only publish
-     `poimen`, and save it as the `NPM_TOKEN` secret of the `npm-publish` environment.
+   (this is a manual step; the workflow cannot create it). Add yourself as a
+   **required reviewer**, and under **Deployment branches and tags** restrict it to
+   `main` and release tags. Every publish run then waits for your approval.
+4. Configure npm Trusted Publishing. On npmjs.com → package → Settings →
+   Trusted Publisher, add GitHub Actions with this repository, the workflow file
+   `release.yml` **and the environment name `npm-publish`**. The environment binding
+   means only the approved `publish` job can publish. No token is stored anywhere.
+   (The workflow has no `NPM_TOKEN` fallback; publication requires trusted publishing.)
+
+## How the release workflow is split
+
+The **Release to npm** workflow has two jobs so that code from the selected ref never
+runs with publishing rights:
+
+- `verify` has `contents: read` only (no `id-token`). It checks out the selected ref,
+  runs `npm ci` and `npm test`, packs one tarball with `npm pack`, runs
+  `scripts/package-smoke.mjs` against that exact tarball (`POIMEN_PACKAGE_TARBALL`),
+  and uploads the tarball as the `poimen-tarball` artifact.
+- `publish` needs `verify`, runs only when **dry run** is unchecked and the workflow
+  was dispatched from `main` or a tag, and uses the protected `npm-publish`
+  environment with `id-token: write` and `contents: read` only. It does not check out
+  or install repository code; it downloads the verified tarball and runs
+  `npm publish <tarball> --provenance --access public --tag beta --ignore-scripts`.
+  The bytes published are the bytes that passed the smoke test.
 
 The repository must be public for npm provenance to link back to it.
 
@@ -35,10 +51,10 @@ The repository must be public for npm provenance to link back to it.
    ```
 
 3. Merge to `dev`, confirm that CI is green on Linux, macOS and Windows.
-4. GitHub → Actions → **Release to npm** → Run workflow with **dry run** checked.
-   Review the file list printed by `npm publish --dry-run`.
-5. Run it again with **dry run** unchecked, then approve the `npm-publish`
-   environment when prompted.
+4. GitHub → Actions → **Release to npm** → Run workflow with **dry run** checked
+   (only the `verify` job runs). Review the packed tarball and smoke-test result.
+5. Run it again from `main` (or a release tag) with **dry run** unchecked, then
+   approve the `npm-publish` environment when prompted.
 6. Check the install from a clean folder:
 
    ```bash

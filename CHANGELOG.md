@@ -34,6 +34,11 @@ dist-tag until 1.0.
 
 ### Packaging
 
+- The release workflow is split into a read-only `verify` job (no `id-token`) that
+  tests, packs and smoke-tests one tarball, and a `publish` job behind the protected
+  `npm-publish` environment, limited to `main` or tags, that publishes only that
+  verified tarball with `--ignore-scripts` and never checks out repository code
+  (R07). `RELEASING.md` documents the environment and trusted-publisher binding.
 - `engines.node` is now `^22.13.0 || >=23.5.0` (was `>=22`), matching the minimum
   runtime of the locked `@inquirer/*` dependencies. README prerequisites say
   Node.js 22.13 or newer, and CI also tests Node 22.13.0 (R13).
