@@ -289,3 +289,18 @@ function walk(dir: string): string[] {
   }
   return out;
 }
+
+// Approved knowledge edited after approval (e.g. Implementation reconciliation) must be
+// visible as needing re-review instead of silently still reading as approved.
+describe("knowledge status — approval drift", () => {
+  it("reports changed-since-approval only when content differs from the approved revision", () => {
+    const root = standaloneFixture();
+    const before = status(root, {}).result.repositories[0];
+    expect(before.approval.state).toBe("not-approved");
+    const revision = before.content_revision as string;
+    write(root, ".acme-project/project.yaml", `mode: standalone\nrepo: { id: standalone-api }\nonboarding:\n  knowledge_approval:\n    repo_id: standalone-api\n    actor_type: human\n    content_revision: "${revision}"\n`);
+    expect(status(root, {}).result.repositories[0].approval.state).toBe("matches-approved");
+    fs.appendFileSync(path.join(root, ".acme-project/knowledge/data/main.md"), "\nA new stable fact.\n");
+    expect(status(root, {}).result.repositories[0].approval.state).toBe("changed-since-approval");
+  });
+});
