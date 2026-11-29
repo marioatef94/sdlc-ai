@@ -175,10 +175,35 @@ export function taskManifestAllowsBranchReuse(
     );
 }
 
-interface GitResult { status: number | null; stdout: string; stderr: string }
-export type GitRunner = (cwd: string, args: readonly string[]) => GitResult;
+interface GitResult {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+  /** Undecoded stdout; present when the runner was called with `{ raw: true }`. */
+  stdoutBytes?: Uint8Array;
+}
+export interface GitRunOptions {
+  /** Return stdout as undecoded bytes in `stdoutBytes` (recovery patches must be byte-exact). */
+  raw?: boolean;
+}
+export type GitRunner = (cwd: string, args: readonly string[], options?: GitRunOptions) => GitResult;
 
-const runGit: GitRunner = (cwd, args) => {
+/** Large enough for realistic recovery patches; overflow fails closed (non-zero result). */
+const RAW_MAX_BUFFER = 256 * 1024 * 1024;
+
+const runGit: GitRunner = (cwd, args, options = {}) => {
+  if (options.raw) {
+    const result = spawnSync("git", ["-C", cwd, ...args], {
+      shell: false, timeout: 15_000, maxBuffer: RAW_MAX_BUFFER,
+    });
+    const bytes = result.stdout ?? Buffer.alloc(0);
+    return {
+      status: result.error ? null : result.status,
+      stdout: bytes.toString("utf8"),
+      stdoutBytes: bytes,
+      stderr: result.stderr?.toString("utf8") || result.error?.message || "",
+    };
+  }
   const result = spawnSync("git", ["-C", cwd, ...args], {
     encoding: "utf8", shell: false, timeout: 15_000,
   });
@@ -471,23 +496,36 @@ function switchArgs(branch: string, item: PreparedTarget, discard = false): stri
 function saveDiscardPatch(plan: BranchProvisioningPlan, item: PreparedTarget, runner: GitRunner): string {
   const dir = plan.discardBackupDir;
   if (!dir) throw new CliError(`Refusing to discard changes in "${item.target.repoId}" without a backup location.`);
-  const capture = (args: string[], label: string): string => {
-    const result = runner(item.target.path, args);
+  // Patches are captured and persisted as raw bytes: decoding stdout would corrupt any
+  // non-UTF-8 content. External diff drivers and textconv filters would produce output
+  // `git apply` cannot restore, and the run is pinned to the worktree root so a
+  // `diff.relative` setting cannot narrow the backup to a subdirectory.
+  const capture = (args: string[], label: string): Uint8Array => {
+    const result = runner(item.canonicalPath, [...RECOVERY_DIFF, ...args], { raw: true });
     if (result.status !== 0) throw new CliError(`Could not back up ${label} in "${item.target.repoId}" before discarding: ${gitFailure(result)}`);
-    return result.stdout;
+    if (!(result.stdoutBytes instanceof Uint8Array)) {
+      throw new CliError(`Could not back up ${label} in "${item.target.repoId}" before discarding: Git output was not captured byte-for-byte.`);
+    }
+    return result.stdoutBytes;
   };
-  const combined = capture(["diff", "HEAD", "--binary"], "changes");
-  const staged = capture(["diff", "--cached", "--binary"], "staged changes");
-  const unstaged = capture(["diff", "--binary"], "unstaged changes");
+  const combined = capture(["HEAD"], "changes");
+  const staged = capture(["--cached"], "staged changes");
+  const unstaged = capture([], "unstaged changes");
   const containment = plan.discardBackupRoot ?? dir;
   fs.mkdirSync(containment, { recursive: true, mode: 0o700 });
   const file = path.join(dir, `${item.target.repoId}.patch`);
-  const save = (target: string, content: string) => writeContainedFile(containment, target, content, { mode: 0o600 });
+  const save = (target: string, content: Uint8Array) => writeContainedFile(containment, target, content, { mode: 0o600 });
   save(file, combined);
   save(path.join(dir, `${item.target.repoId}.staged.patch`), staged);
   save(path.join(dir, `${item.target.repoId}.unstaged.patch`), unstaged);
   return file;
 }
+
+/** Byte-exact, `git apply`-compatible diff regardless of user diff configuration. */
+const RECOVERY_DIFF = [
+  "-c", "core.quotepath=off", "diff",
+  "--no-ext-diff", "--no-textconv", "--no-color", "--binary", "--src-prefix=a/", "--dst-prefix=b/",
+] as const;
 
 function worktreeAddArgs(branch: string, item: PreparedTarget): string[] {
   if (item.action === "reuse-local") return ["worktree", "add", item.worktreePath!, branch];

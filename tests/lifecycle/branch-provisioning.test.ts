@@ -322,3 +322,85 @@ describe("isolated-worktree resolution", () => {
     expect(git(first, "branch", "--list", "TASK-42")).toContain("TASK-42");
   });
 });
+
+function discardOptions(root: string) {
+  return {
+    taskId: "TASK-42",
+    worktreeRoot: path.join(root, ".poimen-local", "worktrees"),
+    runtimeWorktreeRoot: ".poimen-local/worktrees",
+    resolutions: { app: "discard-and-switch" },
+    discardConfirmed: ["app"],
+    discardBackupDir: path.join(root, ".poimen-local", "discarded", "TASK-42"),
+    discardBackupRoot: root,
+  } as const;
+}
+
+function rawGit(cwd: string, ...args: string[]): Buffer {
+  const result = spawnSync("git", ["-C", cwd, ...args], { shell: false });
+  if (result.status !== 0) throw new Error(result.stderr.toString() || `git ${args.join(" ")} failed`);
+  return result.stdout;
+}
+
+describe("discard-and-switch resolution", () => {
+  it("saves recovery patches byte-for-byte so non-UTF-8 text and binary edits restore exactly", () => {
+    const root = repo("discard bytes");
+    const binaryBase = Buffer.from([0x00, 0x01, 0x02, 0xff, 0xfe, 0x00, 0x80]);
+    fs.writeFileSync(path.join(root, "blob.bin"), binaryBase);
+    git(root, "add", "blob.bin");
+    git(root, "commit", "-q", "-m", "binary");
+    // Latin-1 "café\n" (0xE9 is not valid UTF-8), a staged binary edit, and a staged change
+    // with a further unstaged edit on top.
+    const latin1 = Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0a]);
+    const binary = Buffer.from([0x00, 0xc3, 0x28, 0xff, 0x00, 0xe9, 0x0a, 0x80, 0x81]);
+    const stagedReadme = Buffer.from([0x73, 0x74, 0x61, 0x67, 0x65, 0x64, 0xe9, 0x0a]);
+    const workingReadme = Buffer.concat([stagedReadme, Buffer.from([0x6d, 0xf6, 0x0a])]);
+    fs.writeFileSync(path.join(root, "tracked.txt"), latin1);
+    fs.writeFileSync(path.join(root, "blob.bin"), binary);
+    fs.writeFileSync(path.join(root, "README.md"), stagedReadme);
+    git(root, "add", "blob.bin", "README.md");
+    fs.writeFileSync(path.join(root, "README.md"), workingReadme);
+    const expectedCombined = rawGit(root, "diff", "--binary", "HEAD");
+    const expectedStaged = rawGit(root, "diff", "--binary", "--cached");
+    const indexBefore = rawGit(root, "ls-files", "--stage", "-z");
+
+    const plan = planTaskBranchProvisioning("TASK-42", [{ repoId: "app", path: root }], discardOptions(root));
+    expect(applyBranchProvisioningPlan(plan)[0]?.dirty_resolution).toBe("discarded-before-switch");
+    expect(git(root, "status", "--porcelain=v1")).toBe("");
+
+    const dir = path.join(root, ".poimen-local", "discarded", "TASK-42");
+    expect(fs.readFileSync(path.join(dir, "app.patch")).equals(expectedCombined)).toBe(true);
+    expect(fs.readFileSync(path.join(dir, "app.staged.patch")).equals(expectedStaged)).toBe(true);
+
+    git(root, "apply", "--index", path.join(dir, "app.staged.patch"));
+    git(root, "apply", path.join(dir, "app.unstaged.patch"));
+    expect(rawGit(root, "ls-files", "--stage", "-z").equals(indexBefore)).toBe(true);
+    expect(fs.readFileSync(path.join(root, "tracked.txt")).equals(latin1)).toBe(true);
+    expect(fs.readFileSync(path.join(root, "blob.bin")).equals(binary)).toBe(true);
+    expect(fs.readFileSync(path.join(root, "README.md")).equals(workingReadme)).toBe(true);
+
+    // The combined patch alone also restores the full working tree byte-for-byte.
+    git(root, "reset", "-q", "--hard");
+    git(root, "apply", path.join(dir, "app.patch"));
+    expect(fs.readFileSync(path.join(root, "tracked.txt")).equals(latin1)).toBe(true);
+    expect(fs.readFileSync(path.join(root, "blob.bin")).equals(binary)).toBe(true);
+    expect(fs.readFileSync(path.join(root, "README.md")).equals(workingReadme)).toBe(true);
+  });
+
+  it("ignores external diff drivers and textconv filters when saving the recovery patch", () => {
+    const root = repo("discard textconv");
+    fs.writeFileSync(path.join(root, ".gitattributes"), "*.txt diff=lossy\n");
+    git(root, "add", ".gitattributes");
+    git(root, "commit", "-q", "-m", "attributes");
+    git(root, "config", "diff.lossy.textconv", "sh -c 'echo REDACTED'");
+    git(root, "config", "diff.external", "sh -c 'echo EXTERNAL' --");
+    fs.writeFileSync(path.join(root, "tracked.txt"), "precious\n");
+    const plan = planTaskBranchProvisioning("TASK-42", [{ repoId: "app", path: root }], discardOptions(root));
+    applyBranchProvisioningPlan(plan);
+    const patch = fs.readFileSync(path.join(root, ".poimen-local", "discarded", "TASK-42", "app.patch"), "utf8");
+    expect(patch).toContain("+precious");
+    expect(patch).not.toContain("REDACTED");
+    expect(patch).not.toContain("EXTERNAL");
+    git(root, "apply", path.join(root, ".poimen-local", "discarded", "TASK-42", "app.patch"));
+    expect(fs.readFileSync(path.join(root, "tracked.txt"), "utf8")).toBe("precious\n");
+  });
+});
