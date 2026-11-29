@@ -55,3 +55,37 @@ describe("upgrade journal is untrusted input (SEC-02/SEC-03)", () => {
     expect(() => recoverJournal({ root }, ns, { ...journal!, id: "../../../outside" })).toThrow(/unsafe id/);
   });
 });
+
+// SEC-05 regression: the journal temp file is unique and exclusive; backups are private.
+describe("upgrade journal file safety (SEC-05)", () => {
+  it("never writes through a pre-planted journal.json.tmp and keeps backups private", async () => {
+    const { applyPlanWithJournal, journalDir } = await import("../../src/materialization/upgrade-journal.js");
+    const { buildNamespaceContext } = await import("../../src/framework/namespace.js");
+    const fsm = await import("node:fs");
+    const pathm = await import("node:path");
+    const osm = await import("node:os");
+    const root = fsm.mkdtempSync(pathm.join(osm.tmpdir(), "poimen-journal-sec-"));
+    const outside = fsm.mkdtempSync(pathm.join(osm.tmpdir(), "poimen-journal-out-"));
+    try {
+      const ns = buildNamespaceContext("poimen");
+      fsm.writeFileSync(pathm.join(root, "AGENTS.md"), "original\n");
+      const stamp = "20261129T000000Z";
+      const dir = pathm.join(root, journalDir(ns, stamp));
+      fsm.mkdirSync(pathm.dirname(dir), { recursive: true });
+      // A sibling stamp directory already exists: allocation must pick a fresh one, not reuse it.
+      fsm.mkdirSync(dir);
+      const target = { root } as any;
+      const plan = { entries: [{ path: "AGENTS.md", action: "UPDATE", owner: "core", reason: "t", desiredContent: "updated\n" }] } as any;
+      const { backupDir } = applyPlanWithJournal(target, ns, plan, () => undefined, stamp, "2026-11-29T00:00:00Z");
+      expect(backupDir).not.toBe(journalDir(ns, stamp));
+      expect(fsm.readdirSync(outside)).toEqual([]);
+      const backup = pathm.join(root, backupDir, "files", "AGENTS.md");
+      expect(fsm.readFileSync(backup, "utf8")).toBe("original\n");
+      if (process.platform !== "win32") expect(fsm.statSync(backup).mode & 0o077).toBe(0);
+      expect(fsm.readdirSync(pathm.join(root, backupDir)).filter((name) => name.includes(".tmp"))).toEqual([]);
+    } finally {
+      fsm.rmSync(root, { recursive: true, force: true });
+      fsm.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+});

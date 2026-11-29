@@ -1,6 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Plan, TargetRepoContext } from "../types/index.js";
 import { NamespaceContext } from "../framework/namespace.js";
 import { localPath } from "../framework/paths.js";
@@ -81,8 +81,9 @@ function journalFile(root: string, ns: NamespaceContext, stamp: string): string 
 
 function writeJournal(root: string, ns: NamespaceContext, journal: UpgradeJournal): void {
   const file = journalFile(root, ns, journal.id);
-  const tmp = `${file}.tmp`;
-  fs.writeFileSync(tmp, `${JSON.stringify(journal, null, 2)}\n`, "utf8");
+  // Unique, exclusive, private temp file: a pre-planted journal.json.tmp link is never followed (SEC-05).
+  const tmp = `${file}.tmp-${process.pid}-${randomUUID()}`;
+  fs.writeFileSync(tmp, `${JSON.stringify(journal, null, 2)}\n`, { encoding: "utf8", flag: "wx", mode: 0o600 });
   fs.renameSync(tmp, file);
 }
 
@@ -133,20 +134,30 @@ export function staleUpgradeMessage(paths: string[]): string {
 /** Back up originals and write the in-progress journal. Writes nothing in the workspace itself. */
 export function beginJournal(target: TargetRepoContext, ns: NamespaceContext, plan: Plan, requestedStamp: string, now: string): UpgradeJournal {
   const files: JournalFile[] = [];
-  // Never reuse an existing backup directory: pick the first free suffix.
+  // Never reuse an existing backup directory. mkdir without `recursive` is atomic, so two
+  // concurrent upgrades can never share one (SEC-05). Backups are private to the user.
+  const parentRel = localPath(ns, "upgrade-backups");
+  fs.mkdirSync(resolveManagedPath(target.root, parentRel), { recursive: true, mode: 0o700 });
   let stamp = requestedStamp;
-  for (let n = 2; fs.existsSync(path.join(target.root, journalDir(ns, stamp))); n++) {
-    if (n > 1000) throw new CliError(`Cannot allocate an upgrade backup directory under ${journalDir(ns, "")}.`);
-    stamp = `${requestedStamp}-${n}`;
+  let dir = "";
+  for (let n = 2; ; n++) {
+    if (n > 1000) throw new CliError(`Cannot allocate an upgrade backup directory under ${parentRel}.`);
+    dir = resolveManagedPath(target.root, journalDir(ns, stamp));
+    try {
+      fs.mkdirSync(dir, { mode: 0o700 });
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      stamp = `${requestedStamp}-${n}`;
+    }
   }
-  const dir = path.join(target.root, journalDir(ns, stamp));
-  fs.mkdirSync(path.join(dir, "files"), { recursive: true });
+  fs.mkdirSync(path.join(dir, "files"), { mode: 0o700 });
   const record = (relPath: string, after?: string): void => {
     const before = readTextIfExists(resolveManagedPath(target.root, relPath));
     if (before !== undefined) {
       const backup = path.join(dir, "files", ...relPath.split("/"));
-      fs.mkdirSync(path.dirname(backup), { recursive: true });
-      fs.writeFileSync(backup, before, "utf8");
+      fs.mkdirSync(path.dirname(backup), { recursive: true, mode: 0o700 });
+      fs.writeFileSync(backup, before, { encoding: "utf8", flag: "wx", mode: 0o600 });
     }
     files.push({
       path: relPath, existed: before !== undefined,
