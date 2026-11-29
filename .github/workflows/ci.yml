@@ -19,6 +19,10 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
         node: [22]
         include:
+          # Oldest supported runtime (package.json engines): the locked @inquirer/*
+          # packages need 22.13.0 or newer, so 22.0 to 22.12 must not be tested or claimed.
+          - os: ubuntu-latest
+            node: 22.13.0
           # Current LTS on one OS: catches runtime changes without tripling the matrix.
           - os: ubuntu-latest
             node: 24

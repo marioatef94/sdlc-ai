@@ -68,7 +68,7 @@ Install Poimen → poimen setup → poimen status → run Workspace Knowledge on
 
 ## Prerequisites
 
-- 🟢 Node.js 22 or newer
+- 🟢 Node.js 22.13 or newer
 - 🔀 Git
 - 🤖 One [supported AI coding agent](#supported-ai-coding-agents) installed locally
 

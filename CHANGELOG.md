@@ -34,6 +34,9 @@ dist-tag until 1.0.
 
 ### Packaging
 
+- `engines.node` is now `^22.13.0 || >=23.5.0` (was `>=22`), matching the minimum
+  runtime of the locked `@inquirer/*` dependencies. README prerequisites say
+  Node.js 22.13 or newer, and CI also tests Node 22.13.0 (R13).
 - The package is publishable (`private` removed); `npm publish` uses the `beta`
   dist-tag and npm provenance from a manual GitHub Actions workflow.
 - Development records under `framework/architecture/` are no longer shipped.

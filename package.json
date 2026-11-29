@@ -39,7 +39,7 @@
     "tag": "beta"
   },
   "engines": {
-    "node": ">=22"
+    "node": "^22.13.0 || >=23.5.0"
   },
   "scripts": {
     "prebuild": "node scripts/prepare-build.mjs",

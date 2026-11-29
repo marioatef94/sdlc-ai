@@ -11,7 +11,7 @@ describe("open-source readiness", () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(repoRoot, "package.json"), "utf8"));
     expect(manifest.name).toBe("poimen");
     expect(manifest.license).toBe("MIT");
-    expect(manifest.engines.node).toBe(">=22");
+    expect(manifest.engines.node).toBe("^22.13.0 || >=23.5.0");
   });
 
   it("contains no residual client-specific naming outside build output", () => {
