@@ -100,6 +100,16 @@ describe("poimen config", () => {
     expect(fs.existsSync(path.join(r, ".poimen"))).toBe(false);
   });
 
+  it("aborts when a reviewed file changes during the preview interaction, before the final confirmation (R03)", async () => {
+    const r = repo();
+    const edited = "# Edited while the preview was open\n";
+    let first = true;
+    const { code, errors } = await applyConfig(r, { confirm: async () => { if (first) { first = false; fs.writeFileSync(path.join(r, "AGENTS.md"), edited); } return true; } });
+    expect(code).toBe(1);
+    expect(errors.join("\n")).toContain("AGENTS.md");
+    expect(fs.readFileSync(path.join(r, "AGENTS.md"), "utf8")).toBe(edited);
+  });
+
   it("rejection writes nothing and reports cancellation", async () => {
     const r = repo();
     const before = snapshot(r);

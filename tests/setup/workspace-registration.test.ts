@@ -210,6 +210,17 @@ describe("workspace-aware setup registration", () => {
     });
   });
 
+  it("setup aborts without writing when a reviewed file is created during confirmation (R03)", async () => {
+    const root = controlRepo();
+    const edited = "# Notes written by another editor while setup was waiting\n";
+    const t = makeDeps({ confirm: async (question: string) => { if (/Apply this setup/.test(question)) fs.writeFileSync(path.join(root, "CLAUDE.md"), edited); return true; } });
+    expect(await runSetupCommand(root, { dryRun: false }, t.deps, setupPrompts("standalone"), undefined, setupServices(), registrationPrompts([]))).toBe(1);
+    expect(t.errors.join("\n")).toContain("Files changed while the plan was being reviewed");
+    expect(t.errors.join("\n")).toContain("CLAUDE.md");
+    expect(fs.readFileSync(path.join(root, "CLAUDE.md"), "utf8")).toBe(edited);
+    expect(fs.existsSync(path.join(root, ".poimen"))).toBe(false);
+  });
+
   it("standalone setup never offers repo registration and renders native handoff", async () => {
     const root = controlRepo(); const t = makeDeps();
     const repoPrompts = registrationPrompts([], {

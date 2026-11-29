@@ -2,7 +2,6 @@ import { parse as parseYaml } from "yaml";
 import { checkGitPrerequisite } from "../utils/git-prerequisite.js";
 import * as path from "node:path";
 import * as fs from "node:fs";
-import { createHash } from "node:crypto";
 import { CliError, Deps, FrameworkContext, Plan, TargetRepoContext } from "../types/index.js";
 import { loadAdapterDescriptor, loadFramework } from "../config/framework-loader.js";
 import { SchemaValidator } from "../validation/schema-validator.js";
@@ -18,6 +17,7 @@ import { withLedgerEntry } from "../materialization/generation-ledger.js";
 import { applyPlan, applyPlanWithValidation } from "../materialization/executor.js";
 import { reconcileGlobalSkillsForAdapters } from "../skills/materialize.js";
 import { renderPreviewWithDisclosure } from "../ui/views/preview.js";
+import { rejectStalePlan, snapshotPlanTargets } from "../materialization/stale-plan.js";
 import { renderCancelled } from "../ui/presenters/cancel.js";
 import { renderError, renderPlanConflicts, renderNotConfigured } from "../ui/presenters/error.js";
 import { renderNoOp, renderSuccess } from "../ui/presenters/result.js";
@@ -260,6 +260,7 @@ async function runIntegrationManagement(
       ? composeCustomProvider(ctx, target, ns, await requiredPrompt(prompts.customProvider, "custom provider")(ctx))
       : composeCustomCapability(ctx, target, ns, await requiredPrompt(prompts.customCapability, "custom capability")(ctx));
     deps.out("Preview");
+    const customReviewed = snapshotPlanTargets(target.root, customPlan);
     await renderPreviewWithDisclosure(customPlan, ns, deps, {
       forceDetail: opts.dryRun || opts.yes,
       interactive: !opts.dryRun && !opts.yes,
@@ -269,6 +270,7 @@ async function runIntegrationManagement(
       ? (deps.out("Confirmation skipped via --yes; no executable verifier is permitted."), true)
       : await deps.confirm("Save these declarative custom integration files? [Y/n]");
     if (!approved) return (renderCancelled(deps, "Configuration"), 1);
+    if (rejectStalePlan(target.root, customReviewed, deps)) return 1;
     const written = applyPlanWithValidation(target, customPlan, () => {
       const persistedCtx = withProjectIntegrationCatalog(ctxOverride ?? loadFramework(), target.root, ns);
       validatePersistedIntegration(target, ns, persistedCtx);
@@ -342,6 +344,7 @@ async function runIntegrationManagement(
   deps.out("Preview");
   renderIntegrationsTable(ctx, composition.project, composition.local, deps.out);
   deps.out("");
+  const integrationReviewed = snapshotPlanTargets(target.root, composition.plan);
   await renderPreviewWithDisclosure(composition.plan, ns, deps, {
     forceDetail: opts.dryRun || opts.yes,
     interactive: !opts.dryRun && !opts.yes,
@@ -357,6 +360,7 @@ async function runIntegrationManagement(
     renderCancelled(deps, "Configuration");
     return 1;
   }
+  if (rejectStalePlan(target.root, integrationReviewed, deps)) return 1;
   const written = applyPlanWithValidation(target, composition.plan, () => {
     const persistedCtx = withProjectIntegrationCatalog(ctxOverride ?? loadFramework(), target.root, ns);
     validatePersistedIntegration(target, ns, persistedCtx);
@@ -446,6 +450,7 @@ async function runRepoManagement(
     deps.out(`  Enabled               ${registration.input.enabled ? "Yes" : "No"}`);
   }
   deps.out("");
+  const registrationReviewed = snapshotPlanTargets(target.root, composition.plan);
   await renderPreviewWithDisclosure(composition.plan, ns, deps, {
     forceDetail: opts.dryRun || opts.yes,
     interactive: !opts.dryRun && !opts.yes,
@@ -468,6 +473,7 @@ async function runRepoManagement(
     return 1;
   }
 
+  if (rejectStalePlan(target.root, registrationReviewed, deps)) return 1;
   const written = applyPlan(target, composition.plan);
   const writtenProject = parseYaml(fs.readFileSync(path.join(target.root, projectRel), "utf8"));
   const writtenLocal = parseYaml(fs.readFileSync(path.join(target.root, localRel), "utf8"));
@@ -490,6 +496,8 @@ export async function runConfigurationCommand(
   const prepared = prepareConfigurationCommand(cwd, opts, deps, ctxOverride);
   if (!prepared) return 1;
   const { ctx, target, ns, descriptors, detections, plan } = prepared;
+  // Snapshot at plan time, before any preview interaction (SEC-08).
+  const reviewed = snapshotPlanTargets(target.root, plan);
 
   if (opts.presentation !== "setup") {
     const products = descriptors.map((current) => String(current.adapter.product)).join(", ");
@@ -523,9 +531,6 @@ export async function runConfigurationCommand(
     return 0;
   }
 
-  // Snapshot what the human is reviewing; the apply must not overwrite a newer edit (SEC-08).
-  const reviewedTargets = plan.entries.filter((entry) => entry.action === "CREATE" || entry.action === "UPDATE" || entry.action === "DELETE").map((entry) => entry.path);
-  const reviewed = new Map(reviewedTargets.map((relPath) => [relPath, targetFingerprint(target.root, relPath)]));
   let approved: boolean;
   if (opts.yes) {
     approved = true;
@@ -548,15 +553,7 @@ export async function runConfigurationCommand(
     return 1;
   }
 
-  const stale = [...reviewed].filter(([relPath, fingerprint]) => targetFingerprint(target.root, relPath) !== fingerprint).map(([relPath]) => relPath);
-  if (stale.length) {
-    renderError(deps, {
-      what: "Files changed while the plan was being reviewed",
-      why: `Changed since preview: ${stale.join(", ")}. Nothing was applied, so your newer edits are kept.`,
-      next: ["Rerun the same command to review a fresh plan."],
-    });
-    return 1;
-  }
+  if (rejectStalePlan(target.root, reviewed, deps)) return 1;
   const written = applyPreparedConfiguration(prepared, deps);
   reconcileGlobalSkillsForAdapters(target.root, ns, descriptors.map((current) => String(current.adapter.id)), deps.out);
   deps.out("");
@@ -944,12 +941,3 @@ function blockLegacyConfiguration(target: TargetRepoContext, ns: NamespaceContex
   return true;
 }
 
-/** Byte-exact fingerprint of a reviewed target; "absent" when it does not exist. */
-function targetFingerprint(root: string, relPath: string): string {
-  try {
-    return createHash("sha256").update(fs.readFileSync(path.join(root, relPath))).digest("hex");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "absent";
-    return `unreadable:${(error as NodeJS.ErrnoException).code ?? "error"}`;
-  }
-}

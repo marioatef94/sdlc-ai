@@ -41,6 +41,7 @@ import {
 } from "../workspace/repo-registration.js";
 import { planHasConflicts, planWrites } from "../materialization/planner.js";
 import { renderPreviewWithDisclosure } from "../ui/views/preview.js";
+import { rejectStalePlan, snapshotPlanTargets } from "../materialization/stale-plan.js";
 import { readTextIfExists } from "../utils/filesystem.js";
 import { renderCancelled } from "../ui/presenters/cancel.js";
 import { renderError, renderPlanConflicts } from "../ui/presenters/error.js";
@@ -406,6 +407,8 @@ async function runSetupWizard(
   renderSetupReview(prepared, selectedAgents, composition.registrations, composition.project, composition.local, deps);
   deps.out("");
   deps.out(terminal.heading("plannedChanges"));
+  // Snapshot at plan time; apply re-checks it so an edit made during review is never overwritten (SEC-08).
+  const reviewed = snapshotPlanTargets(prepared.target.root, prepared.plan);
   await renderPreviewWithDisclosure(prepared.plan, prepared.ns, deps, {
     forceDetail: opts.dryRun,
     interactive: !opts.dryRun,
@@ -446,6 +449,7 @@ async function runSetupWizard(
     return 1;
   }
 
+  if (rejectStalePlan(prepared.target.root, reviewed, deps)) return 1;
   const written = progress.run("Applying and validating Poimen setup changes", () => {
     const applied = services.applyPlan(prepared);
     try {
