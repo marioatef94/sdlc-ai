@@ -154,12 +154,14 @@ export class PoimenCommand {
       lines.push("");
     }
     lines.push("Options:");
-    if (!this.parent && this.versionValue) lines.push("  -V, --version  output the version number");
+    const rows: Array<[string, string]> = [];
+    if (!this.parent && this.versionValue) rows.push(["-V, --version", "output the version number"]);
     for (const option of this.options) {
-      const label = `--${option.name}${option.valueLabel ? ` <${option.valueLabel}>` : ""}`;
-      lines.push(`  ${label.padEnd(34)} ${option.description}`);
+      rows.push([`--${option.name}${option.valueLabel ? ` <${option.valueLabel}>` : ""}`, option.description]);
     }
-    lines.push("  -h, --help     display help for command");
+    rows.push(["-h, --help", "display help for command"]);
+    const optionWidth = Math.max(...rows.map(([label]) => label.length));
+    for (const [label, description] of rows) lines.push(`  ${label.padEnd(optionWidth)}  ${description}`);
     if (this.helpAfter) lines.push(this.helpAfter.trimEnd());
     return `${lines.join("\n")}\n`;
   }

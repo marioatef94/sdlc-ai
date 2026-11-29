@@ -35,6 +35,18 @@ describe("cli surface", () => {
     expect(res.stdout).toMatch(/^\s+task\b/m);
   });
 
+  it("aligns every option description, including built-in --help and --version, in one column", () => {
+    for (const args of [["--help"], ["setup", "--help"], ["config", "--help"], ["repo", "add", "--help"]]) {
+      const res = runCli(args, os.tmpdir());
+      expect(res.status).toBe(0);
+      const block = res.stdout.split("Options:\n")[1]!.split("\n\n")[0]!;
+      const rows = block.split("\n").filter((line) => /^ {2}-/.test(line));
+      expect(rows.length).toBeGreaterThan(0);
+      const columns = new Set(rows.map((line) => line.search(/\S/u) + line.trimStart().search(/ {2}\S/u) + 2));
+      expect(columns.size).toBe(1);
+    }
+  });
+
   it("poimen setup and config help document only configuration flags", () => {
     const setup = runCli(["setup", "--help"], os.tmpdir());
     expect(setup.status).toBe(0);
