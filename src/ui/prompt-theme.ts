@@ -32,6 +32,11 @@ export function checkboxInstructions(unicode = unicodeSymbolsEnabled()): string 
     : `Space select - Enter continue - ${navigationHint(false)}`;
 }
 
+/** Checkbox theme: v8 renders key help via theme.style.keysHelpTip, so the Poimen hint replaces it. */
+export function checkboxPromptTheme(unicode = unicodeSymbolsEnabled()) {
+  return { ...poimenPromptTheme, style: { keysHelpTip: () => checkboxInstructions(unicode) } };
+}
+
 /** Discoverable, non-color key guidance for navigable prompt journeys. */
 export function promptNavigationInstructions(unicode = unicodeSymbolsEnabled()): string {
   const arrows = `${String.fromCodePoint(0x2191)}${String.fromCodePoint(0x2193)}`;
