@@ -2,6 +2,18 @@ import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
+const REPOSITORY_SELECTING_ENV = [
+  "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CEILING_DIRECTORIES", "GIT_DISCOVERY_ACROSS_FILESYSTEM",
+];
+
+/** Environment for path-based Git probes: inherited variables that would select a repository are removed. */
+export function gitProbeEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const clean = { ...env };
+  for (const name of REPOSITORY_SELECTING_ENV) delete clean[name];
+  return clean;
+}
+
 export interface GitPrerequisiteFailure {
   reason: "git-unavailable" | "not-a-work-tree" | "not-repository-root";
   message: string;
@@ -13,7 +25,7 @@ export interface GitPrerequisiteFailure {
  */
 export function checkGitPrerequisite(cwd: string): GitPrerequisiteFailure | undefined {
   const root = path.resolve(cwd);
-  const result = spawnSync("git", ["-C", root, "rev-parse", "--is-inside-work-tree"], { encoding: "utf8", shell: false, timeout: 10000 });
+  const result = spawnSync("git", ["-C", root, "rev-parse", "--is-inside-work-tree"], { encoding: "utf8", shell: false, timeout: 10000, env: gitProbeEnv() });
   if (result.error) {
     return {
       reason: "git-unavailable",
@@ -26,7 +38,7 @@ export function checkGitPrerequisite(cwd: string): GitPrerequisiteFailure | unde
       message: `${root} is not inside a Git work tree. Run \`git init\` here or change into the target Git repository, then rerun.`,
     };
   }
-  const top = spawnSync("git", ["-C", root, "rev-parse", "--show-toplevel"], { encoding: "utf8", shell: false, timeout: 10000 });
+  const top = spawnSync("git", ["-C", root, "rev-parse", "--show-toplevel"], { encoding: "utf8", shell: false, timeout: 10000, env: gitProbeEnv() });
   const toplevel = top.status === 0 ? top.stdout.trim() : "";
   if (toplevel && !samePath(toplevel, root)) {
     return {

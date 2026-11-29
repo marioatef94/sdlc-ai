@@ -196,6 +196,18 @@ describe("cli surface", () => {
     expect(fs.existsSync(path.join(child, ".poimen-project"))).toBe(false);
   });
 
+  it("ignores repository-selecting Git environment variables from a plain directory", () => {
+    const repo = makeRepo(); dirs.push(repo);
+    const plain = makePlainDir(); dirs.push(plain);
+    const before = snapshot(plain);
+    const res = spawnSync(process.execPath, [CLI, "config", "--agent", "codex", "--repo-id", "sample", "--yes"], {
+      cwd: plain, encoding: "utf8", env: { ...process.env, GIT_DIR: path.join(repo, ".git") },
+    });
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain("not inside a Git work tree");
+    expect(snapshotsEqual(before, snapshot(plain))).toBe(true);
+  });
+
   it("config accepts a linked worktree and a submodule root as their own top level", () => {
     const git = (cwd: string, ...args: string[]) => {
       const r = spawnSync("git", ["-c", "protocol.file.allow=always", "-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8" });
