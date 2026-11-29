@@ -16,20 +16,24 @@ export interface MergeSummaryCounts {
   unresolved: number;
   /** A proposal exists but needs an individual decision. */
   special: number;
+  /** Ledger-proven updates that do not require conflict resolution. */
+  generatedUpdates: number;
   /** Managed files that already match the current render. */
   unchanged: number;
 }
 
 export interface UpgradePrompts {
+  navigation?: boolean;
   workspaceAction(input: { root: string } & MergeSummaryCounts): Promise<WorkspaceChoice>;
   fileDecision(input: { proposal: SmartProposal; canMerge: boolean }): Promise<FileChoice>;
 }
 
 export const interactiveUpgradePrompts: UpgradePrompts = {
+  navigation: true,
   workspaceAction: ({ safe, unresolved, special }) => {
     const rest = unresolved + special;
     return select<WorkspaceChoice>({
-      message: selection(`Choose how to apply ${safe + rest} changed generated file(s)`),
+      message: selection(`Choose how to resolve ${safe + rest} generated-file conflict(s)`),
       theme: poimenPromptTheme,
       default: safe ? "accept-safe" : "one-by-one",
       choices: [

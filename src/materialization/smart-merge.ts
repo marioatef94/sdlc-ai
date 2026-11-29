@@ -5,7 +5,7 @@ import { NamespaceContext } from "../framework/namespace.js";
 import { readTextIfExists } from "../utils/filesystem.js";
 import { diffOps, splitLines } from "../utils/text-diff.js";
 import { contentHash, readVerifiedBaseline } from "./generation-ledger.js";
-import { mergeGeneratedFile } from "./merge/structured.js";
+import { mergeGeneratedFile, mergeSyntax } from "./merge/structured.js";
 import { checkInvariants } from "./merge/invariants.js";
 
 /**
@@ -111,8 +111,11 @@ function legacyProposal(entry: PlanEntry, local: string, render: string, source:
   const common = { path: entry.path, owner: entry.owner, groupSafe: false, bulkSafe: false, baselineSource: source, local, render };
   if (shape === "poimen-only") {
     // An empty local file "only lacks lines" too, but emptying it may be deliberate: keep it individual.
-    return { ...common, category: "legacy-poimen-only", content: render, violations: [], bulkSafe: local.trim() !== "",
-      explanation: [why, "the current render only adds lines to the local file; the proposal is the current render (confirm you did not delete those lines on purpose)"] };
+    const validated = mergeSyntax(entry.path, local) === "valid" && mergeSyntax(entry.path, render) === "valid";
+    const violations = validated ? checkInvariants(entry.path, render, render) : [];
+    const explanation = [why, "the current render only adds lines to the local file; the proposal is the current render (confirm you did not delete those lines on purpose)"];
+    if (!validated) explanation.push("the local file or proposed result lacks valid syntax for bulk approval");
+    return { ...common, category: "legacy-poimen-only", content: render, violations, bulkSafe: validated && !violations.length && local.trim() !== "", explanation };
   }
   if (shape === "local-only") {
     return { ...common, category: "legacy-local-only", adoptLocal: true, violations: checkInvariants(entry.path, render, local),
@@ -141,14 +144,15 @@ function proposalFor(entry: PlanEntry, target: TargetRepoContext, ns: NamespaceC
   if (result.kind === "invalid-input") {
     return { ...common, category: "invalid-local", groupSafe: false, violations: [], explanation: [`${result.problem}; it cannot be merged automatically`] };
   }
-  if (result.kind === "clean" || result.kind === "invalid-result") {
+  if (result.kind === "clean" || result.kind === "review" || result.kind === "invalid-result") {
     if (result.kind === "invalid-result") {
       return { ...common, category: "overlap", groupSafe: false, violations: [], explanation: [source, `the merged result is invalid (${result.problem}); choose a version instead`] };
     }
     const violations = checkInvariants(entry.path, render, result.content!);
-    const review = violations.length > 0 || result.unvalidatedFormat;
+    const review = result.kind === "review" || violations.length > 0 || result.unvalidatedFormat;
     const explanation = [source, `local changes and Poimen updates touch separate regions (${result.strategy} merge)`];
-    if (result.unvalidatedFormat) explanation.push("this format cannot be syntax-validated by the CLI, so it needs an individual decision");
+    if (result.unvalidatedFormat) explanation.push("this format or its frontmatter cannot be syntax-validated, so it needs an individual decision");
+    if (result.problem) explanation.push(result.problem);
     return { ...common, category: review ? "review-merge" : "clean-merge", groupSafe: !review, bulkSafe: !review, content: result.content, violations, explanation };
   }
   const explanation = [source, "local changes and Poimen updates modify the same region"];

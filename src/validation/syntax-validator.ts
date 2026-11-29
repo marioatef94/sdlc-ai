@@ -1,4 +1,5 @@
 import { parse as parseYaml } from "yaml";
+import { normalizeEol } from "../utils/eol.js";
 
 /** Layer 1: syntax. Throws with a clear message on failure. */
 export function assertYamlParses(text: string, label: string): unknown {
@@ -17,10 +18,19 @@ export function assertJsonParses(text: string, label: string): unknown {
   }
 }
 
+export function splitFrontmatter(text: string): { frontmatter: string; body: string } | undefined {
+  const normalized = normalizeEol(text);
+  if (!normalized.startsWith("---\n")) return undefined;
+  const rest = normalized.slice(4);
+  const end = /^---(?:\n|$)/m.exec(rest);
+  if (!end) return undefined;
+  return { frontmatter: rest.slice(0, end.index), body: rest.slice(end.index + end[0].length) };
+}
+
 /** Validate generated Markdown frontmatter (--- yaml ---) parses. */
 export function assertFrontmatterParses(text: string, label: string): void {
-  if (!text.startsWith("---\n")) throw new Error(`Missing YAML frontmatter (${label})`);
-  const end = text.indexOf("\n---", 4);
-  if (end === -1) throw new Error(`Unterminated YAML frontmatter (${label})`);
-  assertYamlParses(text.slice(4, end), `${label} frontmatter`);
+  if (!normalizeEol(text).startsWith("---\n")) throw new Error(`Missing YAML frontmatter (${label})`);
+  const split = splitFrontmatter(text);
+  if (!split) throw new Error(`Unterminated YAML frontmatter (${label})`);
+  assertYamlParses(split.frontmatter, `${label} frontmatter`);
 }

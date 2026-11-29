@@ -12,6 +12,7 @@ import { discoverNamespace } from "../../src/framework/namespace-discovery.js";
 import { mergeLines } from "../../src/materialization/merge/three-way.js";
 import { mergeGeneratedFile } from "../../src/materialization/merge/structured.js";
 import { checkInvariants } from "../../src/materialization/merge/invariants.js";
+import { currentPromptSignal } from "../../src/ui/native-prompts.js";
 import type { UpgradePrompts, WorkspaceChoice, FileChoice, MergeSummaryCounts } from "../../src/ui/upgrade-prompts.js";
 import type { NamespaceContext } from "../../src/framework/namespace.js";
 
@@ -318,6 +319,15 @@ describe("interactive Smart Merge", () => {
     };
   }
 
+  function escapePrompt(): Promise<never> {
+    const signal = currentPromptSignal();
+    expect(signal).toBeDefined();
+    return new Promise((_, reject) => {
+      signal!.addEventListener("abort", () => reject(Object.assign(new Error("Aborted"), { name: "AbortPromptError" })), { once: true });
+      process.stdin.emit("keypress", "", { name: "escape", ctrl: false });
+    });
+  }
+
   function twoFiles(root: string): { planCurrent: string; analysisCurrent: string } {
     const { current: planCurrent } = previouslyMerged(root, PLAN);
     const analysisCurrent = read(root, ANALYSIS);
@@ -460,6 +470,52 @@ describe("interactive Smart Merge", () => {
     expect(snapshotsEqual(before, snapshot(root))).toBe(true);
   });
 
+  it("reviews additions-only legacy TOML and Markdown missing either frontmatter delimiter individually", async () => {
+    const root = await configured({ agents: ["claude-code", "codex"] });
+    const [worker] = Object.entries(ledgerFiles(root)).find(([, entry]) => entry.renderer === "codex/worker-rendering")!;
+    const toml = read(root, worker);
+    const plan = read(root, PLAN), analysis = read(root, ANALYSIS);
+    write(root, worker, toml.replace(/^description = .*\n/m, ""));
+    write(root, PLAN, plan.replace(/^---\n/, ""));
+    write(root, ANALYSIS, analysis.replace(/\n---\n/, "\n"));
+    setLedger(root, files => { delete files[worker]; delete files[PLAN]; delete files[ANALYSIS]; });
+    const prompts = fakePrompts(["unresolved"], { [worker]: ["keep"], [PLAN]: ["keep"], [ANALYSIS]: ["keep"] });
+    expect((await upgrade(root, {}, prompts, true)).status).toBe(0);
+    expect(prompts.counts[0]).toMatchObject({ safe: 0, unresolved: 0, special: 3 });
+    for (const rel of [worker, PLAN, ANALYSIS]) expect(prompts.calls).toContain(`file:${rel}:keep`);
+  });
+
+  it("reviews a verified structured merge that drops a local inline frontmatter comment", async () => {
+    const root = await configured();
+    const current = read(root, PLAN);
+    const older = current.replace(/^description: .*\n/m, "description: Older description\n");
+    const local = older.replace(/^name: (.*)\n/m, "name: $1 # Keep this team note\n");
+    expect(mergeGeneratedFile(PLAN, older, local, current)).toMatchObject({ kind: "review", strategy: "frontmatter+line" });
+    write(root, PLAN, local);
+    storeBaseline(root, older);
+    setLedger(root, files => { files[PLAN]!.baseline_sha256 = contentHash(older); files[PLAN]!.written_sha256 = contentHash(older); });
+    const prompts = fakePrompts(["unresolved"], { [PLAN]: ["keep"] });
+    const result = await upgrade(root, {}, prompts, true);
+    expect(result.status).toBe(0);
+    expect(prompts.counts[0]).toMatchObject({ safe: 0, special: 1 });
+    expect(result.out).toContain("the merge changes or removes a local YAML comment line");
+    expect(read(root, PLAN)).toBe(local);
+  });
+
+  it("counts known generated updates alongside conflicts in the consolidated summary", async () => {
+    const root = await configured();
+    const older = olderRender(read(root, PLAN));
+    write(root, PLAN, older);
+    setLedger(root, files => { files[PLAN]!.baseline_sha256 = files[PLAN]!.written_sha256 = contentHash(older); });
+    legacyDeliverySkills(root, 1);
+    const prompts = fakePrompts(["cancel"]);
+    const result = await upgrade(root, {}, prompts, true);
+    expect(result.status).toBe(0);
+    expect(prompts.counts[0]).toMatchObject({ safe: 1, generatedUpdates: 1 });
+    expect(result.out).toContain("Smart Merge summary: 2 changed generated file(s)");
+    expect(result.out).toContain("Known generated updates (1)");
+  });
+
   it("Cancel writes nothing", async () => {
     const root = await configured();
     twoFiles(root);
@@ -489,6 +545,50 @@ describe("interactive Smart Merge", () => {
     const { deps } = makeDeps({ isInteractive: () => true });
     await expect(runUpgradeCommand(root, { workspace: root }, deps, prompts)).rejects.toThrow("force closed");
     expect(snapshotsEqual(before, snapshot(root))).toBe(true);
+  });
+
+  it("Escape at a file choice returns to the workspace menu and discards the pending bulk choice", async () => {
+    const root = await configured();
+    const { safeRel, overlapRel, divergentRel } = mixed(root);
+    const before = snapshot(root);
+    const prompts = fakePrompts(["accept-safe", "keep"]);
+    prompts.navigation = true;
+    prompts.fileDecision = async ({ proposal }) => {
+      expect([overlapRel, divergentRel]).toContain(proposal.path);
+      expect(proposal.path).not.toBe(safeRel);
+      return escapePrompt();
+    };
+    const result = await upgrade(root, {}, prompts, true);
+    expect(result.status).toBe(0);
+    expect(prompts.calls).toEqual(["workspace:accept-safe", "workspace:keep"]);
+    expect(snapshotsEqual(before, snapshot(root))).toBe(true);
+  });
+
+  it("Escape at the workspace menu cancels before final confirmation and writes nothing", async () => {
+    const root = await configured();
+    twoFiles(root);
+    const before = snapshot(root);
+    const prompts = fakePrompts([]);
+    prompts.navigation = true;
+    prompts.workspaceAction = escapePrompt;
+    const { deps, output } = makeDeps({ isInteractive: () => true, confirm: async () => { throw new Error("unexpected confirmation"); } });
+    expect(await runUpgradeCommand(root, { workspace: root }, deps, prompts)).toBe(0);
+    expect(output.join("\n")).toContain("Cancelled; no files changed.");
+    expect(snapshotsEqual(before, snapshot(root))).toBe(true);
+  });
+
+  it("aborts all writes before creating a journal if a reviewed file changes before apply", async () => {
+    const root = await configured();
+    twoFiles(root);
+    const before = snapshot(root);
+    const newer = `${read(root, PLAN)}\nEdited while confirming the upgrade.\n`;
+    const { deps, errors } = makeDeps({ isInteractive: () => true, confirm: async () => { write(root, PLAN, newer); return true; } });
+    expect(await runUpgradeCommand(root, { workspace: root }, deps, fakePrompts(["accept-safe"]))).toBe(1);
+    expect(errors.join("\n")).toContain(PLAN);
+    expect(errors.join("\n")).toContain("Rerun upgrade");
+    expect(read(root, PLAN)).toBe(newer);
+    expect(snapshotsEqual(before.set(PLAN, newer), snapshot(root))).toBe(true);
+    expect(readJournals(root, ns(root))).toHaveLength(0);
   });
 
   it("leaves every bulk-accepted file untouched when the apply fails", async () => {

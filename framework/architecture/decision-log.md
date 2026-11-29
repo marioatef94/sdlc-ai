@@ -3295,3 +3295,11 @@ backed up, and the final confirmation still applies.
 
 **Validation:** `npm run test` with 1-, 16-, and mixed-conflict bulk cases,
 cancellation, rollback, and per-file regression tests.
+
+**Review fixes.** Bulk approval requires parser-validated syntax and passing
+guardrail checks. Missing or malformed Markdown frontmatter and merges that
+change local YAML comment lines require individual review. Upgrade checks the
+reviewed target hashes before applying any changes and asks the user to rerun
+if a file changed. Escape returns from a file decision to the workspace menu
+and cancels from that menu. The consolidated summary includes known generated
+updates even when there are no conflicts.

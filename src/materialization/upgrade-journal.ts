@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { createHash } from "node:crypto";
 import { Plan, TargetRepoContext } from "../types/index.js";
 import { NamespaceContext } from "../framework/namespace.js";
 import { localPath } from "../framework/paths.js";
@@ -107,6 +108,28 @@ export function incompleteJournals(root: string, ns: NamespaceContext): UpgradeJ
   return readJournals(root, ns).filter((journal) => journal.status === "in-progress");
 }
 
+/** Preview hashes use exact bytes, including line endings. Undefined means the target was absent. */
+export function upgradeTargetHash(root: string, relPath: string): string | undefined {
+  try {
+    const bytes = fs.readFileSync(resolveManagedPath(root, relPath));
+    return createHash("sha256").update(bytes).digest("hex");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+}
+
+export function changedUpgradeTargets(root: string, reviewed: ReadonlyMap<string, string | undefined>): string[] {
+  return [...reviewed].filter(([relPath, hash]) => {
+    try { return upgradeTargetHash(root, relPath) !== hash; }
+    catch { return true; }
+  }).map(([relPath]) => relPath);
+}
+
+export function staleUpgradeMessage(paths: string[]): string {
+  return `Files changed or could not be verified since preview: ${paths.join(", ")}. Rerun upgrade to review the current files.`;
+}
+
 /** Back up originals and write the in-progress journal. Writes nothing in the workspace itself. */
 export function beginJournal(target: TargetRepoContext, ns: NamespaceContext, plan: Plan, requestedStamp: string, now: string): UpgradeJournal {
   const files: JournalFile[] = [];
@@ -146,9 +169,17 @@ export function applyPlanWithJournal(
   validatePersisted: () => void,
   stamp: string,
   now: string,
+  reviewed?: ReadonlyMap<string, string | undefined>,
 ): { count: number; backupDir: string } {
+  const assertCurrent = () => {
+    if (!reviewed) return;
+    const changed = changedUpgradeTargets(target.root, reviewed);
+    if (changed.length) throw new CliError(staleUpgradeMessage(changed));
+  };
+  assertCurrent();
   const journal = beginJournal(target, ns, plan, stamp, now);
   try {
+    assertCurrent();
     const count = applyPlanWithValidation(target, plan, validatePersisted);
     writeJournal(target.root, ns, { ...journal, status: "complete" });
     return { count, backupDir: journalDir(ns, journal.id) };

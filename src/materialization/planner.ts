@@ -11,6 +11,7 @@ import { ValidationFailure } from "../types/index.js";
 import { ScopeIdentity } from "../config/scope.js";
 import * as path from "node:path";
 import { readTextIfExists } from "../utils/filesystem.js";
+import { normalizeEol } from "../utils/eol.js";
 import type { WorkerMaterializationDocuments } from "../rendering/claude-worker-renderer.js";
 import { planRetiredWorkflowCleanup } from "./retired-workflow-cleanup.js";
 import { LEDGER_FILE, readLedger } from "./generation-ledger.js";
@@ -72,9 +73,10 @@ export function validatePlannedContent(ctx: FrameworkContext, ns: NamespaceConte
   for (const e of planWrites(plan)) {
     const content = e.desiredContent!;
     try {
-      if (e.path.endsWith(".json")) assertJsonParses(content, e.path);
-      else if (e.path.endsWith(".yaml") || e.path.endsWith(".yml")) assertYamlParses(content, e.path);
-      else if (e.path.endsWith(".md") && content.startsWith("---\n")) assertFrontmatterParses(content, e.path);
+      const ext = path.posix.extname(e.path).toLowerCase();
+      if (ext === ".json") assertJsonParses(content, e.path);
+      else if (ext === ".yaml" || ext === ".yml") assertYamlParses(content, e.path);
+      else if (ext === ".md" && normalizeEol(content).startsWith("---\n")) assertFrontmatterParses(content, e.path);
       if (e.path === projectConfigPath) {
         schemas.assertValid("project.schema.json", parseYaml(content), e.path);
       }
