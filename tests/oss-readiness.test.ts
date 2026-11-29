@@ -41,3 +41,15 @@ describe("open-source readiness", () => {
     }
   });
 });
+
+describe("source-checkout install path", () => {
+  it("every rebuild leaves the declared bin entry executable so a linked `poimen` keeps working", () => {
+    const root = repoRoot;
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+    expect(manifest.scripts.postbuild).toBe("node scripts/finalize-build.mjs");
+    if (process.platform === "win32") return;
+    for (const relative of Object.values(manifest.bin) as string[]) {
+      expect((fs.statSync(path.join(root, relative)).mode & 0o111) !== 0).toBe(true);
+    }
+  });
+});
