@@ -202,8 +202,8 @@ selection; pressing Enter selects nothing. The choices are:
 3. **Discard tracked changes and switch (destructive).** Only after the human types the
    exact repo ID (`--confirm-discard <repo-id>`): save a binary patch of the tracked staged
    and unstaged changes under `{{paths.local}}/discarded/<task-id>/<repo-id>.patch`, then
-   switch with `--discard-changes`. Untracked files are never touched. Never offer this
-   choice as a default and never select it on the human's behalf.
+   switch with `--discard-changes`. Untracked and ignored files are never touched. Never
+   offer this choice as a default and never select it on the human's behalf.
 4. **Use an isolated Git worktree (optional).** Create the task branch from the resolved
    base revision in a linked Git worktree under
    `{{paths.local}}/worktrees/<task-id>/<repo-id>/`. Leave the original branch, index,
@@ -212,6 +212,11 @@ selection; pressing Enter selects nothing. The choices are:
 5. **Clean manually and retry.** Make no Git, worktree, manifest, requirements, or other
    lifecycle-artifact writes. Stay `WAITING_FOR_HUMAN`; after confirmation rerun the
    complete preflight and present the choices again if the repository remains dirty.
+
+Before any in-place switch (choices 1-3, or a clean repository), if an untracked or ignored
+file occupies a path the target branch tracks, the transaction is `BLOCKED`: it names every
+such path and makes no Git or artifact changes. Ask the human to move those files, or offer
+choices 4 and 5.
 
 No choice is preselected or recommended. Perform the transaction with
 `poimen task branch --task <task-id> --branch <name> [--repo <repo-id>=<path> ...]

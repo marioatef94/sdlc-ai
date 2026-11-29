@@ -14,7 +14,9 @@ import {
   planTaskBranchProvisioning,
   provisionTaskBranches,
   recordBranchProvisioning,
+  SwitchObstructedError,
   taskManifestAllowsBranchReuse,
+  type DirtyRepositoryChoice,
   type GitRunner,
 } from "../../src/lifecycle/branch-provisioning.js";
 import { resolveRepositoryRoutes } from "../../src/context/repository-router.js";
@@ -323,12 +325,12 @@ describe("isolated-worktree resolution", () => {
   });
 });
 
-function discardOptions(root: string) {
+function discardOptions(root: string, choice: DirtyRepositoryChoice = "discard-and-switch") {
   return {
     taskId: "TASK-42",
     worktreeRoot: path.join(root, ".poimen-local", "worktrees"),
     runtimeWorktreeRoot: ".poimen-local/worktrees",
-    resolutions: { app: "discard-and-switch" },
+    resolutions: { app: choice },
     discardConfirmed: ["app"],
     discardBackupDir: path.join(root, ".poimen-local", "discarded", "TASK-42"),
     discardBackupRoot: root,
@@ -402,5 +404,93 @@ describe("discard-and-switch resolution", () => {
     expect(patch).not.toContain("EXTERNAL");
     git(root, "apply", path.join(root, ".poimen-local", "discarded", "TASK-42", "app.patch"));
     expect(fs.readFileSync(path.join(root, "tracked.txt"), "utf8")).toBe("precious\n");
+  });
+});
+
+describe("switch obstruction preflight", () => {
+  /** The base branch tracks `paths`; the current branch (`work`) does not and ignores them. */
+  function obstructedRepo(name: string, paths: Record<string, string>, ignore: string[]): string {
+    const root = repo(name);
+    fs.writeFileSync(path.join(root, ".gitignore"), [".poimen-local/", ...ignore, ""].join("\n"));
+    git(root, "commit", "-q", "-am", "ignore drafts");
+    git(root, "branch", "work");
+    for (const [rel, content] of Object.entries(paths)) {
+      fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+      fs.writeFileSync(path.join(root, rel), content);
+      git(root, "add", "-f", rel);
+    }
+    git(root, "commit", "-q", "-m", "base tracks the drafts");
+    git(root, "switch", "-q", "work");
+    return root;
+  }
+
+  const snapshot = (root: string, files: string[]) => ({
+    ...state(root),
+    files: Object.fromEntries(files.map((file) => [file, fs.readFileSync(path.join(root, file)).toString("hex")])),
+    branches: git(root, "branch", "--list"),
+    backups: fs.existsSync(path.join(root, ".poimen-local", "discarded")),
+  });
+
+  it.each([
+    ["discard-and-switch"], ["carry"], ["stage-and-carry"],
+  ] as Array<[DirtyRepositoryChoice]>)("%s refuses to overwrite an ignored file the base tracks, with zero writes", (choice) => {
+    const root = obstructedRepo(`obstructed ${choice}`, { "draft.txt": "base draft\n" }, ["draft.txt"]);
+    fs.writeFileSync(path.join(root, "draft.txt"), "precious ignored draft\n");
+    fs.writeFileSync(path.join(root, "tracked.txt"), "dirty\n");
+    const before = snapshot(root, ["draft.txt", "tracked.txt"]);
+    let caught: unknown;
+    try {
+      applyBranchProvisioningPlan(planTaskBranchProvisioning("TASK-42", [{ repoId: "app", path: root }], discardOptions(root, choice)));
+    } catch (error) { caught = error; }
+    expect(caught).toBeInstanceOf(SwitchObstructedError);
+    expect((caught as SwitchObstructedError).paths).toEqual(["draft.txt"]);
+    expect((caught as Error).message).toMatch(/^BLOCKED: .*draft\.txt.*No Git or task-artifact changes were made/);
+    expect(snapshot(root, ["draft.txt", "tracked.txt"])).toEqual(before);
+  });
+
+  it("refuses a clean-repository switch that would replace ignored files, directories, and file ancestors", () => {
+    const root = obstructedRepo("obstructed clean", {
+      "draft.txt": "base\n", "build/out.txt": "base\n", "notes/a.txt": "base\n",
+    }, ["draft.txt", "build/", "notes"]);
+    fs.writeFileSync(path.join(root, "draft.txt"), "mine\n");
+    fs.mkdirSync(path.join(root, "build"));
+    fs.writeFileSync(path.join(root, "build", "other.txt"), "mine\n");
+    fs.writeFileSync(path.join(root, "notes"), "a file where the base has a directory\n");
+    const before = snapshot(root, ["draft.txt", "build/other.txt", "notes"]);
+    expect(before.status).toBe("");
+    let caught: unknown;
+    try { provisionTaskBranches("TASK-42", [{ repoId: "app", path: root }]); } catch (error) { caught = error; }
+    expect(caught).toBeInstanceOf(SwitchObstructedError);
+    expect((caught as SwitchObstructedError).paths).toEqual(["draft.txt", "notes"]);
+    expect(snapshot(root, ["draft.txt", "build/other.txt", "notes"])).toEqual(before);
+    // An unrelated ignored file under a directory the base tracks into is not an obstruction.
+    fs.unlinkSync(path.join(root, "draft.txt"));
+    fs.unlinkSync(path.join(root, "notes"));
+    expect(provisionTaskBranches("TASK-42", [{ repoId: "app", path: root }])[0]?.outcome).toBe("created");
+    expect(fs.readFileSync(path.join(root, "build", "other.txt"), "utf8")).toBe("mine\n");
+  });
+
+  it("discard refuses to overwrite an untracked copy of a path whose deletion is staged", () => {
+    const root = repo("obstructed staged deletion");
+    git(root, "rm", "-q", "--cached", "tracked.txt");
+    fs.writeFileSync(path.join(root, "tracked.txt"), "untracked work not in any patch\n");
+    const before = snapshot(root, ["tracked.txt"]);
+    expect(() => applyBranchProvisioningPlan(planTaskBranchProvisioning("TASK-42", [{ repoId: "app", path: root }], discardOptions(root))))
+      .toThrow(SwitchObstructedError);
+    expect(snapshot(root, ["tracked.txt"])).toEqual(before);
+    // A plain carry leaves the untracked copy alone (HEAD and base agree), so it is allowed.
+    applyBranchProvisioningPlan(planTaskBranchProvisioning("TASK-42", [{ repoId: "app", path: root }], discardOptions(root, "carry")));
+    expect(fs.readFileSync(path.join(root, "tracked.txt"), "utf8")).toBe("untracked work not in any patch\n");
+  });
+
+  it("rechecks before mutation for an ignored file that appears after planning", () => {
+    const root = obstructedRepo("obstructed late", { "draft.txt": "base\n" }, ["draft.txt"]);
+    fs.writeFileSync(path.join(root, "tracked.txt"), "dirty\n");
+    const plan = planTaskBranchProvisioning("TASK-42", [{ repoId: "app", path: root }], discardOptions(root));
+    expect(plan.status).toBe("ready");
+    fs.writeFileSync(path.join(root, "draft.txt"), "late draft\n");
+    const before = snapshot(root, ["draft.txt", "tracked.txt"]);
+    expect(() => applyBranchProvisioningPlan(plan)).toThrow(SwitchObstructedError);
+    expect(snapshot(root, ["draft.txt", "tracked.txt"])).toEqual(before);
   });
 });

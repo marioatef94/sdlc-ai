@@ -51,7 +51,8 @@ export interface BranchProvisionOptions {
   /**
    * Repo IDs for which the human typed the exact discard confirmation. "discard-and-switch" is
    * refused without it. Tracked staged/unstaged changes are saved as a patch under `discardBackupDir`
-   * before being discarded; untracked files are never touched.
+   * before being discarded; untracked and ignored files are never touched (a switch that would
+   * overwrite one is refused with SwitchObstructedError).
    */
   discardConfirmed?: readonly string[];
   discardBackupDir?: string;
@@ -115,6 +116,18 @@ export class CarryChangesError extends CliError {
   }
 }
 
+/**
+ * Git refuses to overwrite untracked files on a plain switch but silently replaces ignored
+ * ones, and `--discard-changes` replaces both. Poimen therefore refuses any switch whose
+ * target tree tracks a path occupied by an untracked or ignored file, before any write.
+ */
+export class SwitchObstructedError extends CliError {
+  constructor(public readonly repoId: string, public readonly paths: readonly string[], branch: string, source: string) {
+    super(`BLOCKED: switching "${repoId}" to ${branch} would overwrite untracked or ignored files at paths tracked by ${source}: ${paths.join(", ")}. No Git or task-artifact changes were made. Move or remove these files, or choose isolated-worktree or manual-clean.`);
+    this.name = "SwitchObstructedError";
+  }
+}
+
 export function formatDirtyWorktreePrompt(prompt: BranchProvisioningPrompt): string {
   const carryNote = prompt.carry_allowed
     ? [
@@ -145,7 +158,8 @@ export function formatDirtyWorktreePrompt(prompt: BranchProvisioningPrompt): str
     "",
     "3. Discard tracked changes and switch (destructive)",
     `   Tracked staged and unstaged changes are discarded before switching to ${prompt.target_branch};`,
-    "   they are first saved as a patch. Untracked files are never touched.",
+    "   they are first saved as a patch. Untracked and ignored files are never touched;",
+    "   the switch is refused if one occupies a path the target branch tracks.",
     "   Requires explicit confirmation: --confirm-discard <repository-id>.",
     "",
     "4. Use an isolated Git worktree (optional)",
@@ -344,11 +358,16 @@ export function planTaskBranchProvisioning(
       }
     }
 
-    return {
+    const item: PreparedTarget = {
       target, canonicalPath, baseBranch, baseRef, baseRevision, originalBranch, originalRevision,
       statusSnapshot, changes, dirtyResolution, worktreePath, runtimeWorktreePath,
       action: hasLocal ? "reuse-local" : hasRemote ? "reuse-remote" : "create",
     };
+    const switchesInPlace = dirty
+      ? dirtyResolution === "carried-to-task-branch" || dirtyResolution === "staged-and-carried" || dirtyResolution === "discarded-before-switch"
+      : true;
+    if (switchesInPlace) assertSwitchUnobstructed(branch, item, runner);
+    return item;
   });
 
   return {
@@ -546,7 +565,84 @@ function revalidatePlan(plan: BranchProvisioningPlan, runner: GitRunner): void {
     if (item.worktreePath && fs.existsSync(item.worktreePath)) {
       throw new CliError(`Poimen-managed worktree path appeared after preflight for "${item.target.repoId}"; no changes were made.`);
     }
+    // Ignored files are invisible to the status snapshot, so obstructions are rechecked.
+    if (item.dirtyResolution !== "isolated-worktree") assertSwitchUnobstructed(plan.branch, item, runner);
   }
+}
+
+function switchStartRef(branch: string, item: PreparedTarget): string {
+  if (item.action === "reuse-local") return `refs/heads/${branch}`;
+  return item.action === "reuse-remote" ? `refs/remotes/origin/${branch}` : item.baseRef;
+}
+
+function assertSwitchUnobstructed(branch: string, item: PreparedTarget, runner: GitRunner): void {
+  const start = switchStartRef(branch, item);
+  const paths = switchObstructions(item, start, item.dirtyResolution === "discarded-before-switch", runner);
+  if (paths.length) {
+    const source = start.replace(/^refs\/heads\//, "").replace(/^refs\/remotes\//, "");
+    throw new SwitchObstructedError(item.target.repoId, paths, branch, source);
+  }
+}
+
+/**
+ * Paths a switch to `start` would write over without Git protecting them: an untracked or
+ * ignored file, symlink, or non-empty directory at (or a non-directory at an ancestor of) a
+ * path the target tree tracks and the index does not. A plain switch only rewrites paths that
+ * differ between HEAD and the target; `--discard-changes` rewrites every target path.
+ * Paths are handled as raw bytes (latin1 keys) so non-UTF-8 names are checked exactly.
+ */
+function switchObstructions(item: PreparedTarget, start: string, discard: boolean, runner: GitRunner): string[] {
+  const list = (args: string[]): string[] => {
+    const result = runner(item.canonicalPath, args, { raw: true });
+    if (result.status !== 0) {
+      throw new CliError(`Could not inspect paths tracked by ${start} in "${item.target.repoId}": ${gitFailure(result)}`);
+    }
+    // An injected runner without raw support still yields exact UTF-8 path names.
+    const bytes = result.stdoutBytes ?? Buffer.from(result.stdout, "utf8");
+    return Buffer.from(bytes).toString("latin1").split("\0").filter(Boolean);
+  };
+  const tree = (ref: string): Map<string, string> => {
+    const entries = new Map<string, string>();
+    for (const line of list(["ls-tree", "-r", "-z", "--full-tree", ref])) {
+      const tab = line.indexOf("\t");
+      const [mode, type, oid] = line.slice(0, tab).split(" ");
+      if (type !== "commit") entries.set(line.slice(tab + 1), `${mode} ${oid}`);
+    }
+    return entries;
+  };
+  const targetTree = tree(start);
+  const headTree = discard ? undefined : tree("HEAD");
+  const index = new Set(list(["ls-files", "-z", "--full-name"]));
+  const root = Buffer.from(`${item.canonicalPath}/`);
+  const onDisk = (rel: string): fs.Stats | undefined => {
+    try { return fs.lstatSync(Buffer.concat([root, Buffer.from(rel, "latin1")])); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT" || (error as NodeJS.ErrnoException).code === "ENOTDIR") return undefined;
+      throw error;
+    }
+  };
+  const holdsUntracked = (rel: string): boolean => {
+    const entries = fs.readdirSync(Buffer.concat([root, Buffer.from(rel, "latin1")]), { encoding: "buffer", withFileTypes: true });
+    return entries.some((entry) => {
+      const child = `${rel}/${entry.name.toString("latin1")}`;
+      return entry.isDirectory() ? holdsUntracked(child) : !index.has(child);
+    });
+  };
+  const found = new Set<string>();
+  for (const [rel, entry] of targetTree) {
+    if (index.has(rel) || headTree?.get(rel) === entry) continue;
+    const segments = rel.split("/");
+    for (let depth = 1; depth < segments.length; depth += 1) {
+      const ancestor = segments.slice(0, depth).join("/");
+      if (index.has(ancestor)) break;
+      const stat = onDisk(ancestor);
+      if (!stat) break;
+      if (!stat.isDirectory()) { found.add(ancestor); break; }
+    }
+    const stat = onDisk(rel);
+    if (stat && (!stat.isDirectory() || holdsUntracked(rel))) found.add(rel);
+  }
+  return [...found].sort().map((rel) => Buffer.from(rel, "latin1").toString("utf8"));
 }
 
 function rollback(
