@@ -37,6 +37,15 @@ function applyChanges(
 ): number {
   const changedPaths = [...new Set([...writes.map((write) => write.relPath), ...deletes.map((entry) => entry.path)])];
   const before = new Map(changedPaths.map((relPath) => [relPath, readTextIfExists(path.join(target.root, relPath))]));
+  // Original permission bits, so a rollback that recreates a deleted file does not widen it
+  // to the umask default (a 0600 file must not come back 0644).
+  const modes = new Map<string, number>();
+  if (process.platform !== "win32") {
+    for (const relPath of changedPaths) {
+      const stat = fs.lstatSync(path.join(target.root, relPath), { throwIfNoEntry: false });
+      if (stat?.isFile()) modes.set(relPath, stat.mode & 0o1777);
+    }
+  }
   try {
     if (writes.length) applyStaged(target.root, writes);
     for (const entry of deletes) fs.rmSync(resolveManagedPath(target.root, entry.path));
@@ -44,7 +53,7 @@ function applyChanges(
   } catch (error) {
     const restore = changedPaths
       .filter((relPath) => before.get(relPath) !== undefined)
-      .map((relPath) => ({ relPath, content: before.get(relPath)! }));
+      .map((relPath) => ({ relPath, content: before.get(relPath)!, mode: modes.get(relPath) }));
     if (restore.length) applyStaged(target.root, restore);
     for (const relPath of changedPaths) {
       if (before.get(relPath) === undefined) {

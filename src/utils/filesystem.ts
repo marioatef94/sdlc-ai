@@ -311,7 +311,9 @@ function captureOriginal(target: string): OriginalState {
   const stat = fs.lstatSync(target, { throwIfNoEntry: false });
   if (!stat) return { kind: "missing" };
   if (stat.isSymbolicLink()) return { kind: "link", target: fs.readlinkSync(target) };
-  return { kind: "file", content: fs.readFileSync(target), mode: stat.mode & 0o777 };
+  // Keep the sticky bit and rwx bits. setuid/setgid (0o6000) are dropped deliberately: a
+  // Poimen-managed file must never become (or stay) set-id through a replacement.
+  return { kind: "file", content: fs.readFileSync(target), mode: stat.mode & 0o1777 };
 }
 
 /** Recursive relative-path → content map (for tests and snapshots). */
