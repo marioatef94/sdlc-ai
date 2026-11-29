@@ -195,6 +195,54 @@ export function planSkillMaterialization(root: string, ns: NamespaceContext, ski
  * (the plan), materialized (files actually written), and runtime-verified
  * (never claimed here — writing a file is not runtime verification).
  */
+/**
+ * Policy-file-only reconciliation for an already-stored skill (skills created before the
+ * Codex policy was generated). Returns the CREATE/UPDATE/CONFLICT entries for
+ * `agents/openai.yaml`; nothing else about the native surface is touched. A differing
+ * user-authored file is a CONFLICT and is never overwritten.
+ */
+export function planCodexPolicyReconciliation(root: string, ns: NamespaceContext, skill: CanonicalSkill, adapterIds: readonly string[]): PlanEntry[] {
+  if (!adapterIds.includes("codex")) return [];
+  const policyPath = path.posix.join(path.posix.dirname(nativeSkillPath("codex", skill.meta.id)), CODEX_POLICY_FILE);
+  return planSkillMaterialization(root, ns, skill, ["codex"]).filter((entry) => entry.path === policyPath);
+}
+
+export function describePolicyConflict(entry: PlanEntry): string {
+  return `CONFLICT ${entry.path}: ${entry.reason}. Move your file aside or delete it (Poimen generates this file from the skill's invocation setting), then re-run; it was left untouched.`;
+}
+
+/**
+ * Restore missing generated Codex policy files for stored project and global skills.
+ * Best-effort like the other post-configuration reconciliation: conflicts are reported, never fatal.
+ */
+export function reconcileCodexPolicies(
+  root: string,
+  ns: NamespaceContext,
+  report: (line: string) => void,
+  env: NodeJS.ProcessEnv = process.env,
+): void {
+  let adapters: string[];
+  try { adapters = configuredAdapterIds(root, ns); } catch { return; }
+  if (!adapters.includes("codex")) return;
+  for (const scope of ["project", "global"] as const) {
+    let ids: string[];
+    try { ids = listSkillIds(scope, root, scope === "project" ? ns : undefined, env); } catch { continue; }
+    for (const id of ids) {
+      let skill: CanonicalSkill | undefined;
+      try { skill = readSkill(scope, id, root, scope === "project" ? ns : undefined, env); } catch { continue; }
+      if (!skill) continue;
+      const nativeRoot = nativeSkillRoot(scope, root, env);
+      const plan = planCodexPolicyReconciliation(nativeRoot, ns, skill, adapters);
+      const writable = plan.filter((entry) => entry.action === "CREATE" || entry.action === "UPDATE");
+      if (writable.length) {
+        applyPlanWithValidation({ root: nativeRoot } as TargetRepoContext, { entries: writable } as Plan, () => {});
+        report(`Restored Codex invocation policy for ${scope} skill "${id}" (${writable.map((entry) => entry.path).join(", ")}).`);
+      }
+      for (const entry of plan.filter((item) => item.action === "CONFLICT")) report(`${scope} skill "${id}": ${describePolicyConflict(entry)}`);
+    }
+  }
+}
+
 export function applySkillMaterialization(root: string, plan: PlanEntry[]): { written: number; conflicts: PlanEntry[] } {
   const conflicts = plan.filter((entry) => entry.action === "CONFLICT" || entry.action === "NOT_IMPLEMENTED");
   if (conflicts.length) return { written: 0, conflicts };

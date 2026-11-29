@@ -24,7 +24,9 @@ import {
   configuredAdapterIds,
   describeInvocationPolicy,
   isReservedSkillFile,
+  describePolicyConflict,
   nativeSkillRoot,
+  planCodexPolicyReconciliation,
   planSkillMaterialization,
   planSkillRemovalMaterialization,
   pruneEmptyNativeSkillDirs,
@@ -211,8 +213,23 @@ export async function runSkillAddCommand(
   const canonicalDir = path.join(skillsRootForScope(scope, root, ns, env), id);
   if (fs.existsSync(canonicalDir) && fs.lstatSync(canonicalDir).isSymbolicLink()) throw new CliError(`Canonical skill path is a symlink: ${canonicalDir}`);
   const existing = readSkill(scope, id, root, ns, env);
+  const effectiveNsForExisting = ns ?? resolveNamespace(root);
   if (existing) {
     if (skillsAreIdentical(existing, candidate)) {
+      // Skills stored before the Codex policy was generated lack agents/openai.yaml; restore it.
+      const policyEntries = effectiveNsForExisting ? planCodexPolicyReconciliation(nativeSkillRoot(scope, root, env), effectiveNsForExisting, existing, configuredAdapterIds(root, effectiveNsForExisting)) : [];
+      const policyConflicts = policyEntries.filter((entry) => entry.action === "CONFLICT");
+      const policyWrites = policyEntries.filter((entry) => entry.action === "CREATE" || entry.action === "UPDATE");
+      for (const entry of policyConflicts) deps.out(describePolicyConflict({ ...entry, path: field(entry.path) }));
+      if (policyConflicts.length) throw new CliError(`Skill "${id}" (${scope}) already exists, but its Codex invocation policy file conflicts and was not changed.`);
+      if (policyWrites.length) {
+        for (const entry of policyWrites) deps.out(`  ${entry.action} ${field(entry.path)} (${entry.owner}): ${field(entry.reason)}`);
+        if (opts.dryRun) { deps.out("Dry run: no files were changed."); return 0; }
+        if (!opts.yes && !await deps.confirm(`Restore the Codex invocation policy for "${id}" (${scope})?`)) { deps.out("Cancelled. No files were changed."); return 1; }
+        applySkillMaterialization(nativeSkillRoot(scope, root, env), policyWrites);
+        deps.out(`Skill "${id}" (${scope}) already exists with identical content; restored its Codex invocation policy.`);
+        return 0;
+      }
       deps.out(`Skill "${id}" (${scope}) already exists with identical content. Nothing to do.`);
       return 0;
     }

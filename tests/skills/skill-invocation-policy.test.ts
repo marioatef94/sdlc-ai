@@ -86,6 +86,64 @@ describe("R06: custom skill Codex invocation policy", () => {
     expect(fs.existsSync(path.join(repoRoot, ".agents/skills/global-demo"))).toBe(false);
   });
 
+  // F10: project skills created before the policy was generated have no agents/openai.yaml.
+  describe("F10: legacy layout reconciliation", () => {
+    const policyOf = (root: string) => path.join(root, ".agents/skills/demo-skill/agents/openai.yaml");
+    async function legacy(): Promise<{ repoRoot: string; env: NodeJS.ProcessEnv }> {
+      const { repoRoot, env } = await configured(["codex"]);
+      expect(await runSkillAddCommand(repoRoot, { scope: "project", path: skillSource(), name: "Demo Skill", dryRun: false, yes: true }, makeDeps().deps, noPrompts, env)).toBe(0);
+      fs.rmSync(policyOf(repoRoot));
+      return { repoRoot, env };
+    }
+
+    it("identical re-add restores the missing policy from the stored invocation setting", async () => {
+      const { repoRoot, env } = await legacy();
+      const t = makeDeps();
+      expect(await runSkillAddCommand(repoRoot, { scope: "project", path: skillSource(), name: "Demo Skill", dryRun: false, yes: true }, t.deps, noPrompts, env)).toBe(0);
+      expect(fs.readFileSync(policyOf(repoRoot), "utf8")).toBe("policy:\n  allow_implicit_invocation: false\n");
+      expect(t.output.join("\n")).not.toContain("Nothing to do");
+    });
+
+    it("restores allow_implicit_invocation: true for an allow-model-invocation skill", async () => {
+      const { repoRoot, env } = await configured(["codex"]);
+      expect(await runSkillAddCommand(repoRoot, { scope: "project", path: skillSource(), name: "Demo Skill", allowModelInvocation: true, dryRun: false, yes: true }, makeDeps().deps, noPrompts, env)).toBe(0);
+      fs.rmSync(policyOf(repoRoot));
+      expect(await runSkillAddCommand(repoRoot, { scope: "project", path: skillSource(), name: "Demo Skill", allowModelInvocation: true, dryRun: false, yes: true }, makeDeps().deps, noPrompts, env)).toBe(0);
+      expect(fs.readFileSync(policyOf(repoRoot), "utf8")).toBe("policy:\n  allow_implicit_invocation: true\n");
+    });
+
+    it("identical re-add dry run reports the restore without writing", async () => {
+      const { repoRoot, env } = await legacy();
+      const t = makeDeps();
+      expect(await runSkillAddCommand(repoRoot, { scope: "project", path: skillSource(), name: "Demo Skill", dryRun: true, yes: false }, t.deps, noPrompts, env)).toBe(0);
+      expect(fs.existsSync(policyOf(repoRoot))).toBe(false);
+      expect(t.output.join("\n")).toContain("agents/openai.yaml");
+    });
+
+    it("re-running configuration restores the missing policy", async () => {
+      const { repoRoot } = await legacy();
+      const e = { ...process.env, POIMEN_HOME: temp("poimen-home-"), POIMEN_USER_HOME: temp("poimen-user-home-") };
+      const t = makeDeps();
+      expect(await runConfigCommand(repoRoot, { agent: ["codex"], dryRun: false, yes: true }, t.deps)).toBe(0);
+      expect(fs.readFileSync(policyOf(repoRoot), "utf8")).toBe("policy:\n  allow_implicit_invocation: false\n");
+      expect(t.output.join("\n")).toContain("Restored Codex invocation policy");
+    });
+
+    it("a differing user-authored policy is reported as a conflict and left untouched (add and config)", async () => {
+      const { repoRoot, env } = await legacy();
+      const custom = "policy:\n  allow_implicit_invocation: false\n# mine\n";
+      fs.writeFileSync(policyOf(repoRoot), custom, "utf8");
+      const t = makeDeps();
+      await expect(runSkillAddCommand(repoRoot, { scope: "project", path: skillSource(), name: "Demo Skill", dryRun: false, yes: true }, t.deps, noPrompts, env)).rejects.toThrow(/conflicts and was not changed/);
+      expect(t.output.join("\n")).toMatch(/CONFLICT .*agents\/openai\.yaml.*left untouched/);
+      expect(fs.readFileSync(policyOf(repoRoot), "utf8")).toBe(custom);
+      const c = makeDeps();
+      expect(await runConfigCommand(repoRoot, { agent: ["codex"], dryRun: false, yes: true }, c.deps)).toBe(0);
+      expect(c.output.join("\n")).toMatch(/CONFLICT .*agents\/openai\.yaml/);
+      expect(fs.readFileSync(policyOf(repoRoot), "utf8")).toBe(custom);
+    });
+  });
+
   for (const reserved of ["agents/openai.yaml", "Agents/OpenAI.yaml"]) {
     it(`refuses an imported ${reserved} support file with zero writes`, async () => {
       const { repoRoot, env, userHome } = await configured(["codex"]);
