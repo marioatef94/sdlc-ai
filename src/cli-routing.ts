@@ -183,6 +183,11 @@ export class PoimenCommand {
     }
 
     const commandArgs = args.slice(consumed);
+    // An unknown subcommand must not silently render the nearest valid help, even with --help.
+    const stray = args[consumed];
+    if (command.children.size && stray !== undefined && !stray.startsWith("-")) {
+      throw usageError(command, `Unknown command '${stray}'`);
+    }
     if (commandArgs.includes("--help") || commandArgs.includes("-h")) {
       command.outputHelp();
       return;
@@ -223,10 +228,10 @@ export class PoimenCommand {
     const positionalValues: Array<string | undefined> = [];
     for (const [index, argument] of command.arguments.entries()) {
       const value = positionals[index];
-      if (argument.required && value === undefined) throw new Error(`missing required argument '${argument.name}'`);
+      if (argument.required && value === undefined) throw usageError(command, `Missing required argument '${argument.name}'`);
       positionalValues.push(value);
     }
-    if (positionals.length > command.arguments.length) throw new Error(`too many arguments: ${positionals.slice(command.arguments.length).join(" ")}`);
+    if (positionals.length > command.arguments.length) throw usageError(command, `Too many arguments: ${positionals.slice(command.arguments.length).join(" ")}`);
     await command.handler(...positionalValues, parsedOptions);
   }
 }

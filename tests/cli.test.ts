@@ -121,7 +121,8 @@ describe("cli surface", () => {
 
     const missing = runCli(["agent", "add"], empty);
     expect(missing.status).toBe(1);
-    expect(missing.stderr).toContain("missing required argument 'agent-id'");
+    expect(missing.stderr).toContain("Missing required argument 'agent-id'. Run: poimen agent add --help");
+    expect(missing.stderr).not.toContain("Error:");
 
     const spacedPath = runCli(["repo", "update", "service-a", "--path", path.join(empty, "repo with spaces"), "--dry-run"], empty);
     expect(spacedPath.status).toBe(1);
@@ -218,6 +219,35 @@ describe("cli surface", () => {
       expect(res.stdout).toBe("");
       expect(res.stderr).toContain("Provide either --repo <repo-id> or --all, not both.");
     }
+  });
+
+  it("usage errors use one clean path for positionals and for unknown commands with --help", () => {
+    const dir = os.tmpdir();
+    const extra = runCli(["status", "extra"], dir);
+    expect(extra.status).toBe(1);
+    expect(extra.stderr).toContain("Too many arguments: extra. Run: poimen status --help");
+    expect(extra.stderr).not.toContain("Error:");
+    const missing = runCli(["repo", "remove"], dir);
+    expect(missing.status).toBe(1);
+    expect(missing.stderr).toContain("Missing required argument 'repo-id'. Run: poimen repo remove --help");
+    for (const args of [["bogus", "--help"], ["repo", "bogus", "--help"]]) {
+      const res = runCli(args, dir);
+      expect(res.status).toBe(1);
+      expect(res.stdout).toBe("");
+      expect(res.stderr).toContain(`Unknown command '${args[args.length - 2]}'`);
+    }
+    expect(runCli(["repo", "--help"], dir).status).toBe(0);
+  });
+
+  it("help text matches real behavior for task history and approve eligibility", () => {
+    const config = runCli(["config", "--help"], os.tmpdir()).stdout;
+    const historyLine = config.split("\n").find((line) => line.includes("--task-history"))!;
+    expect(historyLine).not.toContain("prefer poimen setup");
+    expect(historyLine).toContain("first configuration");
+    expect(runCli(["setup", "--help"], os.tmpdir()).stdout).not.toContain("--task-history");
+    const approve = runCli(["approve", "--help"], os.tmpdir()).stdout;
+    expect(approve).toContain("approve a task awaiting human review");
+    expect(approve).toContain("abandon any task that has no closure decision yet");
   });
 
   it("unknown agent fails catalog membership with a clear error and zero writes", async () => {

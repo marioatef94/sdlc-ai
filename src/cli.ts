@@ -339,7 +339,7 @@ const config = program
   )
   .option(
     "--task-history <storage>",
-    "compatibility alias: standalone task history storage; prefer poimen setup",
+    "standalone task history storage (local or tracked); set it with this option at first configuration, it is locked afterward (setup has no equivalent)",
   )
   .option("--manage-repos", "compatibility alias: prefer poimen repo add", false)
   .option("--integration", "compatibility alias: prefer poimen integration add", false)
@@ -546,7 +546,7 @@ context.command("phase-end")
 
 program
   .command("approve")
-  .description("Human-only terminal task closure: approve or abandon a task awaiting human review")
+  .description("Human-only terminal task closure: approve a task awaiting human review, or abandon any task that has no closure decision yet")
   .requiredOption("--task <task-id>", "task ID to close")
   .option("--approve", "record disposition.state: approved (requires human_review.status: pending and passed testing/ai_review, no BLOCKED findings)", false)
   .option("--abandon", "record disposition.state: abandoned (never deletes artifacts, branches, or worktrees)", false)
