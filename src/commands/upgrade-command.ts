@@ -7,11 +7,11 @@ import { discoverNamespace } from "../framework/namespace-discovery.js";
 import { projectPath, runtimePath } from "../framework/paths.js";
 import { prepareConfigurationCommand, postValidateConfiguration, type PreparedConfiguration } from "./config-command.js";
 import { planDeletes, planHasConflicts, planWrites } from "../materialization/planner.js";
-import { BASELINE_DIR, BASELINE_PRUNE_REASON, CLASSIFICATION_LABEL } from "../materialization/generation-ledger.js";
-import { applyPlanWithJournal, backupStamp, incompleteJournals, journalDir, recoverJournal } from "../materialization/upgrade-journal.js";
+import { BASELINE_DIR, BASELINE_PRUNE_REASON, CLASSIFICATION_LABEL, ledgerPath } from "../materialization/generation-ledger.js";
+import { applyPlanWithJournal, backupStamp, changedUpgradeTargets, incompleteJournals, journalDir, recoverJournal, staleUpgradeMessage, upgradeTargetHash } from "../materialization/upgrade-journal.js";
 import { checkInvariants } from "../materialization/merge/invariants.js";
 import { readTextIfExists } from "../utils/filesystem.js";
-import { applyDecisions, interactiveDecisions, parseResolutions, reportConflict, smartProposals, summarizeOutcome, type Resolution } from "./upgrade-merge.js";
+import { applyDecisions, interactiveDecisions, mergeGroup, parseResolutions, printMergeSummary, reportConflict, smartProposals, summarizeOutcome, type Resolution } from "./upgrade-merge.js";
 import type { UpgradePrompts } from "../ui/upgrade-prompts.js";
 import { poimenPromptTheme } from "../ui/prompt-theme.js";
 import type { Deps } from "../types/index.js";
@@ -135,6 +135,7 @@ interface PreparedUpgrade {
   candidate: WorkspaceCandidate;
   configuration: PreparedConfiguration;
   changeCount: number;
+  reviewed: Map<string, string | undefined>;
 }
 
 export { parseResolutions } from "./upgrade-merge.js";
@@ -182,6 +183,14 @@ async function previewUpgrade(
   }, deps);
   if (!configuration) return "blocked";
 
+  // Conflict decisions can turn conflicts, the ledger, and stored baselines into writes or removals.
+  const { plan, ns } = configuration;
+  const baselinePrefix = runtimePath(ns, `${BASELINE_DIR}/`);
+  const previewTargets = plan.entries.filter(entry =>
+    entry.action === "CREATE" || entry.action === "UPDATE" || entry.action === "DELETE" ||
+    (entry.action === "CONFLICT" && entry.proposedContent !== undefined) ||
+    entry.path === ledgerPath(ns) || entry.path.startsWith(baselinePrefix));
+  const previewHashes = new Map(previewTargets.map(entry => [entry.path, upgradeTargetHash(candidate.root, entry.path)]));
   const proposals = smartProposals(configuration);
   const decisions = new Map(resolutions);
   const strategyChosen = new Set<string>();
@@ -191,10 +200,14 @@ async function previewUpgrade(
     }
   }
   const pending = [...proposals.values()].filter(item => !decisions.has(item.path));
+  const unchanged = plan.entries.filter(entry => entry.action === "NO_CHANGE").length;
+  const generatedUpdates = plan.entries.filter(entry => entry.action === "UPDATE" && entry.classification === "generated-update");
   if (pending.length && prompts && deps.isInteractive() && !opts.yes && !opts.dryRun) {
-    const chosen = await interactiveDecisions(candidate.root, pending, prompts, deps);
+    const chosen = await interactiveDecisions(candidate.root, pending, prompts, deps, unchanged, generatedUpdates);
     if (chosen === "cancelled") { deps.out("  Cancelled for this workspace; nothing will be written here."); return "cancelled"; }
     for (const [relPath, decision] of chosen) decisions.set(relPath, decision);
+  } else if (generatedUpdates.length) {
+    printMergeSummary([...proposals.values()], unchanged, generatedUpdates, line => deps.out(line));
   }
   if (decisions.size) {
     const flagged = new Set(resolutions.keys());
@@ -224,6 +237,11 @@ async function previewUpgrade(
   const unsupportedRemovals = removals.filter(entry => !safeRemoval(entry));
   if (planHasConflicts(configuration.plan) || unsupportedRemovals.length) {
     deps.err(`  BLOCKED: ${conflicts.length} conflicts and ${unsupportedRemovals.length} unsupported removal(s). No changes applied.`);
+    const undecided = [...proposals.values()].filter(item => !decisions.has(item.path));
+    if (undecided.length) {
+      const count = (group: string): number => undecided.filter(item => mergeGroup(item) === group).length;
+      deps.err(`  Smart Merge summary: ${count("safe")} safe to merge, ${count("unresolved")} unresolved conflict(s), ${count("special")} need special review.`);
+    }
     for (const entry of [...conflicts, ...unsupportedRemovals]) reportConflict(entry, candidate.root, proposals.get(entry.path), opts, deps);
     deps.err("  Resolve conflicts individually after reviewing local changes; never overwrite generated files blindly.");
     if (conflicts.some(entry => entry.proposedContent !== undefined)) {
@@ -231,6 +249,9 @@ async function previewUpgrade(
       deps.err("  Review each difference with --dry-run --diff, then decide (interactively, or per file):");
       if ([...proposals.values()].some(item => item.groupSafe)) {
         deps.err(`    poimen upgrade --workspace ${root} --strategy smart            (apply only verified safe merges)`);
+      }
+      if ([...proposals.values()].some(item => item.bulkSafe && !item.groupSafe)) {
+        deps.err(`    poimen upgrade --workspace ${root}                             (interactive: Accept All Safe Merges)`);
       }
       deps.err(`    poimen upgrade --workspace ${root} --resolve <path>=merge      (accept the Smart Merge proposal for one file)`);
       deps.err(`    poimen upgrade --workspace ${root} --resolve <path>=generated  (replace with the current render; original is backed up)`);
@@ -240,6 +261,8 @@ async function previewUpgrade(
     return "blocked";
   }
   const writes = planWrites(configuration.plan);
+  const adoptions = configuration.plan.entries.filter(entry => entry.upgradeDecision === "adopt");
+  const reviewed = new Map([...writes, ...removals, ...adoptions].map(entry => [entry.path, previewHashes.get(entry.path)]));
   deps.out(`  Preview: ${writes.length} managed file(s) to create/update; ${removals.length} proven Poimen-owned file(s) to remove.`);
   for (const entry of [...writes, ...removals]) {
     const detail = entry.classification === "generated-update" ? ` — ${CLASSIFICATION_LABEL["generated-update"]}`
@@ -257,7 +280,7 @@ async function previewUpgrade(
   }
   const summary = summarizeOutcome(configuration.plan.entries);
   if (summary.length) deps.out(`  Summary: ${summary.join("; ")}.`);
-  return { candidate, configuration, changeCount: writes.length + removals.length };
+  return { candidate, configuration, changeCount: writes.length + removals.length, reviewed };
 }
 
 /** Restore interrupted upgrades for one workspace from their journals. */
@@ -364,6 +387,8 @@ export async function runUpgradeCommand(cwd: string, opts: UpgradeOptions, deps:
       else if (plan === "cancelled") cancelled += 1;
       else prepared.push(plan);
     } catch (error) {
+      // Ctrl+C cancels the whole run; nothing has been written yet.
+      if (error instanceof Error && error.name === "ExitPromptError") throw error;
       blockers += 1;
       deps.err(`  BLOCKED: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -391,6 +416,12 @@ export async function runUpgradeCommand(cwd: string, opts: UpgradeOptions, deps:
     const approved = await deps.confirm(`Apply ${changes} reviewed file change(s) across ${prepared.length} workspace(s)? [Y/n]`);
     if (!approved) { deps.out("Cancelled; no files changed."); return 0; }
   }
+  const stale = prepared.flatMap(item => changedUpgradeTargets(item.candidate.root, item.reviewed)
+    .map(relPath => path.join(item.candidate.root, relPath)));
+  if (stale.length) {
+    deps.err(`${staleUpgradeMessage(stale)} No changes applied.`);
+    return 1;
+  }
   let failures = 0;
   for (const item of prepared) {
     try {
@@ -398,7 +429,7 @@ export async function runUpgradeCommand(cwd: string, opts: UpgradeOptions, deps:
       const { configuration } = item;
       const now = deps.now();
       const { count, backupDir } = applyPlanWithJournal(configuration.target, configuration.ns, configuration.plan,
-        () => postValidateConfiguration(configuration, deps), backupStamp(now), now);
+        () => postValidateConfiguration(configuration, deps), backupStamp(now), now, item.reviewed);
       const summary = summarizeOutcome(configuration.plan.entries);
       deps.out(`Upgraded ${item.candidate.root}: ${count} managed file(s)${summary.length ? ` (${summary.join("; ")})` : ""}. Originals: ${backupDir}/files/`);
     } catch (error) {
