@@ -584,7 +584,8 @@ describe("interactive Smart Merge", () => {
     const newer = `${read(root, PLAN)}\nEdited while confirming the upgrade.\n`;
     const { deps, errors } = makeDeps({ isInteractive: () => true, confirm: async () => { write(root, PLAN, newer); return true; } });
     expect(await runUpgradeCommand(root, { workspace: root }, deps, fakePrompts(["accept-safe"]))).toBe(1);
-    expect(errors.join("\n")).toContain(PLAN);
+    // Paths are reported natively (backslashes on Windows); compare separator-insensitively.
+    expect(errors.join("\n").replaceAll("\\", "/")).toContain(PLAN);
     expect(errors.join("\n")).toContain("Rerun upgrade");
     expect(read(root, PLAN)).toBe(newer);
     expect(snapshotsEqual(before.set(PLAN, newer), snapshot(root))).toBe(true);
