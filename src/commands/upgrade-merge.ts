@@ -9,7 +9,8 @@ import { SchemaValidator } from "../validation/schema-validator.js";
 import { readTextIfExists } from "../utils/filesystem.js";
 import { diffStats, unifiedDiff } from "../utils/text-diff.js";
 import { sameText } from "../utils/eol.js";
-import type { UpgradePrompts } from "../ui/upgrade-prompts.js";
+import type { MergeSummaryCounts, UpgradePrompts } from "../ui/upgrade-prompts.js";
+import { promptWithNavigation } from "../ui/navigation.js";
 
 /**
  * Upgrade decisions for generated-file conflicts (D-088 `--resolve`, extended
@@ -36,6 +37,44 @@ export function parseResolutions(values: readonly string[] = []): { resolutions:
 
 export function canMerge(proposal: SmartProposal | undefined): boolean {
   return Boolean(proposal && (proposal.content !== undefined || proposal.adoptLocal));
+}
+
+/** Summary group: validated safe, unresolved (no proposal), or a proposal that needs special review. */
+export type MergeGroup = "safe" | "unresolved" | "special";
+
+export function mergeGroup(proposal: SmartProposal): MergeGroup {
+  return proposal.bulkSafe ? "safe" : canMerge(proposal) ? "special" : "unresolved";
+}
+
+function summaryCounts(pending: SmartProposal[], unchanged: number, generatedUpdates: number): MergeSummaryCounts {
+  const count = (group: MergeGroup): number => pending.filter(item => mergeGroup(item) === group).length;
+  return { safe: count("safe"), unresolved: count("unresolved"), special: count("special"), unchanged, generatedUpdates };
+}
+
+/** Consolidated per-workspace summary of every proposed generated-file change, printed before any bulk choice. */
+export function printMergeSummary(pending: SmartProposal[], unchanged: number, generatedUpdates: PlanEntry[], write: (line: string) => void): void {
+  const sections: Array<[MergeGroup, string]> = [
+    ["safe", "Safely merged — validated; eligible for Accept All Safe Merges"],
+    ["unresolved", "Unresolved conflicts — no merge proposal; choose a version per file"],
+    ["special", "Special review — proposal needs an individual decision"],
+  ];
+  write(`  Smart Merge summary: ${pending.length + generatedUpdates.length} changed generated file(s), ${unchanged} unchanged`);
+  if (generatedUpdates.length) {
+    write(`    Known generated updates (${generatedUpdates.length}):`);
+    for (const entry of generatedUpdates) write(`      UPDATE ${entry.path} [${entry.owner}]`);
+  }
+  for (const [group, title] of sections) {
+    const items = pending.filter(item => mergeGroup(item) === group);
+    write(`    ${title} (${items.length})${items.length ? ":" : ""}`);
+    for (const item of items) {
+      const target = item.adoptLocal ? item.local : item.content ?? item.render;
+      const stats = diffStats(item.local, target);
+      const change = item.adoptLocal ? "ADOPT" : item.content === undefined ? "DECIDE" : "MERGE";
+      write(`      ${change} ${item.path} [${item.owner}] +${stats.added} -${stats.removed} — ${CATEGORY_LABEL[item.category]}`);
+      for (const violation of item.violations) write(`        ! guardrail check: ${violation}`);
+    }
+  }
+  write(`    Unchanged (${unchanged}): already match the current render`);
 }
 
 /**
@@ -107,7 +146,10 @@ export function smartProposals(configuration: PreparedConfiguration): Map<string
 
 function printProposal(proposal: SmartProposal | undefined, write: (line: string) => void): void {
   if (!proposal) return;
-  write(`      Smart Merge: ${CATEGORY_LABEL[proposal.category]}${proposal.groupSafe ? " (safe to approve with --strategy smart)" : canMerge(proposal) ? " (proposal needs an individual decision: --resolve <path>=merge)" : ""}`);
+  const hint = proposal.groupSafe ? " (safe to approve with --strategy smart)"
+    : proposal.bulkSafe ? " (safe to accept interactively with Accept All Safe Merges, or per file: --resolve <path>=merge)"
+    : canMerge(proposal) ? " (proposal needs an individual decision: --resolve <path>=merge)" : "";
+  write(`      Smart Merge: ${CATEGORY_LABEL[proposal.category]}${hint}`);
   for (const line of proposal.explanation) write(`        - ${line}`);
   for (const violation of proposal.violations) write(`        ! guardrail check: ${violation}`);
 }
@@ -135,20 +177,43 @@ export function reportConflict(entry: PlanEntry, root: string, proposal: SmartPr
 }
 
 /**
- * Interactive reconciliation for one workspace. Returns the decisions, or
- * "cancelled". Only group-safe proposals can be approved together; every
- * other file is decided individually.
+ * Interactive reconciliation for one workspace. Prints the consolidated
+ * summary, then returns the decisions, or "cancelled". Only `bulkSafe`
+ * proposals are ever approved together; every other file keeps the per-file
+ * decision flow.
  */
 export async function interactiveDecisions(
   root: string,
   pending: SmartProposal[],
   prompts: UpgradePrompts,
   deps: Deps,
+  unchanged: number,
+  generatedUpdates: PlanEntry[],
 ): Promise<Map<string, Resolution> | "cancelled"> {
-  const decisions = new Map<string, Resolution>();
-  const safe = pending.filter(item => item.groupSafe);
+  const navigation = { allowBack: true, interactiveKeypress: prompts.navigation === true, propagateCancel: true };
+  const safe = pending.filter(item => item.bulkSafe);
+  const rest = pending.filter(item => !item.bulkSafe);
+  const decideEach = async (items: SmartProposal[], decisions: Map<string, Resolution>): Promise<boolean> => {
+    for (const proposal of items) {
+      deps.out(`  ${proposal.path} [${proposal.owner}]`);
+      printProposal(proposal, line => deps.out(line));
+      for (;;) {
+        const result = await promptWithNavigation(() => prompts.fileDecision({ proposal, canMerge: canMerge(proposal) }), navigation);
+        if (result.type !== "submit") return false;
+        const fileChoice = result.value;
+        if (fileChoice === "diff") { printDiff(proposal, line => deps.out(line)); continue; }
+        decisions.set(proposal.path, fileChoice);
+        break;
+      }
+    }
+    return true;
+  };
   for (;;) {
-    const choice = await prompts.workspaceAction({ root, safe: safe.length, individual: pending.length - safe.length });
+    const decisions = new Map<string, Resolution>();
+    printMergeSummary(pending, unchanged, generatedUpdates, line => deps.out(line));
+    const result = await promptWithNavigation(() => prompts.workspaceAction({ root, ...summaryCounts(pending, unchanged, generatedUpdates.length) }), navigation);
+    if (result.type !== "submit") return "cancelled";
+    const choice = result.value;
     if (choice === "cancel") return "cancelled";
     if (choice === "review") {
       for (const proposal of pending) {
@@ -162,22 +227,17 @@ export async function interactiveDecisions(
       for (const proposal of pending) decisions.set(proposal.path, choice);
       return decisions;
     }
-    if (safe.length) {
-      deps.out(`  Verified safe merges (${safe.length}):`);
-      for (const proposal of safe) deps.out(`    MERGE ${proposal.path} — ${proposal.explanation.join("; ")}`);
-      if (await prompts.approveSafeGroup({ root, paths: safe.map(item => item.path) })) {
-        for (const proposal of safe) decisions.set(proposal.path, "merge");
-      }
-    }
-    for (const proposal of pending.filter(item => !decisions.has(item.path))) {
-      deps.out(`  ${proposal.path} [${proposal.owner}]`);
-      printProposal(proposal, line => deps.out(line));
-      for (;;) {
-        const fileChoice = await prompts.fileDecision({ proposal, canMerge: canMerge(proposal) });
-        if (fileChoice === "diff") { printDiff(proposal, line => deps.out(line)); continue; }
-        decisions.set(proposal.path, fileChoice);
-        break;
-      }
+    if (choice === "accept-safe") {
+      if (!safe.length) continue;
+      for (const proposal of safe) decisions.set(proposal.path, "merge");
+      deps.out(`  Accepted ${safe.length} validated safe merge(s).${rest.length ? ` ${rest.length} file(s) still need a decision:` : ""}`);
+      if (!await decideEach(rest, decisions)) continue;
+    } else if (choice === "unresolved") {
+      if (!rest.length) continue;
+      for (const proposal of safe) decisions.set(proposal.path, "keep");
+      if (!await decideEach(rest, decisions)) continue;
+    } else {
+      if (!await decideEach(pending, decisions)) continue;
     }
     return decisions;
   }

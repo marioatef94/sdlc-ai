@@ -1,6 +1,8 @@
 import * as path from "node:path";
-import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { CST, Lexer, parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { normalizeEol } from "../../utils/eol.js";
+import { diffOps, splitLines } from "../../utils/text-diff.js";
+import { assertJsonParses, splitFrontmatter } from "../../validation/syntax-validator.js";
 import { mergeLines, OverlapRegion } from "./three-way.js";
 
 /**
@@ -16,7 +18,7 @@ export type MergeStrategy = "line" | "frontmatter+line" | "structured-yaml";
 export interface KeyConflict { key: string; local: unknown; theirs: unknown }
 
 export interface FileMergeResult {
-  kind: "clean" | "overlap" | "invalid-input" | "invalid-result";
+  kind: "clean" | "review" | "overlap" | "invalid-input" | "invalid-result";
   content?: string;
   /** Candidate for overlaps that are pure same-point insertions (never group-approved). */
   proposal?: string;
@@ -28,22 +30,13 @@ export interface FileMergeResult {
   problem?: string;
 }
 
-export function fileFormat(relPath: string): "markdown" | "yaml" | "toml" | "text" {
+export function fileFormat(relPath: string): "markdown" | "yaml" | "json" | "toml" | "text" {
   const ext = path.posix.extname(relPath).toLowerCase();
   if (ext === ".md") return "markdown";
   if (ext === ".yaml" || ext === ".yml") return "yaml";
+  if (ext === ".json") return "json";
   if (ext === ".toml") return "toml";
   return "text";
-}
-
-interface SplitMarkdown { frontmatter: string; body: string }
-
-export function splitFrontmatter(text: string): SplitMarkdown | undefined {
-  const normalized = normalizeEol(text);
-  if (!normalized.startsWith("---\n")) return undefined;
-  const end = normalized.indexOf("\n---\n", 3);
-  if (end < 0) return undefined;
-  return { frontmatter: normalized.slice(4, end + 1), body: normalized.slice(end + 5) };
 }
 
 function parseMapping(text: string): Record<string, unknown> | undefined {
@@ -85,35 +78,55 @@ export function mergeMappings(base: Record<string, unknown>, local: Record<strin
   return { value, conflicts };
 }
 
-function validSyntax(relPath: string, text: string): string | undefined {
+export function mergeSyntax(relPath: string, text: string): "valid" | "invalid" | "unvalidated" {
   const format = fileFormat(relPath);
-  if (format === "yaml") return parseMapping(text) ? undefined : "merged YAML does not parse to a mapping";
+  if (format === "yaml") return parseMapping(text) ? "valid" : "invalid";
+  if (format === "json") {
+    try { assertJsonParses(text, relPath); return "valid"; } catch { return "invalid"; }
+  }
   if (format === "markdown" && normalizeEol(text).startsWith("---\n")) {
     const split = splitFrontmatter(text);
-    if (!split || !parseMapping(split.frontmatter)) return "merged frontmatter does not parse";
+    return split && parseMapping(split.frontmatter) ? "valid" : "invalid";
   }
-  return undefined;
+  return "unvalidated";
 }
 
-function inputProblem(relPath: string, label: string, text: string): string | undefined {
-  const format = fileFormat(relPath);
-  if (format === "yaml" && !parseMapping(text)) return `${label} YAML does not parse to a mapping`;
-  if (format === "markdown" && normalizeEol(text).startsWith("---\n")) {
-    const split = splitFrontmatter(text);
-    if (!split || !parseMapping(split.frontmatter)) return `${label} frontmatter is malformed`;
+/** Find actual YAML comments, excluding hashes inside quoted and block scalars. */
+function losesCommentLine(local: string, merged: string): boolean {
+  if (local === merged) return false;
+  const commentLines = new Set<number>();
+  let line = 0;
+  let scalar = false;
+  for (const token of new Lexer().lex(local)) {
+    if (token === CST.SCALAR) { scalar = true; continue; }
+    if (!scalar && CST.tokenType(token) === "comment") commentLines.add(line);
+    scalar = false;
+    line += token.split("\n").length - 1;
   }
-  return undefined;
+  if (!commentLines.size) return false;
+  const ops = diffOps(splitLines(local), splitLines(merged));
+  if (!ops) return true;
+  let localLine = 0;
+  return ops.some(op => op.kind !== "+" && commentLines.has(localLine++) && op.kind === "-");
 }
 
 export function mergeGeneratedFile(relPath: string, baseText: string, localText: string, theirsText: string): FileMergeResult {
   const format = fileFormat(relPath);
-  const unvalidatedFormat = format === "toml" || format === "text";
-  const empty = { overlaps: [] as OverlapRegion[], keyConflicts: [] as KeyConflict[], unvalidatedFormat };
-  const localProblem = inputProblem(relPath, "local", localText);
-  if (localProblem) return { ...empty, kind: "invalid-input", problem: localProblem };
+  const localSyntax = mergeSyntax(relPath, localText);
+  const renderSyntax = mergeSyntax(relPath, theirsText);
+  const empty = { overlaps: [] as OverlapRegion[], keyConflicts: [] as KeyConflict[], unvalidatedFormat: localSyntax === "unvalidated" || renderSyntax === "unvalidated" };
+  if (localSyntax === "invalid") return { ...empty, kind: "invalid-input", problem: `local ${format} syntax is malformed` };
+  if (renderSyntax === "invalid") return { ...empty, kind: "invalid-result", problem: `current render has malformed ${format} syntax` };
   const finish = (content: string, strategy: MergeStrategy): FileMergeResult => {
-    const problem = validSyntax(relPath, content);
-    return problem ? { ...empty, kind: "invalid-result", problem, strategy } : { ...empty, kind: "clean", content, strategy };
+    const syntax = mergeSyntax(relPath, content);
+    if (syntax === "invalid") return { ...empty, kind: "invalid-result", problem: `merged ${format} syntax is malformed`, strategy };
+    const localYaml = format === "markdown" ? splitFrontmatter(localText)?.frontmatter : format === "yaml" ? normalizeEol(localText) : undefined;
+    const mergedYaml = format === "markdown" ? splitFrontmatter(content)?.frontmatter : content;
+    const result = { ...empty, content, strategy, unvalidatedFormat: empty.unvalidatedFormat || syntax === "unvalidated" };
+    if (localYaml !== undefined && losesCommentLine(localYaml, mergedYaml ?? "")) {
+      return { ...result, kind: "review", problem: "the merge changes or removes a local YAML comment line" };
+    }
+    return { ...result, kind: "clean" };
   };
 
   const lines = mergeLines(baseText, localText, theirsText);

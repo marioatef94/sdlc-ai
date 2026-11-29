@@ -1,6 +1,7 @@
 import { parse as parseYaml } from "yaml";
 import { normalizeEol } from "../../utils/eol.js";
-import { fileFormat, splitFrontmatter } from "./structured.js";
+import { splitFrontmatter } from "../../validation/syntax-validator.js";
+import { fileFormat } from "./structured.js";
 
 /**
  * Guardrail invariants for a proposed generated-file result. A merge may keep
