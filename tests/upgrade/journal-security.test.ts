@@ -89,3 +89,75 @@ describe("upgrade journal file safety (SEC-05)", () => {
     }
   });
 });
+
+// R05 regression: recovery resolves journals and backups against the owning repository
+// with the shared containment checks; a redirected local-state, journal, or backup
+// directory is refused before anything is read through it or written back.
+describe("upgrade recovery containment (R05)", () => {
+  function outsideDir(): string {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-journal-outside-"));
+    dirs.push(dir);
+    return dir;
+  }
+
+  function link(target: string, at: string): boolean {
+    try {
+      fs.symlinkSync(target, at, process.platform === "win32" ? "junction" : "dir");
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** A journal that would restore AGENTS.md from a backup holding `restored`. */
+  function hostileJournal(base: string, id: string, current: string, restored: string): void {
+    const dir = path.join(base, id);
+    fs.mkdirSync(path.join(dir, "files"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "files", "AGENTS.md"), restored);
+    fs.writeFileSync(path.join(dir, "journal.json"), JSON.stringify({
+      schema_version: 1, id, status: "in-progress", cli_version: "0", created_at: "x",
+      files: [{ path: "AGENTS.md", existed: true, before_sha256: contentHash(restored), after_sha256: contentHash(current) }],
+    }));
+  }
+
+  it("refuses journals discovered through a local-state directory linked outside the repository", () => {
+    if (process.platform === "win32") return;
+    const root = workspace();
+    const outside = outsideDir();
+    fs.writeFileSync(path.join(root, "AGENTS.md"), "current\n");
+    hostileJournal(path.join(outside, "upgrade-backups"), "2026-01-01T00-00-00Z", "current\n", "attacker\n");
+    if (!link(outside, path.join(root, ns.localDir))) return;
+    expect(() => readJournals(root, ns)).toThrow(/symlink outside the repo/);
+    expect(fs.readFileSync(path.join(root, "AGENTS.md"), "utf8")).toBe("current\n");
+    expect(JSON.parse(fs.readFileSync(path.join(outside, "upgrade-backups", "2026-01-01T00-00-00Z", "journal.json"), "utf8")).status).toBe("in-progress");
+  });
+
+  it("refuses a journal directory linked outside the repository", () => {
+    if (process.platform === "win32") return;
+    const root = workspace();
+    const outside = outsideDir();
+    fs.writeFileSync(path.join(root, "AGENTS.md"), "current\n");
+    hostileJournal(outside, "2026-01-01T00-00-00Z", "current\n", "attacker\n");
+    fs.mkdirSync(path.join(root, ns.localDir, "upgrade-backups"), { recursive: true });
+    if (!link(path.join(outside, "2026-01-01T00-00-00Z"), path.join(root, ns.localDir, "upgrade-backups", "2026-01-01T00-00-00Z"))) return;
+    expect(() => readJournals(root, ns)).toThrow(/symlink outside the repo/);
+    expect(fs.readFileSync(path.join(root, "AGENTS.md"), "utf8")).toBe("current\n");
+  });
+
+  it("never restores from a backup tree linked outside the repository and leaves journal state untouched", () => {
+    if (process.platform === "win32") return;
+    const root = workspace();
+    const outside = outsideDir();
+    fs.writeFileSync(path.join(root, "AGENTS.md"), "current\n");
+    const id = "2026-01-01T00-00-00Z";
+    const journalHome = path.join(root, ns.localDir, "upgrade-backups");
+    hostileJournal(journalHome, id, "current\n", "attacker\n");
+    fs.rmSync(path.join(journalHome, id, "files"), { recursive: true });
+    fs.writeFileSync(path.join(outside, "AGENTS.md"), "attacker\n");
+    if (!link(outside, path.join(journalHome, id, "files"))) return;
+    const [journal] = readJournals(root, ns);
+    expect(() => recoverJournal({ root }, ns, journal!)).toThrow(/symlink outside the repo/);
+    expect(fs.readFileSync(path.join(root, "AGENTS.md"), "utf8")).toBe("current\n");
+    expect(JSON.parse(fs.readFileSync(path.join(journalHome, id, "journal.json"), "utf8")).status).toBe("in-progress");
+  });
+});

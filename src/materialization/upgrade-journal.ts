@@ -75,8 +75,21 @@ export function journalDir(ns: NamespaceContext, stamp: string): string {
   return localPath(ns, `upgrade-backups/${stamp}`);
 }
 
+function journalFileRel(ns: NamespaceContext, stamp: string): string {
+  return `${journalDir(ns, stamp)}/journal.json`;
+}
+
+/**
+ * Journal and backup paths are resolved against the owning repository with the shared
+ * containment checks (R05): a backup tree, journal directory, or local-state directory
+ * redirected through a symlink outside the repository is refused, never read or written.
+ */
 function journalFile(root: string, ns: NamespaceContext, stamp: string): string {
-  return path.join(root, journalDir(ns, stamp), "journal.json");
+  return resolveManagedPath(root, journalFileRel(ns, stamp));
+}
+
+function backupFile(root: string, ns: NamespaceContext, stamp: string, relPath: string): string {
+  return resolveManagedPath(root, `${journalDir(ns, stamp)}/files/${relPath}`);
 }
 
 function writeJournal(root: string, ns: NamespaceContext, journal: UpgradeJournal): void {
@@ -84,16 +97,24 @@ function writeJournal(root: string, ns: NamespaceContext, journal: UpgradeJourna
   // Unique, exclusive, private temp file: a pre-planted journal.json.tmp link is never followed (SEC-05).
   const tmp = `${file}.tmp-${process.pid}-${randomUUID()}`;
   fs.writeFileSync(tmp, `${JSON.stringify(journal, null, 2)}\n`, { encoding: "utf8", flag: "wx", mode: 0o600 });
-  fs.renameSync(tmp, file);
+  try {
+    // Re-check after staging so the rename never lands through a link swapped in meanwhile.
+    journalFile(root, ns, journal.id);
+    fs.renameSync(tmp, file);
+  } catch (error) {
+    fs.rmSync(tmp, { force: true });
+    throw error;
+  }
 }
 
 export function readJournals(root: string, ns: NamespaceContext): UpgradeJournal[] {
-  const dir = path.join(root, localPath(ns, "upgrade-backups"));
+  const dir = resolveManagedPath(root, localPath(ns, "upgrade-backups"));
   let names: string[] = [];
   try { names = fs.readdirSync(dir).sort(); } catch { return []; }
   const journals: UpgradeJournal[] = [];
   for (const name of names) {
-    const text = readTextIfExists(path.join(dir, name, "journal.json"));
+    if (!JOURNAL_ID_SHAPE.test(name)) continue;
+    const text = readTextIfExists(journalFile(root, ns, name));
     if (text === undefined) continue;
     try {
       const parsed = JSON.parse(text) as UpgradeJournal;
@@ -155,8 +176,9 @@ export function beginJournal(target: TargetRepoContext, ns: NamespaceContext, pl
   const record = (relPath: string, after?: string): void => {
     const before = readTextIfExists(resolveManagedPath(target.root, relPath));
     if (before !== undefined) {
-      const backup = path.join(dir, "files", ...relPath.split("/"));
+      const backup = backupFile(target.root, ns, stamp, relPath);
       fs.mkdirSync(path.dirname(backup), { recursive: true, mode: 0o700 });
+      backupFile(target.root, ns, stamp, relPath);
       fs.writeFileSync(backup, before, { encoding: "utf8", flag: "wx", mode: 0o600 });
     }
     files.push({
@@ -209,10 +231,11 @@ export interface RecoveryReport { restored: string[]; removed: string[]; unchang
  */
 export function recoverJournal(target: TargetRepoContext, ns: NamespaceContext, journal: UpgradeJournal): RecoveryReport {
   const report: RecoveryReport = { restored: [], removed: [], unchanged: [], problems: [] };
-  const dir = path.join(target.root, journalDir(ns, journal.id));
+  assertJournalId(journal.id);
+  // Validate the journal's own location before trusting anything read through it.
+  journalFile(target.root, ns, journal.id);
   const restores: Array<{ relPath: string; content: string }> = [];
   const removals: string[] = [];
-  assertJournalId(journal.id);
   for (const file of journal.files) {
     if (!isRecoverableManagedPath(ns, String(file.path))) {
       report.problems.push(`${String(file.path)}: not a Poimen-managed path; recovery refuses to touch it`);
@@ -223,7 +246,7 @@ export function recoverJournal(target: TargetRepoContext, ns: NamespaceContext, 
     if (file.existed) {
       if (currentHash === file.before_sha256) { report.unchanged.push(file.path); continue; }
       const appliedOrMissing = current === undefined ? file.after_sha256 === undefined : currentHash === file.after_sha256;
-      const backup = readTextIfExists(path.join(dir, "files", ...file.path.split("/")));
+      const backup = readTextIfExists(backupFile(target.root, ns, journal.id, file.path));
       if (!appliedOrMissing) report.problems.push(`${file.path}: changed after the interrupted upgrade; restore it manually from ${journalDir(ns, journal.id)}/files/`);
       else if (backup === undefined || contentHash(backup) !== file.before_sha256) report.problems.push(`${file.path}: backup is missing or does not match its recorded hash`);
       else restores.push({ relPath: file.path, content: backup });
@@ -234,6 +257,10 @@ export function recoverJournal(target: TargetRepoContext, ns: NamespaceContext, 
     }
   }
   if (report.problems.length) return report;
+  // Validate the complete operation before any mutation: every removal target and the
+  // journal state file must resolve inside the repository, or nothing changes.
+  for (const relPath of removals) resolveManagedPath(target.root, relPath);
+  journalFile(target.root, ns, journal.id);
   if (restores.length) applyStaged(target.root, restores);
   for (const relPath of removals) fs.rmSync(resolveManagedPath(target.root, relPath));
   report.restored = restores.map((item) => item.relPath);

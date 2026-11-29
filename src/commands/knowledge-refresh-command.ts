@@ -43,7 +43,12 @@ export function runKnowledgeRefreshCommand(cwd: string, options: KnowledgeRefres
       if (!resolution.target) {
         return unavailableReport(resolution.repositoryId, resolution.unavailableReason ?? "repository is unavailable");
       }
-      return toReport(refreshRepositoryKnowledge(cwd, resolution.target));
+      try {
+        return toReport(refreshRepositoryKnowledge(cwd, resolution.target));
+      } catch (error) {
+        // A refused repository (e.g. a containment violation) fails alone, with nothing written.
+        return { ...unavailableReport(resolution.repositoryId, error instanceof Error ? error.message : String(error)), status: "failed" as const };
+      }
     });
   } catch (error) {
     repositories = [unavailableReport(options.repositoryId ?? "unknown", error instanceof Error ? error.message : String(error))];

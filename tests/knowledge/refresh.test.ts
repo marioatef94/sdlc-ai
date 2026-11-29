@@ -304,3 +304,56 @@ describe("knowledge status — approval drift", () => {
     expect(status(root, {}).result.repositories[0].approval.state).toBe("changed-since-approval");
   });
 });
+
+// R05 regression: refresh anchors the knowledge root and every file it rewrites to the
+// owning repository; a redirected knowledge tree is refused and never demoted/rewritten.
+describe("knowledge refresh containment (R05)", () => {
+  function link(target: string, at: string): boolean {
+    try {
+      fs.symlinkSync(target, at, process.platform === "win32" ? "junction" : "dir");
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  it("refuses a standalone knowledge root linked outside the repository", () => {
+    if (process.platform === "win32") return;
+    const root = standaloneFixture();
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-refresh-outside-"));
+    roots.push(outside);
+    installKnowledge(outside, "knowledge", "standalone-api", "approved");
+    fs.rmSync(path.join(root, ".acme-project", "knowledge"), { recursive: true });
+    if (!link(path.join(outside, "knowledge"), path.join(root, ".acme-project", "knowledge"))) return;
+    const first = run(root, {});
+    const victim = path.join(outside, "knowledge", "business", "main.md");
+    fs.writeFileSync(victim, fs.readFileSync(victim, "utf8").replace("# business", "# business (changed)"));
+    const second = run(root, {});
+    expect(first.result.overall_status).toBe("FAILED");
+    expect(second.result.overall_status).toBe("FAILED");
+    expect(second.result.repositories[0].reason).toMatch(/symlink outside the repo/);
+    expect(fs.readFileSync(victim, "utf8")).toContain("status: approved");
+    expect(fs.readFileSync(path.join(outside, "knowledge", "index.md"), "utf8")).toContain("status: approved");
+  });
+
+  it("refuses a workspace member knowledge root linked outside the member repository", () => {
+    if (process.platform === "win32") return;
+    const fixture = workspaceFixture();
+    const member = path.join(fixture.parent, "member-a");
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-refresh-outside-"));
+    roots.push(outside);
+    installKnowledge(outside, "knowledge", "member-a", "approved");
+    // Without an index file the resolver used to check only that the (linked) directory exists.
+    fs.rmSync(path.join(outside, "knowledge", "index.md"));
+    fs.rmSync(path.join(member, "knowledge"), { recursive: true });
+    if (!link(path.join(outside, "knowledge"), path.join(member, "knowledge"))) return;
+    const first = run(fixture.control, { repositoryId: "member-a" }).result;
+    const victim = path.join(outside, "knowledge", "business", "main.md");
+    fs.writeFileSync(victim, fs.readFileSync(victim, "utf8").replace("# business", "# business (changed)"));
+    const second = run(fixture.control, { repositoryId: "member-a" }).result;
+    expect(first.overall_status).toBe("FAILED");
+    expect(second.overall_status).toBe("FAILED");
+    expect(second.repositories[0].reason).toMatch(/symlink outside the repo/);
+    expect(fs.readFileSync(victim, "utf8")).toContain("status: approved");
+  });
+});
