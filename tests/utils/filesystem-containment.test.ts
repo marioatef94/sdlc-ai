@@ -124,4 +124,50 @@ describe("managed write containment", () => {
       cleanup();
     }
   });
+
+  // R12 regression: a managed replacement must never broaden an existing file's mode.
+  it("preserves an existing private file mode on replacement and rollback (POSIX)", () => {
+    if (process.platform === "win32") return;
+    const { root, cleanup } = fixture();
+    const previous = process.umask(0o022);
+    try {
+      const privateFile = path.join(root, "state.yaml");
+      fs.writeFileSync(privateFile, "v1\n", { mode: 0o600 });
+      fs.chmodSync(privateFile, 0o600);
+      applyStaged(root, [{ relPath: "state.yaml", content: "v2\n" }]);
+      expect(fs.readFileSync(privateFile, "utf8")).toBe("v2\n");
+      expect(fs.statSync(privateFile).mode & 0o777).toBe(0o600);
+
+      let calls = 0;
+      expect(() =>
+        applyStaged(root, [
+          { relPath: "state.yaml", content: "v3\n" },
+          { relPath: "other.md", content: "x" },
+        ], {
+          renameSync: (from, to) => {
+            calls += 1;
+            if (calls === 2) {
+              const err = new Error("injected") as NodeJS.ErrnoException;
+              err.code = "EIO";
+              throw err;
+            }
+            fs.renameSync(from, to);
+          },
+        }),
+      ).toThrow(/rolled back/);
+      expect(fs.readFileSync(privateFile, "utf8")).toBe("v2\n");
+      expect(fs.statSync(privateFile).mode & 0o777).toBe(0o600);
+
+      // A deliberately shared file keeps its broader mode, and new files honor a requested mode.
+      const shared = path.join(root, "shared.md");
+      fs.writeFileSync(shared, "a");
+      fs.chmodSync(shared, 0o664);
+      applyStaged(root, [{ relPath: "shared.md", content: "b" }, { relPath: ".poimen-local/new.yaml", content: "n", mode: 0o600 }]);
+      expect(fs.statSync(shared).mode & 0o777).toBe(0o664);
+      expect(fs.statSync(path.join(root, ".poimen-local/new.yaml")).mode & 0o777).toBe(0o600);
+    } finally {
+      process.umask(previous);
+      cleanup();
+    }
+  });
 });

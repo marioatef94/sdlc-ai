@@ -118,6 +118,21 @@ export function writeContainedFile(
 export interface StagedWrite {
   relPath: string;
   content: string;
+  /**
+   * Permission bits for a file this write creates (e.g. 0o600 for private machine-local
+   * state). An existing file always keeps its own mode, so a replacement never broadens it.
+   */
+  mode?: number;
+}
+
+type OriginalState = { kind: "missing" } | { kind: "file"; content: Buffer; mode: number } | { kind: "link"; target: string };
+
+const POSIX_MODES = process.platform !== "win32";
+
+/** Create `file` exclusively with `content`, then pin `mode` exactly (the umask only narrows). */
+function writeWithMode(file: string, content: string | Buffer, mode: number | undefined): void {
+  fs.writeFileSync(file, content, { flag: "wx", ...(mode === undefined ? {} : { mode }) });
+  if (mode !== undefined && POSIX_MODES) fs.chmodSync(file, mode);
 }
 
 export interface ApplyStagedOptions {
@@ -162,7 +177,7 @@ function renameWithRetry(
  */
 export function applyStaged(root: string, writes: StagedWrite[], options: ApplyStagedOptions = {}): void {
   const staged: Array<{ target: string; tmp: string }> = [];
-  const originals = new Map<string, { kind: "missing" } | { kind: "file"; content: Buffer } | { kind: "link"; target: string }>();
+  const originals = new Map<string, OriginalState>();
   const renameSync = options.renameSync ?? fs.renameSync;
   const retryCount = options.retryCount ?? 4;
   const retryDelayMs = options.retryDelayMs ?? 25;
@@ -173,10 +188,13 @@ export function applyStaged(root: string, writes: StagedWrite[], options: ApplyS
       fs.mkdirSync(path.dirname(target), { recursive: true });
       // Re-check after creating directories: nothing may have been created through a link.
       resolveManagedPath(root, w.relPath);
-      const tmp = `${target}.poimen-tmp-${process.pid}-${randomUUID()}`;
-      fs.writeFileSync(tmp, w.content, { encoding: "utf8", flag: "wx" });
-      staged.push({ target, tmp });
       if (!originals.has(target)) originals.set(target, captureOriginal(target));
+      const original = originals.get(target)!;
+      const tmp = `${target}.poimen-tmp-${process.pid}-${randomUUID()}`;
+      // Replacement keeps the existing file's permissions (R12): a private 0600 file must
+      // not come back 0644 merely because the umask applied to the fresh temp file.
+      writeWithMode(tmp, w.content, original.kind === "file" ? original.mode : w.mode);
+      staged.push({ target, tmp });
     }
     for (const s of staged) {
       renameWithRetry(s.tmp, s.target, renameSync, retryCount, retryDelayMs);
@@ -197,7 +215,7 @@ export function applyStaged(root: string, writes: StagedWrite[], options: ApplyS
       const orig = originals.get(s.target);
       try {
         if (fs.lstatSync(s.target, { throwIfNoEntry: false })) fs.rmSync(s.target);
-        if (orig?.kind === "file") fs.writeFileSync(s.target, orig.content, { flag: "wx" });
+        if (orig?.kind === "file") writeWithMode(s.target, orig.content, orig.mode);
         else if (orig?.kind === "link") fs.symlinkSync(orig.target, s.target);
       } catch {
         /* keep first error primary */
@@ -207,11 +225,11 @@ export function applyStaged(root: string, writes: StagedWrite[], options: ApplyS
   }
 }
 
-function captureOriginal(target: string): { kind: "missing" } | { kind: "file"; content: Buffer } | { kind: "link"; target: string } {
+function captureOriginal(target: string): OriginalState {
   const stat = fs.lstatSync(target, { throwIfNoEntry: false });
   if (!stat) return { kind: "missing" };
   if (stat.isSymbolicLink()) return { kind: "link", target: fs.readlinkSync(target) };
-  return { kind: "file", content: fs.readFileSync(target) };
+  return { kind: "file", content: fs.readFileSync(target), mode: stat.mode & 0o777 };
 }
 
 /** Recursive relative-path → content map (for tests and snapshots). */
