@@ -48,7 +48,13 @@ function provenanceValue(label: string, value: string | undefined): string | und
   if (value === undefined) return undefined;
   const trimmed = value.trim();
   if (!trimmed || trimmed.length > 500 || /[\r\n\0]/.test(trimmed)) throw new CliError(`Invalid ${label}: provide a non-empty single-line value of at most 500 characters.`);
+  if (/^[a-z][a-z0-9+.-]*:\/\/[^/@\s]*@/i.test(trimmed)) throw new CliError(`Invalid ${label}: remove credentials from the URL (user:password@ or token@). No files were changed.`);
   return trimmed;
+}
+
+/** Render C0/C1 control characters (except tab and newline) visibly instead of executing them. */
+export function escapeTerminalControls(text: string): string {
+  return text.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
 
 export interface SkillAddPrompts {
@@ -186,8 +192,13 @@ export async function runSkillAddCommand(
   deps.out(`Skill: ${candidate.meta.name} (${id}), scope: ${scope}`);
   deps.out(`Canonical storage: ${scope === "global" ? "global Poimen home" : `${effectiveNs?.projectDir}/skills/${id}`}`);
   deps.out(`  CREATE skill.yaml`);
-  deps.out(`  CREATE instructions.md\n${candidate.instructions}`);
-  for (const [file, encoded] of Object.entries(candidate.files ?? {})) deps.out(`  CREATE files/${file}\n${Buffer.from(encoded, "base64").toString("utf8")}`);
+  // Instructions are shown for review (they become agent instructions); terminal control
+  // sequences are escaped so imported text cannot hide or rewrite what the human sees.
+  deps.out(`  CREATE instructions.md\n${escapeTerminalControls(candidate.instructions)}`);
+  // Support files are listed, not printed: they may hold large or sensitive content (SEC-07).
+  for (const [file, encoded] of Object.entries(candidate.files ?? {})) {
+    deps.out(`  CREATE files/${escapeTerminalControls(file)} (${Buffer.from(encoded, "base64").length} bytes; content not shown)`);
+  }
   deps.out(`Project use: ${mapping ? `suggest in ${mapping.phases.join(", ")} when ${[...mapping.path_prefixes.map((p) => `path ${p}`), ...mapping.topics.map((t) => `topic ${t}`)].join(" or ")}` : "available on demand; no mapping"}`);
   if (mapping) deps.out(`  UPDATE ${effectiveNs?.projectDir}/skill-mappings.yaml`);
   deps.out(`Source: ${imported.importedFrom}${upstreamUrl ? `; upstream ${upstreamUrl}` : ""}${revision ? `; revision ${revision}` : ""}`);

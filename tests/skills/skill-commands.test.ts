@@ -501,3 +501,33 @@ describe("skill id containment", () => {
     expect(fs.existsSync(path.join(victim, "skill.yaml"))).toBe(true);
   });
 });
+
+// SEC-07 regression: preview lists support files without printing their contents,
+// escapes terminal control sequences, and rejects credential-bearing source URLs.
+describe("skill add preview safety", () => {
+  it("does not print support file contents and escapes control characters", async () => {
+    const r = repo();
+    const { env } = isolatedHome();
+    const src = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-skill-src-"));
+    dirs.push(src);
+    writeSkillFixture(src, "Use the helper.\u001b[2J\u001b[1;1HHidden\n");
+    fs.writeFileSync(path.join(src, "helper.txt"), "POIMEN_FIXTURE_MARKER\n");
+    const t = makeDeps();
+    expect(await runSkillAddCommand(r, { scope: "global", path: src, name: "Fixture Skill", dryRun: true, yes: false } as any, t.deps, noPrompts, env)).toBe(0);
+    const out = t.output.join("\n");
+    expect(out).not.toContain("POIMEN_FIXTURE_MARKER");
+    expect(out).toContain("files/helper.txt (22 bytes; content not shown)");
+    expect(out).not.toContain("\u001b[2J");
+    expect(out).toContain("\\u001b[2J");
+  });
+
+  it("rejects a source URL that embeds credentials", async () => {
+    const r = repo();
+    const { env } = isolatedHome();
+    const src = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-skill-src-"));
+    dirs.push(src);
+    writeSkillFixture(src);
+    const t = makeDeps();
+    await expect(runSkillAddCommand(r, { scope: "global", path: src, name: "Fixture Skill", dryRun: true, yes: false, sourceUrl: "https://user:tok3n@example.invalid/skill" } as any, t.deps, noPrompts, env)).rejects.toThrow(/remove credentials/);
+  });
+});
