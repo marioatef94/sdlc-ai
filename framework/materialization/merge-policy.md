@@ -179,8 +179,18 @@ reconstructed or inferred.
   These are always individual decisions.
 
 Only clean merges with a verified baseline, a validated format, and no
-invariant violation may be approved as a group (interactive Smart Merge, or
-`--strategy smart`). Everything else is decided per file: accept the proposal
+invariant violation are group-safe (`--strategy smart`). The interactive
+**Accept All Safe Merges** option (D-092) covers those plus one legacy shape:
+a non-empty local file that only lacks lines the current render adds, so the
+proposal is the render itself and no local line is dropped. Interactively the
+CLI first prints a consolidated summary per workspace (safely merged,
+unresolved conflicts, special review, unchanged) and then offers Accept All
+Safe Merges (default), Review & Accept One by One, Review Only Unresolved
+Conflicts (safe merges are left unchanged for that run), and Cancel. Bulk
+approval never covers overlaps, heuristic proposals, adoptions, unvalidated
+formats, malformed files, guardrail findings, or AI proposals, and every path
+still ends with the normal preview, backup, and confirmation. Everything else
+is decided per file: accept the proposal
 (`--resolve <file>=merge`), use the Poimen version (`=generated`), or keep the
 local file for that run only (`=keep`, which keeps the previous ledger record
 so the file is reported again). Non-generated blockers (malformed markers,

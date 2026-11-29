@@ -5,7 +5,7 @@ import { NamespaceContext } from "../framework/namespace.js";
 import { readTextIfExists } from "../utils/filesystem.js";
 import { diffOps, splitLines } from "../utils/text-diff.js";
 import { contentHash, readVerifiedBaseline } from "./generation-ledger.js";
-import { mergeGeneratedFile } from "./merge/structured.js";
+import { mergeGeneratedFile, mergeSyntax } from "./merge/structured.js";
 import { checkInvariants } from "./merge/invariants.js";
 
 /**
@@ -16,7 +16,10 @@ import { checkInvariants } from "./merge/invariants.js";
  * store or git history, each checked against the ledger hash) that passes the
  * guardrail invariants and has a syntax-validated format is group-safe.
  * Legacy files without provenance get conservative two-way proposals that are
- * always individual decisions. Nothing here writes to disk.
+ * never group-safe. Interactive bulk approval (`bulkSafe`) additionally covers
+ * one legacy shape: the local file only lacks lines the current render adds,
+ * so accepting restores Poimen content and drops nothing local. Nothing here
+ * writes to disk.
  */
 
 export type ProposalCategory =
@@ -34,8 +37,15 @@ export interface SmartProposal {
   path: string;
   owner: string;
   category: ProposalCategory;
-  /** True only for verified, clean, invariant-respecting merges in validated formats. */
+  /** True only for verified, clean, invariant-respecting merges in validated formats (`--strategy smart`). */
   groupSafe: boolean;
+  /**
+   * Eligible for the interactive "Accept All Safe Merges" bulk approval:
+   * every group-safe merge, plus legacy files whose only difference is lines
+   * the current render adds. Never set for overlaps, heuristic proposals,
+   * adoptions, unvalidated formats, malformed files, or guardrail findings.
+   */
+  bulkSafe: boolean;
   /** Proposed final content; absent when no safe candidate exists. */
   content?: string;
   /** Keep the local file and record it as adopted (legacy local-only), instead of writing content. */
@@ -98,10 +108,14 @@ function legacyProposal(entry: PlanEntry, local: string, render: string, source:
   const why = source === "unavailable"
     ? "the ledger baseline could not be found in the baseline store or git history, so changes cannot be attributed"
     : "no ledger record proves which side changed this file, so changes cannot be attributed";
-  const common = { path: entry.path, owner: entry.owner, groupSafe: false, baselineSource: source, local, render };
+  const common = { path: entry.path, owner: entry.owner, groupSafe: false, bulkSafe: false, baselineSource: source, local, render };
   if (shape === "poimen-only") {
-    return { ...common, category: "legacy-poimen-only", content: render, violations: [],
-      explanation: [why, "the current render only adds lines to the local file; the proposal is the current render (confirm you did not delete those lines on purpose)"] };
+    // An empty local file "only lacks lines" too, but emptying it may be deliberate: keep it individual.
+    const validated = mergeSyntax(entry.path, local) === "valid" && mergeSyntax(entry.path, render) === "valid";
+    const violations = validated ? checkInvariants(entry.path, render, render) : [];
+    const explanation = [why, "the current render only adds lines to the local file; the proposal is the current render (confirm you did not delete those lines on purpose)"];
+    if (!validated) explanation.push("the local file or proposed result lacks valid syntax for bulk approval");
+    return { ...common, category: "legacy-poimen-only", content: render, violations, bulkSafe: validated && !violations.length && local.trim() !== "", explanation };
   }
   if (shape === "local-only") {
     return { ...common, category: "legacy-local-only", adoptLocal: true, violations: checkInvariants(entry.path, render, local),
@@ -125,20 +139,21 @@ function proposalFor(entry: PlanEntry, target: TargetRepoContext, ns: NamespaceC
   if (baseline.content === undefined) return legacyProposal(entry, local, render, baseline.source);
 
   const result = mergeGeneratedFile(entry.path, baseline.content, local, render);
-  const common = { path: entry.path, owner: entry.owner, baselineSource: baseline.source, local, render };
+  const common = { path: entry.path, owner: entry.owner, bulkSafe: false, baselineSource: baseline.source, local, render };
   const source = `verified baseline from the ${baseline.source === "baseline-store" ? "baseline store" : "git history"}`;
   if (result.kind === "invalid-input") {
     return { ...common, category: "invalid-local", groupSafe: false, violations: [], explanation: [`${result.problem}; it cannot be merged automatically`] };
   }
-  if (result.kind === "clean" || result.kind === "invalid-result") {
+  if (result.kind === "clean" || result.kind === "review" || result.kind === "invalid-result") {
     if (result.kind === "invalid-result") {
       return { ...common, category: "overlap", groupSafe: false, violations: [], explanation: [source, `the merged result is invalid (${result.problem}); choose a version instead`] };
     }
     const violations = checkInvariants(entry.path, render, result.content!);
-    const review = violations.length > 0 || result.unvalidatedFormat;
+    const review = result.kind === "review" || violations.length > 0 || result.unvalidatedFormat;
     const explanation = [source, `local changes and Poimen updates touch separate regions (${result.strategy} merge)`];
-    if (result.unvalidatedFormat) explanation.push("this format cannot be syntax-validated by the CLI, so it needs an individual decision");
-    return { ...common, category: review ? "review-merge" : "clean-merge", groupSafe: !review, content: result.content, violations, explanation };
+    if (result.unvalidatedFormat) explanation.push("this format or its frontmatter cannot be syntax-validated, so it needs an individual decision");
+    if (result.problem) explanation.push(result.problem);
+    return { ...common, category: review ? "review-merge" : "clean-merge", groupSafe: !review, bulkSafe: !review, content: result.content, violations, explanation };
   }
   const explanation = [source, "local changes and Poimen updates modify the same region"];
   for (const region of result.overlaps.slice(0, 5)) explanation.push(`overlap at base line ${region.baseLine}: local ${region.local.length} line(s) vs Poimen ${region.theirs.length} line(s)`);

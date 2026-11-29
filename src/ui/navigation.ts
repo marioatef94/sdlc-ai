@@ -36,13 +36,13 @@ export function isWholeJourneyCancellation(error: unknown): boolean {
  */
 export async function promptWithNavigation<T>(
   prompt: () => Promise<T>,
-  options: { allowBack: boolean; interactiveKeypress: boolean; keypressInput?: Pick<NodeJS.ReadStream, "on" | "off"> },
+  options: { allowBack: boolean; interactiveKeypress: boolean; propagateCancel?: boolean; keypressInput?: Pick<NodeJS.ReadStream, "on" | "off"> },
 ): Promise<NavigationAction<T>> {
   if (!options.interactiveKeypress || !options.allowBack) {
     try { return { type: "submit", value: await prompt() }; }
     catch (error) {
       if (error instanceof BackPromptError) return { type: "back" };
-      if (error instanceof Error && error.name === "ExitPromptError") return { type: "cancel" };
+      if (!options.propagateCancel && error instanceof Error && error.name === "ExitPromptError") return { type: "cancel" };
       throw error;
     }
   }
@@ -62,7 +62,7 @@ export async function promptWithNavigation<T>(
   } catch (error) {
     if (backRequested && error instanceof Error && error.name === "AbortPromptError") return { type: "back" };
     if (error instanceof BackPromptError) return { type: "back" };
-    if (error instanceof Error && error.name === "ExitPromptError") return { type: "cancel" };
+    if (!options.propagateCancel && error instanceof Error && error.name === "ExitPromptError") return { type: "cancel" };
     throw error;
   } finally {
     input.off("keypress", onKeypress);
