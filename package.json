@@ -34,7 +34,7 @@
     "benchmark:context": "npm run build && node scripts/context-benchmark.mjs"
   },
   "dependencies": {
-    "@inquirer/prompts": "^7.0.0",
+    "@inquirer/prompts": "^8.8.1",
     "yaml": "^2.6.0"
   },
   "devDependencies": {
