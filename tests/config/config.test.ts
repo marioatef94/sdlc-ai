@@ -90,6 +90,16 @@ describe("poimen config", () => {
     }
   });
 
+  it("aborts without writing when a reviewed file changes during confirmation (SEC-08)", async () => {
+    const r = repo();
+    const edited = "# My own notes, written while the prompt was open\n";
+    const { code, errors } = await applyConfig(r, { confirm: async (question: string) => { if (/Apply these Poimen configuration changes/.test(question)) fs.writeFileSync(path.join(r, "AGENTS.md"), edited); return true; } });
+    expect(code).toBe(1);
+    expect(errors.join("\n")).toContain("AGENTS.md");
+    expect(fs.readFileSync(path.join(r, "AGENTS.md"), "utf8")).toBe(edited);
+    expect(fs.existsSync(path.join(r, ".poimen"))).toBe(false);
+  });
+
   it("rejection writes nothing and reports cancellation", async () => {
     const r = repo();
     const before = snapshot(r);

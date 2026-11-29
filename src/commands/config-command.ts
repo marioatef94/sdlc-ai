@@ -1,6 +1,7 @@
 import { parse as parseYaml } from "yaml";
 import * as path from "node:path";
 import * as fs from "node:fs";
+import { createHash } from "node:crypto";
 import { CliError, Deps, FrameworkContext, Plan, TargetRepoContext } from "../types/index.js";
 import { loadAdapterDescriptor, loadFramework } from "../config/framework-loader.js";
 import { SchemaValidator } from "../validation/schema-validator.js";
@@ -527,6 +528,9 @@ export async function runConfigurationCommand(
     return 0;
   }
 
+  // Snapshot what the human is reviewing; the apply must not overwrite a newer edit (SEC-08).
+  const reviewedTargets = plan.entries.filter((entry) => entry.action === "CREATE" || entry.action === "UPDATE" || entry.action === "DELETE").map((entry) => entry.path);
+  const reviewed = new Map(reviewedTargets.map((relPath) => [relPath, targetFingerprint(target.root, relPath)]));
   let approved: boolean;
   if (opts.yes) {
     approved = true;
@@ -549,6 +553,15 @@ export async function runConfigurationCommand(
     return 1;
   }
 
+  const stale = [...reviewed].filter(([relPath, fingerprint]) => targetFingerprint(target.root, relPath) !== fingerprint).map(([relPath]) => relPath);
+  if (stale.length) {
+    renderError(deps, {
+      what: "Files changed while the plan was being reviewed",
+      why: `Changed since preview: ${stale.join(", ")}. Nothing was applied, so your newer edits are kept.`,
+      next: ["Rerun the same command to review a fresh plan."],
+    });
+    return 1;
+  }
   const written = applyPreparedConfiguration(prepared, deps);
   reconcileGlobalSkillsForAdapters(target.root, ns, descriptors.map((current) => String(current.adapter.id)), deps.out);
   deps.out("");
@@ -932,4 +945,14 @@ function blockLegacyConfiguration(target: TargetRepoContext, ns: NamespaceContex
     next: ["An explicit migration workflow is required."],
   });
   return true;
+}
+
+/** Byte-exact fingerprint of a reviewed target; "absent" when it does not exist. */
+function targetFingerprint(root: string, relPath: string): string {
+  try {
+    return createHash("sha256").update(fs.readFileSync(path.join(root, relPath))).digest("hex");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "absent";
+    return `unreadable:${(error as NodeJS.ErrnoException).code ?? "error"}`;
+  }
 }
