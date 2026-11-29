@@ -251,7 +251,8 @@
       "properties": {
         "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
         "size": { "type": "integer", "minimum": 0 },
-        "kind": { "enum": ["file", "symlink"] }
+        "kind": { "enum": ["file", "symlink"] },
+        "executable": { "type": "boolean" }
       }
     },
     "snapshotFile": {

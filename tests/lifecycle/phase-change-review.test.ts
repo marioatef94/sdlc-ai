@@ -55,6 +55,29 @@ describe("phase-scoped file-change identity", () => {
     expect(review.changes.find((change) => change.change === "RENAMED")?.previous_path).toBe("renamed.txt");
   });
 
+  it("keeps a literal-backslash filename distinct from the slash path it resembles (R08)", () => {
+    if (process.platform === "win32") return; // backslash is a separator on Windows
+    const target = repo();
+    fs.mkdirSync(path.join(target.root, "docs"));
+    fs.writeFileSync(path.join(target.root, "docs", "report.md"), "real\n");
+    fs.writeFileSync(path.join(target.root, "docs\\report.md"), "lookalike\n");
+    git(target.root, "add", "."); git(target.root, "commit", "-qm", "both");
+    const baseline = createPhaseChangeBaseline("implementation", [target], rules(), "2026-08-26T10:00:00Z", "run-1");
+    expect(baseline.repositories[0]!.files.filter((file) => file.path.endsWith("report.md")).map((file) => file.path).sort()).toEqual(["docs/report.md", "docs\\report.md"]);
+    fs.writeFileSync(path.join(target.root, "docs\\report.md"), "changed lookalike\n");
+    const review = completePhaseChangeReview(baseline, [target], "passed", "2026-08-26T10:01:00Z");
+    expect(review.changes.map((change) => [change.change, change.path])).toEqual([["MODIFIED", "docs\\report.md"]]);
+  });
+
+  it("reports an executable-bit change as a modification (R08)", () => {
+    if (process.platform === "win32") return;
+    const target = repo();
+    const baseline = createPhaseChangeBaseline("implementation", [target], rules(), "2026-08-26T10:00:00Z", "run-1");
+    fs.chmodSync(path.join(target.root, "modified.txt"), 0o755);
+    const review = completePhaseChangeReview(baseline, [target], "passed", "2026-08-26T10:01:00Z");
+    expect(review.changes.map((change) => [change.change, change.path])).toEqual([["MODIFIED", "modified.txt"]]);
+  });
+
   it("marks a rename unexpected when only its destination is authorized (SEC-10)", () => {
     const target = repo();
     const destinationOnly: AuthorizedWrite[] = [{ repo_id: "app", pattern: "src/**", responsibility: "repository", why: "Approved", review_focus: "Behavior" }];
