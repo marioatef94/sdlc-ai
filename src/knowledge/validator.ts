@@ -88,7 +88,7 @@ export function validateKnowledgeRoot(
     return finish(repoId, null, null, null, [], errors, warnings);
   }
 
-  const files = walkMarkdown(knowledgeRoot).map((absolutePath) =>
+  const files = walkMarkdown(knowledgeRoot, errors).map((absolutePath) =>
     parseKnowledgeFile(knowledgeRoot, absolutePath, errors, budget));
   const rootIndex = files.find((file) => file.relativePath === "index.md");
   if (!rootIndex) {
@@ -499,16 +499,22 @@ function sha256(value: string): string {
   return crypto.createHash("sha256").update(value, "utf8").digest("hex");
 }
 
-function walkMarkdown(root: string): string[] {
+export const MAX_KNOWLEDGE_DEPTH = 32;
+
+function walkMarkdown(root: string, errors: string[]): string[] {
   const files: string[] = [];
-  const walk = (directory: string) => {
+  const walk = (directory: string, depth: number) => {
+    if (depth > MAX_KNOWLEDGE_DEPTH) {
+      errors.push(`${path.relative(root, directory).split(path.sep).slice(0, 4).join("/")}/...: knowledge directory nesting exceeds ${MAX_KNOWLEDGE_DEPTH} levels; flatten or remove the deep directory chain`);
+      return;
+    }
     for (const entry of fs.readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       const absolute = path.join(directory, entry.name);
-      if (entry.isDirectory()) walk(absolute);
+      if (entry.isDirectory()) walk(absolute, depth + 1);
       else if (entry.isFile() && entry.name.endsWith(".md")) files.push(absolute);
     }
   };
-  walk(root);
+  walk(root, 0);
   return files;
 }
 
