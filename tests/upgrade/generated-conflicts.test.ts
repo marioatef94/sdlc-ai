@@ -82,6 +82,8 @@ describe("same-version upgrade classification", () => {
     const before = snapshot(root);
     const dry = await upgrade(root, { dryRun: true });
     expect(dry.status).toBe(0);
+    expect(dry.out).toContain("Smart Merge summary: 1 changed generated file(s)");
+    expect(dry.out).toContain("Known generated updates (1)");
     expect(dry.out).toContain(`UPDATE ${SKILL} — known generated change`);
     expect(snapshotsEqual(before, snapshot(root))).toBe(true);
     expect((await upgrade(root, { yes: true })).status).toBe(0);

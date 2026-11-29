@@ -250,9 +250,16 @@ A matching version is not treated as proof that generated files are identical: e
 - **known generated change** — unmodified Poimen output; previewed as an `UPDATE`.
 - **local customization, no Poimen update** — kept; nothing to deliver and the upgrade is not blocked.
 - **local modification** — local changes and new Poimen content; Smart Merge proposes a three-way merge from the verified baseline.
-- **unverified provenance** — no ledger record (for example, a workspace configured before the ledger existed); Smart Merge only proposes conservative two-way results that you approve one by one. Provenance is never invented.
+- **unverified provenance** — no ledger record (for example, a workspace configured before the ledger existed); Smart Merge only proposes conservative two-way results. Provenance is never invented.
 
-Interactively, `poimen upgrade` offers **Smart Merge (recommended)**, **Review Changes**, **Use Poimen Version**, **Keep Local Version**, and **Cancel**. Smart Merge approves verified safe merges as one group and asks about every other file individually. Non-interactively:
+Interactively, `poimen upgrade` first analyzes every generated file and prints one summary per workspace: **safely merged**, **unresolved conflicts** (no merge proposal), **special review** (a proposal that needs an individual decision), and **unchanged**, with each file's `+added -removed` line counts. It then offers:
+
+- **Accept All Safe Merges** (recommended, selected by default) — approves only the validated safe merges together, then asks about every remaining file one by one.
+- **Review & Accept One by One** — decides every file individually, safe merges included.
+- **Review Only Unresolved Conflicts** — decides only the files that are not safe; safe merges are left unchanged for this run.
+- **Cancel** — writes nothing for that workspace.
+
+Show All Differences, Use Poimen Version for All, and Keep Local Version for All remain below these. Every path still ends with the usual preview and `Apply … ? [Y/n]` confirmation. Ctrl+C at any prompt cancels without writing. With `--dry-run`, `--yes`, or no terminal, nothing is prompted. Non-interactively:
 
 ```bash
 poimen upgrade --workspace /path/to/project --dry-run --diff
@@ -261,7 +268,7 @@ poimen upgrade --workspace /path/to/project --resolve .claude/skills/poimen-plan
 poimen upgrade --workspace /path/to/project --resolve .agents/skills/poimen-plan/SKILL.md=generated --resolve .claude/skills/poimen-test/SKILL.md=keep --yes
 ```
 
-- A merge is **safe for group approval** only when the baseline is verified (from `.poimen/generated-baselines/` or git history), local and Poimen changes touch separate regions, the result parses, and guardrail checks pass: Poimen-owned frontmatter such as `disable-model-invocation: true`, the generated marker, approval and guardrail wording, and policy keys must match the current render. Overlaps, TOML files, legacy files, and guardrail-affecting results always need an individual decision.
+- A merge is **safe for group approval** only when the baseline is verified (from `.poimen/generated-baselines/` or git history), local and Poimen changes touch separate regions, the result parses, and guardrail checks pass: Poimen-owned frontmatter such as `disable-model-invocation: true`, the generated marker, approval and guardrail wording, and policy keys must match the current render. Overlaps, TOML files, legacy files, and guardrail-affecting results always need an individual decision. **Accept All Safe Merges** additionally covers one legacy shape: a non-empty local file whose only difference is lines the current render adds ("Poimen additions only"), where accepting restores Poimen content and drops nothing local. That extension is interactive only; `--strategy smart` is unchanged. Heuristic overlap proposals, local-only adoptions, emptied files, and AI proposals are never bulk-approved.
 - `--strategy smart` applies only the safe group; everything else still blocks until decided. `--resolve <path>=merge|generated|keep` is repeatable and requires `--workspace`. `=keep` applies to that run only.
 - Before writing, the original of every changed file is saved to `.poimen-local/upgrade-backups/<timestamp>/files/` with a `journal.json`. Failed validation rolls everything back. If an upgrade is interrupted, later upgrades block until `poimen upgrade --workspace /path/to/project --recover` (preview it with `--dry-run`); recovery refuses and changes nothing if a file was edited since.
 - Dry-run writes nothing: no journal, backups, ledger, or baselines. Once resolved, repeated upgrades report no changes.
