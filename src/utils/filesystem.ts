@@ -9,11 +9,93 @@ import { CliError } from "../types/index.js";
  * Never follows a symlink outside the repo root; rejects traversal.
  */
 
-/** Read repository-controlled text with an upper bound so a hostile file cannot exhaust memory (SEC-11). */
-export function readBoundedText(file: string, maxBytes: number, label: string): string {
-  const size = fs.statSync(file).size;
-  if (size > maxBytes) throw new CliError(`${label} is too large (${size} bytes; limit ${maxBytes}). No files were changed.`);
-  return fs.readFileSync(file, "utf8");
+/** Default per-file ceiling for repository-controlled knowledge/context text. */
+export const MAX_REPOSITORY_TEXT_BYTES = 2 * 1024 * 1024;
+
+/** Shared aggregate byte allowance across many bounded reads (one validation run). */
+export interface ReadBudget {
+  remaining: number;
+  readonly total: number;
+  readonly label: string;
+}
+
+export function createReadBudget(total: number, label: string): ReadBudget {
+  return { remaining: total, total, label };
+}
+
+/**
+ * Open a repository-controlled file exactly once and return a descriptor that is
+ * guaranteed (by fstat on that same descriptor) to be a regular file. Opening with
+ * O_NONBLOCK means a FIFO never blocks the CLI, and the isFile() check then refuses
+ * FIFOs, devices and directories before any byte is read. `noFollow` adds O_NOFOLLOW
+ * where the platform has it (not Windows). Caller must close the descriptor.
+ */
+export function openRegularFile(file: string, label: string, options: { noFollow?: boolean } = {}): number {
+  const c = fs.constants;
+  let flags = c.O_RDONLY | (c.O_NONBLOCK ?? 0);
+  if (options.noFollow) flags |= c.O_NOFOLLOW ?? 0;
+  let fd: number;
+  try {
+    fd = fs.openSync(file, flags);
+  } catch (e: unknown) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === "ELOOP") throw new CliError(`${label} is a symbolic link and was refused. No files were changed.`);
+    throw e;
+  }
+  try {
+    if (!fs.fstatSync(fd).isFile()) {
+      throw new CliError(`${label} is not a regular file (FIFO, device or directory) and was refused. No files were changed.`);
+    }
+  } catch (e) {
+    fs.closeSync(fd);
+    throw e;
+  }
+  return fd;
+}
+
+/**
+ * Read repository-controlled text with an upper bound so a hostile file cannot exhaust
+ * memory (SEC-11). One descriptor is used for the type check and the read, and at most
+ * maxBytes+1 bytes are read, so a file that grows after the check is still bounded.
+ * An optional budget caps the aggregate bytes across several reads.
+ */
+export function readBoundedText(
+  file: string,
+  maxBytes: number,
+  label: string,
+  options: { noFollow?: boolean; budget?: ReadBudget } = {},
+): string {
+  const fd = openRegularFile(file, label, options);
+  try {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    const limit = maxBytes + 1;
+    const chunk = Buffer.alloc(Math.min(64 * 1024, limit));
+    while (total < limit) {
+      const want = Math.min(chunk.length, limit - total);
+      let count: number;
+      try {
+        count = fs.readSync(fd, chunk, 0, want, null);
+      } catch (e: unknown) {
+        if ((e as NodeJS.ErrnoException).code === "EAGAIN") break;
+        throw e;
+      }
+      if (count === 0) break;
+      chunks.push(Buffer.from(chunk.subarray(0, count)));
+      total += count;
+    }
+    if (total > maxBytes) throw new CliError(`${label} is too large (more than ${maxBytes} bytes; limit ${maxBytes}). No files were changed.`);
+    const budget = options.budget;
+    if (budget) {
+      if (total > budget.remaining) {
+        throw new CliError(`${budget.label} exceeded the aggregate read budget of ${budget.total} bytes while reading ${label}. No files were changed.`);
+      }
+      budget.remaining -= total;
+    }
+    return Buffer.concat(chunks, total).toString("utf8");
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 
 export function readTextIfExists(file: string): string | undefined {

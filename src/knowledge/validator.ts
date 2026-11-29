@@ -1,7 +1,7 @@
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { readBoundedText } from "../utils/filesystem.js";
+import { createReadBudget, MAX_REPOSITORY_TEXT_BYTES, readBoundedText, type ReadBudget } from "../utils/filesystem.js";
 import { parse as parseYaml } from "yaml";
 
 export const KNOWLEDGE_CATEGORIES = [
@@ -63,14 +63,19 @@ export function validateKnowledgeTree(
   return validateKnowledgeRoot(knowledgeRoot, repoId, approvalReady, `${projectDir}/knowledge`);
 }
 
+/** Total bytes one knowledge validation run may read across all documents. */
+export const KNOWLEDGE_AGGREGATE_LIMIT_BYTES = 64 * 1024 * 1024;
+
 /** Run the same deterministic rules against an already resolved knowledge root. */
 export function validateKnowledgeRoot(
   resolvedKnowledgeRoot: string,
   repoId: string,
   approvalReady = false,
   rootLabel = "knowledge",
+  options: { aggregateLimitBytes?: number } = {},
 ): KnowledgeValidationResult {
   const knowledgeRoot = path.resolve(resolvedKnowledgeRoot);
+  const budget = createReadBudget(options.aggregateLimitBytes ?? KNOWLEDGE_AGGREGATE_LIMIT_BYTES, "Knowledge validation");
   const errors: string[] = [];
   const warnings: string[] = [];
 
@@ -84,7 +89,7 @@ export function validateKnowledgeRoot(
   }
 
   const files = walkMarkdown(knowledgeRoot).map((absolutePath) =>
-    parseKnowledgeFile(knowledgeRoot, absolutePath, errors));
+    parseKnowledgeFile(knowledgeRoot, absolutePath, errors, budget));
   const rootIndex = files.find((file) => file.relativePath === "index.md");
   if (!rootIndex) {
     errors.push(`${rootLabel}/index.md: root knowledge index missing`);
@@ -428,8 +433,8 @@ function validateLinks(files: ParsedKnowledgeFile[], knowledgeRoot: string, erro
   }
 }
 
-function parseKnowledgeFile(root: string, absolutePath: string, errors: string[]): ParsedKnowledgeFile {
-  const text = readBoundedText(absolutePath, 2 * 1024 * 1024, `Knowledge document ${path.basename(absolutePath)}`).replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
+function parseKnowledgeFile(root: string, absolutePath: string, errors: string[], budget: ReadBudget): ParsedKnowledgeFile {
+  const text = readBoundedText(absolutePath, MAX_REPOSITORY_TEXT_BYTES, `Knowledge document ${path.basename(absolutePath)}`, { noFollow: true, budget }).replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
   const relativePath = path.relative(root, absolutePath).replaceAll("\\", "/");
   if (!text.startsWith("---\n")) return { relativePath, absolutePath, text, body: text, metadata: null };
   const end = text.indexOf("\n---\n", 4);
