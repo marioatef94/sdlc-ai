@@ -7,7 +7,7 @@ import { resolveRefreshTargets } from "../knowledge/refresh-targets.js";
 import { validateKnowledgeRoot } from "../knowledge/validator.js";
 import { knowledgeApprovalState } from "../knowledge/approval-drift.js";
 import { sourceChangesSince } from "../knowledge/source-drift.js";
-import type { Deps } from "../types/index.js";
+import { CliError, type Deps } from "../types/index.js";
 
 export interface KnowledgeStatusOptions {
   repositoryId?: string;
@@ -43,6 +43,8 @@ export function runKnowledgeStatusCommand(
   options: KnowledgeStatusOptions,
   deps: Pick<Deps, "out">,
 ): number {
+  // Usage error: fail like `knowledge sources` instead of reporting an "unavailable" entry with exit 0.
+  if (options.repositoryId && options.all) throw new CliError("Provide either --repo <repo-id> or --all, not both.");
   let result: KnowledgeStatusCommandResult;
   try {
     const resolutions = resolveRefreshTargets(cwd, { repositoryId: options.repositoryId, all: options.all });

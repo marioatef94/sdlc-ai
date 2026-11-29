@@ -208,6 +208,18 @@ describe("cli surface", () => {
     expect(parsed).toEqual({ task_id: "t1", disposition: "abandon", ok: true, reasons: [] });
   });
 
+  it("knowledge status and sources reject --repo with --all the same way (exit 1, no stdout)", () => {
+    const repo = makeRepo();
+    dirs.push(repo);
+    expect(runCli(["config", "--agent", "claude-code", "--repo-id", "knowledge-repo", "--yes"], repo).status).toBe(0);
+    for (const sub of ["status", "sources"]) {
+      const res = runCli(["knowledge", sub, "--repo", "knowledge-repo", "--all", "--json"], repo);
+      expect(res.status).toBe(1);
+      expect(res.stdout).toBe("");
+      expect(res.stderr).toContain("Provide either --repo <repo-id> or --all, not both.");
+    }
+  });
+
   it("unknown agent fails catalog membership with a clear error and zero writes", async () => {
     const repo = makeRepo();
     dirs.push(repo);
