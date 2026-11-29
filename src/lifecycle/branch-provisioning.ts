@@ -551,10 +551,17 @@ function saveDiscardPatch(plan: BranchProvisioningPlan, item: PreparedTarget, ru
   return file;
 }
 
-/** Byte-exact, `git apply`-compatible diff regardless of user diff configuration. */
+/**
+ * Byte-exact, `git apply`-compatible diff regardless of user diff configuration: context
+ * (`diff.context`), prefixes (`diff.noprefix`, `diff.mnemonicPrefix`), path scope
+ * (`diff.relative`), blank context lines (`diff.suppressBlankEmpty`), and rename/copy
+ * detection (`diff.renames`) are all pinned so the documented restore commands apply.
+ */
 const RECOVERY_DIFF = [
-  "-c", "core.quotepath=off", "diff",
-  "--no-ext-diff", "--no-textconv", "--no-color", "--binary", "--src-prefix=a/", "--dst-prefix=b/",
+  "-c", "core.quotepath=off", "-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false",
+  "-c", "diff.relative=false", "-c", "diff.suppressBlankEmpty=false", "-c", "diff.renames=false",
+  "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--binary", "--unified=3", "--no-renames",
+  "--src-prefix=a/", "--dst-prefix=b/",
 ] as const;
 
 function worktreeAddArgs(branch: string, item: PreparedTarget): string[] {

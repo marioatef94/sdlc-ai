@@ -426,6 +426,52 @@ describe("discard-and-switch resolution", () => {
   });
 });
 
+describe("discard backups under customized diff configuration", () => {
+  it("writes patches the documented restore applies despite diff.context, prefix, relative, and rename settings", () => {
+    const root = repo("discard diff config");
+    const lines = Array.from({ length: 12 }, (_, i) => `line ${i + 1}\n`).join("");
+    fs.mkdirSync(path.join(root, "sub"));
+    fs.writeFileSync(path.join(root, "sub", "long.txt"), lines);
+    fs.writeFileSync(path.join(root, "moved.txt"), lines);
+    git(root, "add", "sub/long.txt", "moved.txt");
+    git(root, "commit", "-q", "-m", "long files");
+    for (const [key, value] of [
+      ["diff.context", "0"], ["diff.noprefix", "true"], ["diff.mnemonicPrefix", "true"],
+      ["diff.renames", "copies"], ["diff.relative", "true"], ["diff.suppressBlankEmpty", "true"],
+    ]) git(root, "config", key!, value!);
+    // A staged middle-line edit, a further unstaged edit, and a staged rename with an edit.
+    const staged = lines.replace("line 6\n", "staged 6\n");
+    fs.writeFileSync(path.join(root, "sub", "long.txt"), staged);
+    git(root, "add", "sub/long.txt");
+    const working = staged.replace("line 9\n", "working 9\n");
+    fs.writeFileSync(path.join(root, "sub", "long.txt"), working);
+    git(root, "mv", "moved.txt", "renamed.txt");
+    const renamed = lines.replace("line 4\n", "renamed 4\n");
+    fs.writeFileSync(path.join(root, "renamed.txt"), renamed);
+    git(root, "add", "renamed.txt");
+    const indexBefore = rawGit(root, "ls-files", "--stage", "-z");
+
+    const plan = planTaskBranchProvisioning("TASK-42", [{ repoId: "app", path: path.join(root, "sub") }], discardOptions(root));
+    applyBranchProvisioningPlan(plan);
+    expect(git(root, "status", "--porcelain=v1")).toBe("");
+    git(root, "switch", "-q", "master");
+
+    const dir = path.join(root, ".poimen-local", "discarded", "TASK-42");
+    git(root, "apply", "--index", path.join(dir, "app.staged.patch"));
+    git(root, "apply", path.join(dir, "app.unstaged.patch"));
+    expect(rawGit(root, "ls-files", "--stage", "-z").equals(indexBefore)).toBe(true);
+    expect(fs.readFileSync(path.join(root, "sub", "long.txt"), "utf8")).toBe(working);
+    expect(fs.readFileSync(path.join(root, "renamed.txt"), "utf8")).toBe(renamed);
+    expect(fs.existsSync(path.join(root, "moved.txt"))).toBe(false);
+
+    git(root, "reset", "-q", "--hard");
+    git(root, "clean", "-q", "-f", "renamed.txt");
+    git(root, "apply", path.join(dir, "app.patch"));
+    expect(fs.readFileSync(path.join(root, "sub", "long.txt"), "utf8")).toBe(working);
+    expect(fs.readFileSync(path.join(root, "renamed.txt"), "utf8")).toBe(renamed);
+  });
+});
+
 describe("switch obstruction preflight", () => {
   /** The base branch tracks `paths`; the current branch (`work`) does not and ignores them. */
   function obstructedRepo(name: string, paths: Record<string, string>, ignore: string[]): string {
