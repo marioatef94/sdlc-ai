@@ -85,6 +85,23 @@ describe("task branch dirty-tree choices (BUG-06)", () => {
     expect(fs.readFileSync(path.join(root, ".poimen-local/discarded/T-1/audit-app.patch"), "utf8")).toContain("+wip");
   });
 
+  it("discard backup preserves a staged change whose working copy was reverted (SEC-09)", async () => {
+    const root = await configuredRepo();
+    fs.writeFileSync(path.join(root, "app.js"), "staged-version\n");
+    git(root, "add", "app.js");
+    fs.writeFileSync(path.join(root, "app.js"), "one\n"); // working tree back to HEAD; index differs
+    expect(git(root, "diff", "HEAD")).toBe("");
+    expect(runTaskBranchCommand(root, options({ resolve: ["audit-app=discard-and-switch"], confirmDiscard: ["audit-app"] }), makeDeps().deps)).toBe(0);
+    const dir = path.join(root, ".poimen-local/discarded/T-1");
+    expect(fs.readFileSync(path.join(dir, "audit-app.staged.patch"), "utf8")).toContain("+staged-version");
+    expect(fs.readFileSync(path.join(dir, "audit-app.unstaged.patch"), "utf8")).toContain("-staged-version");
+    // The saved patches restore the exact index state.
+    git(root, "apply", "--index", path.join(dir, "audit-app.staged.patch"));
+    git(root, "apply", path.join(dir, "audit-app.unstaged.patch"));
+    expect(git(root, "diff", "--cached")).toContain("+staged-version");
+    expect(fs.readFileSync(path.join(root, "app.js"), "utf8").replace(/\r\n/g, "\n")).toBe("one\n");
+  });
+
   it("manual-clean leaves the repository untouched", async () => {
     const root = await configuredRepo();
     dirty(root);

@@ -457,15 +457,28 @@ function switchArgs(branch: string, item: PreparedTarget, discard = false): stri
     : ["switch", ...force, "-c", branch, start];
 }
 
-/** Save tracked changes as a binary patch before they are discarded; refuses to discard without a backup. */
+/**
+ * Save tracked changes before they are discarded; refuses to discard without a backup.
+ * `diff HEAD` alone is not enough: a staged change whose working-tree copy was reverted
+ * produces an empty HEAD diff. The index and working tree are therefore saved separately
+ * (restore with `git apply --index <id>.staged.patch` then `git apply <id>.unstaged.patch`).
+ */
 function saveDiscardPatch(plan: BranchProvisioningPlan, item: PreparedTarget, runner: GitRunner): string {
   const dir = plan.discardBackupDir;
   if (!dir) throw new CliError(`Refusing to discard changes in "${item.target.repoId}" without a backup location.`);
-  const diff = runner(item.target.path, ["diff", "HEAD", "--binary"]);
-  if (diff.status !== 0) throw new CliError(`Could not back up changes in "${item.target.repoId}" before discarding: ${gitFailure(diff)}`);
-  fs.mkdirSync(dir, { recursive: true });
+  const capture = (args: string[], label: string): string => {
+    const result = runner(item.target.path, args);
+    if (result.status !== 0) throw new CliError(`Could not back up ${label} in "${item.target.repoId}" before discarding: ${gitFailure(result)}`);
+    return result.stdout;
+  };
+  const combined = capture(["diff", "HEAD", "--binary"], "changes");
+  const staged = capture(["diff", "--cached", "--binary"], "staged changes");
+  const unstaged = capture(["diff", "--binary"], "unstaged changes");
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = path.join(dir, `${item.target.repoId}.patch`);
-  fs.writeFileSync(file, diff.stdout, "utf8");
+  fs.writeFileSync(file, combined, { encoding: "utf8", mode: 0o600 });
+  fs.writeFileSync(path.join(dir, `${item.target.repoId}.staged.patch`), staged, { encoding: "utf8", mode: 0o600 });
+  fs.writeFileSync(path.join(dir, `${item.target.repoId}.unstaged.patch`), unstaged, { encoding: "utf8", mode: 0o600 });
   return file;
 }
 
