@@ -4,7 +4,7 @@ import { runConfigCommand, runFocusedModelManagement } from "./commands/config-c
 import { runSetupCommand } from "./commands/setup-command.js";
 import { CliError, type Deps } from "./types/index.js";
 import { discoverNamespace } from "./framework/namespace-discovery.js";
-import { interactiveConfirm, stdinIsInteractive } from "./ui/confirmation.js";
+import { interactiveConfirm, stderrConfirm, stderrIsInteractive, stdinIsInteractive } from "./ui/confirmation.js";
 import { renderError } from "./ui/presenters/error.js";
 import { renderWordmark } from "./ui/brand.js";
 import { renderCommandBrand } from "./ui/command-brand.js";
@@ -558,7 +558,9 @@ program
     if (opts.approve === opts.abandon) {
       throw new CliError("Specify exactly one of --approve or --abandon.");
     }
-    await assertHumanClosureContext(opts.task, deps);
+    // --json keeps stdout a single JSON document: the confirmation prompt moves to stderr.
+    const approveDeps: Deps = opts.json ? { ...deps, confirm: stderrConfirm, isInteractive: stderrIsInteractive } : deps;
+    await assertHumanClosureContext(opts.task, approveDeps);
     process.exitCode = await runApproveCommand(
       process.cwd(),
       {
@@ -569,7 +571,7 @@ program
         reason: opts.reason,
         json: opts.json,
       },
-      deps,
+      approveDeps,
     );
   });
 

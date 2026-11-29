@@ -188,6 +188,26 @@ describe("cli surface", () => {
     expect(branch.stderr).toMatch(/Git/);
   });
 
+  it("approve --json keeps stdout a pure JSON document and prompts on the terminal stream", () => {
+    // Needs util-linux `script` to provide a pseudo-terminal for stdin/stderr.
+    if (process.platform !== "linux" || spawnSync("script", ["--version"]).status !== 0) return;
+    const repo = makeRepo();
+    dirs.push(repo);
+    expect(runCli(["config", "--agent", "claude-code", "--repo-id", "json-closure", "--yes"], repo).status).toBe(0);
+    const taskDir = path.join(repo, ".poimen-local", "tasks", "t1");
+    fs.mkdirSync(taskDir, { recursive: true });
+    fs.writeFileSync(path.join(taskDir, "manifest.yaml"), "lifecycle:\n  current_phase: implementation\n  execution_mode: manual\nphases: {testing: pending, ai_review: pending}\napprovals:\n  human_review: {status: pending, history: []}\n");
+    const stdoutFile = path.join(repo, "..", `approve-json-${path.basename(repo)}.out`);
+    dirs.push(stdoutFile);
+    const env = { ...process.env } as NodeJS.ProcessEnv;
+    for (const name of ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED", "CODEX_THREAD_ID", "GEMINI_CLI"]) delete env[name];
+    const command = `${JSON.stringify(process.execPath)} ${JSON.stringify(CLI)} approve --task t1 --abandon --decided-by Tester --source-reference e2e --json > ${JSON.stringify(stdoutFile)}`;
+    const res = spawnSync("sh", ["-c", `(sleep 2; printf '\\r'; sleep 2) | script -qec ${JSON.stringify(command)} /dev/null`], { cwd: repo, encoding: "utf8", env, timeout: 30_000 });
+    expect(res.stdout).toContain("Record the human closure decision");
+    const parsed = JSON.parse(fs.readFileSync(stdoutFile, "utf8"));
+    expect(parsed).toEqual({ task_id: "t1", disposition: "abandon", ok: true, reasons: [] });
+  });
+
   it("unknown agent fails catalog membership with a clear error and zero writes", async () => {
     const repo = makeRepo();
     dirs.push(repo);
