@@ -507,3 +507,57 @@ describe("switch obstruction preflight", () => {
     expect(snapshot(root, ["draft.txt", "tracked.txt"])).toEqual(before);
   });
 });
+
+describe("file and directory replacements of tracked paths", () => {
+  it.each([
+    ["a directory of ignored files replacing a tracked file", (root: string) => {
+      fs.writeFileSync(path.join(root, "target"), "tracked file\n");
+      return { ignore: "target/", tracked: ["target"], replace: () => {
+        fs.unlinkSync(path.join(root, "target"));
+        fs.mkdirSync(path.join(root, "target"));
+        fs.writeFileSync(path.join(root, "target", "keep"), "precious ignored build output\n");
+      }, keep: "target/keep", blocked: ["target"] };
+    }],
+    ["an ignored file replacing a tracked directory", (root: string) => {
+      fs.mkdirSync(path.join(root, "cache"));
+      fs.writeFileSync(path.join(root, "cache", "a.txt"), "tracked\n");
+      return { ignore: "/cache", tracked: ["cache/a.txt"], replace: () => {
+        fs.rmSync(path.join(root, "cache"), { recursive: true });
+        fs.writeFileSync(path.join(root, "cache"), "precious ignored file\n");
+      }, keep: "cache", blocked: ["cache"] };
+    }],
+  ] as const)("discard-and-switch refuses %s, with zero writes", (_label, setup) => {
+    const root = repo("replaced tracked path");
+    const spec = setup(root);
+    fs.appendFileSync(path.join(root, ".gitignore"), `${spec.ignore}\n`);
+    git(root, "add", "-f", ".gitignore", ...spec.tracked);
+    git(root, "commit", "-q", "-m", "track the path");
+    spec.replace();
+    const before = { ...state(root), keep: fs.readFileSync(path.join(root, spec.keep), "utf8"), branches: git(root, "branch", "--list") };
+    expect(before.status).not.toBe("");
+    let caught: unknown;
+    try {
+      applyBranchProvisioningPlan(planTaskBranchProvisioning("TASK-42", [{ repoId: "app", path: root }], discardOptions(root)));
+    } catch (error) { caught = error; }
+    expect(caught).toBeInstanceOf(SwitchObstructedError);
+    expect((caught as SwitchObstructedError).paths).toEqual(spec.blocked);
+    expect({ ...state(root), keep: fs.readFileSync(path.join(root, spec.keep), "utf8"), branches: git(root, "branch", "--list") }).toEqual(before);
+    expect(fs.existsSync(path.join(root, ".poimen-local", "discarded"))).toBe(false);
+  });
+
+  it("passes --no-overwrite-ignore to every ordinary switch as a second safeguard", () => {
+    const root = repo("no overwrite ignore");
+    const switches: string[][] = [];
+    const recording: GitRunner = (cwd, args, opts) => {
+      if (args[0] === "switch") switches.push([...args]);
+      const result = spawnSync("git", ["-C", cwd, ...args], opts?.raw ? { shell: false } : { encoding: "utf8", shell: false });
+      const stdout = result.stdout ?? "";
+      return opts?.raw
+        ? { status: result.status, stdout: stdout.toString(), stdoutBytes: stdout as Buffer, stderr: String(result.stderr ?? "") }
+        : { status: result.status, stdout: stdout as string, stderr: String(result.stderr ?? "") };
+    };
+    fs.writeFileSync(path.join(root, "tracked.txt"), "dirty\n");
+    applyBranchProvisioningPlan(planTaskBranchProvisioning("TASK-42", [{ repoId: "app", path: root }], discardOptions(root, "carry")), recording);
+    expect(switches).toEqual([["switch", "--no-overwrite-ignore", "-c", "TASK-42", "refs/heads/master"]]);
+  });
+});
