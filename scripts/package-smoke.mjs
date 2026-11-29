@@ -79,6 +79,14 @@ try {
       throw new Error(`Packed artifact is missing ${requiredPrefix}**`);
     }
   }
+  // Public-artifact hygiene: development records, sources, tests, local state and
+  // machine-specific paths must never ship (SEC-13).
+  const forbiddenPrefixes = ["framework/architecture/", "src/", "tests/", "scripts/", ".github/", ".poimen-local/", ".test-dist/", "node_modules/"];
+  const forbidden = [...packedFiles].filter((file) => forbiddenPrefixes.some((prefix) => file.startsWith(prefix)) || /(^|\/)\.env(\.|$)|\.pem$|\.key$|\.tgz$/.test(file));
+  if (forbidden.length) throw new Error(`Packed artifact contains files that must not be published: ${forbidden.join(", ")}`);
+  for (const required of ["LICENSE", "README.md", "CHANGELOG.md", "SECURITY.md", "dist/cli.js"]) {
+    if (!packedFiles.has(required)) throw new Error(`Packed artifact is missing ${required}`);
+  }
 
   const installRoot = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-package-install-"));
   const targetRoot = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-package-target-"));
@@ -97,6 +105,20 @@ try {
   const binary = path.join(installRoot, "node_modules", ".bin", process.platform === "win32" ? "poimen.cmd" : "poimen");
   if (!fs.existsSync(binary)) throw new Error("npm did not create the installed poimen binary");
   const binaryEntrypoint = path.join(installRoot, "node_modules", packageName, "dist", "cli.js");
+  // No machine-specific absolute paths in any shipped text file.
+  const installedPackage = path.join(installRoot, "node_modules", packageName);
+  const machinePath = /(?:\/Users\/[A-Za-z0-9._-]+\/|\/home\/[a-z][a-z0-9._-]*\/|[A-Za-z]:\\{1,2}Users\\{1,2})/;
+  const leaks = [];
+  const scan = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const absolute = path.join(dir, entry.name);
+      if (entry.isDirectory()) { if (entry.name !== "node_modules") scan(absolute); continue; }
+      if (!/\.(js|md|ya?ml|json|toml|mjs|txt)$/.test(entry.name)) continue;
+      if (machinePath.test(fs.readFileSync(absolute, "utf8"))) leaks.push(path.relative(installedPackage, absolute));
+    }
+  };
+  scan(installedPackage);
+  if (leaks.length) throw new Error(`Packed artifact contains machine-specific absolute paths: ${leaks.join(", ")}`);
   const version = runInstalledBinary(binary, ["--version"], { cwd: installRoot }).trim();
   if (version !== packageVersion) throw new Error(`Installed poimen --version returned ${JSON.stringify(version)}, expected ${JSON.stringify(packageVersion)}`);
   const help = runInstalledBinary(binary, ["--help"], { cwd: installRoot });

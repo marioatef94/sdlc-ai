@@ -2,12 +2,25 @@
   "name": "poimen",
   "version": "0.1.0-beta.1",
   "description": "Agent-agnostic CLI for configuring Poimen workspaces, AI coding agents, and repos.",
+  "keywords": [
+    "ai",
+    "coding-agent",
+    "claude-code",
+    "codex",
+    "sdlc",
+    "governance",
+    "cli",
+    "agents"
+  ],
+  "homepage": "https://github.com/marioatef94/sdlc-ai#readme",
+  "bugs": {
+    "url": "https://github.com/marioatef94/sdlc-ai/issues"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/marioatef94/sdlc-ai.git"
   },
   "license": "MIT",
-  "private": true,
   "type": "module",
   "bin": {
     "poimen": "dist/cli.js"
@@ -15,11 +28,15 @@
   "files": [
     "dist",
     "framework",
+    "!framework/architecture",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "CHANGELOG.md",
+    "SECURITY.md"
   ],
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "tag": "beta"
   },
   "engines": {
     "node": ">=22"

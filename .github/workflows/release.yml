@@ -1,0 +1,62 @@
+# Manual npm publication. Never runs on push or pull request.
+# Requires: a GitHub environment named "npm-publish" with required reviewers, and either
+# npm Trusted Publishing configured for this repository/workflow (preferred, no token)
+# or an NPM_TOKEN environment secret (granular, publish-only, scoped to "poimen").
+name: Release to npm
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Pack and verify only; do not publish"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm-publish
+    permissions:
+      contents: read
+      id-token: write # npm provenance / trusted publishing only
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - name: Install dependencies from lockfile
+        run: npm ci
+
+      - name: Build and test
+        run: |
+          npm run build
+          npm test
+          npm run test:package
+
+      - name: Verify version is not already published
+        run: |
+          name=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "::error::$name@$version is already published"; exit 1
+          fi
+
+      - name: Pack (dry run)
+        run: npm publish --dry-run --provenance
+
+      - name: Publish
+        if: ${{ !inputs.dry_run }}
+        run: npm publish --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
