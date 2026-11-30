@@ -621,17 +621,8 @@ function switchObstructions(item: PreparedTarget, start: string, discard: boolea
     const bytes = result.stdoutBytes ?? Buffer.from(result.stdout, "utf8");
     return Buffer.from(bytes).toString("latin1").split("\0").filter(Boolean);
   };
-  const tree = (ref: string): Map<string, string> => {
-    const entries = new Map<string, string>();
-    for (const line of list(["ls-tree", "-r", "-z", "--full-tree", ref])) {
-      const tab = line.indexOf("\t");
-      const [mode, type, oid] = line.slice(0, tab).split(" ");
-      if (type !== "commit") entries.set(line.slice(tab + 1), `${mode} ${oid}`);
-    }
-    return entries;
-  };
-  const targetTree = tree(start);
-  const headTree = discard ? undefined : tree("HEAD");
+  const candidates = obstructionCandidates(item, start, discard, list, runner);
+  if (candidates.length === 0) return [];
   const index = new Set(list(["ls-files", "-z", "--full-name"]));
   const root = Buffer.from(`${item.canonicalPath}/`);
   const onDisk = (rel: string): fs.Stats | undefined => {
@@ -649,8 +640,7 @@ function switchObstructions(item: PreparedTarget, start: string, discard: boolea
     });
   };
   const found = new Set<string>();
-  for (const [rel, entry] of targetTree) {
-    if (headTree?.get(rel) === entry) continue;
+  for (const rel of candidates) {
     const tracked = index.has(rel);
     const segments = rel.split("/");
     for (let depth = 1; depth < segments.length; depth += 1) {
@@ -665,6 +655,44 @@ function switchObstructions(item: PreparedTarget, start: string, discard: boolea
     if (tracked ? stat.isDirectory() && holdsUntracked(rel) : !stat.isDirectory() || holdsUntracked(rel)) found.add(rel);
   }
   return [...found].sort().map((rel) => Buffer.from(rel, "latin1").toString("utf8"));
+}
+
+/** Candidate lists depend only on immutable commits, so revalidation reuses the plan's list. */
+const candidateCache = new WeakMap<PreparedTarget, { key: string; paths: readonly string[] }>();
+
+/**
+ * Non-submodule paths the target tree tracks that the switch may write. A plain switch only
+ * touches the tree delta between HEAD and the target (`diff-tree`, plumbing, so user diff
+ * settings cannot change it), which avoids listing both complete trees; `--discard-changes`
+ * rewrites every target path, so the whole target tree is listed.
+ */
+function obstructionCandidates(
+  item: PreparedTarget, start: string, discard: boolean, list: (args: string[]) => string[], runner: GitRunner,
+): readonly string[] {
+  const resolved = runner(item.canonicalPath, ["rev-parse", "HEAD^{commit}", `${start}^{commit}`]);
+  const [head, target] = resolved.stdout.trim().split(/\r?\n/);
+  if (resolved.status !== 0 || !head || !target) {
+    throw new CliError(`Could not resolve ${start} in "${item.target.repoId}": ${gitFailure(resolved)}`);
+  }
+  const key = discard ? `all ${target}` : `delta ${head} ${target}`;
+  const cached = candidateCache.get(item);
+  if (cached?.key === key) return cached.paths;
+  const paths: string[] = [];
+  if (discard) {
+    for (const line of list(["ls-tree", "-r", "-z", "--full-tree", target])) {
+      const tab = line.indexOf("\t");
+      if (line.slice(0, tab).split(" ")[1] !== "commit") paths.push(line.slice(tab + 1));
+    }
+  } else {
+    // `-z` raw output alternates ":<old mode> <new mode> <old oid> <new oid> <status>" and the path.
+    const tokens = list(["diff-tree", "-r", "-z", "--no-renames", head, target]);
+    for (let i = 0; i + 1 < tokens.length; i += 2) {
+      const fields = tokens[i]!.slice(1).split(" ");
+      if (fields[4] !== "D" && fields[1] !== "160000") paths.push(tokens[i + 1]!);
+    }
+  }
+  candidateCache.set(item, { key, paths });
+  return paths;
 }
 
 function rollback(
