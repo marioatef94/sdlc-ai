@@ -30,6 +30,8 @@ export function knowledgeApprovalState(repoRoot: string, knowledgeRoot: string, 
   if (!approval || typeof approval !== "object" || (approval.repo_id && approval.repo_id !== repositoryId)) return "not-approved";
   const approvedRevision = typeof approval.content_revision === "string" ? approval.content_revision : null;
   if (!approvedRevision) return "unknown";
-  const currentRevision = validateKnowledgeRoot(knowledgeRoot, repositoryId, false).content_revision;
-  return currentRevision === approvedRevision ? "matches-approved" : "changed-since-approval";
+  const validation = validateKnowledgeRoot(knowledgeRoot, repositoryId, false);
+  // Invalid knowledge is never treated as matching an approval, even if its revision hash matches.
+  if (validation.status === "invalid") return "unknown";
+  return validation.content_revision === approvedRevision ? "matches-approved" : "changed-since-approval";
 }

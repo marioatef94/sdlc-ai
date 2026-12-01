@@ -102,6 +102,19 @@ describe("task branch dirty-tree choices (BUG-06)", () => {
     expect(fs.readFileSync(path.join(root, "app.js"), "utf8").replace(/\r\n/g, "\n")).toBe("one\n");
   });
 
+  it("a second discard in the same task never overwrites the first backup (final review H3)", async () => {
+    const root = await configuredRepo();
+    dirty(root);
+    expect(runTaskBranchCommand(root, options({ resolve: ["audit-app=discard-and-switch"], confirmDiscard: ["audit-app"] }), makeDeps().deps)).toBe(0);
+    git(root, "switch", "-q", "main");
+    git(root, "branch", "-D", "poimen-audit");
+    fs.appendFileSync(path.join(root, "app.js"), "second\n");
+    expect(runTaskBranchCommand(root, options({ resolve: ["audit-app=discard-and-switch"], confirmDiscard: ["audit-app"] }), makeDeps().deps)).toBe(0);
+    const dir = path.join(root, ".poimen-local/discarded/T-1");
+    expect(fs.readFileSync(path.join(dir, "audit-app.patch"), "utf8")).toContain("+wip");
+    expect(fs.readFileSync(path.join(dir, "audit-app-2.patch"), "utf8")).toContain("+second");
+  });
+
   it("manual-clean leaves the repository untouched", async () => {
     const root = await configuredRepo();
     dirty(root);

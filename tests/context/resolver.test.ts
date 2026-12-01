@@ -157,7 +157,7 @@ describe("deterministic federated context resolution", () => {
     }
   });
 
-  it("binds workspace-member trust to the control repo's approval record (F04)", () => {
+  it("binds workspace-member trust to the control repo's approval record and fails closed on invalid knowledge (F04, H2)", () => {
     const fixture = workspaceFixture();
     const knowledgeRoot = path.join(fixture.managed, "knowledge");
     const refundsSelected = (project: any) => resolveTaskContext(input(fixture, { project, contextMode: "cost-optimized" }))
@@ -169,12 +169,27 @@ describe("deterministic federated context resolution", () => {
     };
     // No approval record: frontmatter alone cannot claim approval.
     expect(refundsSelected(fixture.project)).toBe(false);
-    // A matching record restores approved trust.
-    const revision = validateKnowledgeRoot(knowledgeRoot, "managed-service", false).content_revision;
-    expect(refundsSelected(withApproval(revision))).toBe(true);
-    // Editing the member's knowledge after approval removes it again.
+    // This fixture is structurally invalid (no owners, incomplete category coverage). The real
+    // approval workflow refuses invalid revisions, so a hash-matching record on invalid knowledge
+    // can only come from tampering: it must fail closed (final review H2). The positive path,
+    // a matching record on valid knowledge, is covered through the approvalState hook above.
+    const validation = validateKnowledgeRoot(knowledgeRoot, "managed-service", false);
+    expect(validation.status).toBe("invalid");
+    expect(refundsSelected(withApproval(validation.content_revision))).toBe(false);
+    // Editing the member's knowledge after approval keeps it unapproved.
     fs.appendFileSync(path.join(knowledgeRoot, "business", "refunds.md"), "Edited after approval.\n");
-    expect(refundsSelected(withApproval(revision))).toBe(false);
+    expect(refundsSelected(withApproval(validation.content_revision))).toBe(false);
+  });
+
+  it("never selects an indexed knowledge document that is a symlink, even inside the knowledge root (H2)", () => {
+    const fixture = workspaceFixture();
+    const doc = path.join(fixture.managed, "knowledge", "business", "refunds.md");
+    const hidden = path.join(fixture.managed, "knowledge", "business", "refunds-body.txt");
+    fs.renameSync(doc, hidden);
+    try { fs.symlinkSync("refunds-body.txt", doc); } catch { return; }
+    const result = resolveTaskContext(input(fixture, { contextMode: "cost-optimized" }));
+    expect(result.selected_context.some((entry) => entry.knowledge_id === "refunds")).toBe(false);
+    expect(result.diagnostics.some((entry) => entry.state === "blocked" && entry.reasons.some((reason) => reason.includes("symlink")))).toBe(true);
   });
 
   it("blocks unauthorized repositories, missing bindings, invalid bindings, and missing managed indexes", () => {

@@ -543,11 +543,18 @@ function saveDiscardPatch(plan: BranchProvisioningPlan, item: PreparedTarget, ru
   const unstaged = capture([], "unstaged changes");
   const containment = plan.discardBackupRoot ?? dir;
   fs.mkdirSync(containment, { recursive: true, mode: 0o700 });
-  const file = path.join(dir, `${item.target.repoId}.patch`);
-  const save = (target: string, content: Uint8Array) => writeContainedFile(containment, target, content, { mode: 0o600 });
+  // Never replace an earlier backup: a retried task-branch run (after another repository
+  // failed) gets the next free name, so the first discard stays recoverable.
+  let stem = item.target.repoId;
+  for (let n = 2; fs.existsSync(path.join(dir, `${stem}.patch`)); n++) {
+    if (n > 1000) throw new CliError(`Cannot allocate a new discard backup name for "${item.target.repoId}".`);
+    stem = `${item.target.repoId}-${n}`;
+  }
+  const file = path.join(dir, `${stem}.patch`);
+  const save = (target: string, content: Uint8Array) => writeContainedFile(containment, target, content, { mode: 0o600, exclusive: true });
   save(file, combined);
-  save(path.join(dir, `${item.target.repoId}.staged.patch`), staged);
-  save(path.join(dir, `${item.target.repoId}.unstaged.patch`), unstaged);
+  save(path.join(dir, `${stem}.staged.patch`), staged);
+  save(path.join(dir, `${stem}.unstaged.patch`), unstaged);
   return file;
 }
 

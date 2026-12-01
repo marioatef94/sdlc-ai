@@ -168,7 +168,7 @@ export function writeContainedFile(
   root: string,
   absTarget: string,
   content: string | Uint8Array,
-  options: { append?: boolean; mode?: number } = {},
+  options: { append?: boolean; mode?: number; exclusive?: boolean } = {},
 ): void {
   const rootReal = fs.realpathSync(root);
   const parentReal = (() => {
@@ -193,8 +193,17 @@ export function writeContainedFile(
   assertNoSymlinkEscape(rootReal, abs, path.relative(rootReal, abs));
   fs.mkdirSync(path.dirname(abs), { recursive: true });
   assertNoSymlinkEscape(rootReal, abs, path.relative(rootReal, abs));
-  if (options.append) fs.appendFileSync(abs, content, { mode: options.mode });
-  else fs.writeFileSync(abs, content, { mode: options.mode });
+  // O_NOFOLLOW (where available) closes the window between the check and the open; `exclusive`
+  // (O_EXCL) guarantees an existing file, such as an earlier recovery backup, is never replaced.
+  const c = fs.constants;
+  const flags = c.O_WRONLY | c.O_CREAT | (c.O_NOFOLLOW ?? 0)
+    | (options.exclusive ? c.O_EXCL : options.append ? c.O_APPEND : c.O_TRUNC);
+  const fd = fs.openSync(abs, flags, options.mode ?? 0o666);
+  try {
+    fs.writeSync(fd, typeof content === "string" ? Buffer.from(content, "utf8") : content);
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 
 export interface StagedWrite {
@@ -241,8 +250,11 @@ function renameWithRetry(
   renameSync: (oldPath: string, newPath: string) => void,
   retryCount: number,
   retryDelayMs: number,
+  beforeAttempt: () => void = () => undefined,
 ): void {
   for (let attempt = 0; ; attempt += 1) {
+    // Re-validated before every attempt, including retries after a delay.
+    beforeAttempt();
     try {
       renameSync(oldPath, newPath);
       return;
@@ -258,7 +270,7 @@ function renameWithRetry(
  * then renames all into place; on any failure restores prior content.
  */
 export function applyStaged(root: string, writes: StagedWrite[], options: ApplyStagedOptions = {}): void {
-  const staged: Array<{ target: string; tmp: string }> = [];
+  const staged: Array<{ target: string; tmp: string; content: string }> = [];
   const originals = new Map<string, OriginalState>();
   const renameSync = options.renameSync ?? fs.renameSync;
   const retryCount = options.retryCount ?? 4;
@@ -266,27 +278,34 @@ export function applyStaged(root: string, writes: StagedWrite[], options: ApplyS
   const committed = new Set<string>();
   try {
     for (const w of writes) {
-      let target = resolveManagedPath(root, w.relPath);
+      const target = resolveManagedPath(root, w.relPath);
       fs.mkdirSync(path.dirname(target), { recursive: true });
       // Re-check after creating directories: nothing may have been created through a link.
       resolveManagedPath(root, w.relPath);
-      // An in-repo leaf symlink (e.g. CLAUDE.md -> AGENTS.md) is updated through to its target,
-      // never replaced; resolveManagedPath has already refused links that leave the repo.
-      if (fs.lstatSync(target, { throwIfNoEntry: false })?.isSymbolicLink()) target = fs.realpathSync(target);
+      // A leaf symlink is replaced by the new file, never written through: following it could
+      // send reviewed content to another file (for example .git/config) or merge two planned
+      // writes into one. Two planned writes to the same path are refused outright.
+      const duplicate = staged.find((entry) => entry.target === target);
+      if (duplicate) {
+        // Adapters that share a native directory may plan the same file twice; identical content
+        // is written once, conflicting content is refused.
+        if (duplicate.content === w.content) continue;
+        throw new CliError(`Refusing to apply two different planned writes to the same file: ${w.relPath}`);
+      }
       if (!originals.has(target)) originals.set(target, captureOriginal(target));
       const original = originals.get(target)!;
       const tmp = `${target}.poimen-tmp-${process.pid}-${randomUUID()}`;
       // Replacement keeps the existing file's permissions (R12): a private 0600 file must
       // not come back 0644 merely because the umask applied to the fresh temp file.
       writeWithMode(tmp, w.content, original.kind === "file" ? original.mode : w.mode);
-      staged.push({ target, tmp });
+      staged.push({ target, tmp, content: w.content });
     }
     const rootReal = fs.realpathSync(root);
     for (const s of staged) {
       // Re-validate immediately before committing: a parent swapped for a link after staging
       // must not redirect the rename outside the repo.
-      assertNoSymlinkEscape(rootReal, path.dirname(s.target), path.relative(rootReal, s.target));
-      renameWithRetry(s.tmp, s.target, renameSync, retryCount, retryDelayMs);
+      const recheck = () => assertNoSymlinkEscape(rootReal, path.dirname(s.target), path.relative(rootReal, s.target));
+      renameWithRetry(s.tmp, s.target, renameSync, retryCount, retryDelayMs, recheck);
       committed.add(s.target);
     }
   } catch (e) {
@@ -296,7 +315,9 @@ export function applyStaged(root: string, writes: StagedWrite[], options: ApplyS
     const unrestored: string[] = [];
     for (const s of staged) {
       try {
-        if (fs.existsSync(s.tmp)) fs.rmSync(s.tmp);
+        // The temp file is a sibling of the target: only remove it while its parent is still contained.
+        assertNoSymlinkEscape(rootReal, path.dirname(s.tmp), path.relative(rootReal, s.tmp));
+        if (fs.lstatSync(s.tmp, { throwIfNoEntry: false })) fs.rmSync(s.tmp);
       } catch {
         /* best-effort temp cleanup; original restore below is what matters */
       }

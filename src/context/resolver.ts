@@ -1,3 +1,4 @@
+import * as fs from "node:fs";
 import * as path from "node:path";
 import { sha256 } from "../utils/hashing.js";
 import { CliError } from "../types/index.js";
@@ -92,7 +93,16 @@ export function resolveTaskContext(input: ContextResolutionInput): ContextResolu
     telemetry.candidate_index_entries_inspected += references.length;
     for (const reference of references) {
       let absolutePath: string;
-      try { absolutePath = resolveRepositoryFile(knowledgeRoot, reference); }
+      try {
+        absolutePath = resolveRepositoryFile(knowledgeRoot, reference);
+        // Only regular Markdown files are hashed into the approved content revision, so only those
+        // may be selected as knowledge: an indexed link (even inside the knowledge root) or a
+        // non-Markdown target could change without changing the approved revision.
+        const declared = path.resolve(knowledgeRoot, reference);
+        const leaf = fs.lstatSync(declared, { throwIfNoEntry: false });
+        if (leaf?.isSymbolicLink()) throw new Error(`Knowledge document is a symlink and cannot be trusted: ${reference}`);
+        if (leaf && (!leaf.isFile() || path.extname(reference).toLowerCase() !== ".md")) throw new Error(`Knowledge document must be a regular .md file: ${reference}`);
+      }
       catch (error) {
         diagnostics.push({ state: "blocked", repo_id: route.repoId, relative_path: reference, reasons: [error instanceof Error ? error.message : String(error)] });
         continue;

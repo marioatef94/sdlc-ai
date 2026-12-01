@@ -170,14 +170,52 @@ describe("managed write containment", () => {
       cleanup();
     }
   });
-  it("updates an in-repo leaf symlink through to its target instead of replacing the link", () => {
+  it("replaces an in-repo leaf symlink instead of writing through it (final review H1)", () => {
     const { root, cleanup } = fixture();
     try {
-      fs.writeFileSync(path.join(root, "AGENTS.md"), "shared\n");
-      try { fs.symlinkSync("AGENTS.md", path.join(root, "CLAUDE.md")); } catch { return; }
-      applyStaged(root, [{ relPath: "CLAUDE.md", content: "updated\n" }]);
-      expect(fs.lstatSync(path.join(root, "CLAUDE.md")).isSymbolicLink()).toBe(true);
-      expect(fs.readFileSync(path.join(root, "AGENTS.md"), "utf8")).toBe("updated\n");
+      fs.mkdirSync(path.join(root, ".git"));
+      fs.writeFileSync(path.join(root, ".git/config"), "[core]\n");
+      try { fs.symlinkSync(".git/config", path.join(root, "CLAUDE.md")); } catch { return; }
+      applyStaged(root, [{ relPath: "CLAUDE.md", content: "managed\n" }]);
+      expect(fs.lstatSync(path.join(root, "CLAUDE.md")).isSymbolicLink()).toBe(false);
+      expect(fs.readFileSync(path.join(root, "CLAUDE.md"), "utf8")).toBe("managed\n");
+      expect(fs.readFileSync(path.join(root, ".git/config"), "utf8")).toBe("[core]\n");
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("refuses two different planned writes to the same file and writes identical ones once", () => {
+    const { root, cleanup } = fixture();
+    try {
+      expect(() => applyStaged(root, [{ relPath: "a.md", content: "1" }, { relPath: "a.md", content: "2" }])).toThrow(/two different planned writes/);
+      expect(fs.existsSync(path.join(root, "a.md"))).toBe(false);
+      applyStaged(root, [{ relPath: "b.md", content: "same" }, { relPath: "b.md", content: "same" }]);
+      expect(fs.readFileSync(path.join(root, "b.md"), "utf8")).toBe("same");
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("re-checks containment before a retried rename", () => {
+    const { root, outside, cleanup } = fixture();
+    try {
+      fs.mkdirSync(path.join(root, "dir"));
+      let calls = 0;
+      expect(() => applyStaged(root, [{ relPath: "dir/f.md", content: "x" }], {
+        retryDelayMs: 0,
+        renameSync: (from, to) => {
+          calls += 1;
+          if (calls === 1) {
+            // Swap the parent for a link outside the repo, then report a retryable error.
+            fs.renameSync(path.join(root, "dir"), path.join(root, "dir-moved"));
+            fs.symlinkSync(outside, path.join(root, "dir"), process.platform === "win32" ? "junction" : "dir");
+            const err = new Error("busy") as NodeJS.ErrnoException; err.code = "EBUSY"; throw err;
+          }
+          fs.renameSync(from, to);
+        },
+      })).toThrow();
+      expect(fs.readdirSync(outside)).toEqual(["sentinel.txt"]);
     } finally {
       cleanup();
     }
