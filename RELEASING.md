@@ -64,6 +64,57 @@ The repository must be public for npm provenance to link back to it.
 Pre-1.0 versions are published under the `beta` dist-tag (see `publishConfig`), so
 `npm install poimen` does not pick them up by accident. Use `npm install poimen@beta`.
 
+## Publishing from a maintainer machine (when GitHub Actions is unavailable)
+
+The release workflow is the preferred path because it adds npm provenance. When GitHub
+Actions cannot run (for example, on an account without Actions minutes), publish the same
+way by hand: verify, pack one tarball, smoke-test **that** tarball, then publish it with
+package scripts disabled. Provenance is not available from a local publish.
+
+1. Start from a clean checkout of the commit you are releasing:
+
+   ```bash
+   git status --porcelain
+   ```
+
+   It must print nothing.
+
+2. Install, build and run every check (Linux too, if you can: see `TEST-AND-CI-RESULTS.md`):
+
+   ```bash
+   npm ci && npm run build && npm test
+   ```
+
+3. Pack once and smoke-test the exact tarball:
+
+   ```bash
+   npm pack
+   ```
+
+   ```bash
+   POIMEN_PACKAGE_TARBALL=./poimen-0.1.0-beta.1.tgz npm run test:package
+   ```
+
+4. Record the checksum, then sign in to npm (2FA) and publish that tarball:
+
+   ```bash
+   shasum -a 256 poimen-0.1.0-beta.1.tgz
+   ```
+
+   ```bash
+   npm login
+   ```
+
+   ```bash
+   npm publish ./poimen-0.1.0-beta.1.tgz --ignore-scripts --access public --tag beta
+   ```
+
+5. Check the published package from a clean folder:
+
+   ```bash
+   npx poimen@beta --version
+   ```
+
 ## Rolling back
 
 npm does not allow re-publishing a version number.

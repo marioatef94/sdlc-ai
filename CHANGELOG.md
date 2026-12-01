@@ -22,6 +22,21 @@ dist-tag until 1.0.
 - Phase change review marks a rename as unexpected unless both its source and its
   destination are authorized (SEC-10).
 
+### Changed (behavior you may notice)
+
+- Poimen no longer manages a file that is itself a symbolic link (for example `CLAUDE.md`
+  linked to `AGENTS.md`). Setup, config and upgrade stop before writing anything and ask you
+  to replace the link with a regular file. Poimen never writes inside `.git/`, even through a
+  linked folder.
+- Knowledge documents must be regular `.md` files whose on-disk name matches the index
+  exactly; symlinked knowledge documents are not used as context, and knowledge that fails
+  validation is never treated as approved.
+- Discard backups are never overwritten: a repeated discard in the same task saves
+  `<repo-id>-2.patch` (and matching staged/unstaged patches).
+- `poimen config --agent … --yes` is the documented non-interactive setup for scripts and CI.
+- `poimen knowledge status` reports approved knowledge that changed since human approval
+  (including workspace members, using the control repository's approval record).
+
 ### Fixed
 
 - Discarding a dirty worktree now saves staged and unstaged patches separately.
