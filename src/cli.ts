@@ -320,18 +320,18 @@ integration.command("disable").description("Disable existing Poimen integration 
 
 const config = program
   .command("config")
-  .description("Read-only configuration dashboard (legacy mutation flags remain aliases)")
+  .description("Configuration dashboard (read-only); with --agent and --yes, the non-interactive setup for scripts and CI")
   .option(
     "--agent <agent-id>",
-    "compatibility alias: enable an AI coding agent; prefer poimen agent add",
+    "non-interactive setup: AI coding agent to configure (repeatable)",
     (value: string, previous: string[]) => [...previous, value],
     [],
   )
-  .option("--namespace <id>", "compatibility alias: framework namespace; prefer poimen setup")
-  .option("--mode <mode>", "compatibility alias: standalone or workspace; prefer poimen setup")
-  .option("--workspace-role <role>", "compatibility alias: workspace role; prefer poimen setup")
-  .option("--repo-id <id>", "compatibility alias: stable repo identity; prefer poimen setup")
-  .option("--workspace-id <id>", "compatibility alias: stable workspace identity; prefer poimen setup")
+  .option("--namespace <id>", "non-interactive setup: framework namespace (default poimen)")
+  .option("--mode <mode>", "non-interactive setup: standalone or workspace")
+  .option("--workspace-role <role>", "non-interactive setup: workspace role (root or member)")
+  .option("--repo-id <id>", "non-interactive setup: stable repo ID (required when it cannot be inferred with high confidence)")
+  .option("--workspace-id <id>", "non-interactive setup: stable workspace ID")
   .option("--base-branch <branch>", "compatibility alias: default task base branch; prefer poimen repo update")
   .option(
     "--context-strategy <strategy>",
@@ -344,8 +344,8 @@ const config = program
   .option("--manage-repos", "compatibility alias: prefer poimen repo add", false)
   .option("--integration", "compatibility alias: prefer poimen integration add", false)
   .option("--manage-models", "compatibility alias: prefer poimen model set", false)
-  .option("--dry-run", "compatibility mutation preview; no dashboard effect", false)
-  .option("--yes", "compatibility mutation approval; no dashboard effect", false)
+  .option("--dry-run", "preview the non-interactive setup without writing", false)
+  .option("--yes", "apply the reviewed non-interactive setup", false)
   .action(async (opts: {
     agent: string[];
     namespace?: string;

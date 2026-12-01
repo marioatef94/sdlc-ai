@@ -170,4 +170,16 @@ describe("managed write containment", () => {
       cleanup();
     }
   });
+  it("updates an in-repo leaf symlink through to its target instead of replacing the link", () => {
+    const { root, cleanup } = fixture();
+    try {
+      fs.writeFileSync(path.join(root, "AGENTS.md"), "shared\n");
+      try { fs.symlinkSync("AGENTS.md", path.join(root, "CLAUDE.md")); } catch { return; }
+      applyStaged(root, [{ relPath: "CLAUDE.md", content: "updated\n" }]);
+      expect(fs.lstatSync(path.join(root, "CLAUDE.md")).isSymbolicLink()).toBe(true);
+      expect(fs.readFileSync(path.join(root, "AGENTS.md"), "utf8")).toBe("updated\n");
+    } finally {
+      cleanup();
+    }
+  });
 });

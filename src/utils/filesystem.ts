@@ -266,10 +266,13 @@ export function applyStaged(root: string, writes: StagedWrite[], options: ApplyS
   const committed = new Set<string>();
   try {
     for (const w of writes) {
-      const target = resolveManagedPath(root, w.relPath);
+      let target = resolveManagedPath(root, w.relPath);
       fs.mkdirSync(path.dirname(target), { recursive: true });
       // Re-check after creating directories: nothing may have been created through a link.
       resolveManagedPath(root, w.relPath);
+      // An in-repo leaf symlink (e.g. CLAUDE.md -> AGENTS.md) is updated through to its target,
+      // never replaced; resolveManagedPath has already refused links that leave the repo.
+      if (fs.lstatSync(target, { throwIfNoEntry: false })?.isSymbolicLink()) target = fs.realpathSync(target);
       if (!originals.has(target)) originals.set(target, captureOriginal(target));
       const original = originals.get(target)!;
       const tmp = `${target}.poimen-tmp-${process.pid}-${randomUUID()}`;
@@ -278,12 +281,19 @@ export function applyStaged(root: string, writes: StagedWrite[], options: ApplyS
       writeWithMode(tmp, w.content, original.kind === "file" ? original.mode : w.mode);
       staged.push({ target, tmp });
     }
+    const rootReal = fs.realpathSync(root);
     for (const s of staged) {
+      // Re-validate immediately before committing: a parent swapped for a link after staging
+      // must not redirect the rename outside the repo.
+      assertNoSymlinkEscape(rootReal, path.dirname(s.target), path.relative(rootReal, s.target));
       renameWithRetry(s.tmp, s.target, renameSync, retryCount, retryDelayMs);
       committed.add(s.target);
     }
   } catch (e) {
-    // Roll back: restore originals, remove leftover temp files.
+    // Roll back: restore originals, remove leftover temp files. Every restore is re-validated
+    // against the repo root, and any restore that could not be completed is reported.
+    const rootReal = fs.realpathSync(root);
+    const unrestored: string[] = [];
     for (const s of staged) {
       try {
         if (fs.existsSync(s.tmp)) fs.rmSync(s.tmp);
@@ -296,12 +306,18 @@ export function applyStaged(root: string, writes: StagedWrite[], options: ApplyS
       committed.delete(s.target);
       const orig = originals.get(s.target);
       try {
+        assertNoSymlinkEscape(rootReal, path.dirname(s.target), path.relative(rootReal, s.target));
         if (fs.lstatSync(s.target, { throwIfNoEntry: false })) fs.rmSync(s.target);
         if (orig?.kind === "file") writeWithMode(s.target, orig.content, orig.mode);
         else if (orig?.kind === "link") fs.symlinkSync(orig.target, s.target);
       } catch {
-        /* keep first error primary */
+        unrestored.push(path.relative(rootReal, s.target));
       }
+    }
+    if (unrestored.length) {
+      const error = new CliError(`Apply failed and rollback is incomplete; restore these files from Git or backups: ${unrestored.join(", ")}. Cause: ${e instanceof Error ? e.message : String(e)}`);
+      error.state = `Rollback incomplete for ${unrestored.length} file(s).`;
+      throw error;
     }
     throw e instanceof CliError ? e : new CliError(`Apply failed and was rolled back: ${String(e)}`);
   }

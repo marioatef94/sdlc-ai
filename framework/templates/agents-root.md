@@ -61,8 +61,9 @@ the per-execution set through `guardrails/selection.md` and `guardrails/injectio
   (`project.yaml → context.mode`: knowledge-aware default | cost-optimized;
   set with `poimen config --context-strategy <value>`. Distinct from Workspace Knowledge's
   knowledge scan scope and the manual/auto execution mode.)
-- Task artifacts: `{{paths.tasks}}/<task-id>/` (tracked in standalone mode;
-  machine-local in a workspace control repo; workspace members cannot create them)
+- Task artifacts: `{{paths.tasks}}/<task-id>/` (the runtime manifest's `paths.tasks` is
+  authoritative: machine-local and gitignored by default; a standalone repo configured with
+  tracked task history keeps them in the project folder; workspace members cannot create them)
 - Machine-local state: `{{paths.local}}/` (gitignored)
 
 ## Lifecycle

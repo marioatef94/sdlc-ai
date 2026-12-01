@@ -140,8 +140,15 @@ export function runContextResolveCommand(cwd: string, opts: ContextResolveOption
   applyStaged(root, writes);
   if (skillSuggestions.length) {
     const evidenceFile = path.join(root, localPath(ns, `tasks/${opts.task}/skill-routing.jsonl`));
-    for (const suggestion of skillSuggestions) {
-      writeContainedFile(root, evidenceFile, JSON.stringify({ at: now, phase, skill_id: suggestion.mapping.skill_id, scope: suggestion.mapping.scope, content_identity: suggestion.content_identity, matched_rule: suggestion.reason, selection: "suggested", invocation: "unverified", outcome: "candidate" }) + "\n", { append: true });
+    try {
+      for (const suggestion of skillSuggestions) {
+        writeContainedFile(root, evidenceFile, JSON.stringify({ at: now, phase, skill_id: suggestion.mapping.skill_id, scope: suggestion.mapping.scope, content_identity: suggestion.content_identity, matched_rule: suggestion.reason, selection: "suggested", invocation: "unverified", outcome: "candidate" }) + "\n", { append: true });
+      }
+    } catch (error) {
+      // The manifest, telemetry and any envelope were already committed above; say so honestly.
+      const failure = error instanceof CliError ? error : new CliError(String(error));
+      failure.state = "Task manifest and context telemetry were updated; skill-routing evidence was not recorded.";
+      throw failure;
     }
   }
   const output = {
