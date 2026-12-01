@@ -1,3 +1,4 @@
+import { CliError } from "../types/index.js";
 import { Plan, TargetRepoContext } from "../types/index.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -48,7 +49,11 @@ function applyChanges(
   }
   try {
     if (writes.length) applyStaged(target.root, writes);
-    for (const entry of deletes) fs.rmSync(resolveManagedPath(target.root, entry.path));
+    for (const entry of deletes) {
+      const resolved = resolveManagedPath(target.root, entry.path);
+      if (fs.lstatSync(resolved, { throwIfNoEntry: false })?.isSymbolicLink()) throw new CliError(`Refusing to delete ${entry.path}: it is a symbolic link.`);
+      fs.rmSync(resolved);
+    }
     validatePersisted?.();
   } catch (error) {
     const restore = changedPaths

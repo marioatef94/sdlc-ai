@@ -135,7 +135,8 @@ export function assertNotGitMetadata(rootReal: string, abs: string, label: strin
   try { canonical = path.join(fs.realpathSync(existing), ...rest); } catch { /* keep lexical path */ }
   for (const candidate of [abs, canonical]) {
     const rel = path.relative(rootReal, candidate);
-    if (rel.split(path.sep)[0]?.toLowerCase() === ".git") throw new CliError(`Refusing to write into Git metadata: ${label}`);
+    // Any ".git" segment: the repository's own metadata or a nested repository's.
+    if (rel.split(path.sep).some((segment) => segment.toLowerCase() === ".git")) throw new CliError(`Refusing to write into Git metadata: ${label}`);
   }
 }
 
@@ -405,4 +406,15 @@ export function snapshotDir(root: string): Map<string, string> {
   };
   walk(root);
   return map;
+}
+
+/**
+ * Plan-level guard, run while a plan is validated and before any backup, journal or write:
+ * Poimen never creates, updates or deletes a path that is a symbolic link.
+ */
+export function assertNoSymlinkTargets(root: string, relPaths: readonly string[]): void {
+  const linked = relPaths.filter((relPath) => fs.lstatSync(path.join(root, relPath), { throwIfNoEntry: false })?.isSymbolicLink());
+  if (linked.length) {
+    throw new CliError(`${linked.join(", ")} ${linked.length === 1 ? "is a symbolic link" : "are symbolic links"}. Poimen does not manage symlinked files: replace ${linked.length === 1 ? "it" : "them"} with a regular file (or remove ${linked.length === 1 ? "it" : "them"}) and rerun. No files were changed.`);
+  }
 }

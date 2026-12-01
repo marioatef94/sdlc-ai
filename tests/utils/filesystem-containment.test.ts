@@ -248,4 +248,27 @@ describe("managed write containment", () => {
       cleanup();
     }
   });
+  it("never writes into a nested repository's .git (re-review 3 B1)", () => {
+    const { root, cleanup } = fixture();
+    try {
+      fs.mkdirSync(path.join(root, "vendor/lib/.git"), { recursive: true });
+      expect(() => applyStaged(root, [{ relPath: "vendor/lib/.git/config", content: "x" }])).toThrow(/Git metadata/);
+      expect(fs.existsSync(path.join(root, "vendor/lib/.git/config"))).toBe(false);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("assertNoSymlinkTargets refuses a planned symlink target before anything is written (re-review 3 B2)", async () => {
+    const { assertNoSymlinkTargets } = await import("../../src/utils/filesystem.js");
+    const { root, cleanup } = fixture();
+    try {
+      fs.writeFileSync(path.join(root, "AGENTS.md"), "a\n");
+      try { fs.symlinkSync("AGENTS.md", path.join(root, "CLAUDE.md")); } catch { return; }
+      expect(() => assertNoSymlinkTargets(root, ["AGENTS.md", "CLAUDE.md"])).toThrow(/CLAUDE.md is a symbolic link/);
+      expect(() => assertNoSymlinkTargets(root, ["AGENTS.md", "missing.md"])).not.toThrow();
+    } finally {
+      cleanup();
+    }
+  });
 });

@@ -282,8 +282,10 @@ export function recoverJournal(target: TargetRepoContext, ns: NamespaceContext, 
       if (currentHash === file.before_sha256) {
         // Same bytes but a different recorded mode: rewrite atomically with the recorded mode.
         const currentMode = POSIX ? fs.statSync(resolveManagedPath(target.root, file.path)).mode & 0o777 : undefined;
-        if (POSIX && file.before_mode !== undefined && currentMode !== safeRecordedMode(file.before_mode)) {
-          restores.push({ relPath: file.path, content: current!, mode: safeRecordedMode(file.before_mode), forceMode: true });
+        // Narrow only: a recorded mode can remove permissions that widened, never add any.
+        const narrowed = currentMode === undefined ? undefined : currentMode & safeRecordedMode(file.before_mode);
+        if (POSIX && file.before_mode !== undefined && narrowed !== undefined && narrowed !== currentMode) {
+          restores.push({ relPath: file.path, content: current!, mode: narrowed, forceMode: true });
         } else report.unchanged.push(file.path);
         continue;
       }
@@ -301,7 +303,11 @@ export function recoverJournal(target: TargetRepoContext, ns: NamespaceContext, 
   if (report.problems.length) return report;
   // Validate the complete operation before any mutation: every removal target and the
   // journal state file must resolve inside the repository, or nothing changes.
-  for (const relPath of removals) resolveManagedPath(target.root, relPath);
+  for (const relPath of removals) {
+    const resolved = resolveManagedPath(target.root, relPath);
+    if (fs.lstatSync(resolved, { throwIfNoEntry: false })?.isSymbolicLink()) report.problems.push(`${relPath}: is a symbolic link; recovery leaves it in place`);
+  }
+  if (report.problems.length) return report;
   journalFile(target.root, ns, journal.id);
   // Modes are applied to the staged file before it is renamed into place (forceMode), so there is
   // no window in which restored bytes are visible with the wrong permissions.

@@ -2,6 +2,7 @@ import { parse as parseYaml } from "yaml";
 import { checkGitPrerequisite } from "../utils/git-prerequisite.js";
 import * as path from "node:path";
 import * as fs from "node:fs";
+import { assertNoSymlinkTargets } from "../utils/filesystem.js";
 import { CliError, Deps, FrameworkContext, Plan, TargetRepoContext } from "../types/index.js";
 import { loadAdapterDescriptor, loadFramework } from "../config/framework-loader.js";
 import { SchemaValidator } from "../validation/schema-validator.js";
@@ -717,6 +718,10 @@ function applyContextStrategyOption(target: TargetRepoContext, ns: NamespaceCont
 }
 
 export function validatePreparedConfiguration(prepared: PreparedConfiguration): void {
+  // Before any backup, journal or write: no planned target may be a symbolic link.
+  assertNoSymlinkTargets(prepared.target.root, prepared.plan.entries
+    .filter((entry) => entry.action === "CREATE" || entry.action === "UPDATE" || entry.action === "DELETE" || (entry.action === "CONFLICT" && entry.proposedContent !== undefined))
+    .map((entry) => entry.path));
   const schemas = new SchemaValidator(prepared.ctx);
   validatePlannedContent(prepared.ctx, prepared.ns, prepared.plan, schemas);
   semanticallyValidatePlannedDocs(prepared.ctx, prepared.ns, prepared.plan);
