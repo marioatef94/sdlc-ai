@@ -238,6 +238,13 @@ export function reconcileCodexPolicies(
       try { skill = readSkill(scope, id, root, scope === "project" ? ns : undefined, env); } catch { continue; }
       if (!skill) continue;
       const nativeRoot = nativeSkillRoot(scope, root, env);
+      // Never touch the policy of a native skill folder Poimen does not own: if the skill's own
+      // files conflict (a foreign skill with the same ID), its policy file is left alone too.
+      const ownership = planSkillMaterialization(nativeRoot, ns, skill, ["codex"]);
+      if (ownership.some((entry) => entry.action === "CONFLICT" && !entry.path.endsWith(CODEX_POLICY_FILE))) {
+        report(`${scope} skill "${id}": the Codex skill folder is not managed by Poimen (ownership conflict); its invocation policy was left untouched.`);
+        continue;
+      }
       const plan = planCodexPolicyReconciliation(nativeRoot, ns, skill, adapters);
       const writable = plan.filter((entry) => entry.action === "CREATE" || entry.action === "UPDATE");
       if (writable.length) {
@@ -315,8 +322,11 @@ export function reconcileGlobalSkillsForAdapters(
     if (!skill) continue;
     const nativeRoot = nativeSkillRoot("global", root, env);
     const plan = planSkillMaterialization(nativeRoot, ns, skill, newlyConfiguredAdapterIds);
-    const writable = plan.filter((entry) => entry.action === "CREATE" || entry.action === "UPDATE");
     const conflicts = plan.filter((entry) => entry.action === "CONFLICT");
+    // All-or-nothing per adapter: an adapter with any conflicting file (for example a foreign
+    // skill with the same ID) gets no partial writes, so its policy can never be changed alone.
+    const blockedOwners = new Set(conflicts.map((entry) => entry.owner));
+    const writable = plan.filter((entry) => (entry.action === "CREATE" || entry.action === "UPDATE") && !blockedOwners.has(entry.owner));
     if (writable.length) {
       applyPlanWithValidation({ root: nativeRoot } as TargetRepoContext, { entries: writable } as Plan, () => {});
       report(`Materialized global skill "${id}" to newly configured agent(s): ${writable.map((entry) => entry.owner).join(", ")}.`);

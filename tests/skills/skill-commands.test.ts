@@ -712,3 +712,25 @@ describe("canonical skill store anchoring", () => {
     expect(fs.existsSync(path.join(moved, "skill.yaml"))).toBe(true);
   });
 });
+
+// Re-review 4: enabling Codex must never change the invocation policy of a foreign Codex
+// skill that happens to share an ID with a Poimen skill.
+describe("Codex policy reconciliation respects foreign skills", () => {
+  it("leaves a foreign same-ID Codex skill's explicit-only policy untouched when Codex is enabled", async () => {
+    const r = repo();
+    const { env } = isolatedHome();
+    await configureClaude(r);
+    const src = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-skill-src-"));
+    dirs.push(src);
+    writeSkillFixture(src);
+    expect(await runSkillAddCommand(r, { scope: "project", path: src, name: "Release Helper", dryRun: false, yes: true, allowModelInvocation: true } as any, makeDeps().deps, noPrompts, env)).toBe(0);
+    const foreignDir = path.join(r, ".agents", "skills", "release-helper");
+    fs.mkdirSync(path.join(foreignDir, "agents"), { recursive: true });
+    fs.writeFileSync(path.join(foreignDir, "SKILL.md"), "---\nname: release-helper\ndescription: someone else's skill\n---\nForeign.\n");
+    const policy = path.join(foreignDir, "agents", "openai.yaml");
+    fs.writeFileSync(policy, "policy:\n  allow_implicit_invocation: false\n");
+    await runConfigCommand(r, { agent: ["claude-code", "codex"], dryRun: false, yes: true }, makeDeps().deps).catch(() => 1);
+    expect(fs.readFileSync(policy, "utf8")).toContain("allow_implicit_invocation: false");
+    expect(fs.readFileSync(path.join(foreignDir, "SKILL.md"), "utf8")).toContain("Foreign.");
+  });
+});

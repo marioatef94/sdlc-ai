@@ -63,7 +63,10 @@ function applyChanges(
     for (const relPath of changedPaths) {
       if (before.get(relPath) === undefined) {
         const created = resolveManagedPath(target.root, relPath);
-        if (fs.existsSync(created)) fs.rmSync(created);
+        const stat = fs.lstatSync(created, { throwIfNoEntry: false });
+        // Only remove what this apply created: a regular file. A symlink found here was not
+        // written by Poimen and is left in place.
+        if (stat && !stat.isSymbolicLink()) fs.rmSync(created);
       }
     }
     throw error;

@@ -155,8 +155,12 @@ export function incompleteJournals(root: string, ns: NamespaceContext): UpgradeJ
 /** Preview hashes use exact bytes, including line endings. Undefined means the target was absent. */
 export function upgradeTargetHash(root: string, relPath: string): string | undefined {
   try {
-    const bytes = fs.readFileSync(resolveManagedPath(root, relPath));
-    return createHash("sha256").update(bytes).digest("hex");
+    const resolved = resolveManagedPath(root, relPath);
+    // Identity as well as bytes: a file swapped for a same-content link (or a mode change)
+    // during confirmation counts as a change and is caught before any journal is written.
+    const stat = fs.lstatSync(resolved);
+    const identity = stat.isSymbolicLink() ? `link:${fs.readlinkSync(resolved)}` : `file:${stat.mode & 0o7777}`;
+    return `${identity}:${createHash("sha256").update(fs.readFileSync(resolved)).digest("hex")}`;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
     throw error;
@@ -312,7 +316,12 @@ export function recoverJournal(target: TargetRepoContext, ns: NamespaceContext, 
   // Modes are applied to the staged file before it is renamed into place (forceMode), so there is
   // no window in which restored bytes are visible with the wrong permissions.
   if (restores.length) applyStaged(target.root, restores);
-  for (const relPath of removals) fs.rmSync(resolveManagedPath(target.root, relPath));
+  for (const relPath of removals) {
+    // Re-checked at deletion time as well as during validation above.
+    const resolved = resolveManagedPath(target.root, relPath);
+    if (fs.lstatSync(resolved, { throwIfNoEntry: false })?.isSymbolicLink()) { report.problems.push(`${relPath}: became a symbolic link during recovery; left in place`); continue; }
+    fs.rmSync(resolved);
+  }
   report.restored = restores.map((item) => item.relPath);
   report.removed = removals;
   writeJournal(target.root, ns, { ...journal, status: "recovered" });
