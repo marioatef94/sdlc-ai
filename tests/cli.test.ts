@@ -191,7 +191,8 @@ describe("cli surface", () => {
     const res = runCli(["config", "--agent", "claude-code", "--repo-id", "child", "--yes"], child);
     expect(res.status).toBe(1);
     expect(res.stderr).toContain("configures a whole repository");
-    expect(res.stderr).toContain(`cd ${fs.realpathSync(parent)}`);
+    const displayedTop = res.stderr.match(/Next: cd (.+), then rerun\./)?.[1];
+    expect(displayedTop ? fs.realpathSync.native(displayedTop) : null).toBe(fs.realpathSync.native(parent));
     expect(snapshotsEqual(before, snapshot(parent))).toBe(true);
     expect(fs.existsSync(path.join(child, ".poimen-project"))).toBe(false);
   });

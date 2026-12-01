@@ -114,7 +114,7 @@ export function resolveRepositoryTarget(input: RepositoryRouteInput, repoId: str
 function canonicalDirectory(candidate: string, repoId: string, requireGit = false): string {
   if (!fs.existsSync(candidate)) throw new RepositoryRouteError("binding-unavailable", `Repository "${repoId}" binding does not exist.`);
   let root: string;
-  try { root = fs.realpathSync(candidate); }
+  try { root = fs.realpathSync.native(candidate); }
   catch (error) { throw new RepositoryRouteError("binding-unavailable", `Repository "${repoId}" binding is unavailable: ${error instanceof Error ? error.message : String(error)}`); }
   if (!fs.statSync(root).isDirectory()) throw new RepositoryRouteError("binding-invalid", `Repository "${repoId}" binding is not a directory.`);
   if (requireGit) {
@@ -126,13 +126,17 @@ function canonicalDirectory(candidate: string, repoId: string, requireGit = fals
 
 export function resolveRepositoryFile(root: string, relativePath: string): string {
   if (path.isAbsolute(relativePath) || relativePath.split(/[\\/]/).includes("..")) throw new CliError(`Repository path traversal is forbidden: ${relativePath}`);
-  const canonicalRoot = fs.realpathSync(root);
-  const candidate = path.resolve(canonicalRoot, relativePath);
-  if (!isWithinDirectory(canonicalRoot, candidate)) throw new CliError(`Repository path escapes registered root: ${relativePath}`);
+  // Preserve the native representation as part of the routing API, but perform
+  // containment comparisons on one canonical representation. Windows can expose
+  // the same file through long, 8.3, or differently cased path spellings.
+  const nativeRoot = fs.realpathSync.native(root);
+  const candidate = path.resolve(nativeRoot, relativePath);
+  if (!isWithinDirectory(nativeRoot, candidate)) throw new CliError(`Repository path escapes registered root: ${relativePath}`);
   if (fs.existsSync(candidate)) {
-    const real = fs.realpathSync(candidate);
-    if (!isWithinDirectory(canonicalRoot, real)) throw new CliError(`Repository symlink escapes registered root: ${relativePath}`);
-    return real;
+    const canonicalRoot = fs.realpathSync(root);
+    const canonicalCandidate = fs.realpathSync(candidate);
+    if (!isWithinDirectory(canonicalRoot, canonicalCandidate)) throw new CliError(`Repository symlink escapes registered root: ${relativePath}`);
+    return fs.realpathSync.native(candidate);
   }
   return candidate;
 }
