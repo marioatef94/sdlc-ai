@@ -169,7 +169,7 @@ export function upgradeTargetHash(root: string, relPath: string): string | undef
         ? `${segment}=link:${fs.readlinkSync(current)}`
         : `${segment}=${stat.isDirectory() ? "dir" : "file"}:${stat.mode & 0o7777}`);
     }
-    return `${identity}:${createHash("sha256").update(fs.readFileSync(resolved)).digest("hex")}`;
+    return `${JSON.stringify(identity)}:${createHash("sha256").update(fs.readFileSync(resolved)).digest("hex")}`;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
     throw error;

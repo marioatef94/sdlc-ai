@@ -724,8 +724,8 @@ function rollback(
 
 function restoreSwitchArgs(item: PreparedTarget): string[] {
   return item.originalBranch
-    ? ["switch", PROTECT_IGNORED, item.originalBranch]
-    : ["switch", PROTECT_IGNORED, "--detach", item.originalRevision];
+    ? ["switch", "--no-recurse-submodules", PROTECT_IGNORED, item.originalBranch]
+    : ["switch", "--no-recurse-submodules", PROTECT_IGNORED, "--detach", item.originalRevision];
 }
 
 function ensureCarryFailureDidNotMutate(item: PreparedTarget, branch: string, runner: GitRunner): void {

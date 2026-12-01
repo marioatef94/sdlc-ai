@@ -335,7 +335,10 @@ describe("isolated-worktree resolution", () => {
     const first = repo("preexisting branch");
     const second = repo("later failure");
     git(first, "branch", "TASK-42");
+    git(first, "config", "submodule.recurse", "true");
+    const commands: Array<{ cwd: string; args: string[] }> = [];
     const runner: GitRunner = (cwd, args) => {
+      commands.push({ cwd, args: [...args] });
       if (cwd === second && args[0] === "switch") return { status: 1, stdout: "", stderr: "injected failure" };
       const result = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", shell: false });
       return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
@@ -345,6 +348,10 @@ describe("isolated-worktree resolution", () => {
     ], options(first), runner);
     expect(() => applyBranchProvisioningPlan(plan, runner)).toThrow(/injected failure/);
     expect(git(first, "branch", "--list", "TASK-42")).toContain("TASK-42");
+    expect(commands.some(({ cwd, args }) => cwd === first
+      && args[0] === "switch"
+      && args.includes("--no-recurse-submodules")
+      && args.includes("master"))).toBe(true);
   });
 });
 
