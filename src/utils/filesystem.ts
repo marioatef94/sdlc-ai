@@ -117,9 +117,32 @@ function isWithin(rootReal: string, candidate: string): boolean {
  * Checking from the root down matters: a linked ancestor above a not-yet-created
  * directory must still be caught before `mkdirSync({ recursive: true })` runs.
  */
+/**
+ * Git metadata is never a managed destination, whether named directly or reached through an
+ * in-repo alias (a parent symlink resolving into .git). Compared case-insensitively because
+ * default macOS and Windows filesystems are.
+ */
+export function assertNotGitMetadata(rootReal: string, abs: string, label: string): void {
+  let existing = abs;
+  const rest: string[] = [];
+  while (!fs.existsSync(existing)) {
+    const parent = path.dirname(existing);
+    if (parent === existing) break;
+    rest.unshift(path.basename(existing));
+    existing = parent;
+  }
+  let canonical = abs;
+  try { canonical = path.join(fs.realpathSync(existing), ...rest); } catch { /* keep lexical path */ }
+  for (const candidate of [abs, canonical]) {
+    const rel = path.relative(rootReal, candidate);
+    if (rel.split(path.sep)[0]?.toLowerCase() === ".git") throw new CliError(`Refusing to write into Git metadata: ${label}`);
+  }
+}
+
 export function assertNoSymlinkEscape(rootReal: string, abs: string, label: string): void {
   const rel = path.relative(rootReal, abs);
   if (rel === "") return;
+  assertNotGitMetadata(rootReal, abs, label);
   if (rel.startsWith("..") || path.isAbsolute(rel)) {
     throw new CliError(`Managed path escapes repo root: ${label}`);
   }
@@ -217,6 +240,8 @@ export interface StagedWrite {
    * state). An existing file always keeps its own mode, so a replacement never broadens it.
    */
   mode?: number;
+  /** Apply `mode` even when replacing an existing file (recovery restores recorded modes atomically). */
+  forceMode?: boolean;
 }
 
 type OriginalState = { kind: "missing" } | { kind: "file"; content: Buffer; mode: number } | { kind: "link"; target: string; mode: number };
@@ -273,7 +298,7 @@ function renameWithRetry(
  * then renames all into place; on any failure restores prior content.
  */
 export function applyStaged(root: string, writes: StagedWrite[], options: ApplyStagedOptions = {}): void {
-  const staged: Array<{ target: string; tmp: string; content: string; canonical: string }> = [];
+  const staged: Array<{ target: string; tmp: string; content: string; canonical: string; mode?: number }> = [];
   const originals = new Map<string, OriginalState>();
   const renameSync = options.renameSync ?? fs.renameSync;
   const retryCount = options.retryCount ?? 4;
@@ -285,16 +310,20 @@ export function applyStaged(root: string, writes: StagedWrite[], options: ApplyS
       fs.mkdirSync(path.dirname(target), { recursive: true });
       // Re-check after creating directories: nothing may have been created through a link.
       resolveManagedPath(root, w.relPath);
-      // A leaf symlink is replaced by the new file, never written through: following it could
-      // send reviewed content to another file (for example .git/config) or merge two planned
-      // writes into one. Two planned writes to the same path are refused outright.
-      // Compare canonical destinations: two in-repo parent aliases must not collapse silently.
-      const canonical = path.join(fs.realpathSync(path.dirname(target)), path.basename(target));
+      // Poimen does not manage symlinked files: writing through a link could reach another file,
+      // replacing it loses the link, and neither can be reliably rolled back or recovered.
+      // Refused before anything is written, with a clear way out.
+      if (fs.lstatSync(target, { throwIfNoEntry: false })?.isSymbolicLink()) {
+        throw new CliError(`${w.relPath} is a symbolic link. Poimen does not manage symlinked files: replace it with a regular file (or remove it) and rerun. No files were changed.`);
+      }
+      // Compare canonical destinations, case-insensitively: two in-repo parent aliases or two
+      // spellings of one file on a case-insensitive filesystem must not collapse silently.
+      const canonical = path.join(fs.realpathSync(path.dirname(target)), path.basename(target)).toLowerCase();
       const duplicate = staged.find((entry) => entry.canonical === canonical);
       if (duplicate) {
         // Adapters that share a native directory may plan the same file twice; identical content
-        // is written once, conflicting content is refused.
-        if (duplicate.content === w.content) continue;
+        // and mode are written once, anything else is refused.
+        if (duplicate.content === w.content && duplicate.mode === w.mode) continue;
         throw new CliError(`Refusing to apply two different planned writes to the same file: ${w.relPath}`);
       }
       if (!originals.has(target)) originals.set(target, captureOriginal(target));
@@ -302,8 +331,8 @@ export function applyStaged(root: string, writes: StagedWrite[], options: ApplyS
       const tmp = `${target}.poimen-tmp-${process.pid}-${randomUUID()}`;
       // Replacement keeps the existing file's permissions (R12): a private 0600 file must
       // not come back 0644 merely because the umask applied to the fresh temp file.
-      writeWithMode(tmp, w.content, original.kind === "missing" ? w.mode : original.mode);
-      staged.push({ target, tmp, content: w.content, canonical });
+      writeWithMode(tmp, w.content, w.forceMode && w.mode !== undefined ? w.mode : original.kind === "missing" ? w.mode : original.mode);
+      staged.push({ target, tmp, content: w.content, canonical, mode: w.mode });
     }
     const rootReal = fs.realpathSync(root);
     for (const s of staged) {

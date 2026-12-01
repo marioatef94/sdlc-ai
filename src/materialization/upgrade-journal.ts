@@ -269,7 +269,7 @@ export function recoverJournal(target: TargetRepoContext, ns: NamespaceContext, 
   assertJournalId(journal.id);
   // Validate the journal's own location before trusting anything read through it.
   journalFile(target.root, ns, journal.id);
-  const restores: Array<{ relPath: string; content: string; mode?: number }> = [];
+  const restores: Array<{ relPath: string; content: string; mode?: number; forceMode?: boolean }> = [];
   const removals: string[] = [];
   for (const file of journal.files) {
     if (!isRecoverableManagedPath(ns, String(file.path))) {
@@ -279,12 +279,19 @@ export function recoverJournal(target: TargetRepoContext, ns: NamespaceContext, 
     const current = readTextIfExists(resolveManagedPath(target.root, file.path));
     const currentHash = current === undefined ? undefined : contentHash(current);
     if (file.existed) {
-      if (currentHash === file.before_sha256) { report.unchanged.push(file.path); continue; }
+      if (currentHash === file.before_sha256) {
+        // Same bytes but a different recorded mode: rewrite atomically with the recorded mode.
+        const currentMode = POSIX ? fs.statSync(resolveManagedPath(target.root, file.path)).mode & 0o777 : undefined;
+        if (POSIX && file.before_mode !== undefined && currentMode !== safeRecordedMode(file.before_mode)) {
+          restores.push({ relPath: file.path, content: current!, mode: safeRecordedMode(file.before_mode), forceMode: true });
+        } else report.unchanged.push(file.path);
+        continue;
+      }
       const appliedOrMissing = current === undefined ? file.after_sha256 === undefined : currentHash === file.after_sha256;
       const backup = readTextIfExists(backupFile(target.root, ns, journal.id, file.path));
       if (!appliedOrMissing) report.problems.push(`${file.path}: changed after the interrupted upgrade; restore it manually from ${journalDir(ns, journal.id)}/files/`);
       else if (backup === undefined || contentHash(backup) !== file.before_sha256) report.problems.push(`${file.path}: backup is missing or does not match its recorded hash`);
-      else restores.push({ relPath: file.path, content: backup, mode: safeRecordedMode(file.before_mode) });
+      else restores.push({ relPath: file.path, content: backup, mode: safeRecordedMode(file.before_mode), forceMode: true });
     } else {
       if (current === undefined) { report.unchanged.push(file.path); continue; }
       if (currentHash === file.after_sha256) removals.push(file.path);
@@ -296,9 +303,9 @@ export function recoverJournal(target: TargetRepoContext, ns: NamespaceContext, 
   // journal state file must resolve inside the repository, or nothing changes.
   for (const relPath of removals) resolveManagedPath(target.root, relPath);
   journalFile(target.root, ns, journal.id);
+  // Modes are applied to the staged file before it is renamed into place (forceMode), so there is
+  // no window in which restored bytes are visible with the wrong permissions.
   if (restores.length) applyStaged(target.root, restores);
-  // applyStaged keeps an existing destination's mode; recovery must restore the recorded one.
-  if (POSIX) for (const item of restores) fs.chmodSync(resolveManagedPath(target.root, item.relPath), item.mode ?? 0o600);
   for (const relPath of removals) fs.rmSync(resolveManagedPath(target.root, relPath));
   report.restored = restores.map((item) => item.relPath);
   report.removed = removals;

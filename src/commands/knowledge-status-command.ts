@@ -161,6 +161,9 @@ function approvalDrift(controlRoot: string, repoRoot: string, knowledgeRoot: str
   const record = workspaceApprovalRecord(controlRoot, repositoryId);
   // For a member, an unreadable control registry must not fall back to the member checkout.
   if (record === UNREADABLE) return { state: "unknown" };
+  // A member repository (different from the control repository) never falls back to its own
+  // checkout: without a control registry entry its approval state is unknown.
+  if (record === undefined && path.resolve(controlRoot) !== path.resolve(repoRoot)) return { state: "unknown" };
   return { state: knowledgeApprovalState(repoRoot, knowledgeRoot, repositoryId, record) };
 }
 

@@ -170,20 +170,6 @@ describe("managed write containment", () => {
       cleanup();
     }
   });
-  it("replaces an in-repo leaf symlink instead of writing through it (final review H1)", () => {
-    const { root, cleanup } = fixture();
-    try {
-      fs.mkdirSync(path.join(root, ".git"));
-      fs.writeFileSync(path.join(root, ".git/config"), "[core]\n");
-      try { fs.symlinkSync(".git/config", path.join(root, "CLAUDE.md")); } catch { return; }
-      applyStaged(root, [{ relPath: "CLAUDE.md", content: "managed\n" }]);
-      expect(fs.lstatSync(path.join(root, "CLAUDE.md")).isSymbolicLink()).toBe(false);
-      expect(fs.readFileSync(path.join(root, "CLAUDE.md"), "utf8")).toBe("managed\n");
-      expect(fs.readFileSync(path.join(root, ".git/config"), "utf8")).toBe("[core]\n");
-    } finally {
-      cleanup();
-    }
-  });
 
   it("refuses two different planned writes to the same file and writes identical ones once", () => {
     const { root, cleanup } = fixture();
@@ -220,19 +206,6 @@ describe("managed write containment", () => {
       cleanup();
     }
   });
-  it("a file replacing a leaf link keeps the referent's private mode (re-review)", () => {
-    if (process.platform === "win32") return;
-    const { root, cleanup } = fixture();
-    try {
-      fs.writeFileSync(path.join(root, "secret.md"), "private\n", { mode: 0o600 });
-      fs.chmodSync(path.join(root, "secret.md"), 0o600);
-      try { fs.symlinkSync("secret.md", path.join(root, "CLAUDE.md")); } catch { return; }
-      applyStaged(root, [{ relPath: "CLAUDE.md", content: "private\nmanaged\n" }]);
-      expect(fs.statSync(path.join(root, "CLAUDE.md")).mode & 0o777).toBe(0o600);
-    } finally {
-      cleanup();
-    }
-  });
 
   it("detects two parent aliases that resolve to the same destination (re-review H1)", () => {
     const { root, cleanup } = fixture();
@@ -241,6 +214,36 @@ describe("managed write containment", () => {
       if (!link(path.join(root, "real"), path.join(root, "alias"))) return;
       expect(() => applyStaged(root, [{ relPath: "real/f.md", content: "1" }, { relPath: "alias/f.md", content: "2" }])).toThrow(/two different planned writes/);
       expect(fs.existsSync(path.join(root, "real/f.md"))).toBe(false);
+    } finally {
+      cleanup();
+    }
+  });
+  it("refuses to manage a symlinked file and changes nothing (re-review 2)", () => {
+    const { root, cleanup } = fixture();
+    try {
+      fs.mkdirSync(path.join(root, ".git"));
+      fs.writeFileSync(path.join(root, ".git/config"), "[core]\n");
+      fs.writeFileSync(path.join(root, "AGENTS.md"), "shared\n");
+      try { fs.symlinkSync(".git/config", path.join(root, "CLAUDE.md")); fs.symlinkSync("AGENTS.md", path.join(root, "GEMINI.md")); } catch { return; }
+      expect(() => applyStaged(root, [{ relPath: "new.md", content: "n" }, { relPath: "CLAUDE.md", content: "managed\n" }])).toThrow(/symbolic link|Git metadata/);
+      expect(() => applyStaged(root, [{ relPath: "GEMINI.md", content: "managed\n" }])).toThrow(/symbolic link/);
+      expect(fs.lstatSync(path.join(root, "CLAUDE.md")).isSymbolicLink()).toBe(true);
+      expect(fs.readFileSync(path.join(root, ".git/config"), "utf8")).toBe("[core]\n");
+      expect(fs.readFileSync(path.join(root, "AGENTS.md"), "utf8")).toBe("shared\n");
+      expect(fs.existsSync(path.join(root, "new.md"))).toBe(false);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("never writes into Git metadata, directly or through an in-repo parent alias (re-review 2)", () => {
+    const { root, cleanup } = fixture();
+    try {
+      fs.mkdirSync(path.join(root, ".git/hooks"), { recursive: true });
+      expect(() => applyStaged(root, [{ relPath: ".git/hooks/pre-commit", content: "x" }])).toThrow(/Git metadata/);
+      if (!link(path.join(root, ".git"), path.join(root, "meta"))) return;
+      expect(() => applyStaged(root, [{ relPath: "meta/hooks/pre-commit", content: "x" }])).toThrow(/Git metadata/);
+      expect(fs.existsSync(path.join(root, ".git/hooks/pre-commit"))).toBe(false);
     } finally {
       cleanup();
     }
