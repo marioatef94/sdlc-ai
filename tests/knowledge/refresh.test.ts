@@ -357,3 +357,21 @@ describe("knowledge refresh containment (R05)", () => {
     expect(fs.readFileSync(victim, "utf8")).toContain("status: approved");
   });
 });
+
+// Final review M5: a workspace member's approval is recorded in the control repo registry.
+describe("knowledge status — workspace member approval drift", () => {
+  it("uses the control repo approval record and flags an edited member", () => {
+    const { control, parent } = workspaceFixture();
+    const before = status(control, { repositoryId: "member-a" }).result.repositories[0];
+    expect(before.approval.state).toBe("not-approved");
+    const projectFile = path.join(control, ".acme-project/project.yaml");
+    const project = fs.readFileSync(projectFile, "utf8").replace(
+      "knowledge: { initialization_status: knowledge-drafted, placement_policy: target-repo }",
+      `knowledge: { initialization_status: initialized, placement_policy: target-repo, approval: { repo_id: member-a, approved_at: "2026-11-29T00:00:00Z", actor_type: human, content_revision: "${before.content_revision}", artifact_hashes: {}, approved_coverage: fixture } }`,
+    );
+    fs.writeFileSync(projectFile, project);
+    expect(status(control, { repositoryId: "member-a" }).result.repositories[0].approval.state).toBe("matches-approved");
+    fs.appendFileSync(path.join(parent, "member-a", "knowledge", "data", "main.md"), "\nEdited after approval.\n");
+    expect(status(control, { repositoryId: "member-a" }).result.repositories[0].approval.state).toBe("changed-since-approval");
+  });
+});

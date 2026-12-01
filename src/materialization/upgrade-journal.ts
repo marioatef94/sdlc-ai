@@ -31,6 +31,8 @@ export interface JournalFile {
   before_sha256?: string;
   /** Planned content hash; absent for a deletion. */
   after_sha256?: string;
+  /** Permission bits of the original file, so recovery never widens them. */
+  before_mode?: number;
 }
 
 export interface UpgradeJournal {
@@ -174,7 +176,9 @@ export function beginJournal(target: TargetRepoContext, ns: NamespaceContext, pl
   }
   fs.mkdirSync(path.join(dir, "files"), { mode: 0o700 });
   const record = (relPath: string, after?: string): void => {
-    const before = readTextIfExists(resolveManagedPath(target.root, relPath));
+    const resolved = resolveManagedPath(target.root, relPath);
+    const before = readTextIfExists(resolved);
+    const beforeMode = before !== undefined ? fs.statSync(resolved).mode & 0o1777 : undefined;
     if (before !== undefined) {
       const backup = backupFile(target.root, ns, stamp, relPath);
       fs.mkdirSync(path.dirname(backup), { recursive: true, mode: 0o700 });
@@ -183,7 +187,7 @@ export function beginJournal(target: TargetRepoContext, ns: NamespaceContext, pl
     }
     files.push({
       path: relPath, existed: before !== undefined,
-      ...(before !== undefined ? { before_sha256: contentHash(before) } : {}),
+      ...(before !== undefined ? { before_sha256: contentHash(before), before_mode: beforeMode } : {}),
       ...(after !== undefined ? { after_sha256: contentHash(after) } : {}),
     });
   };
@@ -217,7 +221,13 @@ export function applyPlanWithJournal(
     writeJournal(target.root, ns, { ...journal, status: "complete" });
     return { count, backupDir: journalDir(ns, journal.id) };
   } catch (error) {
-    writeJournal(target.root, ns, { ...journal, status: "rolled-back" });
+    // Mark the journal rolled-back only when every file is verifiably back in its original
+    // state; otherwise leave it in progress so `poimen upgrade --recover` still finds it.
+    const restored = journal.files.every((file) => {
+      const current = readTextIfExists(resolveManagedPath(target.root, file.path));
+      return file.existed ? current !== undefined && contentHash(current) === file.before_sha256 : current === undefined;
+    });
+    if (restored) writeJournal(target.root, ns, { ...journal, status: "rolled-back" });
     throw error;
   }
 }
@@ -234,7 +244,7 @@ export function recoverJournal(target: TargetRepoContext, ns: NamespaceContext, 
   assertJournalId(journal.id);
   // Validate the journal's own location before trusting anything read through it.
   journalFile(target.root, ns, journal.id);
-  const restores: Array<{ relPath: string; content: string }> = [];
+  const restores: Array<{ relPath: string; content: string; mode?: number }> = [];
   const removals: string[] = [];
   for (const file of journal.files) {
     if (!isRecoverableManagedPath(ns, String(file.path))) {
@@ -249,7 +259,7 @@ export function recoverJournal(target: TargetRepoContext, ns: NamespaceContext, 
       const backup = readTextIfExists(backupFile(target.root, ns, journal.id, file.path));
       if (!appliedOrMissing) report.problems.push(`${file.path}: changed after the interrupted upgrade; restore it manually from ${journalDir(ns, journal.id)}/files/`);
       else if (backup === undefined || contentHash(backup) !== file.before_sha256) report.problems.push(`${file.path}: backup is missing or does not match its recorded hash`);
-      else restores.push({ relPath: file.path, content: backup });
+      else restores.push({ relPath: file.path, content: backup, ...(file.before_mode !== undefined ? { mode: file.before_mode } : {}) });
     } else {
       if (current === undefined) { report.unchanged.push(file.path); continue; }
       if (currentHash === file.after_sha256) removals.push(file.path);

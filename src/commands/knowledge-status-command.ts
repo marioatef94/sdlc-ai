@@ -101,7 +101,7 @@ export function runKnowledgeStatusCommand(
     result = {
       repositories: repositories.map((entry, index) => {
         const target = resolutions[index]?.target;
-        return target ? { ...entry, approval: approvalDrift(target.targetRepositoryPath, target.targetKnowledgeRoot, entry.repository_id) } : entry;
+        return target ? { ...entry, approval: approvalDrift(target.controlRoot, target.targetRepositoryPath, target.targetKnowledgeRoot, entry.repository_id) } : entry;
       }),
     };
   } catch (error) {
@@ -155,6 +155,20 @@ function readBaselineRevision(controlRoot: string, repositoryId: string): string
   }
 }
 
-function approvalDrift(repoRoot: string, knowledgeRoot: string, repositoryId: string): NonNullable<KnowledgeStatusEntry["approval"]> {
-  return { state: knowledgeApprovalState(repoRoot, knowledgeRoot, repositoryId) };
+function approvalDrift(controlRoot: string, repoRoot: string, knowledgeRoot: string, repositoryId: string): NonNullable<KnowledgeStatusEntry["approval"]> {
+  // A workspace member's approval is recorded in the control repository's registry, not in the
+  // member checkout; use it whenever the control repository registers this repository.
+  return { state: knowledgeApprovalState(repoRoot, knowledgeRoot, repositoryId, workspaceApprovalRecord(controlRoot, repositoryId)) };
+}
+
+function workspaceApprovalRecord(controlRoot: string, repositoryId: string): unknown {
+  const discovery = discoverNamespace(controlRoot);
+  if (discovery.status !== "configured") return undefined;
+  try {
+    const project = parseYaml(fs.readFileSync(path.join(controlRoot, discovery.ns.projectDir, "project.yaml"), "utf8")) as any;
+    const member = (project?.workspace?.repos ?? []).find((repo: any) => repo?.id === repositoryId);
+    return member ? (member.knowledge?.approval ?? null) : undefined;
+  } catch {
+    return undefined;
+  }
 }

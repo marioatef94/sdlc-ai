@@ -105,7 +105,9 @@ function credentialNamesInTail(tail: string): string[] {
  */
 function provenanceUrl(label: string, value: string | undefined): { url: string | undefined; stripped: boolean } {
   const trimmed = provenanceValue(label, value);
-  if (trimmed === undefined || !/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) return { url: trimmed, stripped: false };
+  // Any scheme-prefixed value is URL-shaped, with or without "//" (Node parses "https:host/?q" as
+  // an https URL). Two or more scheme letters keep Windows drive paths ("C:\\dir") out of this branch.
+  if (trimmed === undefined || !/^[a-z][a-z0-9+.-]+:/i.test(trimmed)) return { url: trimmed, stripped: false };
   let url: URL;
   try { url = new URL(trimmed); } catch { throw new CliError(`Invalid ${label}: not a valid URL. No files were changed.`); }
   if (url.protocol !== "https:" && url.protocol !== "http:") throw new CliError(`Invalid ${label}: only http(s) URLs are accepted as provenance. No files were changed.`);
