@@ -114,7 +114,7 @@ export function resolveRepositoryTarget(input: RepositoryRouteInput, repoId: str
 function canonicalDirectory(candidate: string, repoId: string, requireGit = false): string {
   if (!fs.existsSync(candidate)) throw new RepositoryRouteError("binding-unavailable", `Repository "${repoId}" binding does not exist.`);
   let root: string;
-  try { root = fs.realpathSync.native(candidate); }
+  try { root = fs.realpathSync(candidate); }
   catch (error) { throw new RepositoryRouteError("binding-unavailable", `Repository "${repoId}" binding is unavailable: ${error instanceof Error ? error.message : String(error)}`); }
   if (!fs.statSync(root).isDirectory()) throw new RepositoryRouteError("binding-invalid", `Repository "${repoId}" binding is not a directory.`);
   if (requireGit) {
@@ -126,13 +126,19 @@ function canonicalDirectory(candidate: string, repoId: string, requireGit = fals
 
 export function resolveRepositoryFile(root: string, relativePath: string): string {
   if (path.isAbsolute(relativePath) || relativePath.split(/[\\/]/).includes("..")) throw new CliError(`Repository path traversal is forbidden: ${relativePath}`);
-  const canonicalRoot = fs.realpathSync.native(root);
+  const canonicalRoot = fs.realpathSync(root);
   const candidate = path.resolve(canonicalRoot, relativePath);
-  if (!(candidate === canonicalRoot || candidate.startsWith(`${canonicalRoot}${path.sep}`))) throw new CliError(`Repository path escapes registered root: ${relativePath}`);
+  if (!isWithinDirectory(canonicalRoot, candidate)) throw new CliError(`Repository path escapes registered root: ${relativePath}`);
   if (fs.existsSync(candidate)) {
-    const real = fs.realpathSync.native(candidate);
-    if (!(real === canonicalRoot || real.startsWith(`${canonicalRoot}${path.sep}`))) throw new CliError(`Repository symlink escapes registered root: ${relativePath}`);
+    const real = fs.realpathSync(candidate);
+    if (!isWithinDirectory(canonicalRoot, real)) throw new CliError(`Repository symlink escapes registered root: ${relativePath}`);
     return real;
   }
   return candidate;
+}
+
+function isWithinDirectory(root: string, candidate: string): boolean {
+  const canonicalRoot = process.platform === "win32" ? root.toLowerCase() : root;
+  const canonicalCandidate = process.platform === "win32" ? candidate.toLowerCase() : candidate;
+  return canonicalCandidate === canonicalRoot || canonicalCandidate.startsWith(`${canonicalRoot}${path.sep}`);
 }

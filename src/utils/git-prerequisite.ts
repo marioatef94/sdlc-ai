@@ -42,7 +42,7 @@ export function checkGitPrerequisite(cwd: string): GitPrerequisiteFailure | unde
   const toplevel = top.status === 0 ? top.stdout.trim() : "";
   if (toplevel && !samePath(toplevel, root)) {
     let displayedTop = path.resolve(toplevel);
-    try { displayedTop = fs.realpathSync.native(toplevel); } catch { /* retain native resolved form */ }
+    try { displayedTop = fs.realpathSync(toplevel); } catch { /* retain resolved form */ }
     return {
       reason: "not-repository-root",
       message: `${root} is inside the Git repository at ${displayedTop} but is not its top level. Poimen configures a whole repository, not a subdirectory. Next: cd ${displayedTop}, then rerun.`,

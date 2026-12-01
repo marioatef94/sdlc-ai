@@ -63,7 +63,7 @@ Gradle wrappers are the standard upstream ones and the template has no lifecycle
 | S-42 | Junior engineer docs walkthrough | Claude Sonnet 5.5 + Codex | docs text only | Install → configure → knowledge → first task | All 5 goals reached; 20 friction points (docs fixed) | EXECUTED-PASS (with friction) | E2E-03, E2E-08 |
 | S-43 | Claude Code native lifecycle | Claude Code CLI 2.1.332 | frontend Reset task in auto mode | Reach final human review without bypassing the gate | Requirements through AI review executed; implementation committed locally; stopped for human review. Process deviations are retained in the raw session evidence | **EXECUTED-PASS** | — |
 | S-44 | Gemini CLI adapter runtime | — | — | — | Gemini CLI not installed | **UNAVAILABLE** | — |
-| S-45 | Windows | — | GitHub Actions `windows-latest`, Node 22 | Full build, test, package smoke | Earlier 11 failures were fixed; final PR-head run is pending after 99e2aac/report commits | **IN PROGRESS** | SEC-12 |
+| S-45 | Windows | — | GitHub Actions `windows-latest`, Node 22 | Full build, test, package smoke | Earlier failures were reduced to equivalent-path alias cases; canonical Windows routing fix is applied and the final PR-head run is pending | **IN PROGRESS** | SEC-12 |
 | S-46 | Cross-repository coordinated API + UI change | Codex | workspace `$poimen-requirements` across both repos | — | Not executed (time and agent budget) | **PROPOSED** | roadmap |
 | S-47 | Frontend Playwright E2E of the Reset feature | Chromium / Playwright | increment, reset, accessible name, disabled-at-zero at 320 px and desktop | Reset works and remains usable at narrow width | 2/2 browser checks passed; screenshots recorded | **EXECUTED-PASS** | — |
 

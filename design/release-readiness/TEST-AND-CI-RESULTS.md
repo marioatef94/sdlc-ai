@@ -1,6 +1,6 @@
 # Test and CI results
 
-## Final local candidate (99e2aac, 2026-12-01)
+## Final local candidate (current branch head, 2026-12-01)
 
 | Check | Environment | Result |
 |---|---|---|
@@ -31,6 +31,7 @@ The final source-and-report head must have all required PR #50 checks green befo
 - No test was disabled or skipped to obtain a pass.
 - The CI timeout change is scoped to `CI`; local test files still have a 60-second limit.
 - Security regressions cover foreign skill ownership, dirty submodules, rollback without submodule recursion, late symlink recovery, parent-symlink retargeting, Windows case-insensitive containment, native path reporting, and safe `.cmd`/`.bat` invocation.
+- Windows path routing uses one canonical realpath representation and case-insensitive containment, avoiding false escapes when Git/Node expose equivalent 8.3 or differently cased paths.
 - Packaging checks reject forbidden development artifacts and machine-specific paths.
 
 ## Release gate

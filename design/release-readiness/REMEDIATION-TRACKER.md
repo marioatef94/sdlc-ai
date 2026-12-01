@@ -64,6 +64,8 @@ Round 5 found two highs (foreign same-ID skill policy mutation and recursive sub
 (late recovery reporting and parent-symlink freshness), and one low test weakness. Commit b972d26 fixed all five.
 The fresh independent review approved those fixes and found two non-blocking follow-ups; commit 99e2aac added
 non-recursive rollback switching and unambiguous identity serialization. No critical/high finding remains.
+The final Windows matrix exposed equivalent native/8.3 path spellings in one assertion and standalone knowledge
+routing. Repository routing now uses one realpath form with Windows-aware comparisons; all 1,103 local tests pass.
 
 ## Functional / E2E findings (found by real runs in this program)
 

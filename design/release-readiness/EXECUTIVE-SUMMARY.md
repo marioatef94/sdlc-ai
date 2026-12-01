@@ -22,7 +22,7 @@
 
 ## What changed in the final closure
 
-The final blocker pass hardened skill ownership, Git submodule preservation, transactional rollback, upgrade recovery/freshness, Windows path and launcher behavior, and CI reliability. A fresh independent review approved the high-risk fixes; its two non-blocking follow-ups were also corrected in `99e2aac`.
+The final blocker pass hardened skill ownership, Git submodule preservation, transactional rollback, upgrade recovery/freshness, Windows path and launcher behavior, and CI reliability. A fresh independent review approved the high-risk fixes; its two non-blocking follow-ups were corrected in `99e2aac`. The last Windows run then exposed equivalent 8.3/case path spellings; repository routing now canonicalizes those identities without weakening containment.
 
 The Claude frontend task was completed through final human review. Its Reset control is accessible, disabled at zero, responsive at 320 px, and validated against pending asynchronous counter behavior. The work is committed locally in the fixture as `dcfe746`; final lifecycle approval remains human-only.
 
