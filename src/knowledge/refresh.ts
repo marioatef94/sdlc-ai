@@ -129,11 +129,13 @@ class KnowledgeWorkspace {
   private readonly pending = new Map<string, string>();
 
   constructor(repositoryPath: string, knowledgeRoot: string) {
-    this.repoReal = fs.realpathSync(repositoryPath);
+    // Keep both identities in the same Windows representation. A long-form repo
+    // path and an 8.3-form child path can otherwise compare as unrelated paths.
+    this.repoReal = fs.realpathSync.native(repositoryPath);
     this.reported = knowledgeRoot;
     let rootReal: string;
     try {
-      rootReal = fs.realpathSync(knowledgeRoot);
+      rootReal = fs.realpathSync.native(knowledgeRoot);
     } catch {
       throw new CliError(`Knowledge root is unavailable: ${knowledgeRoot}`);
     }

@@ -126,17 +126,17 @@ function canonicalDirectory(candidate: string, repoId: string, requireGit = fals
 
 export function resolveRepositoryFile(root: string, relativePath: string): string {
   if (path.isAbsolute(relativePath) || relativePath.split(/[\\/]/).includes("..")) throw new CliError(`Repository path traversal is forbidden: ${relativePath}`);
-  // Preserve the native representation as part of the routing API, but perform
-  // containment comparisons on one canonical representation. Windows can expose
-  // the same file through long, 8.3, or differently cased path spellings.
+  // Use the same native canonicalizer for both sides of containment checks.
+  // Windows can expose one directory through long and 8.3 path spellings; mixing
+  // realpath implementations makes a valid child appear to escape its root.
   const nativeRoot = fs.realpathSync.native(root);
   const candidate = path.resolve(nativeRoot, relativePath);
   if (!isWithinDirectory(nativeRoot, candidate)) throw new CliError(`Repository path escapes registered root: ${relativePath}`);
   if (fs.existsSync(candidate)) {
-    const canonicalRoot = fs.realpathSync(root);
-    const canonicalCandidate = fs.realpathSync(candidate);
+    const canonicalRoot = fs.realpathSync.native(root);
+    const canonicalCandidate = fs.realpathSync.native(candidate);
     if (!isWithinDirectory(canonicalRoot, canonicalCandidate)) throw new CliError(`Repository symlink escapes registered root: ${relativePath}`);
-    return fs.realpathSync.native(candidate);
+    return canonicalCandidate;
   }
   return candidate;
 }
