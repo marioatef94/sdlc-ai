@@ -220,4 +220,29 @@ describe("managed write containment", () => {
       cleanup();
     }
   });
+  it("a file replacing a leaf link keeps the referent's private mode (re-review)", () => {
+    if (process.platform === "win32") return;
+    const { root, cleanup } = fixture();
+    try {
+      fs.writeFileSync(path.join(root, "secret.md"), "private\n", { mode: 0o600 });
+      fs.chmodSync(path.join(root, "secret.md"), 0o600);
+      try { fs.symlinkSync("secret.md", path.join(root, "CLAUDE.md")); } catch { return; }
+      applyStaged(root, [{ relPath: "CLAUDE.md", content: "private\nmanaged\n" }]);
+      expect(fs.statSync(path.join(root, "CLAUDE.md")).mode & 0o777).toBe(0o600);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("detects two parent aliases that resolve to the same destination (re-review H1)", () => {
+    const { root, cleanup } = fixture();
+    try {
+      fs.mkdirSync(path.join(root, "real"));
+      if (!link(path.join(root, "real"), path.join(root, "alias"))) return;
+      expect(() => applyStaged(root, [{ relPath: "real/f.md", content: "1" }, { relPath: "alias/f.md", content: "2" }])).toThrow(/two different planned writes/);
+      expect(fs.existsSync(path.join(root, "real/f.md"))).toBe(false);
+    } finally {
+      cleanup();
+    }
+  });
 });

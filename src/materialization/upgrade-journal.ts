@@ -128,6 +128,26 @@ export function readJournals(root: string, ns: NamespaceContext): UpgradeJournal
   return journals;
 }
 
+/**
+ * A recorded mode comes from a machine-local but untrusted journal: keep only rwx bits and never
+ * allow group/other write or any special bit. Absent or malformed values fall back to private 0600.
+ */
+function safeRecordedMode(value: unknown): number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 ? (value & 0o755) : 0o600;
+}
+
+/** True when the file is a regular file with the recorded content (and mode, when recorded). */
+function matchesBefore(root: string, file: JournalFile): boolean {
+  const resolved = resolveManagedPath(root, file.path);
+  const stat = fs.lstatSync(resolved, { throwIfNoEntry: false });
+  if (!file.existed) return stat === undefined;
+  if (!stat || !stat.isFile()) return false;
+  if (contentHash(fs.readFileSync(resolved, "utf8")) !== file.before_sha256) return false;
+  return file.before_mode === undefined || !POSIX || (stat.mode & 0o777) === safeRecordedMode(file.before_mode);
+}
+
+const POSIX = process.platform !== "win32";
+
 export function incompleteJournals(root: string, ns: NamespaceContext): UpgradeJournal[] {
   return readJournals(root, ns).filter((journal) => journal.status === "in-progress");
 }
@@ -217,16 +237,21 @@ export function applyPlanWithJournal(
   const journal = beginJournal(target, ns, plan, stamp, now);
   try {
     assertCurrent();
+  } catch (error) {
+    // Nothing was applied: close the journal so it never blocks later upgrades or recovery.
+    writeJournal(target.root, ns, { ...journal, status: "rolled-back" });
+    throw error;
+  }
+  try {
     const count = applyPlanWithValidation(target, plan, validatePersisted);
     writeJournal(target.root, ns, { ...journal, status: "complete" });
     return { count, backupDir: journalDir(ns, journal.id) };
   } catch (error) {
     // Mark the journal rolled-back only when every file is verifiably back in its original
     // state; otherwise leave it in progress so `poimen upgrade --recover` still finds it.
-    const restored = journal.files.every((file) => {
-      const current = readTextIfExists(resolveManagedPath(target.root, file.path));
-      return file.existed ? current !== undefined && contentHash(current) === file.before_sha256 : current === undefined;
-    });
+    // Type and mode count too: a link replaced by a same-content regular file is not restored.
+    let restored = false;
+    try { restored = journal.files.every((file) => matchesBefore(target.root, file)); } catch { restored = false; }
     if (restored) writeJournal(target.root, ns, { ...journal, status: "rolled-back" });
     throw error;
   }
@@ -259,7 +284,7 @@ export function recoverJournal(target: TargetRepoContext, ns: NamespaceContext, 
       const backup = readTextIfExists(backupFile(target.root, ns, journal.id, file.path));
       if (!appliedOrMissing) report.problems.push(`${file.path}: changed after the interrupted upgrade; restore it manually from ${journalDir(ns, journal.id)}/files/`);
       else if (backup === undefined || contentHash(backup) !== file.before_sha256) report.problems.push(`${file.path}: backup is missing or does not match its recorded hash`);
-      else restores.push({ relPath: file.path, content: backup, ...(file.before_mode !== undefined ? { mode: file.before_mode } : {}) });
+      else restores.push({ relPath: file.path, content: backup, mode: safeRecordedMode(file.before_mode) });
     } else {
       if (current === undefined) { report.unchanged.push(file.path); continue; }
       if (currentHash === file.after_sha256) removals.push(file.path);
@@ -272,6 +297,8 @@ export function recoverJournal(target: TargetRepoContext, ns: NamespaceContext, 
   for (const relPath of removals) resolveManagedPath(target.root, relPath);
   journalFile(target.root, ns, journal.id);
   if (restores.length) applyStaged(target.root, restores);
+  // applyStaged keeps an existing destination's mode; recovery must restore the recorded one.
+  if (POSIX) for (const item of restores) fs.chmodSync(resolveManagedPath(target.root, item.relPath), item.mode ?? 0o600);
   for (const relPath of removals) fs.rmSync(resolveManagedPath(target.root, relPath));
   report.restored = restores.map((item) => item.relPath);
   report.removed = removals;

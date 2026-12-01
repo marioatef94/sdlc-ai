@@ -101,7 +101,12 @@ export function resolveTaskContext(input: ContextResolutionInput): ContextResolu
         const declared = path.resolve(knowledgeRoot, reference);
         const leaf = fs.lstatSync(declared, { throwIfNoEntry: false });
         if (leaf?.isSymbolicLink()) throw new Error(`Knowledge document is a symlink and cannot be trusted: ${reference}`);
-        if (leaf && (!leaf.isFile() || path.extname(reference).toLowerCase() !== ".md")) throw new Error(`Knowledge document must be a regular .md file: ${reference}`);
+        if (leaf && (!leaf.isFile() || path.extname(reference) !== ".md")) throw new Error(`Knowledge document must be a regular .md file: ${reference}`);
+        // On case-insensitive filesystems "a.md" can open "a.MD", which the validator does not hash.
+        // Require the exact on-disk name so selected content is always inside the approved revision.
+        if (leaf && !fs.readdirSync(path.dirname(declared)).includes(path.basename(declared))) {
+          throw new Error(`Knowledge document name does not match the file on disk exactly: ${reference}`);
+        }
       }
       catch (error) {
         diagnostics.push({ state: "blocked", repo_id: route.repoId, relative_path: reference, reasons: [error instanceof Error ? error.message : String(error)] });

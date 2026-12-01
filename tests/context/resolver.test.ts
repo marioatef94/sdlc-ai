@@ -192,6 +192,15 @@ describe("deterministic federated context resolution", () => {
     expect(result.diagnostics.some((entry) => entry.state === "blocked" && entry.reasons.some((reason) => reason.includes("symlink")))).toBe(true);
   });
 
+  it("never selects a knowledge document whose on-disk name differs in case (re-review H2)", () => {
+    const fixture = workspaceFixture();
+    const dir = path.join(fixture.managed, "knowledge", "business");
+    fs.renameSync(path.join(dir, "refunds.md"), path.join(dir, "refunds.MD"));
+    if (!fs.existsSync(path.join(dir, "refunds.md"))) return; // case-sensitive filesystem: nothing to bypass
+    const result = resolveTaskContext(input(fixture, { contextMode: "cost-optimized" }));
+    expect(result.selected_context.some((entry) => entry.knowledge_id === "refunds")).toBe(false);
+  });
+
   it("blocks unauthorized repositories, missing bindings, invalid bindings, and missing managed indexes", () => {
     const fixture = workspaceFixture();
     expect(resolveTaskContext(input(fixture, { repositories: { primary: "not-registered" } })).status).toBe("blocked");

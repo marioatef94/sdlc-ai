@@ -564,6 +564,7 @@ describe("skill add preview safety", () => {
     await expect(runSkillAddCommand(r, { scope: "global", path: src, name: "Fixture Skill", dryRun: true, yes: false, sourceUrl: "https://user:tok3n@example.invalid/skill" } as any, t.deps, noPrompts, env)).rejects.toThrow(/remove credentials/);
     // Scheme without "//" is still a URL to Node and must get the same credential checks (final review M4).
     await expect(runSkillAddCommand(r, { scope: "global", path: src, name: "Fixture Skill", dryRun: true, yes: false, sourceUrl: "https:example.invalid/skill?token=dummy" } as any, t.deps, noPrompts, env)).rejects.toThrow(/credential/);
+    await expect(runSkillAddCommand(r, { scope: "global", path: src, name: "Fixture Skill", dryRun: true, yes: false, sourceUrl: "ht\ttps://example.invalid/?token=dummy" } as any, t.deps, noPrompts, env)).rejects.toThrow(/control characters/);
   });
 
   it("global removal preview names the specific skill directory, not the whole Poimen home", async () => {

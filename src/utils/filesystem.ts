@@ -200,7 +200,10 @@ export function writeContainedFile(
     | (options.exclusive ? c.O_EXCL : options.append ? c.O_APPEND : c.O_TRUNC);
   const fd = fs.openSync(abs, flags, options.mode ?? 0o666);
   try {
-    fs.writeSync(fd, typeof content === "string" ? Buffer.from(content, "utf8") : content);
+    // writeSync may write fewer bytes than requested; a recovery backup must be complete.
+    const bytes = typeof content === "string" ? Buffer.from(content, "utf8") : content;
+    let offset = 0;
+    while (offset < bytes.length) offset += fs.writeSync(fd, bytes, offset, bytes.length - offset);
   } finally {
     fs.closeSync(fd);
   }
@@ -216,7 +219,7 @@ export interface StagedWrite {
   mode?: number;
 }
 
-type OriginalState = { kind: "missing" } | { kind: "file"; content: Buffer; mode: number } | { kind: "link"; target: string };
+type OriginalState = { kind: "missing" } | { kind: "file"; content: Buffer; mode: number } | { kind: "link"; target: string; mode: number };
 
 const POSIX_MODES = process.platform !== "win32";
 
@@ -270,7 +273,7 @@ function renameWithRetry(
  * then renames all into place; on any failure restores prior content.
  */
 export function applyStaged(root: string, writes: StagedWrite[], options: ApplyStagedOptions = {}): void {
-  const staged: Array<{ target: string; tmp: string; content: string }> = [];
+  const staged: Array<{ target: string; tmp: string; content: string; canonical: string }> = [];
   const originals = new Map<string, OriginalState>();
   const renameSync = options.renameSync ?? fs.renameSync;
   const retryCount = options.retryCount ?? 4;
@@ -285,7 +288,9 @@ export function applyStaged(root: string, writes: StagedWrite[], options: ApplyS
       // A leaf symlink is replaced by the new file, never written through: following it could
       // send reviewed content to another file (for example .git/config) or merge two planned
       // writes into one. Two planned writes to the same path are refused outright.
-      const duplicate = staged.find((entry) => entry.target === target);
+      // Compare canonical destinations: two in-repo parent aliases must not collapse silently.
+      const canonical = path.join(fs.realpathSync(path.dirname(target)), path.basename(target));
+      const duplicate = staged.find((entry) => entry.canonical === canonical);
       if (duplicate) {
         // Adapters that share a native directory may plan the same file twice; identical content
         // is written once, conflicting content is refused.
@@ -297,8 +302,8 @@ export function applyStaged(root: string, writes: StagedWrite[], options: ApplyS
       const tmp = `${target}.poimen-tmp-${process.pid}-${randomUUID()}`;
       // Replacement keeps the existing file's permissions (R12): a private 0600 file must
       // not come back 0644 merely because the umask applied to the fresh temp file.
-      writeWithMode(tmp, w.content, original.kind === "file" ? original.mode : w.mode);
-      staged.push({ target, tmp, content: w.content });
+      writeWithMode(tmp, w.content, original.kind === "missing" ? w.mode : original.mode);
+      staged.push({ target, tmp, content: w.content, canonical });
     }
     const rootReal = fs.realpathSync(root);
     for (const s of staged) {
@@ -347,7 +352,13 @@ export function applyStaged(root: string, writes: StagedWrite[], options: ApplyS
 function captureOriginal(target: string): OriginalState {
   const stat = fs.lstatSync(target, { throwIfNoEntry: false });
   if (!stat) return { kind: "missing" };
-  if (stat.isSymbolicLink()) return { kind: "link", target: fs.readlinkSync(target) };
+  if (stat.isSymbolicLink()) {
+    // A file that replaces a link takes the referent's permissions (private when unknown), so
+    // content read through a link to a 0600 file never becomes world-readable.
+    let mode = 0o600;
+    try { const referent = fs.statSync(target); if (referent.isFile()) mode = referent.mode & 0o777; } catch { /* dangling: keep private */ }
+    return { kind: "link", target: fs.readlinkSync(target), mode };
+  }
   // Keep the sticky bit and rwx bits. setuid/setgid (0o6000) are dropped deliberately: a
   // Poimen-managed file must never become (or stay) set-id through a replacement.
   return { kind: "file", content: fs.readFileSync(target), mode: stat.mode & 0o1777 };

@@ -158,8 +158,13 @@ function readBaselineRevision(controlRoot: string, repositoryId: string): string
 function approvalDrift(controlRoot: string, repoRoot: string, knowledgeRoot: string, repositoryId: string): NonNullable<KnowledgeStatusEntry["approval"]> {
   // A workspace member's approval is recorded in the control repository's registry, not in the
   // member checkout; use it whenever the control repository registers this repository.
-  return { state: knowledgeApprovalState(repoRoot, knowledgeRoot, repositoryId, workspaceApprovalRecord(controlRoot, repositoryId)) };
+  const record = workspaceApprovalRecord(controlRoot, repositoryId);
+  // For a member, an unreadable control registry must not fall back to the member checkout.
+  if (record === UNREADABLE) return { state: "unknown" };
+  return { state: knowledgeApprovalState(repoRoot, knowledgeRoot, repositoryId, record) };
 }
+
+const UNREADABLE = Symbol("unreadable-control-registry");
 
 function workspaceApprovalRecord(controlRoot: string, repositoryId: string): unknown {
   const discovery = discoverNamespace(controlRoot);
@@ -169,6 +174,6 @@ function workspaceApprovalRecord(controlRoot: string, repositoryId: string): unk
     const member = (project?.workspace?.repos ?? []).find((repo: any) => repo?.id === repositoryId);
     return member ? (member.knowledge?.approval ?? null) : undefined;
   } catch {
-    return undefined;
+    return discovery.manifest?.identity?.mode === "workspace" ? UNREADABLE : undefined;
   }
 }

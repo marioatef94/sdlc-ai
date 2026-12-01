@@ -161,3 +161,37 @@ describe("upgrade recovery containment (R05)", () => {
     expect(JSON.parse(fs.readFileSync(path.join(journalHome, id, "journal.json"), "utf8")).status).toBe("in-progress");
   });
 });
+
+// Re-review: a stale-plan rejection after the journal exists must not leave it in progress.
+describe("upgrade journal closes when nothing was applied", () => {
+  it("marks the journal rolled-back when the reviewed file changed before apply", async () => {
+    const { applyPlanWithJournal, readJournals, upgradeTargetHash } = await import("../../src/materialization/upgrade-journal.js");
+    const { buildNamespaceContext } = await import("../../src/framework/namespace.js");
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-journal-stale-"));
+    try {
+      const ns = buildNamespaceContext("poimen");
+      fs.writeFileSync(path.join(root, "AGENTS.md"), "original\n");
+      const reviewed = new Map([["AGENTS.md", upgradeTargetHash(root, "AGENTS.md")]]);
+      const plan = { entries: [{ path: "AGENTS.md", action: "UPDATE", owner: "core", reason: "t", desiredContent: "updated\n" }] } as any;
+      let calls = 0;
+      // Edit the file after the first freshness check but before the second one.
+      const reviewedProxy = new Map(reviewed);
+      expect(() => applyPlanWithJournal({ root } as any, ns, plan, () => undefined, "20261201T000000Z", "2026-12-01T00:00:00Z", new Proxy(reviewedProxy, {
+        get(target, prop) {
+          if (prop === Symbol.iterator) {
+            calls += 1;
+            if (calls === 2) fs.writeFileSync(path.join(root, "AGENTS.md"), "user edit\n");
+            return target[Symbol.iterator].bind(target);
+          }
+          const value = (target as any)[prop];
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      }) as any)).toThrow();
+      expect(fs.readFileSync(path.join(root, "AGENTS.md"), "utf8")).toBe("user edit\n");
+      // The journal was created (the edit happened after the first check) and is closed, not left in progress.
+      expect(readJournals(root, ns).map((journal) => journal.status)).toEqual(["rolled-back"]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});

@@ -14,7 +14,12 @@ export type PlanTargetSnapshot = ReadonlyMap<string, string>;
 
 function fingerprint(root: string, relPath: string): string {
   try {
-    return createHash("sha256").update(fs.readFileSync(path.join(root, relPath))).digest("hex");
+    // Identity as well as bytes: retargeting a link (or swapping a file for a link) to
+    // same-content data during review must still count as a change.
+    const file = path.join(root, relPath);
+    const stat = fs.lstatSync(file);
+    const identity = stat.isSymbolicLink() ? `link:${fs.readlinkSync(file)}` : `file:${stat.mode & 0o7777}`;
+    return `${identity}:${createHash("sha256").update(fs.readFileSync(file)).digest("hex")}`;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return "absent";
     return `unreadable:${(error as NodeJS.ErrnoException).code ?? "error"}`;

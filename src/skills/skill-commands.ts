@@ -107,6 +107,8 @@ function provenanceUrl(label: string, value: string | undefined): { url: string 
   const trimmed = provenanceValue(label, value);
   // Any scheme-prefixed value is URL-shaped, with or without "//" (Node parses "https:host/?q" as
   // an https URL). Two or more scheme letters keep Windows drive paths ("C:\\dir") out of this branch.
+  // URL parsers silently drop tab characters, which could hide a scheme from the check below.
+  if (trimmed !== undefined && /[\t\u0000-\u001f\u007f]/.test(trimmed)) throw new CliError(`Invalid ${label}: control characters are not allowed. No files were changed.`);
   if (trimmed === undefined || !/^[a-z][a-z0-9+.-]+:/i.test(trimmed)) return { url: trimmed, stripped: false };
   let url: URL;
   try { url = new URL(trimmed); } catch { throw new CliError(`Invalid ${label}: not a valid URL. No files were changed.`); }
