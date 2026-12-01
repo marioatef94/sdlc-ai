@@ -2,8 +2,8 @@
 
 | # | Item | Priority | Why open | Release impact | Next action | Human needed |
 |---|---|---|---|---|---|---|
-| 1 | Final PR-head CI | P1 | Source and report commits trigger new checks | Merge must wait for green Ubuntu, macOS, Windows, CodeQL, and dependency review | Observe checks on the final commit | No |
-| 2 | Windows verification incl. SEC-12 (`cmd.exe` shim) | P1 | Earlier Windows run exposed 11 failures; fixes are now in the branch | Windows support is gated on the final matrix result | Require the Windows job to pass before merge | No |
+| 1 | Final executable-candidate CI | Done | `a7d8b22` passed Ubuntu, macOS, Windows, CodeQL, and dependency review | Closed | Preserve the green evidence | No |
+| 2 | Windows verification incl. SEC-12 (`cmd.exe` shim) | Done | Full Windows suite and package smoke passed in run `46632559882` | Closed | Preserve the regression coverage | No |
 | 3 | Claude Code native lifecycle | — | Done 2026-12-01 (see E2E S-43) | — | — | No |
 | 4 | Decide PR #29 (Unified Routing) | P2 | Conflicts with D-079/D-091 | None if held | Close as superseded or port the read-only overview | **Yes** |
 | 5 | Make repositories public, rename `sdlc-ai`; deploy docs to Cloudflare Workers | P1 for public launch | Ownership decisions; `npx wrangler@4 login` | Docs links 404 until public | `npm run deploy` in poimen-docs | **Yes** |

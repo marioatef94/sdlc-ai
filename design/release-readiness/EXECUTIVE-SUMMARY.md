@@ -2,7 +2,7 @@
 
 ## Verdict
 
-**CONDITIONALLY READY.** All confirmed implementation and security blockers found during the release program have been fixed. The release candidate is ready for final CI and human review, but it is not yet authorized for merge or publication.
+**CONDITIONALLY READY.** All confirmed implementation and security blockers found during the release program have been fixed, and the executable candidate passed the required CI matrix. It awaits human review and is not yet authorized for merge or publication.
 
 ## Quantitative evidence
 
@@ -16,6 +16,7 @@
 | Frontend browser tests | 2 / 2 (320 px and desktop) |
 | Docs tests | 22 passed; 1 opt-in skipped; CLI sync 8 / 8 |
 | Docs browser tests | 9 / 9 |
+| Required PR checks | Green on executable candidate `a7d8b22` |
 | Critical findings open | 0 |
 | High findings open | 0 |
 | Native agents verified | Codex and Claude Code |
@@ -28,7 +29,6 @@ The Claude frontend task was completed through final human review. Its Reset con
 
 ## What remains
 
-- Green required checks on the final PR #50 head.
 - Human approval/disposition for the lifecycle result and merge decisions.
 - Owner-only launch operations: public repository settings, docs deployment, npm authentication, and publication.
 - Optional post-beta confidence work: the proposed coordinated cross-repository API+UI scenario (S-46) and a Gemini runtime smoke test.

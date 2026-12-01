@@ -41,7 +41,7 @@ F02…F11, N01…N05, P-08). Summary:
 |---|---|---|---|
 | Critical | 0 | 0 | 0 |
 | High | 3 (audit) + 5 (review round 1) | 8 | 0 |
-| Medium | 9 (audit) + 9 (review rounds) | 18 | 0 confirmed open; final Windows PR-head CI remains a release-process gate |
+| Medium | 9 (audit) + 9 (review rounds) | 18 | 0 |
 | Low / Info | 2 + several | all | 0 |
 
 ## Scans
@@ -51,12 +51,12 @@ F02…F11, N01…N05, P-08). Summary:
 | `npm audit` (CLI, all deps and prod only) | 0 vulnerabilities |
 | `npm audit` (docs) | 0 vulnerabilities |
 | gitleaks, full history, both repos (Docker) | CLI: 2 matches, both deliberate synthetic test values (`token=abc123456789`, 16-char `ghp_1234567890abcd`) used to test secret blocking; docs: 0 |
-| CodeQL (GitHub) | Passed on PR #50 at `b972d26`; final report commit must also be green before merge |
+| CodeQL (GitHub) | Passed on final executable candidate `a7d8b22` (run `46632559942`) |
 | Package content scan | No forbidden paths, no machine-specific absolute paths (393–397 files) |
 
 ## Residual risks (documented, not release-blocking for a beta)
 
-- Windows launcher handling is now constrained to absolute `.cmd`/`.bat` paths without shell metacharacters and uses hardened `cmd.exe` flags. The final PR-head Windows job remains a release-process gate.
+- Windows launcher handling is constrained to absolute `.cmd`/`.bat` paths without shell metacharacters and uses hardened `cmd.exe` flags; the final executable-candidate Windows job passed.
 - TOCTOU against a concurrent local attacker able to swap directories between check and use cannot be
   fully closed in Node.js (no `openat`-style API); re-checks narrow the window.
 - Lifecycle governance inside agents is advisory; Poimen records evidence for human review rather than

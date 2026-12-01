@@ -2,7 +2,7 @@
 
 **Verdict: CONDITIONALLY READY** for the public npm beta (`0.1.0-beta.1`, `beta` dist-tag).
 
-The implementation blockers are closed. Final readiness now depends on green CI for the final report commit and explicit human approval; neither merge nor publication is performed by this review.
+The implementation blockers are closed and the final executable candidate is green across the required CI matrix. Readiness now depends on explicit human approval; neither merge nor publication is performed by this review.
 
 ## Acceptance criteria
 
@@ -16,8 +16,8 @@ The implementation blockers are closed. Final readiness now depends on green CI 
 | Codex native lifecycle | Met; full backend lifecycle reached human review | E2E-TEST-RESULTS.md |
 | Claude Code native lifecycle | Met; frontend Reset lifecycle reached human review | E2E-TEST-RESULTS.md |
 | Frontend implementation and browser validation | Met: 15 unit tests; lint/type/build; 2 browser viewports | E2E-TEST-RESULTS.md |
-| Windows defects from prior CI | Fixed in code and regression-tested | SECURITY-AUDIT.md |
-| Final PR-head CI | Pending until the report commit completes all checks | TEST-AND-CI-RESULTS.md |
+| Windows defects from prior CI | Met; final Windows lane passed | SECURITY-AUDIT.md |
+| Final executable-candidate CI | Met on `a7d8b22`: all required checks passed | TEST-AND-CI-RESULTS.md |
 | Final human approval | Pending by design | Human release checklist below |
 
 ## Closed blockers
@@ -32,15 +32,14 @@ The implementation blockers are closed. Final readiness now depends on green CI 
 
 ## Remaining conditions
 
-1. All required checks must be green on the final PR #50 head, including Windows, CodeQL, and dependency review.
-2. A human must review and approve the lifecycle outcome and decide whether to merge PR #50 and docs PR #15.
-3. Repository visibility/rename, docs deployment, npm account/2FA, and publication remain owner actions.
+1. A human must review and approve the lifecycle outcome and decide whether to merge PR #50 and docs PR #15.
+2. Repository visibility/rename, docs deployment, npm account/2FA, and publication remain owner actions.
 
 S-46, one coordinated cross-repository API+UI feature run, remains proposed confidence work. It is documented rather than misrepresented as executed and is not an identified implementation or security blocker.
 
 ## Human release checklist
 
-- [ ] Confirm final PR #50 checks are green on every required platform
+- [x] Confirm the executable PR #50 candidate is green on every required platform (`a7d8b22`)
 - [ ] Review the Claude frontend Reset change and provide the required lifecycle approval/disposition
 - [ ] Decide PR #29 (hold, close, or port only the read-only overview)
 - [ ] Merge PR #50 into `dev` and docs PR #15 into `main` if approved

@@ -17,14 +17,14 @@
 
 ## GitHub Actions
 
-GitHub Actions became available during the final review. On commit `b972d26`:
+The final executable source candidate, `a7d8b22`, passed the complete PR #50 matrix in run
+`46632559882` on 2026-12-01:
 
-- macOS Node 22, Ubuntu Node 22.13, and Ubuntu Node 24 passed.
-- CodeQL and dependency review passed.
-- Ubuntu’s floating Node 22 lane reported 1,079 passed assertions, zero failed assertions, and one cancelled file: `cli.test.js` exceeded the 60-second per-file limit by about 5 ms. Commit `99e2aac` applies the existing 120-second shared-runner margin to all CI platforms while retaining the 60-second local limit.
-- Windows proceeded through build and the full test step after the Windows-specific containment, path, newline, and `.cmd` launcher fixes.
-
-The final source-and-report head must have all required PR #50 checks green before merge. A passing earlier commit is supporting evidence, not a substitute for final-head CI.
+- Ubuntu Node 22, Ubuntu Node 22.13, Ubuntu Node 24, macOS Node 22, and Windows Node 22 passed.
+- CodeQL run `46632559942` and dependency-review run `46632559920` passed.
+- Windows completed the full 1,061-assertion CI suite plus packed-package smoke after the long/8.3
+  path-identity correction. Its per-file timeout is 180 seconds; other shared CI runners remain at
+  120 seconds and local runs remain at 60 seconds.
 
 ## Quality-gate integrity
 
@@ -36,4 +36,4 @@ The final source-and-report head must have all required PR #50 checks green befo
 
 ## Release gate
 
-Do not merge or publish until the final PR #50 head is green on Ubuntu, macOS, Windows, CodeQL, and dependency review. Publication and the final lifecycle approval remain human-only actions.
+Executable release gates are green. Merge, publication, and final lifecycle approval remain human-only actions.

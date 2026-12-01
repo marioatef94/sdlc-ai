@@ -20,7 +20,7 @@ author the fix inspected it, or a regression test that fails on the old code pas
 | SEC-09 | Medium | Discard backup lost staged-only changes (data loss) | bfe8f4c, 94eb816, f8edd5d (F06), 9963eb4 (F02) | tests/lifecycle/audit-p1-regressions.test.ts | Fixed, verified (fails on old code) |
 | SEC-10 | Medium | Phase change review authorized only a rename's destination | d265ea1 | tests/lifecycle/phase-change-review.test.ts | Fixed |
 | SEC-11 | Low | Unbounded reads of repository-controlled YAML | 517007a, d268326/e1e00a4 (R11) | filesystem-containment tests (incl. FIFO) | Fixed |
-| SEC-12 | Medium | Windows runtime probe handed discovered `.cmd` shim paths to `cmd.exe` without sufficiently strict path validation | b972d26 | process-detection and config Windows regressions; Windows CI | Fixed in code; final PR-head Windows result is a release-process gate |
+| SEC-12 | Medium | Windows runtime probe handed discovered `.cmd` shim paths to `cmd.exe` without sufficiently strict path validation | b972d26 | process-detection and config Windows regressions; Windows CI | Closed; final executable-candidate Windows lane passed |
 | SEC-13 | Info | npm package shipped development records with machine paths | df5d090 | scripts/package-smoke.mjs (forbidden files + machine-path scan) | Fixed |
 
 ### Independent release review of this branch (Codex, round 1: REQUEST-CHANGES)
@@ -65,7 +65,8 @@ Round 5 found two highs (foreign same-ID skill policy mutation and recursive sub
 The fresh independent review approved those fixes and found two non-blocking follow-ups; commit 99e2aac added
 non-recursive rollback switching and unambiguous identity serialization. No critical/high finding remains.
 The final Windows matrix exposed equivalent native/8.3 path spellings in one assertion and standalone knowledge
-routing. Repository routing now uses one realpath form with Windows-aware comparisons; all 1,103 local tests pass.
+routing. Repository routing now uses one native realpath form with Windows-aware comparisons; all 1,103 local tests
+and the final Windows CI lane pass.
 
 ## Functional / E2E findings (found by real runs in this program)
 
