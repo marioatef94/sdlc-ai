@@ -510,11 +510,15 @@ const PROTECT_IGNORED = "--no-overwrite-ignore";
 
 function switchArgs(branch: string, item: PreparedTarget, discard = false): string[] {
   const force = discard ? ["--discard-changes"] : [PROTECT_IGNORED];
-  if (item.action === "reuse-local") return ["switch", ...force, branch];
+  // Never let a user's submodule.recurse=true setting extend an in-place switch into
+  // initialized submodules. The superproject patch backup cannot represent uncommitted
+  // submodule worktree edits, so recursive checkout could destroy data it cannot restore.
+  const command = ["switch", "--no-recurse-submodules"];
+  if (item.action === "reuse-local") return [...command, ...force, branch];
   const start = item.action === "reuse-remote" ? `refs/remotes/origin/${branch}` : item.baseRef;
   return item.action === "reuse-remote"
-    ? ["switch", ...force, "--no-track", "-c", branch, start]
-    : ["switch", ...force, "-c", branch, start];
+    ? [...command, ...force, "--no-track", "-c", branch, start]
+    : [...command, ...force, "-c", branch, start];
 }
 
 /**

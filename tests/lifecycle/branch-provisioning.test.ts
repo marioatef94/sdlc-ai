@@ -44,6 +44,10 @@ function repo(name: string): string {
   git(root, "init", "-q", "-b", "master");
   git(root, "config", "user.email", "poimen@example.invalid");
   git(root, "config", "user.name", "Poimen Test");
+  // Recovery assertions are byte-exact and must not inherit a Windows runner's
+  // global checkout conversion policy.
+  git(root, "config", "core.autocrlf", "false");
+  git(root, "config", "core.eol", "lf");
   fs.writeFileSync(path.join(root, ".gitignore"), ".poimen-local/\n");
   fs.writeFileSync(path.join(root, "README.md"), `${name}\n`);
   fs.writeFileSync(path.join(root, "tracked.txt"), "base\n");
@@ -363,6 +367,37 @@ function rawGit(cwd: string, ...args: string[]): Buffer {
 }
 
 describe("discard-and-switch resolution", () => {
+  it("preserves dirty submodule worktrees even when submodule.recurse is enabled", () => {
+    const root = repo("discard submodule");
+    const child = repo("discard submodule child");
+    fs.writeFileSync(path.join(child, "child.txt"), "first\n");
+    git(child, "add", "child.txt");
+    git(child, "commit", "-q", "-m", "child first");
+    const first = git(child, "rev-parse", "HEAD");
+    fs.writeFileSync(path.join(child, "child.txt"), "second\n");
+    git(child, "commit", "-qam", "child second");
+    const second = git(child, "rev-parse", "HEAD");
+
+    git(root, "-c", "protocol.file.allow=always", "submodule", "add", "-q", child, "sub");
+    git(path.join(root, "sub"), "checkout", "-q", first);
+    git(root, "add", ".gitmodules", "sub");
+    git(root, "commit", "-q", "-m", "submodule at first");
+    git(root, "branch", "base-with-second");
+    git(root, "switch", "-q", "base-with-second");
+    git(path.join(root, "sub"), "checkout", "-q", second);
+    git(root, "add", "sub");
+    git(root, "commit", "-q", "-m", "submodule at second");
+    git(root, "switch", "-q", "master");
+    git(path.join(root, "sub"), "checkout", "-q", first);
+    git(root, "config", "submodule.recurse", "true");
+    fs.writeFileSync(path.join(root, "sub", "child.txt"), "precious local edit\n");
+
+    const plan = planTaskBranchProvisioning("TASK-42", [{ repoId: "app", path: root, baseBranch: "base-with-second" }], discardOptions(root));
+    expect(applyBranchProvisioningPlan(plan)[0]?.dirty_resolution).toBe("discarded-before-switch");
+    expect(fs.readFileSync(path.join(root, "sub", "child.txt"), "utf8")).toBe("precious local edit\n");
+    expect(git(path.join(root, "sub"), "rev-parse", "HEAD")).toBe(first);
+  });
+
   it("saves recovery patches byte-for-byte so non-UTF-8 text and binary edits restore exactly", () => {
     const root = repo("discard bytes");
     const binaryBase = Buffer.from([0x00, 0x01, 0x02, 0xff, 0xfe, 0x00, 0x80]);
@@ -610,6 +645,6 @@ describe("file and directory replacements of tracked paths", () => {
     };
     fs.writeFileSync(path.join(root, "tracked.txt"), "dirty\n");
     applyBranchProvisioningPlan(planTaskBranchProvisioning("TASK-42", [{ repoId: "app", path: root }], discardOptions(root, "carry")), recording);
-    expect(switches).toEqual([["switch", "--no-overwrite-ignore", "-c", "TASK-42", "refs/heads/master"]]);
+    expect(switches).toEqual([["switch", "--no-recurse-submodules", "--no-overwrite-ignore", "-c", "TASK-42", "refs/heads/master"]]);
   });
 });

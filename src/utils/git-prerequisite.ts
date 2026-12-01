@@ -41,9 +41,11 @@ export function checkGitPrerequisite(cwd: string): GitPrerequisiteFailure | unde
   const top = spawnSync("git", ["-C", root, "rev-parse", "--show-toplevel"], { encoding: "utf8", shell: false, timeout: 10000, env: gitProbeEnv() });
   const toplevel = top.status === 0 ? top.stdout.trim() : "";
   if (toplevel && !samePath(toplevel, root)) {
+    let displayedTop = path.resolve(toplevel);
+    try { displayedTop = fs.realpathSync.native(toplevel); } catch { /* retain native resolved form */ }
     return {
       reason: "not-repository-root",
-      message: `${root} is inside the Git repository at ${toplevel} but is not its top level. Poimen configures a whole repository, not a subdirectory. Next: cd ${toplevel}, then rerun.`,
+      message: `${root} is inside the Git repository at ${displayedTop} but is not its top level. Poimen configures a whole repository, not a subdirectory. Next: cd ${displayedTop}, then rerun.`,
     };
   }
   return undefined;

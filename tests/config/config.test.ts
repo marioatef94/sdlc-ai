@@ -523,11 +523,10 @@ describe("poimen config", () => {
       command: "cmd.exe",
       args: [
         "/d",
+        "/v:off",
         "/s",
         "/c",
-        "call",
-        "C:\\Program Files\\nodejs\\claude.cmd",
-        "--version",
+        '""C:\\Program Files\\nodejs\\claude.cmd" --version"',
       ],
     });
   });

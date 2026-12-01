@@ -195,3 +195,20 @@ describe("upgrade journal closes when nothing was applied", () => {
     }
   });
 });
+
+describe("upgrade freshness includes parent symlink identity", () => {
+  it("rejects a parent alias retargeted to a same-byte, same-mode file", async () => {
+    if (process.platform === "win32") return;
+    const { changedUpgradeTargets, upgradeTargetHash } = await import("../../src/materialization/upgrade-journal.js");
+    const root = workspace();
+    for (const dir of ["first", "second"]) {
+      fs.mkdirSync(path.join(root, dir));
+      fs.writeFileSync(path.join(root, dir, "file.md"), "identical\n", { mode: 0o644 });
+    }
+    fs.symlinkSync("first", path.join(root, "alias"), "dir");
+    const reviewed = new Map([["alias/file.md", upgradeTargetHash(root, "alias/file.md")]]);
+    fs.unlinkSync(path.join(root, "alias"));
+    fs.symlinkSync("second", path.join(root, "alias"), "dir");
+    expect(changedUpgradeTargets(root, reviewed)).toEqual(["alias/file.md"]);
+  });
+});

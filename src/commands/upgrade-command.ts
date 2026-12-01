@@ -305,7 +305,10 @@ function recoverWorkspace(root: string, dryRun: boolean, deps: Deps): number {
     const report = recoverJournal({ root }, discovery.ns, journal);
     if (report.problems.length) {
       failed += 1;
-      deps.err(`  Recovery refused; nothing was changed:`);
+      const changed = report.restored.length + report.removed.length;
+      deps.err(changed
+        ? `  Recovery incomplete after ${report.restored.length} restore(s) and ${report.removed.length} removal(s); the journal remains open:`
+        : `  Recovery refused; nothing was changed:`);
       for (const problem of report.problems) deps.err(`    ${problem}`);
       continue;
     }

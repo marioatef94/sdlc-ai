@@ -79,7 +79,8 @@ function resolveCommandCandidates(command: string, deps: ProcessProbeDependencie
     deps.untrustedDir ?? process.cwd(),
   );
   const supportedLaunchers = candidates.filter((candidate) =>
-    WINDOWS_LAUNCHER_EXTENSIONS.has(path.win32.extname(candidate).toLowerCase()),
+    WINDOWS_LAUNCHER_EXTENSIONS.has(path.win32.extname(candidate).toLowerCase()) &&
+    (!/\.(cmd|bat)$/i.test(candidate) || isSafeCmdLauncher(candidate)),
   );
   const extensionlessExecutables = candidates.filter((candidate) =>
     path.win32.extname(candidate) === "",
@@ -133,13 +134,22 @@ function runVersionProbe(
   deps: ProcessProbeDependencies,
 ) {
   if (deps.platform === "win32" && /\.(cmd|bat)$/i.test(command)) {
+    // cmd.exe parses metacharacters even when Node is invoked with shell:false.
+    // Candidate paths come from where.exe, so reject shell-significant names and pass
+    // one fully quoted command line with delayed expansion disabled.
+    if (!isSafeCmdLauncher(command)) return { status: 1, stdout: "", stderr: "unsafe launcher path" } as any;
+    const commandLine = `""${command}" ${args.join(" ")}"`;
     return deps.spawnSync(
       deps.comSpec ?? "cmd.exe",
-      ["/d", "/s", "/c", "call", command, ...args],
-      SPAWN_OPTIONS,
+      ["/d", "/v:off", "/s", "/c", commandLine],
+      { ...SPAWN_OPTIONS, windowsVerbatimArguments: true },
     );
   }
   return deps.spawnSync(command, [...args], SPAWN_OPTIONS);
+}
+
+function isSafeCmdLauncher(candidate: string): boolean {
+  return path.win32.isAbsolute(candidate) && !/["&|<>^%!\r\n]/.test(candidate);
 }
 
 function outputOf(value: string | Buffer | null | undefined): string {

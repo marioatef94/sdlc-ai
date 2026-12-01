@@ -729,8 +729,15 @@ describe("Codex policy reconciliation respects foreign skills", () => {
     fs.writeFileSync(path.join(foreignDir, "SKILL.md"), "---\nname: release-helper\ndescription: someone else's skill\n---\nForeign.\n");
     const policy = path.join(foreignDir, "agents", "openai.yaml");
     fs.writeFileSync(policy, "policy:\n  allow_implicit_invocation: false\n");
-    await runConfigCommand(r, { agent: ["claude-code", "codex"], dryRun: false, yes: true }, makeDeps().deps).catch(() => 1);
+    expect(await runConfigCommand(r, { agent: ["claude-code", "codex"], dryRun: false, yes: true }, makeDeps().deps)).toBe(0);
     expect(fs.readFileSync(policy, "utf8")).toContain("allow_implicit_invocation: false");
+    expect(fs.readFileSync(path.join(foreignDir, "SKILL.md"), "utf8")).toContain("Foreign.");
+
+    await expect(runSkillAddCommand(r, {
+      scope: "project", path: src, name: "Release Helper", dryRun: false, yes: true,
+      allowModelInvocation: true,
+    } as any, makeDeps().deps, noPrompts, env)).rejects.toThrow(/native skill folder is not owned by Poimen/);
+    expect(fs.readFileSync(policy, "utf8")).toBe("policy:\n  allow_implicit_invocation: false\n");
     expect(fs.readFileSync(path.join(foreignDir, "SKILL.md"), "utf8")).toContain("Foreign.");
   });
 });

@@ -108,7 +108,12 @@ export function readTextIfExists(file: string): string | undefined {
 }
 
 function isWithin(rootReal: string, candidate: string): boolean {
-  return candidate === rootReal || candidate.startsWith(rootReal + path.sep);
+  // Windows paths are case-insensitive and realpath may expand an 8.3 component or
+  // return different casing for an existing ancestor. Containment must follow the
+  // platform's path semantics rather than reject an in-root path spuriously.
+  const root = process.platform === "win32" ? rootReal.toLowerCase() : rootReal;
+  const value = process.platform === "win32" ? candidate.toLowerCase() : candidate;
+  return value === root || value.startsWith(root + path.sep);
 }
 
 /**

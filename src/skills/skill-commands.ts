@@ -246,7 +246,26 @@ export async function runSkillAddCommand(
   if (existing) {
     if (skillsAreIdentical(existing, candidate)) {
       // Skills stored before the Codex policy was generated lack agents/openai.yaml; restore it.
-      const policyEntries = effectiveNsForExisting ? planCodexPolicyReconciliation(nativeSkillRoot(scope, root, env), effectiveNsForExisting, existing, configuredAdapterIds(root, effectiveNsForExisting)) : [];
+      const adapters = effectiveNsForExisting ? configuredAdapterIds(root, effectiveNsForExisting) : [];
+      const nativeRoot = nativeSkillRoot(scope, root, env);
+      // A policy file belongs to the native skill folder, not merely to the canonical
+      // Poimen skill. Re-check ownership of the complete native folder on retries: a
+      // foreign same-ID SKILL.md must make the whole Codex adapter all-or-nothing.
+      const ownershipEntries = effectiveNsForExisting
+        ? planSkillMaterialization(nativeRoot, effectiveNsForExisting, existing, adapters)
+        : [];
+      const ownershipConflicts = ownershipEntries.filter((entry) =>
+        entry.action === "CONFLICT" && !entry.path.endsWith(CODEX_POLICY_FILE),
+      );
+      if (ownershipConflicts.length) {
+        for (const entry of ownershipConflicts) {
+          deps.out(`CONFLICT ${field(entry.path)}: ${field(entry.reason)}. The native skill folder and its invocation policy were left untouched.`);
+        }
+        throw new CliError(`Skill "${id}" (${scope}) already exists, but its native skill folder is not owned by Poimen; its invocation policy was not changed.`);
+      }
+      const policyEntries = effectiveNsForExisting
+        ? planCodexPolicyReconciliation(nativeRoot, effectiveNsForExisting, existing, adapters)
+        : [];
       const policyConflicts = policyEntries.filter((entry) => entry.action === "CONFLICT");
       const policyWrites = policyEntries.filter((entry) => entry.action === "CREATE" || entry.action === "UPDATE");
       for (const entry of policyConflicts) deps.out(describePolicyConflict({ ...entry, path: field(entry.path) }));
@@ -255,7 +274,7 @@ export async function runSkillAddCommand(
         for (const entry of policyWrites) deps.out(`  ${entry.action} ${field(entry.path)} (${entry.owner}): ${field(entry.reason)}`);
         if (opts.dryRun) { deps.out("Dry run: no files were changed."); return 0; }
         if (!opts.yes && !await deps.confirm(`Restore the Codex invocation policy for "${id}" (${scope})?`)) { deps.out("Cancelled. No files were changed."); return 1; }
-        applySkillMaterialization(nativeSkillRoot(scope, root, env), policyWrites);
+        applySkillMaterialization(nativeRoot, policyWrites);
         deps.out(`Skill "${id}" (${scope}) already exists with identical content; restored its Codex invocation policy.`);
         return 0;
       }

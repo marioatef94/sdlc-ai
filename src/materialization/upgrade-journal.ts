@@ -156,10 +156,19 @@ export function incompleteJournals(root: string, ns: NamespaceContext): UpgradeJ
 export function upgradeTargetHash(root: string, relPath: string): string | undefined {
   try {
     const resolved = resolveManagedPath(root, relPath);
-    // Identity as well as bytes: a file swapped for a same-content link (or a mode change)
-    // during confirmation counts as a change and is caught before any journal is written.
-    const stat = fs.lstatSync(resolved);
-    const identity = stat.isSymbolicLink() ? `link:${fs.readlinkSync(resolved)}` : `file:${stat.mode & 0o7777}`;
+    // Identity as well as bytes: record every lexical path component so retargeting an
+    // in-repository parent symlink cannot pass freshness merely because the destination
+    // contains a same-byte, same-mode file.
+    const rootReal = fs.realpathSync(root);
+    let current = rootReal;
+    const identity: string[] = [];
+    for (const segment of relPath.split(/[\\/]/).filter(Boolean)) {
+      current = path.join(current, segment);
+      const stat = fs.lstatSync(current);
+      identity.push(stat.isSymbolicLink()
+        ? `${segment}=link:${fs.readlinkSync(current)}`
+        : `${segment}=${stat.isDirectory() ? "dir" : "file"}:${stat.mode & 0o7777}`);
+    }
     return `${identity}:${createHash("sha256").update(fs.readFileSync(resolved)).digest("hex")}`;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
@@ -316,14 +325,19 @@ export function recoverJournal(target: TargetRepoContext, ns: NamespaceContext, 
   // Modes are applied to the staged file before it is renamed into place (forceMode), so there is
   // no window in which restored bytes are visible with the wrong permissions.
   if (restores.length) applyStaged(target.root, restores);
+  const removed: string[] = [];
   for (const relPath of removals) {
     // Re-checked at deletion time as well as during validation above.
     const resolved = resolveManagedPath(target.root, relPath);
     if (fs.lstatSync(resolved, { throwIfNoEntry: false })?.isSymbolicLink()) { report.problems.push(`${relPath}: became a symbolic link during recovery; left in place`); continue; }
     fs.rmSync(resolved);
+    removed.push(relPath);
   }
   report.restored = restores.map((item) => item.relPath);
-  report.removed = removals;
+  report.removed = removed;
+  // A late race can be detected only after earlier safe restores/removals happened. Keep
+  // the journal open and report the exact partial result instead of claiming success.
+  if (report.problems.length) return report;
   writeJournal(target.root, ns, { ...journal, status: "recovered" });
   return report;
 }
