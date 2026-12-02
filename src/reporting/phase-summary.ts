@@ -45,6 +45,13 @@ const PHASES: Array<{ key: string; label: string; command: string | null; aliase
   { key: "human_review", label: "Human review", command: null, aliases: ["human_review", "human-review"] },
 ];
 
+/** Human approval gate recorded at the end of a phase (manual mode), if any. */
+const GATE: Record<string, { gate: string; label: string }> = {
+  requirements: { gate: "requirements", label: "the requirements" },
+  clarification: { gate: "scope", label: "the scope" },
+  plan: { gate: "plan", label: "the plan" },
+};
+
 const AGENTS: Record<string, { label: string; prefix: string }> = {
   "claude-code": { label: "Claude Code", prefix: "/" },
   codex: { label: "Codex", prefix: "$" },
@@ -99,6 +106,10 @@ export function buildPhaseSummary(input: {
 
   // ── Needs your attention ───────────────────────────────────────────────────────
   const attention: PhaseSummary["attention"] = [];
+  const gate = GATE[phase.key];
+  const awaitingApproval = Boolean(gate && review && manifest?.approvals?.[gate.gate]?.status === "pending");
+  if (awaitingApproval) attention.push({ severity: "medium", text: `Your approval of ${gate!.label} is needed before the next phase` });
+  if (awaitingApproval) for (const item of progress) if (item.current) item.status = "awaiting-approval";
   const changes: any[] = Array.isArray(review?.changes) ? review.changes : [];
   const unexpected = changes.filter((change) => change?.authorization === "unexpected");
   if (unexpected.length) {
@@ -167,9 +178,13 @@ export function buildPhaseSummary(input: {
     nextActions.push({ label: `Fix the blocking problem, then re-run ${phase.label}`, commands: phase.command ? commandsFor(phase.command) : [] });
   }
   if (auto?.status === "paused") nextActions.push({ label: "Answer the open question so auto mode can continue", commands: [] });
+  if (awaitingApproval) {
+    nextActions.push({ label: `Approve ${gate!.label} and continue to ${nextPhase?.label ?? "the next phase"}`, detail: "Tell your agent; it records your approval and starts the next phase", commands: nextPhase?.command ? commandsFor(nextPhase.command) : [] });
+    nextActions.push({ label: `Ask for changes to ${gate!.label}`, detail: "Tell your agent what to change; it revises and shows this summary again", commands: [] });
+  }
   if (nextPhase?.key === "human_review" || (!nextPhase && manifest?.lifecycle?.disposition?.state !== "approved" && manifest?.lifecycle?.disposition?.state !== "abandoned")) {
     nextActions.push({ label: "Review the change, then tell your agent: approve or abandon this task", detail: "Your agent asks you to confirm and records your decision; or run it yourself in a terminal", commands: [{ agent: "Terminal", command: `poimen approve --task ${manifest?.task?.id} --approve --decided-by "<your name>" --source-reference "<PR or ticket>"` }] });
-  } else if (nextPhase?.command) {
+  } else if (nextPhase?.command && !awaitingApproval) {
     nextActions.push({ label: `Continue to ${nextPhase.label}`, commands: commandsFor(nextPhase.command) });
   }
   if (repositories.some((repo) => repo.changes.some((change) => change.kind === "repository"))) {
@@ -180,7 +195,7 @@ export function buildPhaseSummary(input: {
   return {
     schema_version: 1,
     task: { id: String(manifest?.task?.id ?? "unknown"), title: safeDisplayText(manifest?.task?.title ?? ""), mode: String(manifest?.lifecycle?.execution_mode ?? "manual"), risk: classification },
-    phase: { id: phase.key, label: phase.label, status: String(phases[phase.key] ?? review?.status ?? "unknown"), completed_at: review?.completed_at ?? null },
+    phase: { id: phase.key, label: phase.label, status: awaitingApproval ? "awaiting-approval" : String(phases[phase.key] ?? review?.status ?? "unknown"), completed_at: review?.completed_at ?? null },
     progress, next, attention, decisions, risks, repositories, next_actions: nextActions,
   };
 }
@@ -217,6 +232,7 @@ const CHANGE_MD: Record<string, string> = { ADDED: "🟢 added", MODIFIED: "🟡
 
 function statusIcon(status: string): string {
   if (DONE.has(status)) return "✅";
+  if (status === "awaiting-approval") return "⏸️";
   if (status === "failed" || status === "blocked" || status === "rejected") return "❌";
   if (status === "skipped" || status === "not-required") return "⏭️";
   if (status === "in-progress" || status === "running" || status === "paused") return "⏳";
@@ -231,7 +247,8 @@ function cell(value: string): string {
 export function renderPhaseSummaryMarkdown(summary: PhaseSummary): string {
   const out: string[] = [];
   const done = DONE.has(summary.phase.status);
-  out.push(`### ${done ? "✅" : statusIcon(summary.phase.status)} ${summary.phase.label} ${done ? "complete" : summary.phase.status} — \`${summary.task.id}\``);
+  const headline = done ? "complete" : summary.phase.status === "awaiting-approval" ? "done — waiting for your approval" : summary.phase.status;
+  out.push(`### ${done ? "✅" : statusIcon(summary.phase.status)} ${summary.phase.label} ${headline} — \`${summary.task.id}\``);
   out.push(`**${cell(summary.task.title || summary.task.id)}** · ${summary.task.mode} mode · risk ${MARK[(summary.risks[0]?.severity ?? "medium")]} ${summary.task.risk} · next: **${summary.next.label}**`);
   out.push("");
   out.push(summary.progress.map((item) => `${item.current ? "**" : ""}${statusIcon(item.status)} ${item.label}${item.current ? "**" : ""}`).join(" → "));
@@ -280,7 +297,7 @@ export function renderPhaseSummaryText(summary: PhaseSummary, color: boolean): s
   const tone: Record<Severity, AuroraTone> = { critical: "error", high: "error", medium: "warning", low: "success", info: "active" };
   const out: string[] = [];
   const done = DONE.has(summary.phase.status);
-  out.push(paint("brand", `━━ ${summary.phase.label} ${done ? "complete" : summary.phase.status} · ${summary.task.id} ━━`));
+  out.push(paint("brand", `━━ ${summary.phase.label} ${done ? "complete" : summary.phase.status === "awaiting-approval" ? "done — waiting for your approval" : summary.phase.status} · ${summary.task.id} ━━`));
   out.push(`${summary.task.title || summary.task.id}  ·  ${summary.task.mode} mode  ·  risk ${paint(tone[summary.risks[0]?.severity ?? "medium"], summary.task.risk)}  ·  next: ${paint("brand", summary.next.label)}`);
   out.push(summary.progress.map((item) => {
     const text = `${DONE.has(item.status) ? "●" : item.status === "failed" || item.status === "blocked" ? "✖" : "○"} ${item.label}`;

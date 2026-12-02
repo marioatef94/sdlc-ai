@@ -79,4 +79,14 @@ describe("phase summary", () => {
     const { manifest, runtime } = fixture();
     expect(() => buildPhaseSummary({ manifest, runtime, enabledAgents: [], skillPrefix: "poimen", phase: "deploy" })).toThrow(/Unknown phase "deploy"/);
   });
+  it("shows a pending approval as the thing that needs the engineer, with approve-and-continue first", () => {
+    const { manifest, runtime } = fixture({ current: "requirements", phases: { requirements: "pending", plan: "pending", implementation: "pending" }, review: [{ phase: "requirements", status: "passed", changes: [] }] });
+    manifest.approvals.requirements = { status: "pending", decided_by: null, conditions: [] } as any;
+    const summary = buildPhaseSummary({ manifest, runtime, enabledAgents: ["codex"], skillPrefix: "poimen" });
+    expect(summary.phase.status).toBe("awaiting-approval");
+    expect(summary.attention[0]).toEqual({ severity: "medium", text: "Your approval of the requirements is needed before the next phase" });
+    expect(summary.next_actions[0]!.label).toBe("Approve the requirements and continue to Plan");
+    expect(summary.next_actions[0]!.commands).toEqual([{ agent: "Codex", command: "$poimen-plan" }]);
+    expect(renderPhaseSummaryMarkdown(summary)).toContain("Requirements done — waiting for your approval");
+  });
 });
