@@ -207,9 +207,9 @@ export function runPhaseChangeEndCommand(cwd: string, opts: PhaseChangeEndOption
     manifest: context.manifest, phase: opts.phase, summary, enabledAgents: context.enabledAgents, skillPrefix: context.ns.skillPrefix,
   });
   const stop = !next.startsWith("NEXT (auto):");
-  const show = "SHOW: Tool output is collapsed in the chat. Paste the Markdown phase summary unchanged into your next visible assistant text block, from its `###` heading through `What next`, before any other tool call or text. If you need to recover it, run `poimen task summary --last`."
-    + (stop ? " Your final reply to the engineer must begin with that summary, then the question if a decision is needed."
-      : " In this same assistant turn, immediately follow the summary text block with a tool call to read the next phase's workflow file as directed by NEXT. Keep executing the active task in this turn.");
+  const show = "SHOW: Tool output is collapsed in the chat. Paste the phase summary above unchanged as your next visible assistant message to the engineer, before any other tool call or text. Include the phase heading, Needs your attention, and What next. If you need to recover it, run `poimen task summary --last`."
+    + (stop ? " Your final reply to the engineer must begin with the phase heading and the full summary, then the question if a decision is needed."
+      : " After posting the summary, load the next phase's workflow file and keep executing in the same task as directed by NEXT.");
   deps.out(opts.json ? JSON.stringify({ ...review, summary, show, next }) : [renderPhaseChangeReview(review), markdown, `${show}\n${next}`].join("\n\n"));
   return 0;
 }

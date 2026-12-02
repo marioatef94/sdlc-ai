@@ -168,7 +168,8 @@ auto persists and continues; any material deviation pauses and returns to planni
 ## Stop condition
 
 Finalize with `poimen context phase-end` as described in **End of phase (required)**.
-Follow `SHOW` to paste the Markdown summary in the chat, then obey the final `NEXT` line.
+Show the Markdown phase summary verbatim in your next assistant message to the
+engineer, then follow the final `NEXT` line.
 
 ## Failure behavior
 
