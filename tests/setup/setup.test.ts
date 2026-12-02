@@ -147,7 +147,7 @@ describe("poimen setup", () => {
   it("uses the recommended namespace without asking for custom text and keeps customization available", async () => {
     const defaultRoot = repo();
     expect(await runSetupCommand(defaultRoot, { dryRun: true }, makeDeps().deps, prompts({
-      useDefaultNamespace: async (initial) => { expect(initial).toBe("poimen"); return true; },
+      useDefaultNamespace: async (initial) => { expect(initial).toBe(true); return true; },
       namespace: async () => { throw new Error("custom namespace must not be requested"); },
     }))).toBe(0);
 
@@ -158,18 +158,14 @@ describe("poimen setup", () => {
     }))).toBe(0);
   });
 
-  it("keeps the namespace label when Back returns to the default-namespace choice", async () => {
-    const namespaceLabels: string[] = [];
-    let modeCalls = 0;
+  it("restores the namespace choice as a boolean when Back returns from custom namespace", async () => {
+    const defaults: boolean[] = [];
     const p = prompts({
-      useDefaultNamespace: async (initial: string) => { namespaceLabels.push(initial); return true; },
-      mode: async () => {
-        if (modeCalls++ === 0) requestBack();
-        return "standalone";
-      },
+      useDefaultNamespace: async (initial: boolean) => { defaults.push(initial); return defaults.length > 1; },
+      namespace: async () => requestBack(),
     });
     expect(await runSetupCommand(repo(), { dryRun: true }, makeDeps().deps, p)).toBe(0);
-    expect(namespaceLabels).toEqual(["poimen", "poimen"]);
+    expect(defaults).toEqual([true, false]);
   });
 
   it("supports workspace-root setup, a valid custom namespace, and multiple agents", async () => {

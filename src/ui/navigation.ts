@@ -204,7 +204,7 @@ function restoreArgs(args: unknown[], restored: unknown): unknown[] {
     } else {
       next[1] = restored;
     }
-  } else if (typeof args[0] !== "object" && typeof args[0] === typeof restored) {
+  } else if (typeof args[0] !== "object") {
     next[0] = restored;
   }
   return next;

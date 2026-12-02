@@ -174,7 +174,11 @@ export function buildPhaseSummary(input: {
   const commandsFor = (command: string) => agents.map((agent) => ({ agent: AGENTS[agent]!.label, command: `${AGENTS[agent]!.prefix}${input.skillPrefix}-${command}` }));
   const nextActions: PhaseSummary["next_actions"] = [];
   const nextPhase = next.phase ? PHASES.find((item) => item.key === next.phase) : undefined;
-  if (blocked.length || failing.length || phases[phase.key] === "failed" || phases[phase.key] === "blocked") {
+  const hasBlocker = blocked.length > 0 || failing.length > 0 || phases[phase.key] === "failed" || phases[phase.key] === "blocked";
+  const continuing = manifest?.lifecycle?.execution_mode === "auto" && auto?.status === "running"
+    && nextPhase?.command && phaseFor(manifest.lifecycle.current_phase)?.key === nextPhase.key
+    && DONE.has(phases[phase.key]) && !awaitingApproval && !hasBlocker && !unexpected.length;
+  if (hasBlocker) {
     nextActions.push({ label: `Fix the blocking problem, then re-run ${phase.label}`, commands: phase.command ? commandsFor(phase.command) : [] });
   }
   if (auto?.status === "paused") nextActions.push({ label: "Answer the open question so auto mode can continue", commands: [] });
@@ -184,13 +188,15 @@ export function buildPhaseSummary(input: {
   }
   if (nextPhase?.key === "human_review" || (!nextPhase && manifest?.lifecycle?.disposition?.state !== "approved" && manifest?.lifecycle?.disposition?.state !== "abandoned")) {
     nextActions.push({ label: "Review the change, then tell your agent: approve or abandon this task", detail: "Your agent asks you to confirm and records your decision; or run it yourself in a terminal", commands: [{ agent: "Terminal", command: `poimen approve --task ${manifest?.task?.id} --approve --decided-by "<your name>" --source-reference "<PR or ticket>"` }] });
-  } else if (nextPhase?.command && !awaitingApproval) {
+  } else if (continuing) {
+    nextActions.push({ label: `Continuing automatically to ${nextPhase.label}`, commands: [] });
+  } else if (nextPhase?.command && !awaitingApproval && auto?.status !== "paused") {
     nextActions.push({ label: `Continue to ${nextPhase.label}`, commands: commandsFor(nextPhase.command) });
   }
   if (repositories.some((repo) => repo.changes.some((change) => change.kind === "repository"))) {
     nextActions.push({ label: "Look at the code changes first", commands: [{ agent: "Terminal", command: "git diff" }] });
   }
-  nextActions.push({ label: "Pause here", detail: "Nothing else happens until you choose", commands: [] });
+  if (!continuing) nextActions.push({ label: "Pause here", detail: "Nothing else happens until you choose", commands: [] });
 
   return {
     schema_version: 1,

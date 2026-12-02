@@ -499,7 +499,7 @@ async function promptForFirstNamespace(prompts: SetupPrompts, deps: Deps): Promi
   if (!prompts.useDefaultNamespace) {
     return promptForNamespace(prompts, deps, DEFAULT_NAMESPACE_ID);
   }
-  if (await prompts.useDefaultNamespace(DEFAULT_NAMESPACE_ID)) {
+  if (await prompts.useDefaultNamespace(true)) {
     return DEFAULT_NAMESPACE_ID;
   }
   return promptForNamespace(prompts, deps, DEFAULT_NAMESPACE_ID);

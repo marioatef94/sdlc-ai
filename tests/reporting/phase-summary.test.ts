@@ -63,6 +63,20 @@ describe("phase summary", () => {
     expect(summary.next_actions[0]!.label).toContain("approve or abandon");
   });
 
+  it("describes automatic continuation without a command or a wait for input", () => {
+    const { manifest, runtime } = fixture({
+      current: "testing",
+      review: [{ phase: "implementation", status: "passed", changes: [] }],
+      auto: { status: "running" },
+    });
+    manifest.lifecycle.execution_mode = "auto";
+    manifest.risk.classification = "low";
+    manifest.risk.blast_radius.material_unknowns = [];
+    const summary = buildPhaseSummary({ manifest, runtime, enabledAgents: ["codex"], skillPrefix: "poimen" });
+    expect(summary.next_actions).toEqual([{ label: "Continuing automatically to Testing", commands: [] }]);
+    expect(renderPhaseSummaryMarkdown(summary)).not.toContain("Nothing else happens until you choose");
+  });
+
   it("renders Markdown with severity markers for agent chats and colours only when enabled in a terminal", () => {
     const { manifest, runtime } = fixture();
     const summary = buildPhaseSummary({ manifest, runtime, enabledAgents: ["claude-code"], skillPrefix: "poimen" });
