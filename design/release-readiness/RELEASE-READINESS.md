@@ -2,14 +2,11 @@
 
 **Verdict: NO-GO as of 2026-12-02** for the public npm beta (`0.1.0-beta.1`, `beta` dist-tag).
 
-The executable candidate `b6b8386` passed 1,123 tests on each of macOS, Linux Node 22.13.0 and Linux
-Node 24. The docs candidate is `94acdda`. The backend native Codex run reached final human review.
-The frontend product checks passed. Native Claude Code exhausted its allowance before independent
-review or final human review, leaving the final release regression incomplete.
+REPLAY-02 candidate `d35b566` passed 1,137 tests on each of macOS, Linux Node 22.13.0 and Linux Node 24, package smoke, and 156 installed command checks. Docs candidate `56cff41` passed 24 tests with CLI sync enabled. CLI PR #50 passed all seven checks and docs PR #15 passed its check. The replayed tarball SHA-256 is `b21048844d095b2fd07c3df0efe38be50bfc57ca119f2af88862c00e855112d0`.
 
-Complete a disposable native Claude Code Auto Mode replay against the final packaged framework
-through final human review, confirm the release PR checks, and obtain explicit owner approval
-before launch. See [test and CI results](TEST-AND-CI-RESULTS.md) and [E2E results](E2E-TEST-RESULTS.md).
+Native Claude Code posted the exact Requirements, Analysis, Clarification, Plan, and Tasks summaries and continued through those boundaries. Its account usage cap interrupted the run just after it opened the Implementation baseline. The final RC still needs native Testing, independent review, final human review, and product verification. The result and transcripts are recorded in the REPLAY-02 evidence bundle. An earlier RC reached human review, passed the product checks, and exercised synthetic closure on a copy, with gaps in the phase summaries.
+
+Complete the final packed replay through human review and obtain explicit owner approval before launch. See [test and CI results](TEST-AND-CI-RESULTS.md) and [E2E results](E2E-TEST-RESULTS.md) for the historical regression evidence.
 
 ## Historical acceptance criteria from 2026-12-01
 
