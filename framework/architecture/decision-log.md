@@ -3344,7 +3344,7 @@ CLI cannot verify that the human, rather than the agent, selected the option. Mi
 must be a human identity (AI identities are rejected), the record carries `channel: agent-session` so audits
 can distinguish it, `--agent-session` is never implied, and the agent contract allows it only for a choice
 the human made in the same session's choice UI. The terminal path remains (`channel: terminal`). Teams that
-require terminal-only closure need a future project policy; not implemented here.
+require terminal-only closure need a future project policy; not implemented here. The product owner confirmed on 2026-12-02 that agent-recorded closure stays enabled by default.
 
 **Affected sources:** `src/reporting/phase-summary.ts`, `src/cli.ts`, `src/commands/approve-command.ts`,
 `src/lifecycle/task-closure.ts`, `framework/schemas/task-manifest.schema.json` (`disposition.channel`),
