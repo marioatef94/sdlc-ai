@@ -160,8 +160,9 @@ Structured result plus execution block naming **human review**. Set auto status 
 
 Before stopping, pausing, or continuing to the next phase in auto mode, end the phase with the
 phase summary: run `poimen task summary --task <task-id> --phase ai_review --format markdown`,
-show it verbatim, then ask what to do next using its **What next** options
-(`{{paths.runtime}}/governance/engineer-experience.md`, section 1).
+and show it verbatim. Ask for a choice only at a human handoff
+(`{{paths.runtime}}/governance/engineer-experience.md`, section 1). Continue automatically
+when the automatic-execution policy allows the transition.
 
 Always stops after `review.md` and the recommendation. Human review and merge remain human
 actions; after behavior-affecting changes the cycle is implementation → re-test →

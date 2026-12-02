@@ -158,6 +158,20 @@ describe("poimen setup", () => {
     }))).toBe(0);
   });
 
+  it("keeps the namespace label when Back returns to the default-namespace choice", async () => {
+    const namespaceLabels: string[] = [];
+    let modeCalls = 0;
+    const p = prompts({
+      useDefaultNamespace: async (initial: string) => { namespaceLabels.push(initial); return true; },
+      mode: async () => {
+        if (modeCalls++ === 0) requestBack();
+        return "standalone";
+      },
+    });
+    expect(await runSetupCommand(repo(), { dryRun: true }, makeDeps().deps, p)).toBe(0);
+    expect(namespaceLabels).toEqual(["poimen", "poimen"]);
+  });
+
   it("supports workspace-root setup, a valid custom namespace, and multiple agents", async () => {
     const root = repo("acme-sdlc"); const t = makeDeps();
     const p = prompts({ agents: async () => ["claude-code", "codex"], namespace: async () => "acme", mode: async () => "workspace", workspaceRole: async () => "root", workspaceId: async () => "third-party-vendors" });

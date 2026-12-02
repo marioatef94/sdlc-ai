@@ -350,8 +350,9 @@ run the Analysis command.
 
 Before stopping, pausing, or continuing to the next phase in auto mode, end the phase with the
 phase summary: run `poimen task summary --task <task-id> --phase requirements --format markdown`,
-show it verbatim, then ask what to do next using its **What next** options
-(`{{paths.runtime}}/governance/engineer-experience.md`, section 1).
+and show it verbatim. Ask for a choice only at a human handoff
+(`{{paths.runtime}}/governance/engineer-experience.md`, section 1). Continue automatically
+when the automatic-execution policy allows the transition.
 
 Manual stops after confirmation and recommendation. Auto pauses on any mandatory
 condition, otherwise neutral orchestration continues analysis. Cancellation stops.

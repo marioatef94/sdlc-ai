@@ -25,9 +25,11 @@ the phase summary. In auto mode, show it at each phase boundary and continue whe
    - **Changed in this phase**, grouped by repository and branch, classified as code, test,
      knowledge or task record, with anything outside the approved scope marked 🔴;
    - **What next**: numbered options with the exact command for each enabled agent.
-3. Below it, add at most three short sentences of your own: what the phase concluded and your
-   recommendation. Then ask what to do next with the agent's structured choice UI, using the
-   options from **What next** (recommended option first).
+3. Below it, add at most three short sentences about the conclusion and recommended next step.
+   Ask for a choice only when handing control to the engineer (a manual stop, a mandatory
+   auto-mode pause, or final human review). Use the agent's structured choice UI and the
+   applicable **What next** options (recommended option first). At a routine auto-mode boundary,
+   show the summary and continue under the automatic-execution policy.
 4. If the command is unavailable or fails, say so in one line and compose the same sections by hand
    from the phase artifact and Phase Change Review. Never skip the summary.
 
