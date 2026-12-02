@@ -72,3 +72,14 @@ Gradle wrappers are the standard upstream ones and the template has no lifecycle
 EXECUTED-PASS: 55 scenario checks (the 13 dirty-branch, 8 repo-lifecycle, and 2 S-47 viewport checks counted individually).
 EXECUTED-FAIL then fixed and re-run to pass: 3 (S-09 → S-10, S-34, and the docs console error and overflow inside S-40).
 UNAVAILABLE: 1 (Gemini). IN PROGRESS: 0. PROPOSED: 1 (S-46).
+
+## D-093 engineer-experience scenarios (2026-12-02)
+
+| ID | Agent / model | Scenario | Result | Status |
+|---|---|---|---|---|
+| S-50 | — | `poimen task summary` on the real Claude task (markdown, text in a PTY, json) | Sections, severity markers, files grouped by repo and classified; 78 ANSI colour codes in a TTY, none when piped | EXECUTED-PASS |
+| S-51 | Claude Code 2.1.332, Sonnet 5.5 | New request while a task is unfinished (manual) | Four choices offered, nothing preselected, nothing changed before the answer | EXECUTED-PASS |
+| S-52 | Claude Code | Chose Abandon (synthetic answer) | Agent recorded `abandoned` by the git user with `channel: agent-session`, created the new branch and requirements in the same session, ended with the phase summary | EXECUTED-PASS |
+| S-53 | Codex 0.172.0, gpt-6.2-sol medium | New request while a task is unfinished, chose Merge (synthetic, in words) | Request appended as a dated amendment, no new task, task reopened at Requirements, summary shown verbatim | EXECUTED-PASS |
+| S-54 | Codex | Same flow on a branch that still had the previous framework files | Codex showed the old menu and acted on the number "3" (Abandon) although the words said merge | EXECUTED-FAIL → contract fixed (ambiguous answers must be re-asked; option echoed before closure). Cause: fixture setup (framework upgrade not on the base branch) |
+| S-55 | — | `poimen approve` inside an agent session without `--agent-session`; with an AI identity; with `--agent-session` | Clear refusal naming the agent path; AI identity rejected; agent-session closure recorded and schema-valid | EXECUTED-PASS |

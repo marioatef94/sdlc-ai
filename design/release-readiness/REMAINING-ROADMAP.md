@@ -18,3 +18,5 @@
 | 14 | Docs "Known limitations" and "FAQ" sections | P3 | — | Discoverability | Add sections | No |
 | 15 | Per-task locking for concurrent commands (ARC-03) | P3 | Rare | Low | Lock file | No |
 | 16 | Residual medium/low review items | P2–P3 | The final two concrete items were fixed in 99e2aac; only documented architectural/UX debt remains | None blocks the beta | Track ARC/UX items above | No |
+| 17 | Framework files differ per branch: a task branch created from a base without the latest `poimen upgrade` carries older workflows (found in S-54) | P2 | Framework files are tracked in the repository | Agents may follow older contracts on old bases | Warn in `task branch`/`status` when the branch's framework version is older than the installed CLI | No |
+| 18 | Project policy to require terminal-only closure for teams that want it (D-093 trade-off) | P3 | Not requested yet | None by default | Add `lifecycle.closure_channel: terminal-only` | Decision |
