@@ -313,6 +313,7 @@ describe("cli surface", () => {
         expect(end.stdout).toMatch(/Human Review — File Changes[\s\S]*### ✅ Requirements complete/);
         expect(directive).toBe(next);
         expect(show).toContain("before any other tool call");
+        expect(show).toContain("follow the summary text block with a tool call");
       } else if (format === "manual" || format === "human-review") {
         expect(directive).toMatch(format === "manual" ? /^NEXT \(manual\)/ : /^NEXT \(human review\)/);
         expect(show).toContain("Your final reply to the engineer must begin with");
