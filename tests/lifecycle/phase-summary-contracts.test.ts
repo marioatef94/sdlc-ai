@@ -25,6 +25,7 @@ describe("phase-summary handoffs", () => {
       expect(text.indexOf("## End of phase (required)")).toBeLessThan(text.indexOf("## Preconditions"));
       expect(text).toMatch(/On `NEXT \(auto\)`,\s+load and execute the next phase contract in this same active task/);
       expect(text).toMatch(/Use structured\s+choices when the directive calls for an engineer decision/);
+      expect(text).not.toContain("Show the complete output verbatim");
     }
   });
 });

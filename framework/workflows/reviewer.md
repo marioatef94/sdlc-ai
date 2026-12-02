@@ -169,7 +169,7 @@ Structured result plus execution block naming **human review**. Set auto status 
 ## Stop condition
 
 Finalize with `poimen context phase-end` as described in **End of phase (required)**.
-Show the complete output verbatim and follow the final `NEXT` line.
+Follow `SHOW` to paste the Markdown summary in the chat, then obey the final `NEXT` line.
 Human review and merge remain human actions. After behavior-affecting changes, repeat
 Implementation, Testing, and independent AI review before handing off to the engineer.
 
