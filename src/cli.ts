@@ -50,6 +50,8 @@ import { resolveTaskRouting, recordTaskRouting } from "./models/runtime.js";
 import { runPhaseChangeEndCommand, runPhaseChangeStartCommand } from "./commands/phase-change-command.js";
 import { runTaskBranchCommand } from "./commands/task-branch-command.js";
 import { assertHumanClosureContext, runApproveCommand } from "./commands/approve-command.js";
+import { colorsEnabled } from "./ui/terminal.js";
+import { loadPhaseSummary, renderPhaseSummaryMarkdown, renderPhaseSummaryText } from "./reporting/phase-summary.js";
 import { runSkillAddCommand, runSkillListCommand, runSkillRemoveCommand, runSkillMapSetCommand, runSkillMapRemoveCommand, runSkillMapListCommand } from "./skills/skill-commands.js";
 import { runInteractiveSelection, terminalSelectionPrompts } from "./lifecycle/interactive-selection.js";
 import { createWorkflowSelection } from "./lifecycle/selection.js";
@@ -205,6 +207,19 @@ taskView.command("dashboard")
     const format = opts.format ?? "text";
     if (!["text", "json", "html"].includes(format)) throw new CliError("Task dashboard format must be text, json, or html.");
     process.exitCode = runTaskDashboardCommand(process.cwd(), opts.task, format as "text" | "json" | "html", deps);
+  });
+
+taskView.command("summary")
+  .description("End-of-phase summary: status, what needs your attention, decisions, risks, changed files by repo, and what to do next")
+  .requiredOption("--task <task-id>", "task ID")
+  .option("--phase <phase>", "phase to summarize (default: the most recently recorded phase)")
+  .option("--format <format>", "text (coloured when a terminal), markdown (for agent chats), or json; defaults to text")
+  .option("--all", "also list machine-local evidence files", false)
+  .action((opts: { task: string; phase?: string; format?: string; all: boolean }) => {
+    const format = opts.format ?? "text";
+    if (!["text", "markdown", "json"].includes(format)) throw new CliError("Task summary format must be text, markdown, or json.");
+    const summary = loadPhaseSummary(process.cwd(), opts.task, { phase: opts.phase, includeLocal: opts.all });
+    deps.out(format === "json" ? JSON.stringify(summary, null, 2) : format === "markdown" ? renderPhaseSummaryMarkdown(summary) : renderPhaseSummaryText(summary, colorsEnabled()));
   });
 
 taskView.command("branch")
@@ -546,7 +561,7 @@ context.command("phase-end")
 
 program
   .command("approve")
-  .description("Human-only terminal task closure: approve a task awaiting human review, or abandon any task that has no closure decision yet")
+  .description("Record your closure decision: approve a task awaiting human review, or abandon any task that has no closure decision yet")
   .requiredOption("--task <task-id>", "task ID to close")
   .option("--approve", "record disposition.state: approved (requires human_review.status: pending and passed testing/ai_review, no BLOCKED findings)", false)
   .option("--abandon", "record disposition.state: abandoned (never deletes artifacts, branches, or worktrees)", false)
@@ -554,13 +569,14 @@ program
   .requiredOption("--source-reference <ref>", "where the decision was recorded (conversation, PR, ticket)")
   .option("--reason <text>", "free-form justification")
   .option("--json", "emit stable machine-readable output", false)
-  .action(async (opts: { task: string; approve: boolean; abandon: boolean; decidedBy: string; sourceReference: string; reason?: string; json: boolean }) => {
+  .option("--agent-session", "used by your coding agent to record the choice you made in its Approve/Abandon menu", false)
+  .action(async (opts: { task: string; approve: boolean; abandon: boolean; decidedBy: string; sourceReference: string; reason?: string; json: boolean; agentSession: boolean }) => {
     if (opts.approve === opts.abandon) {
       throw new CliError("Specify exactly one of --approve or --abandon.");
     }
     // --json keeps stdout a single JSON document: the confirmation prompt moves to stderr.
     const approveDeps: Deps = opts.json ? { ...deps, confirm: stderrConfirm, isInteractive: stderrIsInteractive } : deps;
-    await assertHumanClosureContext(opts.task, approveDeps);
+    await assertHumanClosureContext(opts.task, approveDeps, process.env, opts.agentSession);
     process.exitCode = await runApproveCommand(
       process.cwd(),
       {
@@ -570,6 +586,7 @@ program
         sourceReference: opts.sourceReference,
         reason: opts.reason,
         json: opts.json,
+        agentSession: opts.agentSession,
       },
       approveDeps,
     );

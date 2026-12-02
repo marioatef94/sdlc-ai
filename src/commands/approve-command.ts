@@ -20,6 +20,8 @@ export interface ApproveCommandOptions {
   sourceReference: string;
   reason?: string;
   json: boolean;
+  /** The human chose this in their coding agent's choice menu; the agent records it (D-093). */
+  agentSession?: boolean;
 }
 
 /**
@@ -33,17 +35,23 @@ export interface ApproveCommandOptions {
 const AGENT_ENVIRONMENT_MARKERS = ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED", "CODEX_THREAD_ID", "GEMINI_CLI"];
 
 /**
- * Closure is human-only. The boundary is enforced mechanically where possible:
- * an interactive terminal, no coding-agent environment, and the task ID typed back.
- * It cannot prove who is typing; the recorded decider remains an attestation.
+ * Closure is always a human decision. Two channels record it (D-093):
+ * - terminal: an interactive terminal outside any coding-agent session, confirmed here;
+ * - agent session (`--agent-session`): the human picked Approve or Abandon in their coding
+ *   agent's structured choice menu, and the agent records that choice. The record says so
+ *   (`channel: agent-session`), the decider must still be a human identity, and the agent
+ *   contract forbids using this without an explicit human choice in the same session.
+ * Neither channel can prove who is typing; the recorded decider remains an attestation.
  */
 export async function assertHumanClosureContext(
   taskId: string,
   deps: Pick<Deps, "isInteractive" | "confirm">,
   env: NodeJS.ProcessEnv = process.env,
+  agentSession = false,
 ): Promise<void> {
   const marker = AGENT_ENVIRONMENT_MARKERS.find((name) => env[name]);
-  if (marker) throw new CliError(`poimen approve is human-only and was started inside a coding-agent session (${marker}). Run it yourself in a normal terminal.`);
+  if (agentSession) return;
+  if (marker) throw new CliError(`This is a coding-agent session (${marker}). Ask your agent to approve or abandon the task for you: it asks you to choose first and records your choice with --agent-session. Or run this command yourself in a normal terminal.`);
   if (!deps.isInteractive()) throw new CliError("poimen approve is human-only and requires an interactive terminal. No files were changed.");
   if (!await deps.confirm(`Record the human closure decision for task "${taskId}"?`)) throw new CliError("Cancelled. No files were changed.");
 }
@@ -75,6 +83,7 @@ export async function runApproveCommand(cwd: string, options: ApproveCommandOpti
     decidedAt: deps.now(),
     sourceReference: options.sourceReference,
     reason: options.reason,
+    channel: options.agentSession ? "agent-session" : "terminal",
   };
 
   if (options.disposition === "approve") {

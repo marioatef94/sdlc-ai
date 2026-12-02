@@ -35,7 +35,15 @@ export interface DispositionRecord {
   source_reference: string | null;
   reason: string;
   history: unknown[];
+  /**
+   * Where the human recorded the decision (D-093): `terminal` (typed by the human) or
+   * `agent-session` (the human chose it in their coding agent's choice menu and the agent
+   * recorded it). Absent on older records, which were terminal-only.
+   */
+  channel?: ClosureChannel;
 }
+
+export type ClosureChannel = "terminal" | "agent-session";
 
 export interface ReviewFinding {
   id?: string;
@@ -125,6 +133,7 @@ export interface ClosureDecision {
   decidedAt: string;
   sourceReference: string;
   reason?: string;
+  channel?: ClosureChannel;
 }
 
 /**
@@ -161,6 +170,7 @@ export function applyApprove(manifest: TaskClosureManifest, decision: ClosureDec
     source_reference: decision.sourceReference,
     reason: decision.reason ?? "",
     history: [{ ...priorDisposition }, ...priorDisposition.history],
+    ...(decision.channel ? { channel: decision.channel } : {}),
   };
 
   return {
@@ -214,6 +224,7 @@ export function applyAbandon(manifest: TaskClosureManifest, decision: ClosureDec
     source_reference: decision.sourceReference,
     reason: decision.reason ?? "",
     history: [{ ...priorDisposition }, ...priorDisposition.history],
+    ...(decision.channel ? { channel: decision.channel } : {}),
   };
 
   return {

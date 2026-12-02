@@ -1,0 +1,319 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { parse as parseYaml } from "yaml";
+import { discoverNamespace } from "../framework/namespace-discovery.js";
+import { localPath } from "../framework/paths.js";
+import { CliError } from "../types/index.js";
+import { safeDisplayText } from "../utils/public-text.js";
+import { auroraText, type AuroraTone } from "../ui/aurora.js";
+
+/**
+ * End-of-phase summary (D-093). A deterministic, read-only view built only from the task's own
+ * records, so every agent shows the engineer the same facts in the same shape:
+ * what happened, what needs attention, what was decided, what changed where, and what to do next.
+ */
+
+export type Severity = "critical" | "high" | "medium" | "low" | "info";
+
+export interface PhaseSummary {
+  schema_version: 1;
+  task: { id: string; title: string; mode: string; risk: string };
+  phase: { id: string; label: string; status: string; completed_at: string | null };
+  progress: Array<{ phase: string; label: string; status: string; current: boolean }>;
+  next: { phase: string | null; label: string };
+  attention: Array<{ severity: Severity; text: string }>;
+  decisions: Array<{ gate: string; status: string; by: string | null; items: string[] }>;
+  risks: Array<{ severity: Severity; text: string }>;
+  repositories: Array<{
+    id: string;
+    branch: string | null;
+    changes: Array<{ change: string; path: string; expected: boolean; kind: string }>;
+    hidden_local: number;
+  }>;
+  next_actions: Array<{ label: string; detail?: string; commands: Array<{ agent: string; command: string }> }>;
+}
+
+const PHASES: Array<{ key: string; label: string; command: string | null; aliases: string[] }> = [
+  { key: "requirements", label: "Requirements", command: "requirements", aliases: ["requirements"] },
+  { key: "analysis", label: "Analysis", command: "analysis", aliases: ["analysis"] },
+  { key: "clarification", label: "Clarification", command: "clarify", aliases: ["clarification", "clarify"] },
+  { key: "plan", label: "Plan", command: "plan", aliases: ["plan", "readiness_validation", "readiness-validation"] },
+  { key: "tasks", label: "Tasks", command: "tasks", aliases: ["tasks"] },
+  { key: "implementation", label: "Implementation", command: "implement", aliases: ["implementation", "implement"] },
+  { key: "testing", label: "Testing", command: "test", aliases: ["testing", "test"] },
+  { key: "ai_review", label: "AI review", command: "reviewer", aliases: ["ai_review", "ai-review", "review", "reviewer"] },
+  { key: "human_review", label: "Human review", command: null, aliases: ["human_review", "human-review"] },
+];
+
+const AGENTS: Record<string, { label: string; prefix: string }> = {
+  "claude-code": { label: "Claude Code", prefix: "/" },
+  codex: { label: "Codex", prefix: "$" },
+  "gemini-cli": { label: "Gemini CLI", prefix: "/" },
+};
+
+const DONE = new Set(["passed", "completed", "conditionally-passed", "waived-by-human", "approved"]);
+
+/** What a changed file is to the engineer reviewing it: code and tests first, records last. */
+function fileKind(file: string, responsibility: string): string {
+  const normalized = file.replace(/\\/g, "/");
+  if (responsibility === "local-runtime" && !/\/(requirements|analysis|clarification|plan|tasks|implementation|testing|review)\.md$|\/manifest\.yaml$/.test(normalized)) return "local evidence";
+  if (/(^|\/)\.[a-z0-9-]+-(local|project)\/tasks\//.test(normalized) || responsibility === "lifecycle-artifact") return "task record";
+  if (/(^|\/)\.[a-z0-9-]+-project\/knowledge\/|(^|\/)knowledge\//.test(normalized) || responsibility === "project-knowledge") return "knowledge";
+  if (/(^|\/)(tests?|__tests__|spec)\/|\.(test|spec)\.[a-z0-9]+$|Tests?\.(java|kt|cs)$/i.test(normalized)) return "test";
+  return "code";
+}
+
+function phaseFor(value: string | undefined): (typeof PHASES)[number] | undefined {
+  if (!value) return undefined;
+  const normalized = value.toLowerCase();
+  return PHASES.find((phase) => phase.aliases.includes(normalized));
+}
+
+/** Pure builder: every input is a parsed task artifact; missing optional artifacts degrade honestly. */
+export function buildPhaseSummary(input: {
+  manifest: any;
+  runtime?: any;
+  testing?: any;
+  enabledAgents: string[];
+  skillPrefix: string;
+  phase?: string;
+  includeLocal?: boolean;
+}): PhaseSummary {
+  const { manifest, runtime, testing } = input;
+  const reviews: any[] = Array.isArray(runtime?.phase_change_reviews) ? runtime.phase_change_reviews : [];
+  const requested = input.phase ? phaseFor(input.phase) : undefined;
+  if (input.phase && !requested) throw new CliError(`Unknown phase "${input.phase}". Use one of: ${PHASES.map((phase) => phase.key).join(", ")}.`);
+  const review = [...reviews].reverse().find((item) => !requested || phaseFor(item?.phase)?.key === requested.key);
+  const phase = requested ?? phaseFor(review?.phase) ?? phaseFor(manifest?.lifecycle?.current_phase) ?? PHASES[0]!;
+  const phases = manifest?.phases ?? {};
+  const selected: string[] = Array.isArray(manifest?.lifecycle?.workflow_selection?.selected)
+    ? manifest.lifecycle.workflow_selection.selected.map((item: string) => phaseFor(item)?.key ?? item)
+    : PHASES.map((item) => item.key);
+  const progress = PHASES.filter((item) => selected.includes(item.key)).map((item) => ({
+    phase: item.key, label: item.label, status: String(phases[item.key] ?? (item.key === "human_review" ? manifest?.approvals?.human_review?.status ?? "pending" : "pending")),
+    current: item.key === phase.key,
+  }));
+  const position = progress.findIndex((item) => item.phase === phase.key);
+  const nextEntry = progress.slice(position + 1).find((item) => !DONE.has(item.status));
+  const next = nextEntry ? { phase: nextEntry.phase, label: nextEntry.label } : { phase: null, label: "Done" };
+
+  // ── Needs your attention ───────────────────────────────────────────────────────
+  const attention: PhaseSummary["attention"] = [];
+  const changes: any[] = Array.isArray(review?.changes) ? review.changes : [];
+  const unexpected = changes.filter((change) => change?.authorization === "unexpected");
+  if (unexpected.length) {
+    const short = (file: string) => String(file).replace(/^\.[a-z0-9-]+-(local|project)\/tasks\/[^/]+\//, "task/");
+    const repoCount = new Set(unexpected.map((change) => change.repo_id)).size;
+    attention.push({ severity: "high", text: `${unexpected.length} change(s) outside this phase's approved scope${repoCount > 1 ? ` in ${repoCount} repositories` : ""}: ${unexpected.slice(0, 3).map((change) => short(change.path)).join(", ")}${unexpected.length > 3 ? ", …" : ""}. Check they are intended before continuing` });
+  }
+  const findings: any[] = Array.isArray(manifest?.review_findings) ? manifest.review_findings : [];
+  const blocked = findings.filter((finding) => finding?.status === "BLOCKED");
+  if (blocked.length) attention.push({ severity: "critical", text: `${blocked.length} blocking review finding(s): ${blocked.map((finding) => finding.id ?? finding.title ?? "unnamed").join(", ")}` });
+  const warned = findings.filter((finding) => finding?.status === "WARN");
+  if (warned.length) attention.push({ severity: "medium", text: `${warned.length} review warning(s) to read before approving` });
+  const failing = (testing?.test_cases ?? []).filter((test: any) => test?.status === "EXECUTED-FAIL");
+  if (failing.length) attention.push({ severity: "high", text: `${failing.length} failing test(s): ${failing.slice(0, 3).map((test: any) => test.id ?? test.name ?? "unnamed").join(", ")}` });
+  const notRun = (testing?.test_cases ?? []).filter((test: any) => test?.status === "UNAVAILABLE" || test?.status === "PROPOSED");
+  if (notRun.length) attention.push({ severity: "medium", text: `${notRun.length} planned test(s) were not executed (UNAVAILABLE or PROPOSED)` });
+  const auto = manifest?.lifecycle?.auto_run;
+  if (auto?.status === "paused") attention.push({ severity: "high", text: `Auto mode paused${auto.paused_at_phase ? ` at ${auto.paused_at_phase}` : ""}: ${auto.pause_reason ?? "an answer from you is needed"}` });
+  if (phases[phase.key] === "failed" || phases[phase.key] === "blocked") attention.push({ severity: "critical", text: `${phase.label} ${phases[phase.key]}; see the phase artifact for the reason` });
+  if (runtime?.active_phase_change) attention.push({ severity: "medium", text: "A phase change review is still open (the phase did not record its end)" });
+  if (phase.key === "human_review" || manifest?.lifecycle?.current_phase === "human-review") {
+    attention.push({ severity: "info", text: "Waiting for your final review: approve or abandon this task (your agent can record it for you after you choose)" });
+  }
+
+  // ── Decisions ──────────────────────────────────────────────────────────────────
+  const decisions: PhaseSummary["decisions"] = [];
+  for (const gate of ["requirements", "scope", "plan", "human_review"]) {
+    const record = manifest?.approvals?.[gate];
+    if (!record || record.status === "pending") continue;
+    const items = (Array.isArray(record.conditions) ? record.conditions : []).map((item: unknown) => safeDisplayText(item));
+    decisions.push({ gate: gate.replace("_", " "), status: String(record.status), by: record.decided_by ? safeDisplayText(record.decided_by) : null, items });
+  }
+
+  // ── Risks ──────────────────────────────────────────────────────────────────────
+  const classification = String(manifest?.risk?.classification || "unassessed");
+  const riskSeverity: Severity = classification === "critical" ? "critical" : classification === "high" ? "high" : classification === "medium" ? "medium" : classification === "low" ? "low" : "medium";
+  const risks: PhaseSummary["risks"] = [];
+  for (const reason of manifest?.risk?.reasons ?? []) risks.push({ severity: riskSeverity, text: safeDisplayText(reason) });
+  for (const unknown of manifest?.risk?.blast_radius?.material_unknowns ?? []) risks.push({ severity: "medium", text: `Unknown: ${safeDisplayText(unknown)}` });
+  if (!risks.length) risks.push({ severity: riskSeverity, text: `Risk ${classification}` });
+
+  // ── Changed files, grouped by repository ──────────────────────────────────────
+  const branches = new Map<string, string>();
+  for (const repo of manifest?.source_control?.repositories ?? []) if (repo?.repo_id) branches.set(String(repo.repo_id), String(repo.branch ?? manifest?.source_control?.branch ?? ""));
+  const order = ["code", "test", "knowledge", "task record", "local evidence"];
+  const byRepo = new Map<string, PhaseSummary["repositories"][number]>();
+  for (const change of changes) {
+    const id = String(change?.repo_id ?? "unknown");
+    const entry: PhaseSummary["repositories"][number] = byRepo.get(id) ?? { id, branch: branches.get(id) ?? manifest?.source_control?.branch ?? null, changes: [], hidden_local: 0 };
+    const kind = fileKind(String(change?.path ?? ""), String(change?.responsibility ?? ""));
+    if (kind === "local evidence" && !input.includeLocal && change?.authorization !== "unexpected") entry.hidden_local += 1;
+    else entry.changes.push({ change: String(change?.change ?? "MODIFIED"), path: safeDisplayText(change?.path ?? ""), expected: change?.authorization !== "unexpected", kind });
+    byRepo.set(id, entry);
+  }
+  const repositories = [...byRepo.values()].map((repo) => ({
+    ...repo,
+    changes: repo.changes.sort((left, right) => Number(left.expected) - Number(right.expected) || order.indexOf(left.kind) - order.indexOf(right.kind) || left.path.localeCompare(right.path)),
+  }));
+
+  // ── What next ─────────────────────────────────────────────────────────────────
+  const agents = input.enabledAgents.filter((agent) => AGENTS[agent]);
+  const commandsFor = (command: string) => agents.map((agent) => ({ agent: AGENTS[agent]!.label, command: `${AGENTS[agent]!.prefix}${input.skillPrefix}-${command}` }));
+  const nextActions: PhaseSummary["next_actions"] = [];
+  const nextPhase = next.phase ? PHASES.find((item) => item.key === next.phase) : undefined;
+  if (blocked.length || failing.length || phases[phase.key] === "failed" || phases[phase.key] === "blocked") {
+    nextActions.push({ label: `Fix the blocking problem, then re-run ${phase.label}`, commands: phase.command ? commandsFor(phase.command) : [] });
+  }
+  if (auto?.status === "paused") nextActions.push({ label: "Answer the open question so auto mode can continue", commands: [] });
+  if (nextPhase?.key === "human_review" || (!nextPhase && manifest?.lifecycle?.disposition?.state !== "approved" && manifest?.lifecycle?.disposition?.state !== "abandoned")) {
+    nextActions.push({ label: "Review the change, then tell your agent: approve or abandon this task", detail: "Your agent asks you to confirm and records your decision; or run it yourself in a terminal", commands: [{ agent: "Terminal", command: `poimen approve --task ${manifest?.task?.id} --approve --decided-by "<your name>" --source-reference "<PR or ticket>"` }] });
+  } else if (nextPhase?.command) {
+    nextActions.push({ label: `Continue to ${nextPhase.label}`, commands: commandsFor(nextPhase.command) });
+  }
+  if (repositories.some((repo) => repo.changes.some((change) => change.kind === "repository"))) {
+    nextActions.push({ label: "Look at the code changes first", commands: [{ agent: "Terminal", command: "git diff" }] });
+  }
+  nextActions.push({ label: "Pause here", detail: "Nothing else happens until you choose", commands: [] });
+
+  return {
+    schema_version: 1,
+    task: { id: String(manifest?.task?.id ?? "unknown"), title: safeDisplayText(manifest?.task?.title ?? ""), mode: String(manifest?.lifecycle?.execution_mode ?? "manual"), risk: classification },
+    phase: { id: phase.key, label: phase.label, status: String(phases[phase.key] ?? review?.status ?? "unknown"), completed_at: review?.completed_at ?? null },
+    progress, next, attention, decisions, risks, repositories, next_actions: nextActions,
+  };
+}
+
+export function loadPhaseSummary(cwd: string, taskId: string, options: { phase?: string; includeLocal?: boolean } = {}): PhaseSummary {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(taskId)) throw new CliError("Invalid task ID.");
+  const root = path.resolve(cwd);
+  const discovery = discoverNamespace(root);
+  if (discovery.status !== "configured") throw new CliError("Task summary requires a configured Poimen repository.");
+  const { ns } = discovery;
+  const readYaml = (file: string) => parseYaml(fs.readFileSync(file, "utf8"));
+  const manifestFile = path.join(root, ns.tasksDir, taskId, "manifest.yaml");
+  if (!fs.existsSync(manifestFile)) throw new CliError(`Task ${taskId} has no manifest. List tasks with: poimen workspace readiness`);
+  const manifest: any = readYaml(manifestFile);
+  if (manifest?.task?.id !== taskId) throw new CliError(`Task manifest identity mismatch: ${taskId}.`);
+  const runtimeFile = path.join(root, localPath(ns, `tasks/${taskId}/runtime.yaml`));
+  const runtime: any = fs.existsSync(runtimeFile) ? readYaml(runtimeFile) : undefined;
+  const testingFile = path.join(root, ns.tasksDir, taskId, "reports", "testing-results.json");
+  let testing: any;
+  try { testing = fs.existsSync(testingFile) ? JSON.parse(fs.readFileSync(testingFile, "utf8")) : undefined; } catch { testing = undefined; }
+  let enabledAgents: string[] = [];
+  try {
+    const project: any = readYaml(path.join(root, ns.projectDir, "project.yaml"));
+    enabledAgents = Object.entries(project?.ai_agents ?? {}).filter(([, value]: [string, any]) => value?.enabled !== false).map(([id]) => id);
+  } catch { enabledAgents = []; }
+  return buildPhaseSummary({ manifest, runtime, testing, enabledAgents, skillPrefix: ns.skillPrefix, phase: options.phase, includeLocal: options.includeLocal });
+}
+
+// ── Rendering ───────────────────────────────────────────────────────────────────
+
+const MARK: Record<Severity, string> = { critical: "🔴", high: "🔴", medium: "🟠", low: "🟢", info: "🔵" };
+const WORD: Record<Severity, string> = { critical: "Critical", high: "High", medium: "Medium", low: "Low", info: "Info" };
+const CHANGE_MD: Record<string, string> = { ADDED: "🟢 added", MODIFIED: "🟡 modified", DELETED: "🔴 deleted", RENAMED: "🟡 renamed" };
+
+function statusIcon(status: string): string {
+  if (DONE.has(status)) return "✅";
+  if (status === "failed" || status === "blocked" || status === "rejected") return "❌";
+  if (status === "skipped" || status === "not-required") return "⏭️";
+  if (status === "in-progress" || status === "running" || status === "paused") return "⏳";
+  return "○";
+}
+
+function cell(value: string): string {
+  return value.replace(/\|/g, "\\|").replace(/`/g, "'").replace(/[\r\n]+/g, " ");
+}
+
+/** Markdown for agent chats (Claude Code, Codex and Gemini render Markdown, not ANSI colour). */
+export function renderPhaseSummaryMarkdown(summary: PhaseSummary): string {
+  const out: string[] = [];
+  const done = DONE.has(summary.phase.status);
+  out.push(`### ${done ? "✅" : statusIcon(summary.phase.status)} ${summary.phase.label} ${done ? "complete" : summary.phase.status} — \`${summary.task.id}\``);
+  out.push(`**${cell(summary.task.title || summary.task.id)}** · ${summary.task.mode} mode · risk ${MARK[(summary.risks[0]?.severity ?? "medium")]} ${summary.task.risk} · next: **${summary.next.label}**`);
+  out.push("");
+  out.push(summary.progress.map((item) => `${item.current ? "**" : ""}${statusIcon(item.status)} ${item.label}${item.current ? "**" : ""}`).join(" → "));
+  out.push("");
+  out.push("#### Needs your attention");
+  if (!summary.attention.length) out.push("🟢 Nothing needs your attention.");
+  for (const item of summary.attention) out.push(`- ${MARK[item.severity]} **${WORD[item.severity]}** — ${cell(item.text)}`);
+  out.push("");
+  if (summary.decisions.length) {
+    out.push("#### Decisions so far");
+    for (const decision of summary.decisions) {
+      out.push(`- **${decision.gate}**: ${decision.status}${decision.by ? ` by ${cell(decision.by)}` : ""}`);
+      for (const item of decision.items.slice(0, 5)) out.push(`  - ${cell(item)}`);
+      if (decision.items.length > 5) out.push(`  - …and ${decision.items.length - 5} more`);
+    }
+    out.push("");
+  }
+  out.push("#### Risks");
+  for (const risk of summary.risks.slice(0, 5)) out.push(`- ${MARK[risk.severity]} ${cell(risk.text)}`);
+  out.push("");
+  const total = summary.repositories.reduce((sum, repo) => sum + repo.changes.length, 0);
+  out.push(`#### Changed in this phase — ${total} file(s) in ${summary.repositories.length} repositor${summary.repositories.length === 1 ? "y" : "ies"}`);
+  if (!summary.repositories.length) out.push("No files changed in this phase.");
+  for (const repo of summary.repositories) {
+    out.push(`**${cell(repo.id)}**${repo.branch ? ` · branch \`${cell(repo.branch)}\`` : ""}`);
+    if (repo.changes.length) {
+      out.push("", "| Change | File | Kind |", "|---|---|---|");
+      for (const change of repo.changes) {
+        out.push(`| ${change.expected ? CHANGE_MD[change.change] ?? change.change : `🔴 **${change.change.toLowerCase()} — outside approved scope**`} | \`${cell(change.path)}\` | ${cell(change.kind)} |`);
+      }
+    }
+    if (repo.hidden_local) out.push(`_+${repo.hidden_local} machine-local evidence file(s), never committed — add \`--all\` to list them_`);
+    out.push("");
+  }
+  out.push("#### What next");
+  summary.next_actions.forEach((action, index) => {
+    const commands = action.commands.map((item) => `${item.agent} \`${item.command}\``).join(" · ");
+    out.push(`${index + 1}. **${cell(action.label)}**${commands ? ` — ${commands}` : ""}${action.detail ? `  \n   ${cell(action.detail)}` : ""}`);
+  });
+  return out.join("\n");
+}
+
+/** Coloured terminal output for engineers running the command themselves. */
+export function renderPhaseSummaryText(summary: PhaseSummary, color: boolean): string {
+  const paint = (tone: AuroraTone, text: string) => auroraText(tone, text, color);
+  const tone: Record<Severity, AuroraTone> = { critical: "error", high: "error", medium: "warning", low: "success", info: "active" };
+  const out: string[] = [];
+  const done = DONE.has(summary.phase.status);
+  out.push(paint("brand", `━━ ${summary.phase.label} ${done ? "complete" : summary.phase.status} · ${summary.task.id} ━━`));
+  out.push(`${summary.task.title || summary.task.id}  ·  ${summary.task.mode} mode  ·  risk ${paint(tone[summary.risks[0]?.severity ?? "medium"], summary.task.risk)}  ·  next: ${paint("brand", summary.next.label)}`);
+  out.push(summary.progress.map((item) => {
+    const text = `${DONE.has(item.status) ? "●" : item.status === "failed" || item.status === "blocked" ? "✖" : "○"} ${item.label}`;
+    return item.current ? paint("brand", text) : DONE.has(item.status) ? paint("success", text) : paint("muted", text);
+  }).join("  "));
+  out.push("", paint("brand", "Needs your attention"));
+  if (!summary.attention.length) out.push(`  ${paint("success", "Nothing needs your attention.")}`);
+  for (const item of summary.attention) out.push(`  ${paint(tone[item.severity], `${WORD[item.severity].toUpperCase().padEnd(8)}`)} ${item.text}`);
+  if (summary.decisions.length) {
+    out.push("", paint("brand", "Decisions so far"));
+    for (const decision of summary.decisions) {
+      out.push(`  ${decision.gate}: ${decision.status}${decision.by ? ` by ${decision.by}` : ""}`);
+      for (const item of decision.items.slice(0, 5)) out.push(paint("muted", `    · ${item}`));
+    }
+  }
+  out.push("", paint("brand", "Risks"));
+  for (const risk of summary.risks.slice(0, 5)) out.push(`  ${paint(tone[risk.severity], WORD[risk.severity].toUpperCase().padEnd(8))} ${risk.text}`);
+  out.push("", paint("brand", "Changed in this phase"));
+  if (!summary.repositories.length) out.push("  No files changed in this phase.");
+  const changeTone: Record<string, AuroraTone> = { ADDED: "success", MODIFIED: "warning", DELETED: "error", RENAMED: "warning" };
+  for (const repo of summary.repositories) {
+    out.push(`  ${repo.id}${repo.branch ? paint("muted", `  (${repo.branch})`) : ""}`);
+    for (const change of repo.changes) {
+      const label = change.expected ? paint(changeTone[change.change] ?? "muted", change.change.padEnd(9)) : paint("error", `${change.change} ⚠ OUT OF SCOPE`);
+      out.push(`    ${label} ${change.path}`);
+    }
+    if (repo.hidden_local) out.push(paint("muted", `    +${repo.hidden_local} machine-local evidence file(s) (--all to list)`));
+  }
+  out.push("", paint("brand", "What next"));
+  summary.next_actions.forEach((action, index) => {
+    out.push(`  ${index + 1}. ${action.label}`);
+    for (const item of action.commands) out.push(paint("muted", `     ${item.agent}: ${item.command}`));
+    if (action.detail) out.push(paint("muted", `     ${action.detail}`));
+  });
+  return out.join("\n");
+}

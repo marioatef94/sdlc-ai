@@ -222,7 +222,8 @@
             "decided_at": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/iso8601Timestamp" }] },
             "source_reference": { "type": ["string", "null"] },
             "reason": { "type": "string" },
-            "history": { "type": "array" }
+            "history": { "type": "array" },
+            "channel": { "enum": ["terminal", "agent-session"], "description": "Where the human recorded the closure: typed in a terminal, or chosen in the coding agent's choice menu and recorded by the agent (D-093). Absent on older, terminal-only records." }
           },
           "allOf": [
             {
