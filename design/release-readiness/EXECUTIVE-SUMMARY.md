@@ -1,10 +1,17 @@
 # Poimen beta release-readiness executive summary
 
-## Verdict
+## Verdict on 2026-12-02
 
-**CONDITIONALLY READY.** All confirmed implementation and security blockers found during the release program have been fixed, and the executable candidate passed the required CI matrix. It awaits human review and is not yet authorized for merge or publication.
+**NO-GO pending native Claude Code lifecycle evidence.** The account quota stopped the frontend
+run at Implementation. The quotes feature passed 19 tests, lint, type checking, build and Chromium.
+The backend native Codex run reached final human review and passed 13 Maven tests and 12 live HTTP checks.
 
-## Quantitative evidence
+The executable CLI candidate `b6b8386` passed 1,123 tests on each of three environments, 156 packed
+command checks, and the package smoke. The docs candidate `94acdda` passed 23 default tests,
+8 CLI sync checks and 11 Playwright checks. The final independent code review found no remaining
+critical or high issue. Final release ownership and approval stay with the maintainer.
+
+## Historical quantitative evidence from 2026-12-01
 
 | Area | Result |
 |---|---|

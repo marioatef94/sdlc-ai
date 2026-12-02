@@ -1,10 +1,17 @@
 # Release readiness
 
-**Verdict: CONDITIONALLY READY** for the public npm beta (`0.1.0-beta.1`, `beta` dist-tag).
+**Verdict: NO-GO as of 2026-12-02** for the public npm beta (`0.1.0-beta.1`, `beta` dist-tag).
 
-The implementation blockers are closed and the final executable candidate is green across the required CI matrix. Readiness now depends on explicit human approval; neither merge nor publication is performed by this review.
+The executable candidate `b6b8386` passed 1,123 tests on each of macOS, Linux Node 22.13.0 and Linux
+Node 24. The docs candidate is `94acdda`. The backend native Codex run reached final human review.
+The frontend product checks passed. Native Claude Code exhausted its allowance before independent
+review or final human review, leaving the final release regression incomplete.
 
-## Acceptance criteria
+Complete a disposable native Claude Code Auto Mode replay against the final packaged framework
+through final human review, confirm the release PR checks, and obtain explicit owner approval
+before launch. See [test and CI results](TEST-AND-CI-RESULTS.md) and [E2E results](E2E-TEST-RESULTS.md).
+
+## Historical acceptance criteria from 2026-12-01
 
 | Criterion | Status | Evidence |
 |---|---|---|

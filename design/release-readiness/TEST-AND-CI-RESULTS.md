@@ -1,5 +1,26 @@
 # Test and CI results
 
+## Full regression on 2026-12-02
+
+| Check | Candidate / environment | Result |
+|---|---|---|
+| CLI automated suite | `b6b8386`, macOS Node 26.13.1 | 1,123 / 1,123 |
+| CLI automated suite | `b6b8386`, Docker Linux Node 22.13.0 | 1,123 / 1,123 |
+| CLI automated suite | `b6b8386`, Docker Linux Node 24.22.3 | 1,123 / 1,123 |
+| Packed CLI | Installed npm tarball | Smoke passed and 156 command checks passed |
+| Documentation | `94acdda`, macOS | 23 passed. CLI sync skips by default |
+| Docs CLI sync | `94acdda` against CLI `b6b8386` | 8 / 8 |
+| Browser | Docker Chromium via Playwright | Docs 11 / 11. Quotes fixture 1 / 1 |
+| npm audit | CLI and docs | 0 known vulnerabilities in either result |
+| Independent review | Follow-up against `b6b8386` | 31 focused tests passed. No critical or high finding remained |
+
+Executable-candidate checks and the latest report-inclusive head are tracked on the release pull requests.
+The command, test and browser transcripts are machine-local under `~/poimen-e2e/reg/logs/`.
+[CLI PR #50 checks](https://github.com/marioatef94/sdlc-ai/pull/50/checks)
+[Docs PR #15 checks](https://github.com/marioatef94/poimen-docs/pull/15/checks)
+
+## Historical test and CI evidence
+
 ## Final local candidate (current branch head, 2026-12-01)
 
 | Check | Environment | Result |

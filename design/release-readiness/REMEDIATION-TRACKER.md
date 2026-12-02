@@ -1,9 +1,30 @@
 # Remediation tracker (canonical)
 
-Release candidate: `release/readiness-20261129` (PR #50), head `82637d0` (plus report commits).
+Release candidate: `release/readiness-20261129` (PR #50), executable head `b6b8386` (plus report commits).
 One row per finding. Other reports refer to these IDs. Priorities: P0 critical/data loss/unusable,
 P1 release-blocking, P2 important, P3 polish. "Verified" = an independent reviewer that did not
 author the fix inspected it, or a regression test that fails on the old code passes on the new.
+
+## Full regression remediation on 2026-12-02
+
+| ID | Priority | Finding | Fix / outcome |
+|---|---|---|---|
+| REG-01 | P2 | Routine Auto Mode boundaries asked for human input or displayed that they were waiting | `db331bf`, `4bd66b2` |
+| REG-02 | P3 | Esc restored a boolean as the namespace label | `db331bf`, `4bd66b2` |
+| REG-03 | P3 | Docs progress example omitted Readiness validation and Tasks | Docs `94acdda` |
+| REG-04 | P2 | Phase review flagged expected guardrails, worker envelopes and routing evidence | `60032b9`, `b6b8386` |
+| REG-05 | P2 | A skipped Tasks phase still appeared as the next action | `60032b9` |
+| REG-06 | P2 | Completed and abandoned runs offered invalid actions, and blocked final review could hide Abandon | `60032b9`, `b6b8386` |
+| REG-07 | P2 | Cancelled, returned and retest states advertised the wrong action | `60032b9`, `b6b8386` |
+| REG-08 | P2 | Tracked task history hid machine-local testing evidence in both task views | `60032b9` |
+| REG-09 | P3 | Test harness assumed prompts, statuses and an active fixture phase | Corrected in the machine-local harness |
+| REG-10 | P1 evidence | Native Claude Code E2E interrupted by account usage ceiling | Open release gate |
+| REG-11 | P3 environment | Nested Codex CLI and macOS Chromium could not initialize under the enclosing sandbox | Read-only fresh-context Codex review and Docker Chromium completed |
+| REG-12 | P3 run integrity | Overlapping backend fallback introduced test-local attribution flags | Original Codex run completed, the audit history retains the flags, and subsequent checks used copies |
+
+Each CLI and docs product correction has a regression that reproduced the prior failure. The final
+independent review found no remaining critical or high code issue. See the machine-local
+`~/poimen-e2e/reg/FINDINGS.md` for reproductions and logs.
 
 ## Security (audit by Codex gpt-6.2-sol medium; fixes by Claude Opus 5.5 unless noted)
 

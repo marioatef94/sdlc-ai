@@ -1,5 +1,24 @@
 # End-to-end test results
 
+## Native and product regression on 2026-12-02
+
+| Scenario | Outcome |
+|---|---|
+| Packed CLI interactive setup | Full apply, Ctrl+C, default and custom namespace Esc, and the custom lifecycle selector exercised through a PTY |
+| Codex backend Auto Mode | Original run reached final human review with all eight phase summaries in the transcript. Testing, independent AI review and the final human-review stop were recorded |
+| Spring Boot backend | 13 / 13 Maven tests passed. 12 / 12 curl assertions passed with live HTTP, covering partial and mixed-case search, no matches, blank/missing names and CRUD |
+| Claude Code frontend Auto Mode | Reached Implementation and hit the account usage ceiling. The native run did not reach Testing, independent review or final human review |
+| React quotes fixture | 19 / 19 tests, lint, types and build passed independently. Chromium exercised loading, error, keyboard Retry and empty results |
+| Synthetic closure | Separate backend copies recorded Approve and Abandon through `--agent-session`. A frontend copy rejected early Approve and a second copy recorded Abandon. Branches, source state and other task artifacts were preserved |
+
+The backend's native review accounted for earlier task-local attribution flags and a required
+knowledge-index status update omitted from the phase's initial authorization list. The original
+fixture remains at final review with its pending human decision. Synthetic decisions were confined
+to disposable copies. The frontend fixture remains resumable. Machine-local logs are under
+`~/poimen-e2e/reg/logs/`.
+
+## Historical E2E evidence
+
 Vocabulary: EXECUTED-PASS, EXECUTED-FAIL, INSPECTED, PROPOSED, UNAVAILABLE. Raw logs, PTY transcripts
 and screenshots are machine-local under `~/poimen-e2e/evidence/` and are not part of this repository.
 
