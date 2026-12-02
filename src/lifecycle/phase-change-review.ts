@@ -237,10 +237,11 @@ function responsibilityFor(pathname: string): PhaseChangeResponsibility {
 }
 
 function ruleFor(repoId: string, pathname: string, rules: AuthorizedWrite[]): AuthorizedWrite | undefined {
+  const runtimePath = pathname.replace(/\/context-telemetry\.jsonl$/, "/runtime.yaml");
   return rules.find((candidate) => candidate.repo_id === repoId && globMatches(candidate.pattern, pathname))
-    // Poimen's own context-resolution telemetry is written by `poimen context resolve`, not by the agent.
-    ?? (/^\.poimen-local\/tasks\/[^/]+\/context-telemetry\.jsonl$/.test(pathname)
-      ? { repo_id: repoId, pattern: pathname, responsibility: "local-runtime" as const, why: "Written by poimen context resolve", review_focus: "Machine-local telemetry only" } as AuthorizedWrite
+    // An older baseline may have captured the runtime rule before telemetry had its own rule.
+    ?? (runtimePath !== pathname && rules.some(rule => rule.repo_id === repoId && rule.pattern === runtimePath && rule.responsibility === "local-runtime")
+      ? { repo_id: repoId, pattern: pathname, responsibility: "local-runtime", why: "Written by poimen context resolve", review_focus: "Machine-local telemetry only" }
       : undefined);
 }
 

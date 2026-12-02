@@ -6,6 +6,7 @@ import { localPath } from "../framework/paths.js";
 import { CliError } from "../types/index.js";
 import { safeDisplayText } from "../utils/public-text.js";
 import { auroraText, type AuroraTone } from "../ui/aurora.js";
+import { checkAbandonEligibility, checkApproveEligibility } from "../lifecycle/task-closure.js";
 import { taskTestingReportPath } from "./task-testing-report.js";
 
 /**
@@ -110,7 +111,10 @@ export function buildPhaseSummary(input: {
   const nextEntry = returning ? { phase: currentPhase.key, label: currentPhase.label }
     : progress.slice(position + 1).find(item => item.status !== "skipped" && !DONE.has(item.status));
   const cancelled = auto?.status === "cancelled";
-  const next = cancelled ? { phase: null, label: "Cancelled" }
+  const lifecycleComplete = manifest?.lifecycle?.current_phase === "done";
+  const abandoned = manifest?.lifecycle?.disposition?.state === "abandoned";
+  const next = lifecycleComplete ? { phase: null, label: abandoned ? "Abandoned" : "Done" }
+    : cancelled ? { phase: null, label: "Cancelled" }
     : nextEntry ? { phase: nextEntry.phase, label: nextEntry.label } : { phase: null, label: "Done" };
 
   // ── Needs your attention ───────────────────────────────────────────────────────
@@ -183,27 +187,35 @@ export function buildPhaseSummary(input: {
   const commandsFor = (command: string) => agents.map((agent) => ({ agent: AGENTS[agent]!.label, command: `${AGENTS[agent]!.prefix}${input.skillPrefix}-${command}` }));
   const nextActions: PhaseSummary["next_actions"] = [];
   const nextPhase = next.phase ? PHASES.find((item) => item.key === next.phase) : undefined;
-  const hasBlocker = blocked.length > 0 || failing.length > 0 || phases[phase.key] === "failed" || phases[phase.key] === "blocked";
-  const lifecycleComplete = !nextPhase && manifest?.lifecycle?.current_phase === "done" && !hasBlocker && !awaitingApproval;
+  const testingEvidenceApplies = phase.key === "testing" || phase.key === "ai_review" || atHumanReview;
+  const reviewEvidenceApplies = phase.key === "ai_review" || atHumanReview;
+  const hasBlocker = phases[phase.key] === "failed" || phases[phase.key] === "blocked"
+    || (testingEvidenceApplies && failing.length > 0) || (reviewEvidenceApplies && blocked.length > 0);
   const continuing = manifest?.lifecycle?.execution_mode === "auto" && auto?.status === "running"
     && nextPhase?.command && currentPhase?.key === nextPhase.key
     && DONE.has(phases[phase.key]) && !awaitingApproval && !hasBlocker && !unexpected.length;
-  if (hasBlocker && !returning && !cancelled) {
+  if (hasBlocker && !returning && !cancelled && !lifecycleComplete) {
     nextActions.push({ label: `Fix the blocking problem, then re-run ${phase.label}`, commands: phase.command ? commandsFor(phase.command) : [] });
   }
-  if (auto?.status === "paused") nextActions.push({ label: "Answer the open question so auto mode can continue", commands: [] });
-  if (awaitingApproval && !cancelled) {
+  if (auto?.status === "paused" && !lifecycleComplete) nextActions.push({ label: "Answer the open question so auto mode can continue", commands: [] });
+  if (awaitingApproval && !cancelled && !lifecycleComplete) {
     nextActions.push({ label: `Approve ${gate!.label} and continue to ${nextPhase?.label ?? "the next phase"}`, detail: "Tell your agent; it records your approval and starts the next phase", commands: nextPhase?.command ? commandsFor(nextPhase.command) : [] });
     nextActions.push({ label: `Ask for changes to ${gate!.label}`, detail: "Tell your agent what to change; it revises and shows this summary again", commands: [] });
   }
-  if (cancelled) {
+  if (lifecycleComplete) {
+    nextActions.push({ label: abandoned ? "Lifecycle abandoned" : "Lifecycle complete", commands: [] });
+  } else if (cancelled) {
     nextActions.push({ label: "Lifecycle cancelled", commands: [] });
   } else if (returning) {
     nextActions.push({ label: `Returning automatically to ${currentPhase.label}`, commands: [] });
-  } else if (lifecycleComplete) {
-    nextActions.push({ label: "Lifecycle complete", commands: [] });
-  } else if (atHumanReview && !hasBlocker) {
-    nextActions.push({ label: "Review the change, then tell your agent: approve or abandon this task", detail: "Your agent asks you to confirm and records your decision; or run it yourself in a terminal", commands: [{ agent: "Terminal", command: `poimen approve --task ${manifest?.task?.id} --approve --decided-by "<your name>" --source-reference "<PR or ticket>"` }] });
+  } else if (atHumanReview && checkAbandonEligibility(manifest).eligible) {
+    const canApprove = !hasBlocker && manifest?.approvals?.human_review && checkApproveEligibility(manifest).eligible;
+    const command = `poimen approve --task ${manifest.task.id} --${canApprove ? "approve" : "abandon"} --decided-by "<your name>" --source-reference "<PR or ticket>"`;
+    nextActions.push({
+      label: canApprove ? "Review the change, then tell your agent: approve or abandon this task" : "Abandon this task",
+      detail: "Your agent asks you to confirm and records your decision; or run it yourself in a terminal",
+      commands: [{ agent: "Terminal", command }],
+    });
   } else if (continuing) {
     nextActions.push({ label: `Continuing automatically to ${nextPhase.label}`, commands: [] });
   } else if (nextPhase?.command && !awaitingApproval && !hasBlocker && auto?.status !== "paused") {

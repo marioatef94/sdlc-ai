@@ -120,6 +120,8 @@ function taskArtifactRules(context: PhaseContext, task: string, phase: string): 
     { repo_id: context.controlRepoId, pattern: context.runtimeRel, responsibility: "local-runtime", why: "Machine-local phase execution record", review_focus: "Runtime metadata only; no secrets" },
     { repo_id: context.controlRepoId, pattern: `${local}/effective-guardrails.yaml`, responsibility: "local-runtime", why: "Expanded effective guardrails for this execution", review_focus: "Machine-local rules only; no secrets" },
     { repo_id: context.controlRepoId, pattern: `${local}/envelopes/*.yaml`, responsibility: "local-runtime", why: "Bounded worker envelopes for this task", review_focus: "Worker scope and permissions" },
+    { repo_id: context.controlRepoId, pattern: `${local}/context-telemetry.jsonl`, responsibility: "local-runtime", why: "Written by poimen context resolve", review_focus: "Machine-local context telemetry" },
+    { repo_id: context.controlRepoId, pattern: `${local}/skill-routing.jsonl`, responsibility: "local-runtime", why: "Written by poimen context resolve when a skill matches", review_focus: "Machine-local routing evidence" },
   ];
   if (phase === "testing" || phase === "implementation" || phase === "review") {
     rules.push({ repo_id: context.controlRepoId, pattern: `${local}/**`, responsibility: "local-runtime", why: "Machine-local evidence produced by the phase", review_focus: "Evidence identity and relevance; contents remain local" });

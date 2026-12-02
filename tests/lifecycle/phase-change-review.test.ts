@@ -238,38 +238,43 @@ describe("governance, workspace, and presentation", () => {
 describe("machine-local phase review orchestration", () => {
   it("persists, resumes, completes, and retries without self-attributing a new runtime file", () => {
     const target = repo();
-    fs.mkdirSync(path.join(target.root, ".poimen"), { recursive: true });
-    fs.mkdirSync(path.join(target.root, ".poimen-project"), { recursive: true });
-    fs.writeFileSync(path.join(target.root, ".poimen", "manifest.yaml"), [
+    fs.mkdirSync(path.join(target.root, ".acme"), { recursive: true });
+    fs.mkdirSync(path.join(target.root, ".acme-project"), { recursive: true });
+    fs.writeFileSync(path.join(target.root, ".acme", "manifest.yaml"), [
       "schema_version: 1", "engine: {id: poimen, cli_package: poimen, cli_version: test, framework_version: test}",
-      "namespace: {id: poimen, display_name: Poimen, locked: true}",
-      "paths: {runtime: .poimen, project: .poimen-project, local: .poimen-local, tasks: .poimen-local/tasks}",
-      "commands: {skill_prefix: poimen}", "identity: {mode: standalone, repo: {id: app}}", "",
+      "namespace: {id: acme, display_name: Acme, locked: true}",
+      "paths: {runtime: .acme, project: .acme-project, local: .acme-local, tasks: .acme-local/tasks}",
+      "commands: {skill_prefix: acme}", "identity: {mode: standalone, repo: {id: app}}", "",
     ].join("\n"));
-    fs.writeFileSync(path.join(target.root, ".poimen-project", "project.yaml"), "schema_version: 1\nrepo: {id: app}\n");
+    fs.writeFileSync(path.join(target.root, ".acme-project", "project.yaml"), "schema_version: 1\nrepo: {id: app}\n");
     git(target.root, "add", "."); git(target.root, "commit", "-qm", "configured");
     const output: string[] = [];
     let tick = 0;
     const deps = { out: (line: string) => output.push(line), now: () => `2026-08-26T10:0${tick++}:00Z` };
     const start = { task: "T-1", phase: "requirements", repo: [`app=${target.root}`], authorizedWrite: ["app=modified.txt"], resume: false, json: true };
     expect(runPhaseChangeStartCommand(target.root, start, deps)).toBe(0);
-    const runtimePath = path.join(target.root, ".poimen-local", "tasks", "T-1", "runtime.yaml");
+    const localTask = ".acme-local/tasks/T-1";
+    const runtimePath = path.join(target.root, localTask, "runtime.yaml");
     const firstRuntime = parseYaml(fs.readFileSync(runtimePath, "utf8")) as any;
     const firstId = firstRuntime.active_phase_change.execution_id;
     expect(runPhaseChangeStartCommand(target.root, { ...start, resume: true }, deps)).toBe(0);
     expect((parseYaml(fs.readFileSync(runtimePath, "utf8")) as any).active_phase_change.execution_id).toBe(firstId);
     fs.writeFileSync(path.join(target.root, "modified.txt"), "phase write\n");
-    const localTask = ".poimen-local/tasks/T-1";
     fs.mkdirSync(path.join(target.root, localTask, "envelopes"));
     fs.writeFileSync(path.join(target.root, localTask, "envelopes/requirements-source-reader-1.yaml"), "worker: requirements-source-reader\n");
     fs.writeFileSync(path.join(target.root, localTask, "effective-guardrails.yaml"), "rules: []\n");
+    fs.writeFileSync(path.join(target.root, localTask, "context-telemetry.jsonl"), "{}\n");
+    fs.writeFileSync(path.join(target.root, localTask, "skill-routing.jsonl"), "{}\n");
     fs.writeFileSync(path.join(target.root, localTask, "unapproved.yaml"), "unexpected: true\n");
     expect(runPhaseChangeEndCommand(target.root, { task: "T-1", phase: "requirements", status: "failed", repo: [`app=${target.root}`], json: false }, deps)).toBe(0);
     const completed = parseYaml(fs.readFileSync(runtimePath, "utf8")) as any;
     expect(completed.active_phase_change).toBe(undefined);
     const changes = completed.phase_change_reviews[0].changes;
     const expected = changes.filter((change: any) => change.authorization === "expected").map((change: any) => change.path).sort();
-    expect(expected).toEqual([`${localTask}/effective-guardrails.yaml`, `${localTask}/envelopes/requirements-source-reader-1.yaml`, "modified.txt"]);
+    expect(expected).toEqual([
+      `${localTask}/context-telemetry.jsonl`, `${localTask}/effective-guardrails.yaml`, `${localTask}/envelopes/requirements-source-reader-1.yaml`,
+      `${localTask}/skill-routing.jsonl`, "modified.txt",
+    ]);
     expect(changes.filter((change: any) => change.authorization === "unexpected").map((change: any) => change.path)).toEqual([`${localTask}/unapproved.yaml`]);
     expect(output.join("\n")).toContain("Human Review — File Changes");
     expect(runPhaseChangeStartCommand(target.root, start, deps)).toBe(0);

@@ -77,6 +77,20 @@ describe("phase summary", () => {
     expect(renderPhaseSummaryMarkdown(summary)).not.toContain("Nothing else happens until you choose");
   });
 
+  it("keeps previous failures visible without blocking a recorded Auto Mode retest", () => {
+    const { manifest, runtime } = fixture({
+      current: "testing",
+      review: [{ phase: "implementation", status: "passed", changes: [] }],
+      findings: [{ id: "F-1", status: "BLOCKED" }],
+      auto: { status: "running" },
+    });
+    manifest.lifecycle.execution_mode = "auto";
+    const testing = { test_cases: [{ id: "TC-1", status: "EXECUTED-FAIL" }] };
+    const summary = buildPhaseSummary({ manifest, runtime, testing, enabledAgents: ["codex"], skillPrefix: "poimen" });
+    expect(summary.attention.some(item => item.text.includes("TC-1"))).toBe(true);
+    expect(summary.next_actions).toEqual([{ label: "Continuing automatically to Testing", commands: [] }]);
+  });
+
   it("continues to Implementation when Auto Mode records a justified Tasks skip", () => {
     const { manifest, runtime } = fixture({
       current: "implementation",
@@ -115,6 +129,31 @@ describe("phase summary", () => {
     const summary = buildPhaseSummary({ manifest, runtime, enabledAgents: ["codex"], skillPrefix: "poimen" });
     expect(summary.next).toEqual({ phase: null, label: "Cancelled" });
     expect(summary.next_actions).toEqual([{ label: "Lifecycle cancelled", commands: [] }]);
+  });
+
+  it("reports abandonment without reopening an unfinished phase", () => {
+    const { manifest, runtime } = fixture({
+      current: "done",
+      phases: { plan: "pending" },
+      review: [{ phase: "requirements", status: "passed", changes: [] }],
+    });
+    Object.assign(manifest.lifecycle, { disposition: { state: "abandoned" } });
+    const summary = buildPhaseSummary({ manifest, runtime, enabledAgents: ["codex"], skillPrefix: "poimen" });
+    expect(summary.next).toEqual({ phase: null, label: "Abandoned" });
+    expect(summary.next_actions).toEqual([{ label: "Lifecycle abandoned", commands: [] }]);
+  });
+
+  it("offers Abandon while a blocking finding makes final approval ineligible", () => {
+    const { manifest, runtime } = fixture({
+      current: "human-review",
+      phases: { testing: "passed", ai_review: "passed" },
+      review: [{ phase: "review", status: "passed", changes: [] }],
+      findings: [{ id: "F-1", status: "BLOCKED" }],
+    });
+    const summary = buildPhaseSummary({ manifest, runtime, enabledAgents: ["codex"], skillPrefix: "poimen" });
+    const commands = summary.next_actions.flatMap(action => action.commands.map(item => item.command));
+    expect(commands.some(command => command.includes("--abandon"))).toBe(true);
+    expect(commands.some(command => command.includes("--approve"))).toBe(false);
   });
 
   it("reports a recorded return to Implementation instead of forwarding failed Testing to Review", () => {
