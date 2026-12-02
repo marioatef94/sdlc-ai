@@ -6,13 +6,14 @@ describe("phase-summary handoffs", () => {
 
   it("shows a summary in every phase and asks for input only at a human handoff", () => {
     const contract = ctx.readText("governance/engineer-experience.md");
-    expect(contract).toContain("Show the complete output verbatim.");
+    expect(contract).toContain("into the next visible assistant message before another tool call");
     expect(contract).toContain("Obey the final `NEXT` line.");
     expect(contract).toMatch(/At a human handoff, offer the applicable\s+\*\*What next\*\* options using the agent's structured choice UI/);
 
     const root = ctx.readText("templates/agents-root.md");
     expect(root).toContain("poimen context phase-end --task <task-id> --phase <phase> --status <manifest-phase-status>");
-    expect(root).toContain("Show its output verbatim and obey the final `NEXT` line.");
+    expect(root).toContain("paste the Markdown phase summary verbatim into visible assistant");
+    expect(root).toContain("Obey the final `NEXT` line.");
     expect(root).toMatch(/Continue in the same task on\s+`NEXT \(auto\)`/);
     for (const [workflow, phase] of [
       ["requirements", "requirements"], ["analysis", "analysis"], ["clarification", "clarification"],

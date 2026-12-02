@@ -289,7 +289,7 @@ describe("machine-local phase review orchestration", () => {
       `${localTask}/skill-routing.jsonl`, "modified.txt",
     ]);
     expect(changes.filter((change: any) => change.authorization === "unexpected").map((change: any) => change.path)).toEqual([`${localTask}/unapproved.yaml`]);
-    expect(output.at(-1)).toMatch(/Human Review — File Changes[\s\S]*\nPhase summary unavailable: check the task records\.\n\nNEXT \(manual\):/);
+    expect(output.at(-1)).toMatch(/Human Review — File Changes[\s\S]*\nPhase summary unavailable: check the task records\.\n\nSHOW: .*\nNEXT \(manual\):/);
     expect(runPhaseChangeStartCommand(target.root, start, deps)).toBe(0);
     const retry = parseYaml(fs.readFileSync(runtimePath, "utf8")) as any;
     expect(retry.active_phase_change.execution_id).not.toBe(firstId);

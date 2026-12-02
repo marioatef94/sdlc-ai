@@ -248,7 +248,7 @@ describe("cli surface", () => {
     expect(branch.stderr).toMatch(/Git/);
   });
 
-  it("phase-end appends the ended phase summary and one final NEXT line in text and JSON", () => {
+  it("phase-end appends SHOW and one final NEXT line in text and JSON, and the last summary can be recovered", () => {
     const repo = makeRepo();
     dirs.push(repo);
     const setup = runCli(["config", "--agent", "claude-code", "--agent", "codex", "--repo-id", "phase-fixture", "--yes"], repo);
@@ -270,33 +270,83 @@ describe("cli surface", () => {
     Object.assign(manifest.approvals.requirements, { status: "not-required", reason: "Auto mode explicitly authorized" });
     const args = ["--task", task, "--phase", "requirements", "--repo", `phase-fixture=${repo}`];
     const next = "NEXT (auto): continue now with Analysis (Claude Code /poimen-analysis, Codex $poimen-analysis). Do not stop and do not ask: no pause condition is recorded.";
-    for (const format of ["text", "json", "unavailable"]) {
-      const start = runCli(["context", "phase-start", ...args], repo);
+    for (const format of ["text", "json", "manual", "human-review", "unavailable"]) {
+      const record = structuredClone(manifest);
+      if (format === "manual") {
+        record.lifecycle.execution_mode = "manual";
+        record.lifecycle.workflow_selection.mode = "manual";
+        Object.assign(record.lifecycle.auto_run, { status: "not-requested", authorized_by: null, authorized_at: null, source_reference: null });
+        record.approvals.requirements.status = "pending";
+      }
+      if (format === "human-review") {
+        record.lifecycle.current_phase = "human-review";
+        record.phases.ai_review = "passed";
+        Object.assign(record.lifecycle.workflow_selection.status, { ai_review: "completed", human_review: "in-progress" });
+        for (const gate of ["scope", "plan"]) {
+          Object.assign(record.approvals[gate], { status: "not-required", reason: "Auto mode explicitly authorized" });
+        }
+      }
+      const phaseArgs = format === "human-review" ? ["--task", task, "--phase", "review", "--repo", `phase-fixture=${repo}`] : args;
+      const start = runCli(["context", "phase-start", ...phaseArgs], repo);
       expect(start.status, start.stderr).toBe(0);
       fs.mkdirSync(taskDir, { recursive: true });
-      fs.writeFileSync(path.join(taskDir, "manifest.yaml"), stringifyYaml(manifest));
+      fs.writeFileSync(path.join(taskDir, "manifest.yaml"), stringifyYaml(record));
       if (format === "unavailable") {
         fs.mkdirSync(path.join(taskDir, "reports"), { recursive: true });
         fs.writeFileSync(path.join(taskDir, "reports", "testing-results.json"), '{"test_cases":{}}');
       }
-      const end = runCli(["context", "phase-end", ...args, "--status", "passed", ...(format === "json" ? ["--json"] : [])], repo);
+      const end = runCli(["context", "phase-end", ...phaseArgs, "--status", "passed", ...(format === "json" ? ["--json"] : [])], repo);
       expect(end.status, end.stderr).toBe(0);
       if (format === "json") {
-        expect(JSON.parse(end.stdout)).toMatchObject({
+        const report = JSON.parse(end.stdout);
+        expect(report).toMatchObject({
           phase: "requirements", status: "passed", changes: [],
           summary: { phase: { id: "requirements", status: "passed" } }, next,
         });
-      } else if (format === "text") {
+        expect(report.show).toMatch(/^SHOW: .*poimen task summary --last/);
+        continue;
+      }
+      const [show, directive] = end.stdout.trimEnd().split("\n").slice(-2);
+      expect(show).toMatch(/^SHOW: .*poimen task summary --last/);
+      expect(end.stdout.match(/^NEXT .*$/gm)).toEqual([directive]);
+      if (format === "text") {
         expect(end.stdout).toMatch(/Human Review — File Changes[\s\S]*### ✅ Requirements complete/);
-        expect(end.stdout.match(/^NEXT .*$/gm)).toEqual([next]);
-        expect(end.stdout.trimEnd().endsWith(next)).toBe(true);
+        expect(directive).toBe(next);
+        expect(show).toContain("before any other tool call");
+      } else if (format === "manual" || format === "human-review") {
+        expect(directive).toMatch(format === "manual" ? /^NEXT \(manual\)/ : /^NEXT \(human review\)/);
+        expect(show).toContain("Your final reply to the engineer must begin with");
       } else {
         expect(end.stdout).toContain("Phase summary unavailable: check the task records.");
-        expect(end.stdout.match(/^NEXT .*$/gm)).toEqual([
+        expect(show).toContain("Your final reply to the engineer must begin with");
+        expect(directive).toBe(
           "NEXT (auto, paused): stop and ask the engineer: The phase summary is unavailable; check the task records before continuing.",
-        ]);
+        );
       }
     }
+
+    fs.rmSync(path.join(taskDir, "reports"), { recursive: true });
+    const analysis = ["--task", task, "--phase", "analysis", "--repo", `phase-fixture=${repo}`];
+    expect(runCli(["context", "phase-start", ...analysis], repo).status).toBe(0);
+    manifest.phases.analysis = "passed";
+    manifest.lifecycle.current_phase = "clarification";
+    fs.writeFileSync(path.join(taskDir, "manifest.yaml"), stringifyYaml(manifest));
+    const ended = runCli(["context", "phase-end", ...analysis, "--status", "passed"], repo);
+    expect(ended.status, ended.stderr).toBe(0);
+    for (const [id, phase, modified] of [["older-active", "analysis", 1], ["newer-closed", "done", 2_000_000_000]] as const) {
+      const candidate = structuredClone(manifest);
+      candidate.task.id = id;
+      candidate.lifecycle.current_phase = phase;
+      const dir = path.join(path.dirname(taskDir), id);
+      fs.mkdirSync(dir);
+      const file = path.join(dir, "manifest.yaml");
+      fs.writeFileSync(file, stringifyYaml(candidate));
+      fs.utimesSync(file, modified, modified);
+    }
+    const last = runCli(["task", "summary", "--last"], repo);
+    expect(last.status, last.stderr).toBe(0);
+    expect(last.stdout).toMatch(/^### ✅ Analysis complete/);
+    expect(ended.stdout).toContain(last.stdout.trimEnd());
   });
 
   it("approve --json keeps stdout a pure JSON document and prompts on the terminal stream", () => {

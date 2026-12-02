@@ -6,7 +6,7 @@ import { localPath } from "../framework/paths.js";
 import { CliError } from "../types/index.js";
 import { safeDisplayText } from "../utils/public-text.js";
 import { auroraText, type AuroraTone } from "../ui/aurora.js";
-import { checkAbandonEligibility, checkApproveEligibility } from "../lifecycle/task-closure.js";
+import { checkAbandonEligibility, checkApproveEligibility, isTaskTerminal } from "../lifecycle/task-closure.js";
 import { taskTestingReportPath } from "./task-testing-report.js";
 
 /**
@@ -301,19 +301,46 @@ export function buildPhaseSummary(input: {
   };
 }
 
-export function loadPhaseSummary(cwd: string, taskId: string, options: { phase?: string; includeLocal?: boolean; phaseEnd?: boolean } = {}): PhaseSummary {
-  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(taskId)) throw new CliError("Invalid task ID.");
+const TASK_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+const readYaml = (file: string) => parseYaml(fs.readFileSync(file, "utf8"));
+
+function latestActiveTask(tasksRoot: string): string {
+  const candidates = fs.existsSync(tasksRoot) ? fs.readdirSync(tasksRoot, { withFileTypes: true })
+    .filter(entry => entry.isDirectory() && TASK_ID.test(entry.name))
+    .flatMap(entry => {
+      const file = path.join(tasksRoot, entry.name, "manifest.yaml");
+      const stat = fs.statSync(file, { throwIfNoEntry: false });
+      return stat?.isFile() ? [{ id: entry.name, file, updated: stat.mtimeMs }] : [];
+    }) : [];
+  candidates.sort((left, right) => right.updated - left.updated || left.id.localeCompare(right.id, "en"));
+  for (const { id, file } of candidates) {
+    const manifest = readYaml(file);
+    if (manifest?.task?.id === id && manifest.lifecycle && !isTaskTerminal(manifest)) return id;
+  }
+  throw new CliError("No active task found. List tasks with: poimen workspace readiness");
+}
+
+export function loadPhaseSummary(cwd: string, taskId: string | undefined, options: { phase?: string; includeLocal?: boolean; phaseEnd?: boolean } = {}): PhaseSummary {
+  if (taskId !== undefined && !TASK_ID.test(taskId)) throw new CliError("Invalid task ID.");
   const root = path.resolve(cwd);
   const discovery = discoverNamespace(root);
   if (discovery.status !== "configured") throw new CliError("Task summary requires a configured Poimen repository.");
   const { ns } = discovery;
-  const readYaml = (file: string) => parseYaml(fs.readFileSync(file, "utf8"));
+  const recoverLast = taskId === undefined;
+  taskId ??= latestActiveTask(path.join(root, ns.tasksDir));
   const manifestFile = path.join(root, ns.tasksDir, taskId, "manifest.yaml");
   if (!fs.existsSync(manifestFile)) throw new CliError(`Task ${taskId} has no manifest. List tasks with: poimen workspace readiness`);
   const manifest: any = readYaml(manifestFile);
   if (manifest?.task?.id !== taskId) throw new CliError(`Task manifest identity mismatch: ${taskId}.`);
   const runtimeFile = path.join(root, localPath(ns, `tasks/${taskId}/runtime.yaml`));
   const runtime: any = fs.existsSync(runtimeFile) ? readYaml(runtimeFile) : undefined;
+  if (recoverLast) {
+    const phase = Array.isArray(runtime?.phase_change_reviews)
+      ? runtime.phase_change_reviews.findLast((review: any) => phaseFor(review?.phase))?.phase
+      : undefined;
+    if (!phase) throw new CliError(`Task ${taskId} has no recorded phase summary yet.`);
+    options = { ...options, phase, phaseEnd: true };
+  }
   const testingFile = taskTestingReportPath(root, ns, taskId);
   let testing: any;
   try { testing = fs.existsSync(testingFile) ? JSON.parse(fs.readFileSync(testingFile, "utf8")) : undefined; } catch { testing = undefined; }

@@ -48,8 +48,10 @@ task; this never authorizes source writes before Implementation or any remote Gi
   and treat an empty response as Yes.
 - End every lifecycle phase by running
   `poimen context phase-end --task <task-id> --phase <phase> --status <manifest-phase-status>`.
-  Show its output verbatim and obey the final `NEXT` line. Continue in the same task on
-  `NEXT (auto)` and use structured choices for engineer decisions.
+  Follow `SHOW`: paste the Markdown phase summary verbatim into visible assistant
+  text before another tool call. At a stop, begin the final reply with that summary.
+  Recover it with `poimen task summary --last` if needed. Obey the final `NEXT` line.
+  Continue in the same task on `NEXT (auto)` and use structured choices for engineer decisions.
 - No dead ends: never stop on an unmet precondition (unfinished task, missing knowledge,
   dirty repo) without offering the ways forward and carrying out the chosen one. Record a
   human's Approve/Abandon choice yourself with `poimen approve … --agent-session`; never ask

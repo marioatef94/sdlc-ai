@@ -206,6 +206,9 @@ export function runPhaseChangeEndCommand(cwd: string, opts: PhaseChangeEndOption
   const next = buildPhaseEndDirective({
     manifest: context.manifest, phase: opts.phase, summary, enabledAgents: context.enabledAgents, skillPrefix: context.ns.skillPrefix,
   });
-  deps.out(opts.json ? JSON.stringify({ ...review, summary, next }) : [renderPhaseChangeReview(review), markdown, next].join("\n\n"));
+  const stop = !next.startsWith("NEXT (auto):");
+  const show = "SHOW: Tool output is collapsed in the chat. Paste the phase summary above unchanged as your next visible assistant message to the engineer, before any other tool call or text. If you need to recover it, run `poimen task summary --last`."
+    + (stop ? " Your final reply to the engineer must begin with that summary, then the question if a decision is needed." : "");
+  deps.out(opts.json ? JSON.stringify({ ...review, summary, show, next }) : [renderPhaseChangeReview(review), markdown, `${show}\n${next}`].join("\n\n"));
   return 0;
 }

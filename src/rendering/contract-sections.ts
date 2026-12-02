@@ -131,7 +131,7 @@ export function renderThinWorkflowSkillBody(
     ] : ["3. From that contract, resolve required context and the effective guardrail set; run every mandatory check block at its point of action."]),
     `${options.automaticEligible ? "7" : "4"}. Verify all contract preconditions before acting. If any fails, stop and report the contract-defined failure.`,
     options.automaticEligible
-      ? "8. In success, failure, pause, cancellation, and interruption finalization, run `poimen context phase-end --task <active-task-id> --phase <active-phase> --status <manifest-phase-status>` after the last phase write. Show its complete output verbatim, including `Human Review — File Changes` and the phase summary. Obey the final `NEXT` line."
+      ? "8. In success, failure, pause, cancellation, and interruption finalization, run `poimen context phase-end --task <active-task-id> --phase <active-phase> --status <manifest-phase-status>` after the last phase write. Follow `SHOW`: paste the Markdown phase summary unchanged into visible assistant text before another tool call. At a stop, begin the final reply with that summary, recovering it with `poimen task summary --last` if needed. Obey the final `NEXT` line."
       : "5. Follow the loaded contract through its artifact and exit criteria, then stop and recommend—never start—another workflow.",
     ...(options.automaticEligible ? [
       "9. In Auto Mode, render the complete agent-facing progress checklist from persisted manifest phase statuses at phase start and after every transition, pause, resume, cancellation, or completion.",

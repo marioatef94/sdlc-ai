@@ -12,14 +12,17 @@ At the end of each lifecycle phase, persist the phase result and transition, the
 poimen context phase-end --task <task-id> --phase <phase> --status <manifest-phase-status>
 ```
 
-Show the complete output verbatim. It contains the Phase Change Review, the ended phase's
-Markdown summary, and one final `NEXT` directive. The summary covers progress, attention
-items, decisions, risks, changes grouped by repository, and **What next** options.
+Follow the `SHOW` instruction. Paste the ended phase's Markdown summary unchanged
+into the next visible assistant message before another tool call. The Phase Change
+Review in the tool output is also available for inspection. The summary covers
+progress, attention items, decisions, risks, changes by repository, and **What next** options.
 
 Obey the final `NEXT` line. On an eligible auto boundary, immediately load and execute
 the next phase contract in the same task. At a human handoff, offer the applicable
-**What next** options using the agent's structured choice UI. Record a final review
-decision only after the engineer chooses it.
+**What next** options using the agent's structured choice UI. Begin the final reply
+with the same summary before the question. Use `poimen task summary --last` to
+recover the Markdown if needed. Record a final review decision only after the
+engineer chooses it.
 
 If the command fails or reports the summary unavailable, surface the reason and use the
 phase artifact and available Phase Change Review to explain the outcome. Follow any

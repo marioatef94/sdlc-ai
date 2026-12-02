@@ -211,12 +211,17 @@ taskView.command("dashboard")
 
 taskView.command("summary")
   .description("End-of-phase summary: status, what needs your attention, decisions, risks, changed files by repo, and what to do next")
-  .requiredOption("--task <task-id>", "task ID")
+  .option("--task <task-id>", "task ID (required unless using --last)")
+  .option("--last", "recover the latest recorded phase of the most recently updated active task as Markdown", false)
   .option("--phase <phase>", "phase to summarize (default: the most recently recorded phase)")
   .option("--format <format>", "text (coloured when a terminal), markdown (for agent chats), or json; defaults to text")
   .option("--all", "also list machine-local evidence files", false)
-  .action((opts: { task: string; phase?: string; format?: string; all: boolean }) => {
-    const format = opts.format ?? "text";
+  .action((opts: { task?: string; last: boolean; phase?: string; format?: string; all: boolean }) => {
+    if (!opts.task && !opts.last) throw new CliError("Required option '--task <task-id>' is missing. Use --last to recover the latest phase instead.");
+    if (opts.last && (opts.task || opts.phase || (opts.format && opts.format !== "markdown"))) {
+      throw new CliError("--last selects the task and phase and requires Markdown output.");
+    }
+    const format = opts.last ? "markdown" : opts.format ?? "text";
     if (!["text", "markdown", "json"].includes(format)) throw new CliError("Task summary format must be text, markdown, or json.");
     const summary = loadPhaseSummary(process.cwd(), opts.task, { phase: opts.phase, includeLocal: opts.all });
     deps.out(format === "json" ? JSON.stringify(summary, null, 2) : format === "markdown" ? renderPhaseSummaryMarkdown(summary) : renderPhaseSummaryText(summary, colorsEnabled()));
