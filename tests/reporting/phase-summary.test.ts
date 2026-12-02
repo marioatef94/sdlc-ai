@@ -77,6 +77,59 @@ describe("phase summary", () => {
     expect(renderPhaseSummaryMarkdown(summary)).not.toContain("Nothing else happens until you choose");
   });
 
+  it("continues to Implementation when Auto Mode records a justified Tasks skip", () => {
+    const { manifest, runtime } = fixture({
+      current: "implementation",
+      phases: { tasks: "skipped", implementation: "pending" },
+      review: [{ phase: "plan", status: "passed", changes: [] }],
+      auto: { status: "running" },
+    });
+    manifest.lifecycle.execution_mode = "auto";
+    manifest.lifecycle.workflow_selection.selected.splice(2, 0, "tasks");
+    const summary = buildPhaseSummary({ manifest, runtime, enabledAgents: ["codex"], skillPrefix: "poimen" });
+    expect(summary.progress.find(phase => phase.phase === "tasks")?.status).toBe("skipped");
+    expect(summary.next.phase).toBe("implementation");
+    expect(summary.next_actions).toEqual([{ label: "Continuing automatically to Implementation", commands: [] }]);
+  });
+
+  it("does not offer human review for a completed requirements-only lifecycle", () => {
+    const { manifest, runtime } = fixture({
+      current: "done",
+      review: [{ phase: "requirements", status: "passed", changes: [] }],
+      auto: { status: "completed" },
+    });
+    manifest.lifecycle.execution_mode = "auto";
+    manifest.lifecycle.workflow_selection.selected = ["requirements"];
+    const summary = buildPhaseSummary({ manifest, runtime, enabledAgents: ["codex"], skillPrefix: "poimen" });
+    expect(summary.next.label).toBe("Done");
+    expect(summary.next_actions).toEqual([{ label: "Lifecycle complete", commands: [] }]);
+  });
+
+  it("reports cancellation without a next command", () => {
+    const { manifest, runtime } = fixture({
+      current: "testing",
+      review: [{ phase: "testing", status: "pending", changes: [] }],
+      auto: { status: "cancelled" },
+    });
+    manifest.lifecycle.execution_mode = "auto";
+    const summary = buildPhaseSummary({ manifest, runtime, enabledAgents: ["codex"], skillPrefix: "poimen" });
+    expect(summary.next).toEqual({ phase: null, label: "Cancelled" });
+    expect(summary.next_actions).toEqual([{ label: "Lifecycle cancelled", commands: [] }]);
+  });
+
+  it("reports a recorded return to Implementation instead of forwarding failed Testing to Review", () => {
+    const { manifest, runtime } = fixture({
+      current: "implementation",
+      phases: { implementation: "pending", testing: "failed" },
+      review: [{ phase: "testing", status: "failed", changes: [] }],
+      auto: { status: "running" },
+    });
+    manifest.lifecycle.execution_mode = "auto";
+    const summary = buildPhaseSummary({ manifest, runtime, enabledAgents: ["codex"], skillPrefix: "poimen" });
+    expect(summary.next).toEqual({ phase: "implementation", label: "Implementation" });
+    expect(summary.next_actions).toEqual([{ label: "Returning automatically to Implementation", commands: [] }]);
+  });
+
   it("renders Markdown with severity markers for agent chats and colours only when enabled in a terminal", () => {
     const { manifest, runtime } = fixture();
     const summary = buildPhaseSummary({ manifest, runtime, enabledAgents: ["claude-code"], skillPrefix: "poimen" });

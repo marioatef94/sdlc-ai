@@ -6,6 +6,7 @@ import { cleanup, makeDeps, makeRepo, snapshot, snapshotsEqual } from "../helper
 import { runConfigCommand } from "../../src/commands/config-command.js";
 import { runTaskDashboardCommand } from "../../src/commands/task-view-command.js";
 import { loadTaskDashboard } from "../../src/reporting/task-dashboard.js";
+import { loadPhaseSummary } from "../../src/reporting/phase-summary.js";
 
 const dirs: string[] = [];
 afterEach(() => { while (dirs.length) cleanup(dirs.pop()!); });
@@ -30,5 +31,33 @@ describe("task dashboard artifact loading", () => {
     expect(output.output.join("\n")).toContain("&lt;task&gt;");
     expect(output.output.join("\n")).not.toContain(root);
     expect(snapshotsEqual(before, snapshot(root))).toBe(true);
+  });
+
+  it("loads local testing evidence with tracked task history and keeps legacy reports readable", async () => {
+    const root = makeRepo(); dirs.push(root);
+    const { deps } = makeDeps({ probeVersion: (command) => ({ ok: true, output: `${command} 1.2.3` }) });
+    expect(await runConfigCommand(root, { agent: ["claude-code"], taskHistory: "tracked", dryRun: false, yes: true }, deps)).toBe(0);
+    const project = parseYaml(fs.readFileSync(path.join(root, ".poimen-project", "project.yaml"), "utf8"));
+    const manifest = parseYaml(fs.readFileSync(path.join(process.cwd(), "framework", "templates", "task-manifest.yaml"), "utf8"));
+    const task = { id: "TASK-10", title: "Tracked task" };
+    manifest.task = task;
+    manifest.repos.primary = project.repo.id;
+    manifest.lifecycle.current_phase = "testing";
+    const tracked = path.join(root, ".poimen-project", "tasks", task.id);
+    const local = path.join(root, ".poimen-local", "tasks", task.id);
+    fs.mkdirSync(tracked, { recursive: true });
+    fs.writeFileSync(path.join(tracked, "manifest.yaml"), stringifyYaml(manifest));
+
+    const report = JSON.parse(fs.readFileSync(path.join(process.cwd(), "framework", "reporting", "fixtures", "lifecycle-testing-demo.json"), "utf8"));
+    report.task = task;
+    const failures = report.test_cases.filter((row: { status: string }) => row.status === "EXECUTED-FAIL");
+    expect(failures.length).toBeGreaterThan(0);
+    for (const dir of [tracked, local]) {
+      fs.mkdirSync(path.join(dir, "reports"), { recursive: true });
+      fs.writeFileSync(path.join(dir, "reports", "testing-results.json"), JSON.stringify(report));
+      expect(loadTaskDashboard(root, task.id).testing.counts["EXECUTED-FAIL"]).toBe(failures.length);
+      expect(loadPhaseSummary(root, task.id).attention.some(item => item.text.includes(`${failures.length} failing test(s)`))).toBe(true);
+      fs.rmSync(path.join(dir, "reports", "testing-results.json"));
+    }
   });
 });

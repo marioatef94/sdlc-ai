@@ -1,4 +1,5 @@
 import * as fs from "node:fs";
+import { taskTestingReportPath } from "./task-testing-report.js";
 import * as path from "node:path";
 import { parse as parseYaml } from "yaml";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
@@ -87,7 +88,7 @@ export function loadTaskDashboard(cwd: string, taskId: string): TaskDashboard {
   const runtime: any = fs.existsSync(runtimeFile) ? readYaml(runtimeFile) : undefined;
   if (runtime) validator.assertValid("task-runtime.schema.json", runtime, runtimeFile);
   if (runtime && runtime.task_id !== taskId) throw new CliError(`Task runtime identity mismatch: ${taskId}.`);
-  const testingFile = path.join(taskDir, "reports", "testing-results.json");
+  const testingFile = taskTestingReportPath(root, ns, taskId);
   const testing: any = fs.existsSync(testingFile) ? JSON.parse(fs.readFileSync(testingFile, "utf8")) : undefined;
   if (testing) validator.assertValid("testing-report.schema.json", testing, testingFile);
   if (testing && testing.task.id !== taskId) throw new CliError(`Testing report identity mismatch: ${taskId}.`);

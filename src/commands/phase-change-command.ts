@@ -113,13 +113,16 @@ function loadPhaseContext(cwd: string, task: string, phase: string, repoArgs: re
 
 function taskArtifactRules(context: PhaseContext, task: string, phase: string): AuthorizedWrite[] {
   const base = `${context.ns.tasksDir}/${task}`;
+  const local = localPath(context.ns, `tasks/${task}`);
   const rules: AuthorizedWrite[] = [
     { repo_id: context.controlRepoId, pattern: `${base}/manifest.yaml`, responsibility: "lifecycle-artifact", why: "Lifecycle state and phase result", review_focus: "Phase status, scope, and evidence references" },
     { repo_id: context.controlRepoId, pattern: `${base}/${PHASE_ARTIFACT[phase]}`, responsibility: "lifecycle-artifact", why: "Phase execution record", review_focus: "Phase findings and evidence" },
     { repo_id: context.controlRepoId, pattern: context.runtimeRel, responsibility: "local-runtime", why: "Machine-local phase execution record", review_focus: "Runtime metadata only; no secrets" },
+    { repo_id: context.controlRepoId, pattern: `${local}/effective-guardrails.yaml`, responsibility: "local-runtime", why: "Expanded effective guardrails for this execution", review_focus: "Machine-local rules only; no secrets" },
+    { repo_id: context.controlRepoId, pattern: `${local}/envelopes/*.yaml`, responsibility: "local-runtime", why: "Bounded worker envelopes for this task", review_focus: "Worker scope and permissions" },
   ];
   if (phase === "testing" || phase === "implementation" || phase === "review") {
-    rules.push({ repo_id: context.controlRepoId, pattern: `${context.ns.localDir}/tasks/${task}/**`, responsibility: "local-runtime", why: "Machine-local evidence produced by the phase", review_focus: "Evidence identity and relevance; contents remain local" });
+    rules.push({ repo_id: context.controlRepoId, pattern: `${local}/**`, responsibility: "local-runtime", why: "Machine-local evidence produced by the phase", review_focus: "Evidence identity and relevance; contents remain local" });
   }
   if (phase === "implementation") {
     const impacts = context.manifest?.repository_knowledge_impact?.repos ?? [];

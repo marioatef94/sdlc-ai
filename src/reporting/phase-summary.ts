@@ -6,6 +6,7 @@ import { localPath } from "../framework/paths.js";
 import { CliError } from "../types/index.js";
 import { safeDisplayText } from "../utils/public-text.js";
 import { auroraText, type AuroraTone } from "../ui/aurora.js";
+import { taskTestingReportPath } from "./task-testing-report.js";
 
 /**
  * End-of-phase summary (D-093). A deterministic, read-only view built only from the task's own
@@ -93,6 +94,8 @@ export function buildPhaseSummary(input: {
   const review = [...reviews].reverse().find((item) => !requested || phaseFor(item?.phase)?.key === requested.key);
   const phase = requested ?? phaseFor(review?.phase) ?? phaseFor(manifest?.lifecycle?.current_phase) ?? PHASES[0]!;
   const phases = manifest?.phases ?? {};
+  const currentPhase = phaseFor(manifest?.lifecycle?.current_phase);
+  const auto = manifest?.lifecycle?.auto_run;
   const selected: string[] = Array.isArray(manifest?.lifecycle?.workflow_selection?.selected)
     ? manifest.lifecycle.workflow_selection.selected.map((item: string) => phaseFor(item)?.key ?? item)
     : PHASES.map((item) => item.key);
@@ -101,8 +104,14 @@ export function buildPhaseSummary(input: {
     current: item.key === phase.key,
   }));
   const position = progress.findIndex((item) => item.phase === phase.key);
-  const nextEntry = progress.slice(position + 1).find((item) => !DONE.has(item.status));
-  const next = nextEntry ? { phase: nextEntry.phase, label: nextEntry.label } : { phase: null, label: "Done" };
+  const currentPosition = progress.findIndex(item => item.phase === currentPhase?.key);
+  const returning = auto?.status === "running" && phases[phase.key] === "failed"
+    && currentPhase && currentPosition >= 0 && currentPosition < position;
+  const nextEntry = returning ? { phase: currentPhase.key, label: currentPhase.label }
+    : progress.slice(position + 1).find(item => item.status !== "skipped" && !DONE.has(item.status));
+  const cancelled = auto?.status === "cancelled";
+  const next = cancelled ? { phase: null, label: "Cancelled" }
+    : nextEntry ? { phase: nextEntry.phase, label: nextEntry.label } : { phase: null, label: "Done" };
 
   // ── Needs your attention ───────────────────────────────────────────────────────
   const attention: PhaseSummary["attention"] = [];
@@ -126,11 +135,11 @@ export function buildPhaseSummary(input: {
   if (failing.length) attention.push({ severity: "high", text: `${failing.length} failing test(s): ${failing.slice(0, 3).map((test: any) => test.id ?? test.name ?? "unnamed").join(", ")}` });
   const notRun = (testing?.test_cases ?? []).filter((test: any) => test?.status === "UNAVAILABLE" || test?.status === "PROPOSED");
   if (notRun.length) attention.push({ severity: "medium", text: `${notRun.length} planned test(s) were not executed (UNAVAILABLE or PROPOSED)` });
-  const auto = manifest?.lifecycle?.auto_run;
   if (auto?.status === "paused") attention.push({ severity: "high", text: `Auto mode paused${auto.paused_at_phase ? ` at ${auto.paused_at_phase}` : ""}: ${auto.pause_reason ?? "an answer from you is needed"}` });
   if (phases[phase.key] === "failed" || phases[phase.key] === "blocked") attention.push({ severity: "critical", text: `${phase.label} ${phases[phase.key]}; see the phase artifact for the reason` });
   if (runtime?.active_phase_change) attention.push({ severity: "medium", text: "A phase change review is still open (the phase did not record its end)" });
-  if (phase.key === "human_review" || manifest?.lifecycle?.current_phase === "human-review") {
+  const atHumanReview = !cancelled && currentPhase?.key === "human_review";
+  if (atHumanReview) {
     attention.push({ severity: "info", text: "Waiting for your final review: approve or abandon this task (your agent can record it for you after you choose)" });
   }
 
@@ -175,28 +184,35 @@ export function buildPhaseSummary(input: {
   const nextActions: PhaseSummary["next_actions"] = [];
   const nextPhase = next.phase ? PHASES.find((item) => item.key === next.phase) : undefined;
   const hasBlocker = blocked.length > 0 || failing.length > 0 || phases[phase.key] === "failed" || phases[phase.key] === "blocked";
+  const lifecycleComplete = !nextPhase && manifest?.lifecycle?.current_phase === "done" && !hasBlocker && !awaitingApproval;
   const continuing = manifest?.lifecycle?.execution_mode === "auto" && auto?.status === "running"
-    && nextPhase?.command && phaseFor(manifest.lifecycle.current_phase)?.key === nextPhase.key
+    && nextPhase?.command && currentPhase?.key === nextPhase.key
     && DONE.has(phases[phase.key]) && !awaitingApproval && !hasBlocker && !unexpected.length;
-  if (hasBlocker) {
+  if (hasBlocker && !returning && !cancelled) {
     nextActions.push({ label: `Fix the blocking problem, then re-run ${phase.label}`, commands: phase.command ? commandsFor(phase.command) : [] });
   }
   if (auto?.status === "paused") nextActions.push({ label: "Answer the open question so auto mode can continue", commands: [] });
-  if (awaitingApproval) {
+  if (awaitingApproval && !cancelled) {
     nextActions.push({ label: `Approve ${gate!.label} and continue to ${nextPhase?.label ?? "the next phase"}`, detail: "Tell your agent; it records your approval and starts the next phase", commands: nextPhase?.command ? commandsFor(nextPhase.command) : [] });
     nextActions.push({ label: `Ask for changes to ${gate!.label}`, detail: "Tell your agent what to change; it revises and shows this summary again", commands: [] });
   }
-  if (nextPhase?.key === "human_review" || (!nextPhase && manifest?.lifecycle?.disposition?.state !== "approved" && manifest?.lifecycle?.disposition?.state !== "abandoned")) {
+  if (cancelled) {
+    nextActions.push({ label: "Lifecycle cancelled", commands: [] });
+  } else if (returning) {
+    nextActions.push({ label: `Returning automatically to ${currentPhase.label}`, commands: [] });
+  } else if (lifecycleComplete) {
+    nextActions.push({ label: "Lifecycle complete", commands: [] });
+  } else if (atHumanReview && !hasBlocker) {
     nextActions.push({ label: "Review the change, then tell your agent: approve or abandon this task", detail: "Your agent asks you to confirm and records your decision; or run it yourself in a terminal", commands: [{ agent: "Terminal", command: `poimen approve --task ${manifest?.task?.id} --approve --decided-by "<your name>" --source-reference "<PR or ticket>"` }] });
   } else if (continuing) {
     nextActions.push({ label: `Continuing automatically to ${nextPhase.label}`, commands: [] });
-  } else if (nextPhase?.command && !awaitingApproval && auto?.status !== "paused") {
+  } else if (nextPhase?.command && !awaitingApproval && !hasBlocker && auto?.status !== "paused") {
     nextActions.push({ label: `Continue to ${nextPhase.label}`, commands: commandsFor(nextPhase.command) });
   }
   if (repositories.some((repo) => repo.changes.some((change) => change.kind === "repository"))) {
     nextActions.push({ label: "Look at the code changes first", commands: [{ agent: "Terminal", command: "git diff" }] });
   }
-  if (!continuing) nextActions.push({ label: "Pause here", detail: "Nothing else happens until you choose", commands: [] });
+  if (!continuing && !returning && !cancelled && !lifecycleComplete) nextActions.push({ label: "Pause here", detail: "Nothing else happens until you choose", commands: [] });
 
   return {
     schema_version: 1,
@@ -219,7 +235,7 @@ export function loadPhaseSummary(cwd: string, taskId: string, options: { phase?:
   if (manifest?.task?.id !== taskId) throw new CliError(`Task manifest identity mismatch: ${taskId}.`);
   const runtimeFile = path.join(root, localPath(ns, `tasks/${taskId}/runtime.yaml`));
   const runtime: any = fs.existsSync(runtimeFile) ? readYaml(runtimeFile) : undefined;
-  const testingFile = path.join(root, ns.tasksDir, taskId, "reports", "testing-results.json");
+  const testingFile = taskTestingReportPath(root, ns, taskId);
   let testing: any;
   try { testing = fs.existsSync(testingFile) ? JSON.parse(fs.readFileSync(testingFile, "utf8")) : undefined; } catch { testing = undefined; }
   let enabledAgents: string[] = [];
