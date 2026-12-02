@@ -551,7 +551,7 @@ context.command("phase-start")
   .option("--json", "emit stable machine-readable output", false)
   .action((opts) => { process.exitCode = runPhaseChangeStartCommand(process.cwd(), opts, deps); });
 context.command("phase-end")
-  .description("Compare against the phase baseline, persist attribution, and render Human Review file changes")
+  .description("Persist phase file changes and report the ended phase summary and NEXT directive")
   .requiredOption("--task <task-id>", "active task ID")
   .requiredOption("--phase <phase>", "lifecycle phase")
   .requiredOption("--status <status>", "persisted phase status")

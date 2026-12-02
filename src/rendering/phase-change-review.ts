@@ -9,10 +9,14 @@ const GROUPS: Array<[PhaseChangeResponsibility, string]> = [
 ];
 
 function displayPath(change: PhaseFileChange, multiRepo: boolean): string {
-  const current = multiRepo ? `${change.repo_id}:${change.path}` : change.path;
+  const current = singleLine(multiRepo ? `${change.repo_id}:${change.path}` : change.path);
   if (change.change !== "RENAMED") return current;
   const previous = multiRepo ? `${change.repo_id}:${change.previous_path}` : change.previous_path;
-  return `${previous} -> ${current}`;
+  return `${singleLine(previous ?? "")} -> ${current}`;
+}
+
+function singleLine(value: string): string {
+  return value.replace(/\r/g, "\\r").replace(/\n/g, "\\n").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
 }
 
 function summary(changes: readonly PhaseFileChange[]): string {

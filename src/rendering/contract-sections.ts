@@ -131,11 +131,11 @@ export function renderThinWorkflowSkillBody(
     ] : ["3. From that contract, resolve required context and the effective guardrail set; run every mandatory check block at its point of action."]),
     `${options.automaticEligible ? "7" : "4"}. Verify all contract preconditions before acting. If any fails, stop and report the contract-defined failure.`,
     options.automaticEligible
-      ? "8. In success, failure, pause, cancellation, and interruption finalization, run `poimen context phase-end --task <active-task-id> --phase <active-phase> --status <manifest-phase-status>` after the last phase write. Render its complete `Human Review — File Changes` output before applying the authoritative execution-mode transition policy; never infer the result from Git HEAD."
+      ? "8. In success, failure, pause, cancellation, and interruption finalization, run `poimen context phase-end --task <active-task-id> --phase <active-phase> --status <manifest-phase-status>` after the last phase write. Show its complete output verbatim, including `Human Review — File Changes` and the phase summary. Obey the final `NEXT` line."
       : "5. Follow the loaded contract through its artifact and exit criteria, then stop and recommend—never start—another workflow.",
     ...(options.automaticEligible ? [
       "9. In Auto Mode, render the complete agent-facing progress checklist from persisted manifest phase statuses at phase start and after every transition, pause, resume, cancellation, or completion.",
-      "10. When the transition is `continue`, immediately load and execute the next phase contract in this same active task. Do not stop, ask the human to invoke the next command, or treat a native phase command as the hand-off.",
+      "10. On `NEXT (auto)`, immediately load and execute the next phase contract in this same active task. Do not stop, ask the human to invoke the next command, or treat a native phase command as the hand-off.",
     ] : []),
     "",
     "## Critical precondition summary",
@@ -151,7 +151,7 @@ export function renderThinWorkflowSkillBody(
     getSection(contract, "Stop condition"),
     "",
     options.automaticEligible
-      ? "In manual mode stop here. In Auto Mode, after persisted authorization and pause-policy evaluation, a `continue` transition starts the next phase in the same active task; only a persisted pause, cancellation, or final human review returns control to the human."
+      ? "Use the final `NEXT` directive to continue in the same task or hand control back to the engineer."
       : "Stop here. Do not begin another workflow.",
     "",
     "## Failure behavior",

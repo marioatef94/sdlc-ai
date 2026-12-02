@@ -46,10 +46,10 @@ task; this never authorizes source writes before Implementation or any remote Gi
   recommended when the UI supports descriptions. Never require the human to type a
   yes/no answer in free text. If no structured choice UI exists, show a numbered menu
   and treat an empty response as Yes.
-- End every lifecycle phase with the phase summary: run
-  `poimen task summary --task <task-id> --phase <phase> --format markdown`, show it verbatim,
-  and ask for a choice at manual stops, mandatory auto-mode pauses, and final human review.
-  Use the applicable **What next** options. Continue at eligible auto-mode boundaries.
+- End every lifecycle phase by running
+  `poimen context phase-end --task <task-id> --phase <phase> --status <manifest-phase-status>`.
+  Show its output verbatim and obey the final `NEXT` line. Continue in the same task on
+  `NEXT (auto)` and use structured choices for engineer decisions.
 - No dead ends: never stop on an unmet precondition (unfinished task, missing knowledge,
   dirty repo) without offering the ways forward and carrying out the chosen one. Record a
   human's Approve/Abandon choice yourself with `poimen approve … --agent-session`; never ask

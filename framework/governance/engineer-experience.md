@@ -4,36 +4,26 @@ Poimen exists to make the engineer's daily work easier. Governance protects the 
 never strand them. This contract applies to every lifecycle phase and every Poimen workflow, in every
 agent and mode (D-093).
 
-## 1. Always end a phase with the phase summary
+## 1. Always show the phase-end output
 
-At the end of every lifecycle phase (Requirements, Analysis, Clarification, Plan, Tasks,
-Implementation, Testing, AI review), and before any manual stop or auto-mode pause, show the engineer
-the phase summary. In auto mode, show it at each phase boundary and continue when no pause applies.
+At the end of each lifecycle phase, persist the phase result and transition, then run:
 
-1. Run:
+```text
+poimen context phase-end --task <task-id> --phase <phase> --status <manifest-phase-status>
+```
 
-   ```text
-   poimen task summary --task <task-id> --phase <phase> --format markdown
-   ```
+Show the complete output verbatim. It contains the Phase Change Review, the ended phase's
+Markdown summary, and one final `NEXT` directive. The summary covers progress, attention
+items, decisions, risks, changes grouped by repository, and **What next** options.
 
-2. Show the output **verbatim**, as Markdown. Do not paraphrase, shorten, reorder or drop sections.
-   It is built from the task's own records, so every agent shows the same facts in the same shape:
-   - a status line (phase result, mode, risk, next phase) and lifecycle progress;
-   - **Needs your attention**, with severity markers 🔴 critical/high, 🟠 medium, 🟢 low, 🔵 info;
-   - **Decisions so far** (approvals and the conditions the engineer set);
-   - **Risks**;
-   - **Changed in this phase**, grouped by repository and branch, classified as code, test,
-     knowledge or task record, with anything outside the approved scope marked 🔴;
-   - **What next**: numbered options with the exact command for each enabled agent.
-3. Below it, add at most three short sentences about the conclusion and recommended next step.
-   Ask for a choice only when handing control to the engineer (a manual stop, a mandatory
-   auto-mode pause, or final human review). Use the agent's structured choice UI and the
-   applicable **What next** options (recommended option first). At a routine auto-mode boundary,
-   show the summary and continue under the automatic-execution policy.
-4. If the command is unavailable or fails, say so in one line and compose the same sections by hand
-   from the phase artifact and Phase Change Review. Never skip the summary.
+Obey the final `NEXT` line. On an eligible auto boundary, immediately load and execute
+the next phase contract in the same task. At a human handoff, offer the applicable
+**What next** options using the agent's structured choice UI. Record a final review
+decision only after the engineer chooses it.
 
-A summary never replaces a gate: approvals, pauses and final human review still apply.
+If the command fails or reports the summary unavailable, surface the reason and use the
+phase artifact and available Phase Change Review to explain the outcome. Follow any
+directive the command emits and resolve missing required evidence before continuing.
 
 ## 2. No dead ends
 

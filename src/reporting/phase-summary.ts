@@ -72,10 +72,79 @@ function fileKind(file: string, responsibility: string): string {
   return "code";
 }
 
-function phaseFor(value: string | undefined): (typeof PHASES)[number] | undefined {
-  if (!value) return undefined;
+function phaseFor(value: unknown): (typeof PHASES)[number] | undefined {
+  if (typeof value !== "string") return undefined;
   const normalized = value.toLowerCase();
   return PHASES.find((phase) => phase.aliases.includes(normalized));
+}
+
+function selectedPhases(selection: unknown): typeof PHASES {
+  return Array.isArray(selection) ? PHASES.filter(phase => selection.some(value => phaseFor(value) === phase)) : PHASES;
+}
+
+export function phaseSummaryAgents(project: { ai_agents?: Record<string, { enabled?: boolean }> } | null): string[] {
+  return Object.entries(project?.ai_agents ?? {}).filter(([, config]) => config?.enabled !== false).map(([id]) => id);
+}
+
+function commandsForPhase(command: string, enabledAgents: string[], skillPrefix: string): Array<{ agent: string; command: string }> {
+  return enabledAgents.filter(agent => Object.hasOwn(AGENTS, agent)).map(agent => ({
+    agent: AGENTS[agent]!.label, command: `${AGENTS[agent]!.prefix}${skillPrefix}-${command}`,
+  }));
+}
+
+function blockingAttention(attention: PhaseSummary["attention"]) {
+  return attention.find(item => item.severity === "critical") ?? attention.find(item => item.severity === "high");
+}
+
+/** Decide the handoff from persisted lifecycle state after the phase's final write. */
+export function buildPhaseEndDirective(input: {
+  manifest: any;
+  phase: string;
+  summary: PhaseSummary | null;
+  enabledAgents: string[];
+  skillPrefix: string;
+}): string {
+  const { manifest, summary } = input;
+  const lifecycle = manifest?.lifecycle;
+  const auto = lifecycle?.auto_run;
+  const automatic = lifecycle?.execution_mode === "auto";
+  const phase = phaseFor(input.phase);
+  const current = phaseFor(lifecycle?.current_phase);
+  const selection = lifecycle?.workflow_selection;
+  const selected = selectedPhases(selection?.selected);
+  const phaseStatus = phase && manifest?.phases?.[phase.key];
+  const selectionStatus = phase && selection?.status?.[phase.key];
+  const completed = DONE.has(phaseStatus ?? selectionStatus) && selectionStatus !== "blocked";
+  const position = phase ? selected.indexOf(phase) : -1;
+  const next = position < 0 ? undefined : selected.slice(position + 1).find(candidate =>
+    manifest?.phases?.[candidate.key] !== "skipped" && selection?.status?.[candidate.key] !== "skipped");
+  const attention = summary && blockingAttention(summary.attention);
+  const pauseReason = typeof auto?.pause_reason === "string" ? auto.pause_reason.trim() : "";
+  const paused = (reason: string) => {
+    const text = safeDisplayText(reason).replace(/[\r\n\u2028\u2029]+/g, " ").trim().replace(/\.$/, "");
+    return `NEXT (auto, paused): stop and ask the engineer: ${text}.`;
+  };
+  if (auto?.status === "cancelled") {
+    return "NEXT (auto, paused): stop here. Show the summary above verbatim. Auto mode was cancelled.";
+  }
+  if (lifecycle?.current_phase === "done" || ["approved", "abandoned"].includes(lifecycle?.disposition?.state)) {
+    return `NEXT (${automatic ? "auto, paused" : "manual"}): stop here. Show the summary above verbatim. The task is already closed.`;
+  }
+  if (automatic && (auto?.status === "paused" || attention)) {
+    return paused(pauseReason || attention?.text || "Auto mode is paused; an answer from you is needed");
+  }
+  if (completed && next?.key === "human_review" && current === next) {
+    return "NEXT (human review): all phases done. Show the summary above verbatim, then ask the engineer to approve or abandon (record with poimen approve --agent-session after they choose).";
+  }
+  if (!automatic) {
+    return 'NEXT (manual): stop here. Show the summary above verbatim, then ask the engineer which "What next" option to take.';
+  }
+  if (!completed) return paused(pauseReason || `${phase?.label ?? "The phase"} has no completed result in the manifest`);
+  if (auto?.status !== "running") return paused(pauseReason || "The manifest does not record an active auto run");
+  if (!summary) return paused("The phase summary is unavailable; check the task records before continuing");
+  if (!next?.command || current !== next) return paused("The manifest does not record an eligible next phase");
+  const commands = commandsForPhase(next.command, input.enabledAgents, input.skillPrefix).map(item => `${item.agent} ${item.command}`);
+  return `NEXT (auto): continue now with ${next.label}${commands.length ? ` (${commands.join(", ")})` : ""}. Do not stop and do not ask: no pause condition is recorded.`;
 }
 
 /** Pure builder: every input is a parsed task artifact; missing optional artifacts degrade honestly. */
@@ -87,6 +156,7 @@ export function buildPhaseSummary(input: {
   skillPrefix: string;
   phase?: string;
   includeLocal?: boolean;
+  phaseEnd?: boolean;
 }): PhaseSummary {
   const { manifest, runtime, testing } = input;
   const reviews: any[] = Array.isArray(runtime?.phase_change_reviews) ? runtime.phase_change_reviews : [];
@@ -97,10 +167,7 @@ export function buildPhaseSummary(input: {
   const phases = manifest?.phases ?? {};
   const currentPhase = phaseFor(manifest?.lifecycle?.current_phase);
   const auto = manifest?.lifecycle?.auto_run;
-  const selected: string[] = Array.isArray(manifest?.lifecycle?.workflow_selection?.selected)
-    ? manifest.lifecycle.workflow_selection.selected.map((item: string) => phaseFor(item)?.key ?? item)
-    : PHASES.map((item) => item.key);
-  const progress = PHASES.filter((item) => selected.includes(item.key)).map((item) => ({
+  const progress = selectedPhases(manifest?.lifecycle?.workflow_selection?.selected).map((item) => ({
     phase: item.key, label: item.label, status: String(phases[item.key] ?? (item.key === "human_review" ? manifest?.approvals?.human_review?.status ?? "pending" : "pending")),
     current: item.key === phase.key,
   }));
@@ -183,17 +250,17 @@ export function buildPhaseSummary(input: {
   }));
 
   // ── What next ─────────────────────────────────────────────────────────────────
-  const agents = input.enabledAgents.filter((agent) => AGENTS[agent]);
-  const commandsFor = (command: string) => agents.map((agent) => ({ agent: AGENTS[agent]!.label, command: `${AGENTS[agent]!.prefix}${input.skillPrefix}-${command}` }));
+  const commandsFor = (command: string) => commandsForPhase(command, input.enabledAgents, input.skillPrefix);
   const nextActions: PhaseSummary["next_actions"] = [];
   const nextPhase = next.phase ? PHASES.find((item) => item.key === next.phase) : undefined;
   const testingEvidenceApplies = phase.key === "testing" || phase.key === "ai_review" || atHumanReview;
   const reviewEvidenceApplies = phase.key === "ai_review" || atHumanReview;
   const hasBlocker = phases[phase.key] === "failed" || phases[phase.key] === "blocked"
     || (testingEvidenceApplies && failing.length > 0) || (reviewEvidenceApplies && blocked.length > 0);
+  const endBlocker = input.phaseEnd && manifest?.lifecycle?.execution_mode === "auto" && blockingAttention(attention);
   const continuing = manifest?.lifecycle?.execution_mode === "auto" && auto?.status === "running"
     && nextPhase?.command && currentPhase?.key === nextPhase.key
-    && DONE.has(phases[phase.key]) && !awaitingApproval && !hasBlocker && !unexpected.length;
+    && DONE.has(phases[phase.key]) && !awaitingApproval && !hasBlocker && !unexpected.length && !endBlocker;
   if (hasBlocker && !returning && !cancelled && !lifecycleComplete) {
     nextActions.push({ label: `Fix the blocking problem, then re-run ${phase.label}`, commands: phase.command ? commandsFor(phase.command) : [] });
   }
@@ -206,7 +273,7 @@ export function buildPhaseSummary(input: {
     nextActions.push({ label: abandoned ? "Lifecycle abandoned" : "Lifecycle complete", commands: [] });
   } else if (cancelled) {
     nextActions.push({ label: "Lifecycle cancelled", commands: [] });
-  } else if (returning) {
+  } else if (returning && !endBlocker) {
     nextActions.push({ label: `Returning automatically to ${currentPhase.label}`, commands: [] });
   } else if (atHumanReview && checkAbandonEligibility(manifest).eligible) {
     const canApprove = !hasBlocker && manifest?.approvals?.human_review && checkApproveEligibility(manifest).eligible;
@@ -218,13 +285,13 @@ export function buildPhaseSummary(input: {
     });
   } else if (continuing) {
     nextActions.push({ label: `Continuing automatically to ${nextPhase.label}`, commands: [] });
-  } else if (nextPhase?.command && !awaitingApproval && !hasBlocker && auto?.status !== "paused") {
+  } else if (nextPhase?.command && !awaitingApproval && !hasBlocker && !endBlocker && auto?.status !== "paused") {
     nextActions.push({ label: `Continue to ${nextPhase.label}`, commands: commandsFor(nextPhase.command) });
   }
   if (repositories.some((repo) => repo.changes.some((change) => change.kind === "repository"))) {
     nextActions.push({ label: "Look at the code changes first", commands: [{ agent: "Terminal", command: "git diff" }] });
   }
-  if (!continuing && !returning && !cancelled && !lifecycleComplete) nextActions.push({ label: "Pause here", detail: "Nothing else happens until you choose", commands: [] });
+  if (!continuing && (!returning || endBlocker) && !cancelled && !lifecycleComplete) nextActions.push({ label: "Pause here", detail: "Nothing else happens until you choose", commands: [] });
 
   return {
     schema_version: 1,
@@ -234,7 +301,7 @@ export function buildPhaseSummary(input: {
   };
 }
 
-export function loadPhaseSummary(cwd: string, taskId: string, options: { phase?: string; includeLocal?: boolean } = {}): PhaseSummary {
+export function loadPhaseSummary(cwd: string, taskId: string, options: { phase?: string; includeLocal?: boolean; phaseEnd?: boolean } = {}): PhaseSummary {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(taskId)) throw new CliError("Invalid task ID.");
   const root = path.resolve(cwd);
   const discovery = discoverNamespace(root);
@@ -253,9 +320,9 @@ export function loadPhaseSummary(cwd: string, taskId: string, options: { phase?:
   let enabledAgents: string[] = [];
   try {
     const project: any = readYaml(path.join(root, ns.projectDir, "project.yaml"));
-    enabledAgents = Object.entries(project?.ai_agents ?? {}).filter(([, value]: [string, any]) => value?.enabled !== false).map(([id]) => id);
+    enabledAgents = phaseSummaryAgents(project);
   } catch { enabledAgents = []; }
-  return buildPhaseSummary({ manifest, runtime, testing, enabledAgents, skillPrefix: ns.skillPrefix, phase: options.phase, includeLocal: options.includeLocal });
+  return buildPhaseSummary({ manifest, runtime, testing, enabledAgents, skillPrefix: ns.skillPrefix, ...options });
 }
 
 // ── Rendering ───────────────────────────────────────────────────────────────────
@@ -274,7 +341,7 @@ function statusIcon(status: string): string {
 }
 
 function cell(value: string): string {
-  return value.replace(/\|/g, "\\|").replace(/`/g, "'").replace(/[\r\n]+/g, " ");
+  return value.replace(/\|/g, "\\|").replace(/`/g, "'").replace(/[\r\n\u2028\u2029]+/g, " ");
 }
 
 /** Markdown for agent chats (Claude Code, Codex and Gemini render Markdown, not ANSI colour). */

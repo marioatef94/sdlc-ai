@@ -26,6 +26,14 @@ Review verifies the durable-test chain defined by
 `governance/automated-test-lifecycle.md`: Plan decision = Implementation test diff =
 Testing native-runner evidence.
 
+## End of phase (required)
+
+After persisting the phase result and transition, finalize the phase with
+`poimen context phase-end --task <task-id> --phase review --status <manifest-phase-status>`.
+Show its output verbatim and obey the final `NEXT` line. On `NEXT (auto)`,
+load and execute the next phase contract in this same active task. Use structured
+choices when the directive calls for an engineer decision.
+
 ## Invocation ownership
 
 Manual mode is human-invoked. Auto mode may enter only from persisted task-local
@@ -158,14 +166,10 @@ Structured result plus execution block naming **human review**. Set auto status 
 
 ## Stop condition
 
-Before handing control to the engineer, run
-`poimen task summary --task <task-id> --phase ai_review --format markdown` and show it verbatim.
-Ask the engineer for a choice using the applicable **What next** options
-(`{{paths.runtime}}/governance/engineer-experience.md`, section 1).
-
-Always stops after `review.md` and the recommendation. Human review and merge remain human
-actions; after behavior-affecting changes the cycle is implementation → re-test →
-re-review → human review.
+Finalize with `poimen context phase-end` as described in **End of phase (required)**.
+Show the complete output verbatim and follow the final `NEXT` line.
+Human review and merge remain human actions. After behavior-affecting changes, repeat
+Implementation, Testing, and independent AI review before handing off to the engineer.
 
 ## Failure behavior
 

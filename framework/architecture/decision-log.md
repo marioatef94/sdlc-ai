@@ -3355,3 +3355,8 @@ require terminal-only closure need a future project policy; not implemented here
 suite, and native Claude Code and Codex runs that start a task while another is unfinished.
 
 **Public-repository impact:** New command and flag; documented in poimen-docs. Human review remains final.
+
+**Replay addendum (REPLAY-01):** The required `poimen context phase-end` call now emits the ended
+phase's Markdown summary after the Phase Change Review, followed by one manifest-derived `NEXT`
+directive for continuation or handoff. Agents show the full output verbatim and follow that directive.
+The same command returns the structured `summary` and the `next` directive as additive JSON fields.

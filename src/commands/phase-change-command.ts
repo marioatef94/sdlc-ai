@@ -14,6 +14,7 @@ import {
   type PhaseChangeBaseline,
 } from "../lifecycle/phase-change-review.js";
 import { renderPhaseChangeReview } from "../rendering/phase-change-review.js";
+import { buildPhaseEndDirective, loadPhaseSummary, phaseSummaryAgents, renderPhaseSummaryMarkdown, type PhaseSummary } from "../reporting/phase-summary.js";
 import type { Deps } from "../types/index.js";
 import { CliError } from "../types/index.js";
 import { applyStaged } from "../utils/filesystem.js";
@@ -50,6 +51,7 @@ interface PhaseContext {
   runtimeRel: string;
   runtime: any;
   manifest?: any;
+  enabledAgents: string[];
   repositories: CaptureRepository[];
   controlRepoId: string;
 }
@@ -108,7 +110,7 @@ function loadPhaseContext(cwd: string, task: string, phase: string, repoArgs: re
       ? { [runtimeRel]: stringifyYaml(runtime, { lineWidth: 0 }) }
       : undefined,
   }));
-  return { root, ns, runtimeFile, runtimeRel, runtime, manifest, repositories, controlRepoId };
+  return { root, ns, runtimeFile, runtimeRel, runtime, manifest, enabledAgents: phaseSummaryAgents(project), repositories, controlRepoId };
 }
 
 function taskArtifactRules(context: PhaseContext, task: string, phase: string): AuthorizedWrite[] {
@@ -192,8 +194,18 @@ export function runPhaseChangeEndCommand(cwd: string, opts: PhaseChangeEndOption
   context.runtime.phase_change_reviews = [...(context.runtime.phase_change_reviews ?? []), review];
   delete context.runtime.active_phase_change;
   validateAndWriteRuntime(context);
-  deps.out(opts.json ? JSON.stringify(review) : renderPhaseChangeReview(review));
-  // Capture succeeded. Existing PG-003/deviation governance—not this helper's exit code—
-  // decides whether an unexpected mutation warns, pauses, blocks, or returns phases.
+  let summary: PhaseSummary | null = null;
+  let markdown = "Phase summary unavailable: check the task records.";
+  try {
+    const loaded = loadPhaseSummary(cwd, opts.task, { phase: opts.phase, phaseEnd: true });
+    if (!opts.json) markdown = renderPhaseSummaryMarkdown(loaded);
+    summary = loaded;
+  } catch {
+    // The file review is already persisted and remains available when summary records cannot be read.
+  }
+  const next = buildPhaseEndDirective({
+    manifest: context.manifest, phase: opts.phase, summary, enabledAgents: context.enabledAgents, skillPrefix: context.ns.skillPrefix,
+  });
+  deps.out(opts.json ? JSON.stringify({ ...review, summary, next }) : [renderPhaseChangeReview(review), markdown, next].join("\n\n"));
   return 0;
 }

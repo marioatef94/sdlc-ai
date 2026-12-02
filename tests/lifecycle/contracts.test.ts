@@ -111,10 +111,13 @@ describe("automatic lifecycle contract", () => {
     expect(lifecycle).toMatch(/Manual phases always emit[\s\S]*phase-change review/);
     expect(policy).toContain("never merges one phase's attribution into the next phase's");
     for (const id of ["requirements", "analysis", "clarification", "plan", "tasks", "implementation", "testing", "reviewer"]) {
+      const workflow = ctx.readText(`workflows/${id}.md`);
+      expect(workflow, id).toMatch(/## Purpose[\s\S]*?\n## End of phase \(required\)\n[\s\S]*?obey the final `NEXT` line/);
       const launcher = renderPortableSkill(ctx, buildNamespaceContext("poimen"), `.poimen/workflows/${id}.md`);
       expect(launcher, id).toContain("poimen context phase-start");
       expect(launcher, id).toContain("poimen context phase-end");
       expect(launcher, id).toContain("Human Review — File Changes");
+      expect(launcher, id).toContain("Obey the final `NEXT` line.");
     }
   });
 

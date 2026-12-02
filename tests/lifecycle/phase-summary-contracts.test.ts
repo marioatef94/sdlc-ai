@@ -6,26 +6,24 @@ describe("phase-summary handoffs", () => {
 
   it("shows a summary in every phase and asks for input only at a human handoff", () => {
     const contract = ctx.readText("governance/engineer-experience.md");
-    expect(contract).toContain("Ask for a choice only when handing control to the engineer");
-    expect(contract).toMatch(/At a routine auto-mode boundary,\s+show the summary and continue/);
+    expect(contract).toContain("Show the complete output verbatim.");
+    expect(contract).toContain("Obey the final `NEXT` line.");
+    expect(contract).toMatch(/At a human handoff, offer the applicable\s+\*\*What next\*\* options using the agent's structured choice UI/);
 
     const root = ctx.readText("templates/agents-root.md");
-    expect(root).toMatch(/Continue at eligible\s+auto-mode boundaries/);
-    expect(root).toContain("ask for a choice at manual stops, mandatory auto-mode pauses, and final human review");
+    expect(root).toContain("poimen context phase-end --task <task-id> --phase <phase> --status <manifest-phase-status>");
+    expect(root).toContain("Show its output verbatim and obey the final `NEXT` line.");
+    expect(root).toMatch(/Continue in the same task on\s+`NEXT \(auto\)`/);
     for (const [workflow, phase] of [
       ["requirements", "requirements"], ["analysis", "analysis"], ["clarification", "clarification"],
       ["plan", "plan"], ["tasks", "tasks"], ["implementation", "implementation"],
-      ["testing", "testing"],
+      ["testing", "testing"], ["reviewer", "review"],
     ]) {
       const text = ctx.readText(`workflows/${workflow}.md`);
-      expect(text).toContain(`poimen task summary --task <task-id> --phase ${phase} --format markdown`);
-      expect(text).toContain("Ask for a choice only at a human handoff");
-      expect(text).not.toMatch(/show it verbatim, then ask/);
+      expect(text).toContain(`poimen context phase-end --task <task-id> --phase ${phase} --status <manifest-phase-status>`);
+      expect(text.indexOf("## End of phase (required)")).toBeLessThan(text.indexOf("## Preconditions"));
+      expect(text).toMatch(/On `NEXT \(auto\)`,\s+load and execute the next phase contract in this same active task/);
+      expect(text).toMatch(/Use structured\s+choices when the directive calls for an engineer decision/);
     }
-    const review = ctx.readText("workflows/reviewer.md");
-    expect(review).toContain("poimen task summary --task <task-id> --phase ai_review --format markdown");
-    expect(review).toContain("Ask the engineer for a choice");
-    expect(review).toContain("Always stops after");
-    expect(review).not.toContain("Continue automatically");
   });
 });

@@ -267,7 +267,7 @@ describe("poimen config", () => {
     expect(skill).toContain("Codex: $poimen-plan");
     expect(skill).toContain("Slash-command agents: /poimen-plan");
     expect(skill).toContain("Confirm this entry point was human-invoked, or load persisted task-local auto authorization");
-    expect(skill).toContain("only a persisted pause, cancellation, or final human review returns control to the human");
+    expect(skill).toContain("On `NEXT (auto)`, immediately load and execute the next phase contract in this same active task");
     expect(skill).not.toContain("## MCP readiness");
     const tasksSkill = fs.readFileSync(path.join(r, ".agents/skills/poimen-tasks/SKILL.md"), "utf8");
     expect(tasksSkill).toContain("Codex: $poimen-tasks");

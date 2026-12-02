@@ -4,6 +4,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { cleanup, makeDeps, makePlainDir, makeRepo, snapshot, snapshotsEqual } from "./helpers.js";
 import { runConfigCommand } from "../src/commands/config-command.js";
 
@@ -245,6 +246,57 @@ describe("cli surface", () => {
     expect(branch.status).toBe(1);
     expect(branch.stderr).not.toContain("Invalid task branch name");
     expect(branch.stderr).toMatch(/Git/);
+  });
+
+  it("phase-end appends the ended phase summary and one final NEXT line in text and JSON", () => {
+    const repo = makeRepo();
+    dirs.push(repo);
+    const setup = runCli(["config", "--agent", "claude-code", "--agent", "codex", "--repo-id", "phase-fixture", "--yes"], repo);
+    expect(setup.status).toBe(0);
+    const task = "local-phase-end";
+    const taskDir = path.join(repo, ".poimen-local", "tasks", task);
+    const manifest = parseYaml(fs.readFileSync(path.join(HERE, "..", "framework", "templates", "task-manifest.yaml"), "utf8"));
+    manifest.task = { id: task, title: "Phase-end fixture" };
+    manifest.phases.requirements = "passed";
+    manifest.lifecycle.current_phase = "analysis";
+    manifest.lifecycle.execution_mode = "auto";
+    manifest.lifecycle.workflow_selection.mode = "auto";
+    manifest.lifecycle.workflow_selection.status.requirements = "completed";
+    manifest.lifecycle.workflow_selection.status.analysis = "in-progress";
+    Object.assign(manifest.lifecycle.auto_run, {
+      status: "running", authorized_by: "Fixture Engineer",
+      authorized_at: "2026-12-02T10:00:00Z", source_reference: "CLI test",
+    });
+    Object.assign(manifest.approvals.requirements, { status: "not-required", reason: "Auto mode explicitly authorized" });
+    const args = ["--task", task, "--phase", "requirements", "--repo", `phase-fixture=${repo}`];
+    const next = "NEXT (auto): continue now with Analysis (Claude Code /poimen-analysis, Codex $poimen-analysis). Do not stop and do not ask: no pause condition is recorded.";
+    for (const format of ["text", "json", "unavailable"]) {
+      const start = runCli(["context", "phase-start", ...args], repo);
+      expect(start.status, start.stderr).toBe(0);
+      fs.mkdirSync(taskDir, { recursive: true });
+      fs.writeFileSync(path.join(taskDir, "manifest.yaml"), stringifyYaml(manifest));
+      if (format === "unavailable") {
+        fs.mkdirSync(path.join(taskDir, "reports"), { recursive: true });
+        fs.writeFileSync(path.join(taskDir, "reports", "testing-results.json"), '{"test_cases":{}}');
+      }
+      const end = runCli(["context", "phase-end", ...args, "--status", "passed", ...(format === "json" ? ["--json"] : [])], repo);
+      expect(end.status, end.stderr).toBe(0);
+      if (format === "json") {
+        expect(JSON.parse(end.stdout)).toMatchObject({
+          phase: "requirements", status: "passed", changes: [],
+          summary: { phase: { id: "requirements", status: "passed" } }, next,
+        });
+      } else if (format === "text") {
+        expect(end.stdout).toMatch(/Human Review — File Changes[\s\S]*### ✅ Requirements complete/);
+        expect(end.stdout.match(/^NEXT .*$/gm)).toEqual([next]);
+        expect(end.stdout.trimEnd().endsWith(next)).toBe(true);
+      } else {
+        expect(end.stdout).toContain("Phase summary unavailable: check the task records.");
+        expect(end.stdout.match(/^NEXT .*$/gm)).toEqual([
+          "NEXT (auto, paused): stop and ask the engineer: The phase summary is unavailable; check the task records before continuing.",
+        ]);
+      }
+    }
   });
 
   it("approve --json keeps stdout a pure JSON document and prompts on the terminal stream", () => {

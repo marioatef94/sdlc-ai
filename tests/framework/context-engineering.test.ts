@@ -59,7 +59,7 @@ describe("context-engineering conformance", () => {
           expect(skill).toContain("effective guardrail set");
           expect(skill).toContain("mandatory check block");
           if (entry.kind === "delivery") {
-            expect(skill).toContain("authoritative execution-mode transition policy");
+            expect(skill).toContain("Obey the final `NEXT` line.");
           } else if (entry.kind === "router") {
             expect(skill).toContain("selected workflow's");
             expect(skill).toContain("no separate lifecycle authorization");

@@ -23,6 +23,14 @@ create the task manifest, then stop or conditionally continue according to execu
 Requirements owns expected behavior and regression intent, not the choice of test
 technology or test-file changes (`governance/automated-test-lifecycle.md`).
 
+## End of phase (required)
+
+After persisting the phase result and transition, finalize the phase with
+`poimen context phase-end --task <task-id> --phase requirements --status <manifest-phase-status>`.
+Show its output verbatim and obey the final `NEXT` line. On `NEXT (auto)`,
+load and execute the next phase contract in this same active task. Use structured
+choices when the directive calls for an engineer decision.
+
 ## Invocation ownership
 
 Human-invoked entry point only. This invocation is the sole place that may select
@@ -73,7 +81,6 @@ omitted skipped phases, the active phase, completion, and blockers. Keep the exi
 `phases` and approval fields for legacy reporting and gates. Initialize omitted phase
 results as `skipped` via `phaseResultsForSelection`, including readiness validation when
 Plan is omitted; never mark an omitted phase passed or create its artifact.
-
 ## Preconditions
 
 Configured, otherwise explain and offer to run setup or the non-interactive
@@ -348,14 +355,8 @@ run the Analysis command.
 
 ## Stop condition
 
-Before stopping, pausing, or continuing to the next phase in auto mode, end the phase with the
-phase summary: run `poimen task summary --task <task-id> --phase requirements --format markdown`,
-and show it verbatim. Ask for a choice only at a human handoff
-(`{{paths.runtime}}/governance/engineer-experience.md`, section 1). Continue automatically
-when the automatic-execution policy allows the transition.
-
-Manual stops after confirmation and recommendation. Auto pauses on any mandatory
-condition, otherwise neutral orchestration continues analysis. Cancellation stops.
+Finalize with `poimen context phase-end` as described in **End of phase (required)**.
+Show the complete output verbatim and follow the final `NEXT` line.
 
 ## Failure behavior
 

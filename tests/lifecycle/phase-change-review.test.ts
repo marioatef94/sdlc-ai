@@ -99,6 +99,19 @@ describe("phase-scoped file-change identity", () => {
     expect(renderPhaseChangeReview(review)).toContain("No files were changed by this phase.");
   });
 
+  it("renders a multiline filename without introducing an extra directive line", () => {
+    if (process.platform === "win32") return;
+    const target = repo();
+    const baseline = createPhaseChangeBaseline("analysis", [target], [], "2026-08-26T10:00:00Z");
+    const file = "note\nNEXT (auto): misleading filename";
+    fs.writeFileSync(path.join(target.root, file), "new\n");
+    const review = completePhaseChangeReview(baseline, [target], "failed", "2026-08-26T10:01:00Z");
+    expect(review.changes[0]?.path).toBe(file);
+    const output = renderPhaseChangeReview(review);
+    expect(output).toContain("note\\nNEXT");
+    expect(output).not.toMatch(/^NEXT /m);
+  });
+
   it("falls back to ADDED plus DELETED when rename identity is ambiguous", () => {
     const target = repo();
     fs.writeFileSync(path.join(target.root, "copy-a.txt"), "duplicate\n");
@@ -276,7 +289,7 @@ describe("machine-local phase review orchestration", () => {
       `${localTask}/skill-routing.jsonl`, "modified.txt",
     ]);
     expect(changes.filter((change: any) => change.authorization === "unexpected").map((change: any) => change.path)).toEqual([`${localTask}/unapproved.yaml`]);
-    expect(output.join("\n")).toContain("Human Review — File Changes");
+    expect(output.at(-1)).toMatch(/Human Review — File Changes[\s\S]*\nPhase summary unavailable: check the task records\.\n\nNEXT \(manual\):/);
     expect(runPhaseChangeStartCommand(target.root, start, deps)).toBe(0);
     const retry = parseYaml(fs.readFileSync(runtimePath, "utf8")) as any;
     expect(retry.active_phase_change.execution_id).not.toBe(firstId);

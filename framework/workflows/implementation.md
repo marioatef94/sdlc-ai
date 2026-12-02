@@ -24,6 +24,14 @@ Implementation owns durable project test artifacts: create, update, or remove th
 approved by Plan, and record the planned action, trace, and actual test diff
 (`governance/automated-test-lifecycle.md`).
 
+## End of phase (required)
+
+After persisting the phase result and transition, finalize the phase with
+`poimen context phase-end --task <task-id> --phase implementation --status <manifest-phase-status>`.
+Show its output verbatim and obey the final `NEXT` line. On `NEXT (auto)`,
+load and execute the next phase contract in this same active task. Use structured
+choices when the directive calls for an engineer decision.
+
 ## Invocation ownership
 
 Manual mode is human-invoked and stops after this phase. Auto mode may enter only from
@@ -157,14 +165,8 @@ auto persists and continues; any material deviation pauses and returns to planni
 
 ## Stop condition
 
-Before stopping, pausing, or continuing to the next phase in auto mode, end the phase with the
-phase summary: run `poimen task summary --task <task-id> --phase implementation --format markdown`,
-and show it verbatim. Ask for a choice only at a human handoff
-(`{{paths.runtime}}/governance/engineer-experience.md`, section 1). Continue automatically
-when the automatic-execution policy allows the transition.
-
-Manual stops after recording task execution. Auto continues to testing only with no
-material deviation or other pause condition and after atomic persistence.
+Finalize with `poimen context phase-end` as described in **End of phase (required)**.
+Show the complete output verbatim and follow the final `NEXT` line.
 
 ## Failure behavior
 

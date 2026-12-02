@@ -1,5 +1,5 @@
 import { describe, expect, it } from "../test-api.js";
-import { buildPhaseSummary, renderPhaseSummaryMarkdown, renderPhaseSummaryText } from "../../src/reporting/phase-summary.js";
+import { buildPhaseEndDirective, buildPhaseSummary, renderPhaseSummaryMarkdown, renderPhaseSummaryText } from "../../src/reporting/phase-summary.js";
 
 // D-093: the end-of-phase summary engineers see after every phase.
 const change = (path: string, extra: Record<string, unknown> = {}) => ({ repo_id: "web-app", change: "MODIFIED", path, authorization: "expected", responsibility: "repository", ...extra });
@@ -194,5 +194,96 @@ describe("phase summary", () => {
     expect(summary.next_actions[0]!.label).toBe("Approve the requirements and continue to Plan");
     expect(summary.next_actions[0]!.commands).toEqual([{ agent: "Codex", command: "$poimen-plan" }]);
     expect(renderPhaseSummaryMarkdown(summary)).toContain("Requirements done — waiting for your approval");
+  });
+});
+
+describe("phase-end directive", () => {
+  function directiveFixture(overrides: Parameters<typeof fixture>[0] = {}, phase = "implementation") {
+    const data = fixture({
+      current: "testing", auto: { status: "running" },
+      review: [{ phase: "implementation", status: "passed", changes: [] }],
+      ...overrides,
+    });
+    data.manifest.lifecycle.execution_mode = "auto";
+    const input = { ...data, phase, enabledAgents: ["claude-code", "codex", "gemini-cli"], skillPrefix: "acme" };
+    return { ...input, summary: buildPhaseSummary(input) };
+  }
+
+  it("continues a completed Auto Mode phase using every enabled native command", () => {
+    expect(buildPhaseEndDirective(directiveFixture())).toBe(
+      "NEXT (auto): continue now with Testing (Claude Code /acme-test, Codex $acme-test, Gemini CLI /acme-test). Do not stop and do not ask: no pause condition is recorded.",
+    );
+  });
+
+  it("uses the selected phases and skips Tasks when that skip is recorded", () => {
+    const data = directiveFixture({
+      current: "implementation", phases: { tasks: "skipped", implementation: "pending" },
+      review: [{ phase: "plan", status: "passed", changes: [] }],
+    }, "plan");
+    data.manifest.lifecycle.workflow_selection.selected.splice(2, 0, "tasks");
+    expect(buildPhaseEndDirective(data)).toMatch(/^NEXT \(auto\): continue now with Implementation/);
+  });
+
+  it("pauses on a failed phase even if the run is still marked running", () => {
+    const data = directiveFixture({ phases: { implementation: "failed" } });
+    expect(buildPhaseEndDirective(data)).toBe("NEXT (auto, paused): stop and ask the engineer: Implementation failed; see the phase artifact for the reason.");
+  });
+
+  it("prefers a critical finding over a high attention item", () => {
+    const data = directiveFixture({ findings: [{ id: "F-1", status: "BLOCKED" }] });
+    data.summary.attention.unshift({ severity: "high", text: "An out-of-scope change" });
+    expect(buildPhaseEndDirective(data)).toBe("NEXT (auto, paused): stop and ask the engineer: 1 blocking review finding(s): F-1.");
+  });
+
+  it("pauses on a high attention item", () => {
+    const data = directiveFixture();
+    data.summary.attention.push({ severity: "high", text: "An out-of-scope change" });
+    expect(buildPhaseEndDirective(data)).toBe("NEXT (auto, paused): stop and ask the engineer: An out-of-scope change.");
+  });
+
+  it("keeps the phase-end summary from offering automatic continuation when attention requires a pause", () => {
+    const data = directiveFixture({ findings: [{ id: "F-1", status: "BLOCKED" }] });
+    const summary = buildPhaseSummary({ ...data, phaseEnd: true });
+    expect(summary.next_actions.map(action => action.label)).toEqual(["Pause here"]);
+    expect(buildPhaseEndDirective({ ...data, summary })).toMatch(/^NEXT \(auto, paused\)/);
+  });
+
+  it("prefers the persisted pause reason and keeps it on one line", () => {
+    const data = directiveFixture({
+      auto: { status: "paused", pause_reason: "Confirm the supported browsers.\nRecord the answer." },
+      findings: [{ id: "F-1", status: "BLOCKED" }],
+    });
+    expect(buildPhaseEndDirective(data)).toBe("NEXT (auto, paused): stop and ask the engineer: Confirm the supported browsers. Record the answer.");
+  });
+
+  it("stops and offers the summary choices in manual mode", () => {
+    const data = directiveFixture();
+    data.manifest.lifecycle.execution_mode = "manual";
+    expect(buildPhaseEndDirective(data)).toBe('NEXT (manual): stop here. Show the summary above verbatim, then ask the engineer which "What next" option to take.');
+  });
+
+  for (const status of ["running", "completed"]) {
+    it(`hands off to human review after the last selected phase when Auto Mode is ${status}`, () => {
+      const data = directiveFixture({
+        auto: { status }, current: "human-review", phases: { testing: "skipped", ai_review: "passed" },
+        review: [{ phase: "review", status: "passed", changes: [] }],
+      }, "review");
+      expect(buildPhaseEndDirective(data)).toBe(
+        "NEXT (human review): all phases done. Show the summary above verbatim, then ask the engineer to approve or abandon (record with poimen approve --agent-session after they choose).",
+      );
+    });
+  }
+
+  it("stops at a cancelled or closed selection without offering a new decision", () => {
+    const cancelled = directiveFixture({ auto: { status: "cancelled" } });
+    expect(buildPhaseEndDirective(cancelled)).toContain("Auto mode was cancelled.");
+    const done = directiveFixture({ current: "done", auto: { status: "completed" } });
+    done.manifest.lifecycle.workflow_selection.selected = ["requirements"];
+    expect(buildPhaseEndDirective({ ...done, phase: "requirements" })).toContain("The task is already closed.");
+  });
+
+  it("pauses if the summary is unavailable or the next phase was not persisted", () => {
+    expect(buildPhaseEndDirective({ ...directiveFixture(), summary: null })).toContain("The phase summary is unavailable");
+    expect(buildPhaseEndDirective(directiveFixture({ current: "implementation" }))).toContain("The manifest does not record an eligible next phase");
   });
 });
