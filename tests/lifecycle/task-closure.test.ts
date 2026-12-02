@@ -289,3 +289,41 @@ describe("approve command: manifest permissions", () => {
     }
   });
 });
+
+// D-093: the closure record says where the human decided.
+describe("approve command: closure channel", () => {
+  for (const [agentSession, expected] of [[true, "agent-session"], [false, "terminal"]] as const) {
+    it(`records channel ${expected}`, async () => {
+      const root = makeRepo();
+      try {
+        expect(await runConfigCommand(root, { agent: ["claude-code"], dryRun: false, yes: false }, makeDeps().deps)).toBe(0);
+        const discovery = discoverNamespace(root);
+        if (discovery.status !== "configured") throw new Error("fixture namespace is not configured");
+        const manifestFile = path.join(root, discovery.ns.tasksDir, "T-1", "manifest.yaml");
+        fs.mkdirSync(path.dirname(manifestFile), { recursive: true });
+        fs.writeFileSync(manifestFile, stringifyYaml(baseManifest()));
+        const code = await runApproveCommand(root, { taskId: "T-1", disposition: "abandon", decidedBy: "a.human", sourceReference: "Claude Code session: chose Abandon", json: true, agentSession }, makeDeps().deps);
+        expect(code).toBe(0);
+        const saved = parseYaml(fs.readFileSync(manifestFile, "utf8"));
+        expect(saved.lifecycle.disposition.state).toBe("abandoned");
+        expect(saved.lifecycle.disposition.channel).toBe(expected);
+      } finally {
+        cleanup(root);
+      }
+    });
+  }
+});
+
+describe("task manifest schema: closure channel", () => {
+  it("accepts terminal and agent-session channels and rejects anything else", () => {
+    const ctx = loadFramework();
+    const schemas = new SchemaValidator(ctx);
+    const manifest = parseYaml(ctx.readText("templates/task-manifest.yaml")) as any;
+    manifest.lifecycle.disposition = { state: "abandoned", decided_by: "a.human", decided_at: "2026-12-02T10:00:00Z", source_reference: "Codex session", reason: "", history: [], channel: "agent-session" };
+    expect(schemas.isValid("task-manifest.schema.json", manifest)).toBe(true);
+    manifest.lifecycle.disposition.channel = "terminal";
+    expect(schemas.isValid("task-manifest.schema.json", manifest)).toBe(true);
+    manifest.lifecycle.disposition.channel = "chat-bot";
+    expect(schemas.isValid("task-manifest.schema.json", manifest)).toBe(false);
+  });
+});

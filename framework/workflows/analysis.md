@@ -128,6 +128,11 @@ human to invoke its native command.
 
 ## Stop condition
 
+Before stopping, pausing, or continuing to the next phase in auto mode, end the phase with the
+phase summary: run `poimen task summary --task <task-id> --phase analysis --format markdown`,
+show it verbatim, then ask what to do next using its **What next** options
+(`{{paths.runtime}}/governance/engineer-experience.md`, section 1).
+
 Manual stops after `analysis.md`. Auto pauses when policy requires human input;
 otherwise neutral orchestration continues clarification after atomic persistence.
 

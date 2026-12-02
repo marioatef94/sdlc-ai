@@ -157,6 +157,11 @@ auto persists and continues; any material deviation pauses and returns to planni
 
 ## Stop condition
 
+Before stopping, pausing, or continuing to the next phase in auto mode, end the phase with the
+phase summary: run `poimen task summary --task <task-id> --phase implementation --format markdown`,
+show it verbatim, then ask what to do next using its **What next** options
+(`{{paths.runtime}}/governance/engineer-experience.md`, section 1).
+
 Manual stops after recording task execution. Auto continues to testing only with no
 material deviation or other pause condition and after atomic persistence.
 

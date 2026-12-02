@@ -46,6 +46,13 @@ task; this never authorizes source writes before Implementation or any remote Gi
   recommended when the UI supports descriptions. Never require the human to type a
   yes/no answer in free text. If no structured choice UI exists, show a numbered menu
   and treat an empty response as Yes.
+- End every lifecycle phase with the phase summary: run
+  `poimen task summary --task <task-id> --phase <phase> --format markdown`, show it verbatim,
+  then ask what to do next from its **What next** options.
+- No dead ends: never stop on an unmet precondition (unfinished task, missing knowledge,
+  dirty repo) without offering the ways forward and carrying out the chosen one. Record a
+  human's Approve/Abandon choice yourself with `poimen approve … --agent-session`; never ask
+  the human to run a command you can run. Details: `{{paths.runtime}}/governance/engineer-experience.md`.
 
 The authoritative rule bodies are in `{{paths.runtime}}/guardrails/core.yaml`; resolve
 the per-execution set through `guardrails/selection.md` and `guardrails/injection.md`.

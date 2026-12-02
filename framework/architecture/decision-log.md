@@ -3303,3 +3303,55 @@ reviewed target hashes before applying any changes and asks the user to rerun
 if a file changed. Escape returns from a file decision to the workspace menu
 and cancels from that menu. The consolidated summary includes known generated
 updates even when there are no conflicts.
+
+## D-093 — Engineer experience: phase summaries, no dead ends, agent-recorded closure
+
+```yaml
+id: D-093
+category: lifecycle-and-ux
+type: behavioral
+status: accepted
+date: 2026-12-02
+implementation_status: implemented
+decided_by: product owner (explicit request, 2026-12-02)
+```
+
+**Current state:** Phases ended with free-form agent prose. A new Requirements request was refused while
+another task was unfinished, and closing that task required the engineer to leave the agent and run
+`poimen approve` in a separate terminal (the CLI refused agent sessions). Missing knowledge also stopped
+Requirements outright.
+
+**Problem:** The framework blocked daily work instead of helping it. Engineers could not see, at a glance,
+what a phase changed, where, what was decided and what was risky, and were repeatedly asked to run
+commands by hand.
+
+**Options:** (1) keep terminal-only closure and improve messages; (2) let agents close tasks silently;
+(3) let agents record a closure only after the human chooses it in the agent's structured choice UI, with
+the channel recorded; plus a deterministic phase summary command every agent must show.
+
+**Decision:** Option 3. `poimen task summary` renders a deterministic end-of-phase summary (status and
+progress; needs-your-attention with severity colours; decisions; risks; changed files grouped by
+repository and classified code/test/knowledge/task record; numbered next steps with exact per-agent
+commands); Markdown with colour markers for agent chats, ANSI colours in terminals. Every lifecycle phase
+shows it verbatim before stopping or continuing. An unfinished task never blocks a new request: the agent
+offers Approve-and-start, Abandon-and-start, Merge-into-it, or Keep-and-wait, records the choice with
+`poimen approve … --agent-session`, and continues in the same session. Missing or invalid knowledge offers
+initialize-now, continue-with-recorded-risk, or stop. Rules live in `governance/engineer-experience.md`
+and the always-loaded AGENTS section.
+
+**Trade-offs:** Agent-recorded closure is weaker evidence than a decision typed in a separate terminal: the
+CLI cannot verify that the human, rather than the agent, selected the option. Mitigations: the decider
+must be a human identity (AI identities are rejected), the record carries `channel: agent-session` so audits
+can distinguish it, `--agent-session` is never implied, and the agent contract allows it only for a choice
+the human made in the same session's choice UI. The terminal path remains (`channel: terminal`). Teams that
+require terminal-only closure need a future project policy; not implemented here.
+
+**Affected sources:** `src/reporting/phase-summary.ts`, `src/cli.ts`, `src/commands/approve-command.ts`,
+`src/lifecycle/task-closure.ts`, `framework/schemas/task-manifest.schema.json` (`disposition.channel`),
+`framework/governance/engineer-experience.md`, `framework/templates/agents-root.md`, lifecycle workflows
+(requirements, analysis, clarification, plan, tasks, implementation, testing, reviewer, approve).
+
+**Validation:** Unit and integration tests (summary building and rendering, closure channel, schema), full
+suite, and native Claude Code and Codex runs that start a task while another is unfinished.
+
+**Public-repository impact:** New command and flag; documented in poimen-docs. Human review remains final.

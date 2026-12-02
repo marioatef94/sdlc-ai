@@ -1,0 +1,82 @@
+import { describe, expect, it } from "../test-api.js";
+import { buildPhaseSummary, renderPhaseSummaryMarkdown, renderPhaseSummaryText } from "../../src/reporting/phase-summary.js";
+
+// D-093: the end-of-phase summary engineers see after every phase.
+const change = (path: string, extra: Record<string, unknown> = {}) => ({ repo_id: "web-app", change: "MODIFIED", path, authorization: "expected", responsibility: "repository", ...extra });
+
+function fixture(overrides: { phases?: Record<string, string>; review?: any[]; findings?: any[]; auto?: any; current?: string } = {}) {
+  const manifest = {
+    task: { id: "T-7", title: "Add reset button" },
+    risk: { classification: "high", reasons: ["Touches checkout totals"], blast_radius: { material_unknowns: ["Legacy coupon path"] } },
+    lifecycle: { current_phase: overrides.current ?? "implementation", execution_mode: "manual", auto_run: overrides.auto,
+      workflow_selection: { selected: ["requirements", "plan", "implementation", "testing", "ai_review", "human_review"] } },
+    phases: { requirements: "passed", plan: "passed", implementation: "passed", testing: "pending", ai_review: "pending", ...(overrides.phases ?? {}) },
+    approvals: { requirements: { status: "approved", decided_by: "Dana Engineer", conditions: ["Only the counter page"] }, scope: { status: "pending" }, human_review: { status: "pending" } },
+    source_control: { branch: "poimen-reset", repositories: [{ repo_id: "web-app", branch: "poimen-reset" }, { repo_id: "api", branch: "poimen-reset" }] },
+    review_findings: overrides.findings ?? [],
+  };
+  const runtime = { phase_change_reviews: overrides.review ?? [{
+    phase: "implementation", status: "passed", completed_at: "2026-12-02T10:00:00Z",
+    changes: [
+      change(".poimen-local/tasks/T-7/context-telemetry.jsonl", { responsibility: "local-runtime" }),
+      change(".poimen-local/tasks/T-7/implementation.md", { change: "ADDED", responsibility: "lifecycle-artifact" }),
+      change("src/Counter.test.tsx"),
+      change("src/Counter.tsx"),
+      change(".poimen-project/knowledge/business/counter.md"),
+      change("scripts/deploy.sh", { authorization: "unexpected", repo_id: "api" }),
+    ],
+  }] };
+  return { manifest, runtime };
+}
+
+describe("phase summary", () => {
+  it("leads with what needs attention, groups changes by repository and orders code before records", () => {
+    const { manifest, runtime } = fixture();
+    const summary = buildPhaseSummary({ manifest, runtime, enabledAgents: ["claude-code", "codex"], skillPrefix: "poimen" });
+    expect(summary.phase.id).toBe("implementation");
+    expect(summary.next.label).toBe("Testing");
+    expect(summary.attention[0]?.severity).toBe("high");
+    expect(summary.attention[0]?.text).toContain("scripts/deploy.sh");
+    const web = summary.repositories.find((repo) => repo.id === "web-app")!;
+    expect(web.changes.map((item) => item.kind)).toEqual(["code", "test", "knowledge", "task record"]);
+    expect(web.hidden_local).toBe(1);
+    expect(summary.repositories.find((repo) => repo.id === "api")!.changes[0]!.expected).toBe(false);
+    expect(summary.next_actions[0]!.commands).toEqual([{ agent: "Claude Code", command: "/poimen-test" }, { agent: "Codex", command: "$poimen-test" }]);
+    expect(summary.decisions[0]).toMatchObject({ gate: "requirements", status: "approved", by: "Dana Engineer", items: ["Only the counter page"] });
+    expect(summary.risks.map((risk) => risk.severity)).toEqual(["high", "medium"]);
+  });
+
+  it("puts fixing first when the phase is blocked and surfaces blocking findings and pauses", () => {
+    const { manifest, runtime } = fixture({ phases: { implementation: "failed" }, findings: [{ id: "F-1", status: "BLOCKED" }], auto: { status: "paused", paused_at_phase: "implementation", pause_reason: "Need the API base URL" } });
+    const summary = buildPhaseSummary({ manifest, runtime, enabledAgents: ["codex"], skillPrefix: "poimen" });
+    const severities = summary.attention.map((item) => item.severity);
+    expect(severities).toContain("critical");
+    expect(summary.attention.some((item) => item.text.includes("Need the API base URL"))).toBe(true);
+    expect(summary.next_actions[0]!.label).toContain("Fix the blocking problem");
+  });
+
+  it("offers approve/abandon through the agent at human review", () => {
+    const { manifest, runtime } = fixture({ current: "human-review", phases: { testing: "passed", ai_review: "passed" }, review: [{ phase: "review", status: "passed", changes: [] }] });
+    const summary = buildPhaseSummary({ manifest, runtime, enabledAgents: ["claude-code"], skillPrefix: "poimen" });
+    expect(summary.phase.id).toBe("ai_review");
+    expect(summary.next.label).toBe("Human review");
+    expect(summary.next_actions[0]!.label).toContain("approve or abandon");
+  });
+
+  it("renders Markdown with severity markers for agent chats and colours only when enabled in a terminal", () => {
+    const { manifest, runtime } = fixture();
+    const summary = buildPhaseSummary({ manifest, runtime, enabledAgents: ["claude-code"], skillPrefix: "poimen" });
+    const markdown = renderPhaseSummaryMarkdown(summary);
+    for (const heading of ["#### Needs your attention", "#### Decisions so far", "#### Risks", "#### Changed in this phase", "#### What next"]) expect(markdown).toContain(heading);
+    expect(markdown).toContain("🔴 **High**");
+    expect(markdown).toContain("outside approved scope");
+    expect(markdown).toContain("`/poimen-test`");
+    expect(renderPhaseSummaryText(summary, false)).not.toContain("\u001b[");
+    expect(renderPhaseSummaryText(summary, true)).toContain("\u001b[");
+  });
+
+  it("rejects an unknown phase name with the valid list", () => {
+    const { manifest, runtime } = fixture();
+    expect(() => buildPhaseSummary({ manifest, runtime, enabledAgents: [], skillPrefix: "poimen", phase: "deploy" })).toThrow(/Unknown phase "deploy"/);
+  });
+});

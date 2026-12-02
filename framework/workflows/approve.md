@@ -99,6 +99,22 @@ If no structured choice UI exists, show a numbered four-option menu; an empty re
 treated as choice 1 (Stop and wait) — never as Approve or Abandon, since neither ever
 receives a default.
 
+### Recording the choice (agent-session closure, D-093)
+
+When the human picks Approve or Abandon in this menu, record it yourself immediately; never ask
+the human to go and run a command. Use the CLI, which applies the eligibility and mutation rules
+below exactly once and validates the manifest; never hand-edit the closure fields:
+
+```text
+poimen approve --task <task-id> (--approve | --abandon) --agent-session --decided-by "<human's name>" --source-reference "<agent> session: <choice>" [--reason "<human's words>"]
+```
+
+`--decided-by` is the human's own name (`git config user.name`; ask once if empty), never an AI
+identity. Use `--agent-session` only for a choice the human made in this session's choice UI.
+The record carries `channel: agent-session`. Then show the closure in one line and, if this
+workflow was reached from a new Requirements request, continue that request
+(`{{paths.runtime}}/governance/engineer-experience.md`, section 3).
+
 ### Approve eligibility (all required; computed by `checkApproveEligibility`)
 
 - `lifecycle.current_phase == "human-review"`.
@@ -161,7 +177,8 @@ the task is terminal.
 ## Stop condition
 
 Stop immediately after Stop and wait, after Other's note capture, or after a persisted
-Approve/Abandon. Never begin another workflow.
+Approve/Abandon, unless this closure was offered while starting a new Requirements request: then
+continue that request in the same invocation, as `engineer-experience.md` section 3 defines.
 
 ## Failure behavior
 

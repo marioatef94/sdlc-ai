@@ -36,9 +36,14 @@ describe("audit P2/P3 regressions", () => {
     expect(() => validateMapping({ ...base, path_prefixes: ["/abs"] })).toThrow(/Unsafe/);
   });
 
-  it("SEC-04: approval refuses agent sessions and non-interactive terminals", async () => {
+  it("SEC-04: approval refuses agent sessions and non-interactive terminals unless the agent records an explicit in-session choice (D-093)", async () => {
     const interactive = { isInteractive: () => true, confirm: async () => true };
-    await expect(assertHumanClosureContext("T-1", interactive, { CLAUDECODE: "1" })).rejects.toThrow(/human-only/);
+    // Inside an agent session, the terminal path is still refused, and the message names the agent path.
+    await expect(assertHumanClosureContext("T-1", interactive, { CLAUDECODE: "1" })).rejects.toThrow(/coding-agent session.*--agent-session/);
+    // The explicit agent-session channel is accepted without a terminal prompt (the human chose in the agent's menu).
+    let prompted = false;
+    await assertHumanClosureContext("T-1", { isInteractive: () => false, confirm: async () => { prompted = true; return false; } }, { CLAUDECODE: "1" }, true);
+    expect(prompted).toBe(false);
     await expect(assertHumanClosureContext("T-1", { ...interactive, isInteractive: () => false }, {})).rejects.toThrow(/interactive terminal/);
     await expect(assertHumanClosureContext("T-1", { ...interactive, confirm: async () => false }, {})).rejects.toThrow(/Cancelled/);
     await assertHumanClosureContext("T-1", interactive, {});

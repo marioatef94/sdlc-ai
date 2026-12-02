@@ -135,6 +135,11 @@ eligible auto runs Tasks by default and may record a justified skip before conti
 
 ## Stop condition
 
+Before stopping, pausing, or continuing to the next phase in auto mode, end the phase with the
+phase summary: run `poimen task summary --task <task-id> --phase plan --format markdown`,
+show it verbatim, then ask what to do next using its **What next** options
+(`{{paths.runtime}}/governance/engineer-experience.md`, section 1).
+
 Manual stops after plan approval. Auto pauses on any policy condition; otherwise neutral
 orchestration continues to Tasks by default, or to Implementation after persisting a
 justified Tasks skip, with fresh context where required.

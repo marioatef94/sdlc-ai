@@ -99,6 +99,11 @@ continues to implementation when no pause condition applies.
 
 ## Stop condition
 
+Before stopping, pausing, or continuing to the next phase in auto mode, end the phase with the
+phase summary: run `poimen task summary --task <task-id> --phase tasks --format markdown`,
+show it verbatim, then ask what to do next using its **What next** options
+(`{{paths.runtime}}/governance/engineer-experience.md`, section 1).
+
 Manual stops after valid task decomposition. Auto continues only after atomic persistence;
 validation failure or discovered scope/plan defects pause and return to the owning phase.
 
