@@ -3360,3 +3360,7 @@ suite, and native Claude Code and Codex runs that start a task while another is 
 phase's Markdown summary after the Phase Change Review, followed by one manifest-derived `NEXT`
 directive for continuation or handoff. Agents show the full output verbatim and follow that directive.
 The same command returns the structured `summary` and the `next` directive as additive JSON fields.
+
+**Replay addendum (REPLAY-03):** An agent-recorded resume named the human without showing that the
+reply was labelled synthetic. `lifecycle.auto_run` gains optional `resume_channel` and
+`resume_source_reference`; the agent quotes the reply, labels included. The CLI cannot verify it.

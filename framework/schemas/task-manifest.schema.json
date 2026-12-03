@@ -208,8 +208,12 @@
             "paused_at_phase": { "type": ["string", "null"], "enum": [null, "requirements", "analysis", "clarification", "plan", "tasks", "implementation", "testing", "review"] },
             "pause_reason": { "type": ["string", "null"] },
             "resumed_by": { "type": ["string", "null"] },
-            "resumed_at": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/iso8601Timestamp" }] }
-          }
+            "resumed_at": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/iso8601Timestamp" }] },
+            "resume_channel": { "enum": [null, "terminal", "agent-session"], "description": "OPTIONAL: where the human answered the blocker. agent-session means the coding agent recorded a reply from its chat." },
+            "resume_source_reference": { "type": ["string", "null"], "description": "OPTIONAL: the human's reply that authorized the resume, quoted, including any label such as synthetic or test." }
+          },
+          "if": { "properties": { "resume_channel": { "type": "string" } }, "required": ["resume_channel"] },
+          "then": { "required": ["resume_source_reference"], "properties": { "resumed_by": { "type": "string", "minLength": 1 }, "resume_source_reference": { "type": "string", "minLength": 1 } } }
         },
         "disposition": {
           "type": "object",
