@@ -12,7 +12,8 @@ import {
 } from "../../src/lifecycle/phase-change-review.js";
 import { renderPhaseChangeReview, renderTaskChangeReview } from "../../src/rendering/phase-change-review.js";
 import { runPhaseChangeEndCommand, runPhaseChangeStartCommand } from "../../src/commands/phase-change-command.js";
-import { parse as parseYaml } from "yaml";
+import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { loadFramework } from "../../src/config/framework-loader.js";
 
 const dirs: string[] = [];
 afterEach(() => { while (dirs.length) fs.rmSync(dirs.pop()!, { recursive: true, force: true }); });
@@ -293,5 +294,53 @@ describe("machine-local phase review orchestration", () => {
     expect(runPhaseChangeStartCommand(target.root, start, deps)).toBe(0);
     const retry = parseYaml(fs.readFileSync(runtimePath, "utf8")) as any;
     expect(retry.active_phase_change.execution_id).not.toBe(firstId);
+  });
+});
+
+describe("phase-end Auto Mode records", () => {
+  function autoTask(authorizedBy: string) {
+    const target = repo();
+    const write = (file: string, text: string) => {
+      fs.mkdirSync(path.dirname(path.join(target.root, file)), { recursive: true });
+      fs.writeFileSync(path.join(target.root, file), text);
+    };
+    write(".acme/manifest.yaml", [
+      "schema_version: 1", "engine: {id: poimen, cli_package: poimen, cli_version: test, framework_version: test}",
+      "namespace: {id: acme, display_name: Acme, locked: true}",
+      "paths: {runtime: .acme, project: .acme-project, local: .acme-local, tasks: .acme-local/tasks}",
+      "commands: {skill_prefix: acme}", "identity: {mode: standalone, repo: {id: app}}", "",
+    ].join("\n"));
+    write(".acme-project/project.yaml", "schema_version: 1\nrepo: {id: app}\n");
+    const manifest = parseYaml(loadFramework().readText("templates/task-manifest.yaml")) as any;
+    manifest.task.id = "T-1";
+    manifest.lifecycle.execution_mode = "auto";
+    manifest.lifecycle.workflow_selection.mode = "auto";
+    manifest.lifecycle.current_phase = "requirements";
+    Object.assign(manifest.lifecycle.auto_run, { status: "running", authorized_by: authorizedBy, authorized_at: "2026-08-01T10:00:00Z", source_reference: "request" });
+    const manifestFile = ".acme-local/tasks/T-1/manifest.yaml";
+    write(manifestFile, "# keep this comment\n" + stringifyYaml(manifest));
+    const output: string[] = [];
+    const deps = { out: (line: string) => output.push(line), now: () => "2026-08-26T10:00:00Z" };
+    const repoArg = [`app=${target.root}`];
+    runPhaseChangeStartCommand(target.root, { task: "T-1", phase: "requirements", repo: repoArg, authorizedWrite: [], resume: false, json: true }, deps);
+    const end = () => runPhaseChangeEndCommand(target.root, { task: "T-1", phase: "requirements", status: "failed", repo: repoArg, json: false }, deps);
+    return { end, output, read: () => fs.readFileSync(path.join(target.root, manifestFile), "utf8") };
+  }
+
+  it("persists the pause it tells the agent to make", () => {
+    const task = autoTask("Dana Reviewer");
+    task.end();
+    expect(task.output.at(-1)).toContain("NEXT (auto, paused)");
+    const auto = (parseYaml(task.read()) as any).lifecycle.auto_run;
+    expect(auto.status).toBe("paused");
+    expect(auto.paused_at_phase).toBe("requirements");
+    expect(auto.pause_reason.length > 0).toBe(true);
+    expect(task.read()).toContain("# keep this comment");
+  });
+
+  it("rejects a placeholder in place of the human's name, naming the fix", () => {
+    for (const name of ["requesting-human", "synthetic-human-test-response", "the user", "codex"]) {
+      expect(() => autoTask(name).end()).toThrow(/git config user\.name/);
+    }
   });
 });

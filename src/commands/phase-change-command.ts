@@ -1,6 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { parse as parseYaml, parseDocument, stringify as stringifyYaml } from "yaml";
 import { loadFramework } from "../config/framework-loader.js";
 import { resolveRepositoryRoutes } from "../context/repository-router.js";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
@@ -13,6 +13,7 @@ import {
   type CaptureRepository,
   type PhaseChangeBaseline,
 } from "../lifecycle/phase-change-review.js";
+import { isAiIdentity } from "../lifecycle/task-closure.js";
 import { renderPhaseChangeReview } from "../rendering/phase-change-review.js";
 import { buildPhaseEndDirective, loadPhaseSummary, phaseSummaryAgents, renderPhaseSummaryMarkdown, type PhaseSummary } from "../reporting/phase-summary.js";
 import type { Deps } from "../types/index.js";
@@ -157,6 +158,33 @@ function validateAndWriteRuntime(context: PhaseContext): void {
   applyStaged(context.root, [{ relPath: context.runtimeRel, content: stringifyYaml(context.runtime, { lineWidth: 0 }) }]);
 }
 
+const PLACEHOLDER_WORDS = new Set(["the", "a", "requesting", "initiating", "current", "unknown", "human", "user", "engineer", "requester", "owner", "synthetic", "test", "response"]);
+
+/** The manifest is agent-authored: Auto Mode records must name a person, not a role or an AI. */
+function assertHumanNames(manifest: any, manifestRel: string): void {
+  if (manifest?.lifecycle?.execution_mode !== "auto") return;
+  for (const field of ["authorized_by", "resumed_by"]) {
+    const value = manifest.lifecycle.auto_run?.[field];
+    if (typeof value !== "string") continue;
+    const words = value.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    if (!isAiIdentity(value) && !words.every((word) => PLACEHOLDER_WORDS.has(word))) continue;
+    throw new CliError(`lifecycle.auto_run.${field} must name the person, not "${value}". Set it in ${manifestRel} to the output of \`git config user.name\` (ask the engineer if that is empty), then rerun this command.`);
+  }
+}
+
+/** Records the pause the directive orders, so a session that ends here still shows it is waiting. */
+function persistPause(context: PhaseContext, task: string, phase: string, next: string): void {
+  const prefix = "NEXT (auto, paused): stop and ask the engineer: ";
+  if (!next.startsWith(prefix) || context.manifest?.lifecycle?.auto_run?.status !== "running") return;
+  const relPath = `${context.ns.tasksDir}/${task}/manifest.yaml`;
+  const document = parseDocument(fs.readFileSync(path.join(context.root, relPath), "utf8"));
+  const auto = ["lifecycle", "auto_run"];
+  document.setIn([...auto, "status"], "paused");
+  document.setIn([...auto, "paused_at_phase"], phase);
+  document.setIn([...auto, "pause_reason"], next.slice(prefix.length).replace(/\.$/, ""));
+  applyStaged(context.root, [{ relPath, content: document.toString({ lineWidth: 0 }) }]);
+}
+
 export function runPhaseChangeStartCommand(cwd: string, opts: PhaseChangeStartOptions, deps: Pick<Deps, "out" | "now">): number {
   const context = loadPhaseContext(cwd, opts.task, opts.phase, opts.repo ?? []);
   if (context.runtime.active_phase_change) {
@@ -181,6 +209,7 @@ export function runPhaseChangeEndCommand(cwd: string, opts: PhaseChangeEndOption
   const context = loadPhaseContext(cwd, opts.task, opts.phase, opts.repo ?? []);
   const baseline = context.runtime.active_phase_change as PhaseChangeBaseline | undefined;
   if (!baseline || baseline.phase !== opts.phase) throw new CliError(`No active phase-change baseline exists for ${opts.phase}.`);
+  assertHumanNames(context.manifest, `${context.ns.tasksDir}/${opts.task}/manifest.yaml`);
   // A phase cannot be reported as passed while its task manifest violates the schema: the agent
   // authors the manifest, so completion is gated on deterministic validation here.
   if (context.manifest && (opts.status === "passed" || opts.status === "conditionally-passed")) {
@@ -206,6 +235,7 @@ export function runPhaseChangeEndCommand(cwd: string, opts: PhaseChangeEndOption
   const next = buildPhaseEndDirective({
     manifest: context.manifest, phase: opts.phase, summary, enabledAgents: context.enabledAgents, skillPrefix: context.ns.skillPrefix,
   });
+  persistPause(context, opts.task, opts.phase, next);
   const stop = !next.startsWith("NEXT (auto):");
   const show = "SHOW: Tool output is collapsed in the chat. Paste the phase summary above unchanged as your next visible assistant message to the engineer, before any other tool call or text. Include the phase heading, Needs your attention, and What next. If you need to recover it, run `poimen task summary --last`."
     + (stop ? " Your final reply to the engineer must begin with the phase heading and the full summary, then the question if a decision is needed."
