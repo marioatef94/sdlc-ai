@@ -1,12 +1,12 @@
 # Release readiness
 
-**Verdict: NO-GO as of 2026-12-02** for the public npm beta (`0.1.0-beta.1`, `beta` dist-tag).
+**Verdict: GO WITH CONDITIONS as of 2026-12-03** for the public npm beta (`0.1.0-beta.1`, `beta` dist-tag). The conditions are the owner actions below.
 
-REPLAY-02 candidate `d35b566` passed 1,137 tests on each of macOS, Linux Node 22.13.0 and Linux Node 24, package smoke, and 156 installed command checks. Docs candidate `56cff41` passed 24 tests with CLI sync enabled. CLI PR #50 passed all seven checks and docs PR #15 passed its check. The replayed tarball SHA-256 is `b21048844d095b2fd07c3df0efe38be50bfc57ca119f2af88862c00e855112d0`.
+Candidate `d35b566` passed 1,137 tests on each of macOS, Linux Node 22.13.0 and Linux Node 24, package smoke, and 156 installed command checks. Docs candidate `56cff41` passed 24 tests with CLI sync enabled. CLI PR #50 passed all seven checks and docs PR #15 passed its check. The replayed tarball SHA-256 is `b21048844d095b2fd07c3df0efe38be50bfc57ca119f2af88862c00e855112d0`.
 
-Native Claude Code posted the exact Requirements, Analysis, Clarification, Plan, and Tasks summaries and continued through those boundaries. Its account usage cap interrupted the run just after it opened the Implementation baseline. The final RC still needs native Testing, independent review, final human review, and product verification. The result and transcripts are recorded in the REPLAY-02 evidence bundle. An earlier RC reached human review, passed the product checks, and exercised synthetic closure on a copy, with gaps in the phase summaries.
+REPLAY-03 resumed the interrupted native Claude Code run (REPLAY-02) and passed: it reached final human review, all 11 phase summaries appeared unchanged in the agent's own text, no phase review found unexpected changes, the fixture passed `npm test` (17), oxlint, tsc and build, and a synthetic approval on a copy recorded `channel: agent-session`. The two human gates it stopped at were real decisions; one was answered with a labelled synthetic reply.
 
-Complete the final packed replay through human review and obtain explicit owner approval before launch. See [test and CI results](TEST-AND-CI-RESULTS.md) and [E2E results](E2E-TEST-RESULTS.md) for the historical regression evidence.
+Known limits: replies at paused gates print the file-change table before the summary; the agent-written resume record did not note that the reply was synthetic; the browser check and the Abandon flow were not repeated on this RC (both passed on an earlier one). The AI review of the fixture change ended in WARN with open findings about that test product.
 
 ## Historical acceptance criteria from 2026-12-01
 
