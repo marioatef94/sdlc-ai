@@ -1,6 +1,6 @@
 # Release readiness
 
-**Verdict: GO WITH CONDITIONS as of 2026-12-03** for the public npm beta (`0.1.0-beta.1`, `beta` dist-tag). The conditions are the owner actions below.
+**Verdict: NO-GO as of 2026-12-03** against the requirement that the engineer sees a summary at every phase. On `20a8cf7` a native Claude Code run reached final human review but showed only 2 of 8 phase summaries; the product checks and CI passed. The 2026-12-03 passes below were on earlier commits.
 
 Candidate `d35b566` passed 1,137 tests on each of macOS, Linux Node 22.13.0 and Linux Node 24, package smoke, and 156 installed command checks. Docs candidate `56cff41` passed 24 tests with CLI sync enabled. CLI PR #50 passed all seven checks and docs PR #15 passed its check. The replayed tarball SHA-256 is `b21048844d095b2fd07c3df0efe38be50bfc57ca119f2af88862c00e855112d0`.
 
