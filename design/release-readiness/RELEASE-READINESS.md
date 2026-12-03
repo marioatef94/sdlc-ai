@@ -8,6 +8,10 @@ REPLAY-03 resumed the interrupted native Claude Code run (REPLAY-02) and passed:
 
 Known limits: replies at paused gates print the file-change table before the summary; the agent-written resume record did not note that the reply was synthetic; the browser check and the Abandon flow were not repeated on this RC (both passed on an earlier one). The AI review of the fixture change ended in WARN with open findings about that test product.
 
+### Rechecks on `e8abe29` (2026-12-03)
+
+Two defects were fixed after REPLAY-03: an agent-written resume can now record that it came from chat and quote the reply, and Auto Mode no longer stops after a persisted Tasks skip. On `e8abe29`: 1,139 tests on macOS, package smoke and 156 command checks passed. A Codex backend lifecycle reached final human review with 8 of 8 phase summaries unchanged; the built app passed its Maven tests and HTTP checks. The frontend browser check passed, and the Claude abandon flow passed on `8a2cc32`. The full Claude lifecycle was not repeated after these fixes. During one Codex pause the manifest was not marked paused.
+
 ## Historical acceptance criteria from 2026-12-01
 
 | Criterion | Status | Evidence |
