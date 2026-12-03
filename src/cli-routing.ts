@@ -50,6 +50,7 @@ export class PoimenCommand {
   private readonly arguments: ArgumentDefinition[] = [];
   private handler?: Action;
   private parent?: PoimenCommand;
+  private isHidden = false;
 
   name(value: string): this {
     this.commandName = value;
@@ -81,6 +82,12 @@ export class PoimenCommand {
     child.parent = this;
     this.children.set(name, child);
     return child;
+  }
+
+  /** Runs normally but is left out of its parent's help: for commands agents call, not people. */
+  hide(): this {
+    this.isHidden = true;
+    return this;
   }
 
   argument(syntax: string): this {
@@ -149,8 +156,9 @@ export class PoimenCommand {
     if (this.summary) lines.push(this.summary, "");
     if (this.children.size) {
       lines.push("Commands:");
-      const width = Math.max(...[...this.children.keys()].map((name) => name.length));
-      for (const child of this.children.values()) lines.push(`  ${child.commandName.padEnd(width)}  ${child.summary}`);
+      const shown = [...this.children.values()].filter((child) => !child.isHidden);
+      const width = Math.max(...shown.map((child) => child.commandName.length));
+      for (const child of shown) lines.push(`  ${child.commandName.padEnd(width)}  ${child.summary}`);
       lines.push("");
     }
     lines.push("Options:");

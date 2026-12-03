@@ -548,10 +548,24 @@ describe("poimen config", () => {
     expect(agents).toContain("Never require the human to type a");
     const settings = JSON.parse(fs.readFileSync(path.join(r, ".claude", "settings.json"), "utf8"));
     expect(settings.permissions.allow).toEqual(["Bash(ls:*)"]); // user keys preserved
-    expect(settings.hooks).toEqual({ PreToolUse: [] });
+    expect(settings.hooks.PreToolUse).toEqual([]);
+    expect(JSON.stringify(settings.hooks.PostToolUse)).toContain("poimen context summary-hook");
     expect(settings.custom).toBe(1);
     expect(settings.permissions.deny).toEqual([]); // poimen-owned key merged in
     expect(JSON.stringify(settings)).not.toContain("poimen:managed"); // no markers in JSON
+  });
+
+  it("adds the phase-summary hook beside the user's own PostToolUse hooks, once", async () => {
+    const r = repo();
+    fs.mkdirSync(path.join(r, ".claude"), { recursive: true });
+    const mine = { matcher: "Edit", hooks: [{ type: "command", command: "./lint.sh" }] };
+    fs.writeFileSync(path.join(r, ".claude", "settings.json"), JSON.stringify({ hooks: { PostToolUse: [mine] } }));
+    await applyConfig(r);
+    await applyConfig(r);
+    const hooks = JSON.parse(fs.readFileSync(path.join(r, ".claude", "settings.json"), "utf8")).hooks.PostToolUse;
+    expect(hooks.length).toBe(2);
+    expect(hooks[0]).toEqual(mine);
+    expect(hooks[1].matcher).toBe("Bash");
   });
 
   it("a conflict blocks the whole apply (atomic): nothing is written", async () => {

@@ -12,6 +12,7 @@ import {
 } from "../../src/lifecycle/phase-change-review.js";
 import { renderPhaseChangeReview, renderTaskChangeReview } from "../../src/rendering/phase-change-review.js";
 import { runPhaseChangeEndCommand, runPhaseChangeStartCommand } from "../../src/commands/phase-change-command.js";
+import { phaseSummaryHook } from "../../src/commands/summary-hook.js";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { loadFramework } from "../../src/config/framework-loader.js";
 
@@ -324,7 +325,7 @@ describe("phase-end Auto Mode records", () => {
     const repoArg = [`app=${target.root}`];
     runPhaseChangeStartCommand(target.root, { task: "T-1", phase: "requirements", repo: repoArg, authorizedWrite: [], resume: false, json: true }, deps);
     const end = () => runPhaseChangeEndCommand(target.root, { task: "T-1", phase: "requirements", status: "failed", repo: repoArg, json: false }, deps);
-    return { end, output, read: () => fs.readFileSync(path.join(target.root, manifestFile), "utf8") };
+    return { root: target.root, end, output, read: () => fs.readFileSync(path.join(target.root, manifestFile), "utf8") };
   }
 
   it("persists the pause it tells the agent to make", () => {
@@ -336,6 +337,20 @@ describe("phase-end Auto Mode records", () => {
     expect(auto.paused_at_phase).toBe("requirements");
     expect(auto.pause_reason.length > 0).toBe(true);
     expect(task.read()).toContain("# keep this comment");
+  });
+
+  it("shows the engineer the summary through the agent hook, only after a real phase-end", () => {
+    const task = autoTask("Dana Reviewer");
+    task.end();
+    const input = (command: string, stdout: string) => JSON.stringify({ cwd: os.tmpdir(), tool_name: "Bash", tool_input: { command }, tool_response: { stdout } });
+    const command = `cd "${task.root}" && poimen context phase-end --task T-1 --phase requirements --status failed`;
+    const message = JSON.parse(phaseSummaryHook(input(command, task.output.at(-1)!))!).systemMessage;
+    expect(message).toContain("`T-1`");
+    expect(message).toContain("#### Needs your attention");
+    expect(phaseSummaryHook(input("poimen context phase-end --help", "Usage"))).toBe(undefined);
+    expect(phaseSummaryHook(input("ls", task.output.at(-1)!))).toBe(undefined);
+    expect(phaseSummaryHook(input(command.replace("T-1", "../x"), task.output.at(-1)!))).toBe(undefined);
+    expect(phaseSummaryHook("not json")).toBe(undefined);
   });
 
   it("rejects a placeholder in place of the human's name, naming the fix", () => {

@@ -32,14 +32,15 @@ Source template: `.poimen/adapters/claude-code/templates/CLAUDE.md`.
 Source template: `.poimen/adapters/claude-code/templates/settings.json`.
 
 - JSON carries no markers: **ownership is the key inventory declared by the template**
-  (currently `permissions.deny`). The renderer emits only template-declared keys.
+  (currently `permissions.deny` and one `hooks.PostToolUse` entry). The renderer emits only template-declared keys.
 - Absent file → create with exactly the template keys; existing file → deep-merge:
   Poimen-owned keys written, all user keys (permissions, hooks, and anything else)
   preserved unchanged.
 - A Poimen-owned key whose value a human changed is drift → `report-conflict`; user
   keys are never reported as drift.
-- Never rendered here: credentials, machine-local state, model ids, hooks (hooks are
-  added only with verified syntax after explicit human approval, outside this
-  renderer's default output).
+- The `hooks.PostToolUse` entry runs `poimen context summary-hook`, which shows the
+  engineer each ended phase's summary. It is appended beside user hooks, never twice.
+- Never rendered here: credentials, machine-local state, model ids, or any other hook
+  (those need verified syntax and explicit human approval).
 - Removal: `remove-managed-section` semantics = remove only Poimen-owned keys; the
   file itself and user keys remain.

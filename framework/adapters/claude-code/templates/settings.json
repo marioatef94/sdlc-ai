@@ -1,6 +1,11 @@
 {
-  "$comment": "Reusable adapter template — defines the Poimen-owned keys of the future generated .claude/settings.json. Owner: claude-code adapter. JSON carries no markers: ownership is the key inventory declared here (merge rules: .poimen/materialization/merge-policy.md — deep-merge; user keys preserved). Poimen writes no credentials and no machine-local state here. The generated instance does not exist at the framework-source stage. Permission rules are partial controls, not a security boundary; deterministic enforcement uses hooks, added only with verified syntax after human approval.",
+  "$comment": "Reusable adapter template — defines the Poimen-owned keys of the future generated .claude/settings.json. Owner: claude-code adapter. JSON carries no markers: ownership is the key inventory declared here (merge rules: .poimen/materialization/merge-policy.md — deep-merge; user keys preserved). Poimen writes no credentials and no machine-local state here. The generated instance does not exist at the framework-source stage. Permission rules are partial controls, not a security boundary; The one Poimen hook shows each phase summary to the engineer; other hooks are added only with verified syntax after human approval.",
   "permissions": {
     "deny": []
+  },
+  "hooks": {
+    "PostToolUse": [
+      { "matcher": "Bash", "hooks": [{ "type": "command", "command": "poimen context summary-hook || true" }] }
+    ]
   }
 }

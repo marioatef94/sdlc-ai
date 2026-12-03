@@ -3364,3 +3364,7 @@ The same command returns the structured `summary` and the `next` directive as ad
 **Replay addendum (REPLAY-03):** An agent-recorded resume named the human without showing that the
 reply was labelled synthetic. `lifecycle.auto_run` gains optional `resume_channel` and
 `resume_source_reference`; the agent quotes the reply, labels included. The CLI cannot verify it.
+
+**Replay addendum (REPLAY-05):** Claude Code showed only 2 of 8 phase summaries despite the SHOW
+line. With the engineer's approval the Claude adapter now installs one `PostToolUse` hook
+(`poimen context summary-hook`) that shows each summary directly. Other agents keep the SHOW line.

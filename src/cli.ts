@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import * as fs from "node:fs";
+import { phaseSummaryHook } from "./commands/summary-hook.js";
 import { PoimenCommand } from "./cli-routing.js";
 import { runConfigCommand, runFocusedModelManagement } from "./commands/config-command.js";
 import { runSetupCommand } from "./commands/setup-command.js";
@@ -555,6 +557,12 @@ context.command("phase-start")
   .option("--resume", "reuse the unfinished baseline for this phase", false)
   .option("--json", "emit stable machine-readable output", false)
   .action((opts) => { process.exitCode = runPhaseChangeStartCommand(process.cwd(), opts, deps); });
+context.command("summary-hook").hide()
+  .description("Claude Code hook: show the ended phase summary to the engineer")
+  .action(() => {
+    const message = process.stdin.isTTY ? undefined : phaseSummaryHook(fs.readFileSync(0, "utf8"));
+    if (message) deps.out(message);
+  });
 context.command("phase-end")
   .description("Persist phase file changes and report the ended phase summary and NEXT directive")
   .requiredOption("--task <task-id>", "active task ID")
