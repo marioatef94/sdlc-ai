@@ -60,6 +60,15 @@ const AGENTS: Record<string, { label: string; prefix: string }> = {
   "gemini-cli": { label: "Gemini CLI", prefix: "/" },
 };
 
+/** Finding states that no longer need the engineer; anything else (e.g. "open", "WARN") is still open. */
+const SETTLED = new Set(["pass", "passed", "fixed", "resolved", "closed", "accepted", "accepted-by-human", "dismissed"]);
+
+/** The AI reviewer's own verdict. The manifest phase result can read "passed" while this says WARN. */
+function reviewVerdict(report: string | undefined): string | undefined {
+  const section = report?.split(/^## Verdict\b.*$/m)[1]?.split(/^## /m)[0];
+  return section?.match(/^[ \t]*STATUS:[ \t]*(PASS|WARN|BLOCKED|UNAVAILABLE)[ \t]*$/m)?.[1];
+}
+
 const DONE = new Set(["passed", "completed", "conditionally-passed", "waived-by-human", "approved"]);
 
 /** What a changed file is to the engineer reviewing it: code and tests first, records last. */
@@ -154,6 +163,7 @@ export function buildPhaseSummary(input: {
   manifest: any;
   runtime?: any;
   testing?: any;
+  reviewReport?: string;
   enabledAgents: string[];
   skillPrefix: string;
   phase?: string;
@@ -202,8 +212,6 @@ export function buildPhaseSummary(input: {
   const findings: any[] = Array.isArray(manifest?.review_findings) ? manifest.review_findings : [];
   const blocked = findings.filter((finding) => finding?.status === "BLOCKED");
   if (blocked.length) attention.push({ severity: "critical", text: `${blocked.length} blocking review finding(s): ${blocked.map((finding) => finding.id ?? finding.title ?? "unnamed").join(", ")}` });
-  const warned = findings.filter((finding) => finding?.status === "WARN");
-  if (warned.length) attention.push({ severity: "medium", text: `${warned.length} review warning(s) to read before approving` });
   const failing = (testing?.test_cases ?? []).filter((test: any) => test?.status === "EXECUTED-FAIL");
   if (failing.length) attention.push({ severity: "high", text: `${failing.length} failing test(s): ${failing.slice(0, 3).map((test: any) => test.id ?? test.name ?? "unnamed").join(", ")}` });
   const notRun = (testing?.test_cases ?? []).filter((test: any) => test?.status === "UNAVAILABLE" || test?.status === "PROPOSED");
@@ -212,6 +220,16 @@ export function buildPhaseSummary(input: {
   if (phases[phase.key] === "failed" || phases[phase.key] === "blocked") attention.push({ severity: "critical", text: `${phase.label} ${phases[phase.key]}; see the phase artifact for the reason` });
   if (runtime?.active_phase_change) attention.push({ severity: "medium", text: "A phase change review is still open (the phase did not record its end)" });
   const atHumanReview = !cancelled && currentPhase?.key === "human_review";
+  const verdict = phase.key === "ai_review" || atHumanReview ? reviewVerdict(input.reviewReport) : undefined;
+  const open = findings.filter((finding) => finding?.status !== "BLOCKED" && !SETTLED.has(String(finding?.status).toLowerCase()));
+  if (verdict === "BLOCKED") attention.push({ severity: "critical", text: "AI review verdict is BLOCKED; read review.md for the reason" });
+  if (open.length || verdict === "WARN" || verdict === "UNAVAILABLE") {
+    const names = open.slice(0, 5).map((finding) => safeDisplayText(finding?.id ?? finding?.title ?? "unnamed")).join(", ");
+    const count = open.length ? `${open.length} open review finding(s): ${names}${open.length > 5 ? ", …" : ""}` : "";
+    const lead = verdict === "WARN" || verdict === "UNAVAILABLE" ? `AI review verdict is ${verdict}${count ? ` with ${count}` : ""}` : count;
+    attention.push({ severity: verdict === "UNAVAILABLE" ? "high" : "medium", text: `${lead}. Read review.md before approving` });
+    for (const item of progress) if (item.phase === "ai_review" && DONE.has(item.status)) item.status = "passed-with-warnings";
+  }
   if (atHumanReview) {
     attention.push({ severity: "info", text: "Waiting for your final review: approve or abandon this task (your agent can record it for you after you choose)" });
   }
@@ -258,7 +276,7 @@ export function buildPhaseSummary(input: {
   const testingEvidenceApplies = phase.key === "testing" || phase.key === "ai_review" || atHumanReview;
   const reviewEvidenceApplies = phase.key === "ai_review" || atHumanReview;
   const hasBlocker = phases[phase.key] === "failed" || phases[phase.key] === "blocked"
-    || (testingEvidenceApplies && failing.length > 0) || (reviewEvidenceApplies && blocked.length > 0);
+    || (testingEvidenceApplies && failing.length > 0) || (reviewEvidenceApplies && (blocked.length > 0 || verdict === "BLOCKED"));
   const endBlocker = input.phaseEnd && manifest?.lifecycle?.execution_mode === "auto" && blockingAttention(attention);
   const continuing = manifest?.lifecycle?.execution_mode === "auto" && auto?.status === "running"
     && nextPhase?.command && currentPhase?.key === nextPhase.key
@@ -351,7 +369,9 @@ export function loadPhaseSummary(cwd: string, taskId: string | undefined, option
     const project: any = readYaml(path.join(root, ns.projectDir, "project.yaml"));
     enabledAgents = phaseSummaryAgents(project);
   } catch { enabledAgents = []; }
-  return buildPhaseSummary({ manifest, runtime, testing, enabledAgents, skillPrefix: ns.skillPrefix, ...options });
+  const reviewFile = path.join(root, ns.tasksDir, taskId, "review.md");
+  const reviewReport = fs.existsSync(reviewFile) ? fs.readFileSync(reviewFile, "utf8") : undefined;
+  return buildPhaseSummary({ manifest, runtime, testing, reviewReport, enabledAgents, skillPrefix: ns.skillPrefix, ...options });
 }
 
 // ── Rendering ───────────────────────────────────────────────────────────────────
@@ -362,6 +382,7 @@ const CHANGE_MD: Record<string, string> = { ADDED: "🟢 added", MODIFIED: "🟡
 
 function statusIcon(status: string): string {
   if (DONE.has(status)) return "✅";
+  if (status === "passed-with-warnings") return "⚠️";
   if (status === "awaiting-approval") return "⏸️";
   if (status === "failed" || status === "blocked" || status === "rejected") return "❌";
   if (status === "skipped" || status === "not-required") return "⏭️";
@@ -377,8 +398,9 @@ function cell(value: string): string {
 export function renderPhaseSummaryMarkdown(summary: PhaseSummary): string {
   const out: string[] = [];
   const done = DONE.has(summary.phase.status);
-  const headline = done ? "complete" : summary.phase.status === "awaiting-approval" ? "done — waiting for your approval" : summary.phase.status;
-  out.push(`### ${done ? "✅" : statusIcon(summary.phase.status)} ${summary.phase.label} ${headline} — \`${summary.task.id}\``);
+  const warned = summary.progress.some((item) => item.current && item.status === "passed-with-warnings");
+  const headline = done ? warned ? "complete with warnings" : "complete" : summary.phase.status === "awaiting-approval" ? "done — waiting for your approval" : summary.phase.status;
+  out.push(`### ${warned ? "⚠️" : done ? "✅" : statusIcon(summary.phase.status)} ${summary.phase.label} ${headline} — \`${summary.task.id}\``);
   out.push(`**${cell(summary.task.title || summary.task.id)}** · ${summary.task.mode} mode · risk ${MARK[(summary.risks[0]?.severity ?? "medium")]} ${summary.task.risk} · next: **${summary.next.label}**`);
   out.push("");
   out.push(summary.progress.map((item) => `${item.current ? "**" : ""}${statusIcon(item.status)} ${item.label}${item.current ? "**" : ""}`).join(" → "));
@@ -427,11 +449,12 @@ export function renderPhaseSummaryText(summary: PhaseSummary, color: boolean): s
   const tone: Record<Severity, AuroraTone> = { critical: "error", high: "error", medium: "warning", low: "success", info: "active" };
   const out: string[] = [];
   const done = DONE.has(summary.phase.status);
-  out.push(paint("brand", `━━ ${summary.phase.label} ${done ? "complete" : summary.phase.status === "awaiting-approval" ? "done — waiting for your approval" : summary.phase.status} · ${summary.task.id} ━━`));
+  const warned = summary.progress.some((item) => item.current && item.status === "passed-with-warnings");
+  out.push(paint(warned ? "warning" : "brand", `━━ ${summary.phase.label} ${done ? warned ? "complete with warnings" : "complete" : summary.phase.status === "awaiting-approval" ? "done — waiting for your approval" : summary.phase.status} · ${summary.task.id} ━━`));
   out.push(`${summary.task.title || summary.task.id}  ·  ${summary.task.mode} mode  ·  risk ${paint(tone[summary.risks[0]?.severity ?? "medium"], summary.task.risk)}  ·  next: ${paint("brand", summary.next.label)}`);
   out.push(summary.progress.map((item) => {
-    const text = `${DONE.has(item.status) ? "●" : item.status === "failed" || item.status === "blocked" ? "✖" : "○"} ${item.label}`;
-    return item.current ? paint("brand", text) : DONE.has(item.status) ? paint("success", text) : paint("muted", text);
+    const text = `${item.status === "passed-with-warnings" ? "▲" : DONE.has(item.status) ? "●" : item.status === "failed" || item.status === "blocked" ? "✖" : "○"} ${item.label}`;
+    return item.status === "passed-with-warnings" ? paint("warning", text) : item.current ? paint("brand", text) : DONE.has(item.status) ? paint("success", text) : paint("muted", text);
   }).join("  "));
   out.push("", paint("brand", "Needs your attention"));
   if (!summary.attention.length) out.push(`  ${paint("success", "Nothing needs your attention.")}`);

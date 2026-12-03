@@ -55,6 +55,24 @@ describe("phase summary", () => {
     expect(summary.next_actions[0]!.label).toContain("Fix the blocking problem");
   });
 
+  it("never shows a warning review as clean, whatever the manifest phase result says", () => {
+    const { manifest, runtime } = fixture({ current: "human-review", phases: { testing: "passed", ai_review: "passed" }, review: [{ phase: "review", status: "passed", changes: [] }], findings: [{ id: "F1", status: "open" }, { id: "F2", status: "fixed" }] });
+    const report = "# Review\r\n\r\n## Verdict (M)\r\n\r\nSTATUS: WARN\r\n\r\n## Human review (M)\r\n";
+    const summary = buildPhaseSummary({ manifest, runtime, reviewReport: report, enabledAgents: ["claude-code"], skillPrefix: "poimen" });
+    expect(summary.attention.some((item) => item.text.startsWith("AI review verdict is WARN with 1 open review finding(s): F1."))).toBe(true);
+    expect(renderPhaseSummaryMarkdown(summary)).toContain("⚠️ AI review complete with warnings");
+    expect(renderPhaseSummaryText(summary, false)).toContain("▲ AI review");
+  });
+
+  it("treats a BLOCKED verdict as blocking and ignores the unfilled template line", () => {
+    const { manifest, runtime } = fixture({ current: "human-review", phases: { testing: "passed", ai_review: "passed" }, review: [{ phase: "review", status: "passed", changes: [] }] });
+    const build = (reviewReport: string) => buildPhaseSummary({ manifest, runtime, reviewReport, enabledAgents: [], skillPrefix: "poimen" });
+    const blocked = build("## Verdict (M)\nSTATUS: BLOCKED\n");
+    expect(blocked.attention.some((item) => item.severity === "critical")).toBe(true);
+    expect(blocked.next_actions[0]!.label).toContain("Fix the blocking problem");
+    expect(build("## Verdict (M)\n```\nSTATUS: PASS | WARN | BLOCKED\n```\n").attention.map((item) => item.severity)).toEqual(["info"]);
+  });
+
   it("offers approve/abandon through the agent at human review", () => {
     const { manifest, runtime } = fixture({ current: "human-review", phases: { testing: "passed", ai_review: "passed" }, review: [{ phase: "review", status: "passed", changes: [] }] });
     const summary = buildPhaseSummary({ manifest, runtime, enabledAgents: ["claude-code"], skillPrefix: "poimen" });
