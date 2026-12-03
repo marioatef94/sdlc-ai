@@ -209,6 +209,17 @@ describe("phase-end directive", () => {
     return { ...input, summary: buildPhaseSummary(input) };
   }
 
+  it("continues past Tasks when Auto Mode persisted a skip", () => {
+    const input = directiveFixture({
+      current: "implementation", phases: { requirements: "passed", plan: "passed", tasks: "skipped", implementation: "pending" },
+      review: [{ phase: "tasks", status: "skipped", changes: [] }],
+    }, "tasks");
+    input.manifest.lifecycle.workflow_selection.selected = ["requirements", "plan", "tasks", "implementation"];
+    const summary = buildPhaseSummary(input);
+    expect(buildPhaseEndDirective({ ...input, summary })).toContain("NEXT (auto): continue now with Implementation");
+    expect(summary.next_actions[0]!.label).toBe("Continuing automatically to Implementation");
+  });
+
   it("continues a completed Auto Mode phase using every enabled native command", () => {
     expect(buildPhaseEndDirective(directiveFixture())).toBe(
       "NEXT (auto): continue now with Testing (Claude Code /acme-test, Codex $acme-test, Gemini CLI /acme-test). Do not stop and do not ask: no pause condition is recorded.",

@@ -115,6 +115,8 @@ export function buildPhaseEndDirective(input: {
   const phaseStatus = phase && manifest?.phases?.[phase.key];
   const selectionStatus = phase && selection?.status?.[phase.key];
   const completed = DONE.has(phaseStatus ?? selectionStatus) && selectionStatus !== "blocked";
+  // A persisted Tasks skip settles that phase; Auto Mode continues past it.
+  const settled = completed || (phase?.key === "tasks" && phaseStatus === "skipped" && selectionStatus !== "blocked");
   const position = phase ? selected.indexOf(phase) : -1;
   const next = position < 0 ? undefined : selected.slice(position + 1).find(candidate =>
     manifest?.phases?.[candidate.key] !== "skipped" && selection?.status?.[candidate.key] !== "skipped");
@@ -139,7 +141,7 @@ export function buildPhaseEndDirective(input: {
   if (!automatic) {
     return 'NEXT (manual): stop here. Show the summary above verbatim, then ask the engineer which "What next" option to take.';
   }
-  if (!completed) return paused(pauseReason || `${phase?.label ?? "The phase"} has no completed result in the manifest`);
+  if (!settled) return paused(pauseReason || `${phase?.label ?? "The phase"} has no completed result in the manifest`);
   if (auto?.status !== "running") return paused(pauseReason || "The manifest does not record an active auto run");
   if (!summary) return paused("The phase summary is unavailable; check the task records before continuing");
   if (!next?.command || current !== next) return paused("The manifest does not record an eligible next phase");
@@ -260,7 +262,7 @@ export function buildPhaseSummary(input: {
   const endBlocker = input.phaseEnd && manifest?.lifecycle?.execution_mode === "auto" && blockingAttention(attention);
   const continuing = manifest?.lifecycle?.execution_mode === "auto" && auto?.status === "running"
     && nextPhase?.command && currentPhase?.key === nextPhase.key
-    && DONE.has(phases[phase.key]) && !awaitingApproval && !hasBlocker && !unexpected.length && !endBlocker;
+    && (DONE.has(phases[phase.key]) || (phase.key === "tasks" && phases.tasks === "skipped")) && !awaitingApproval && !hasBlocker && !unexpected.length && !endBlocker;
   if (hasBlocker && !returning && !cancelled && !lifecycleComplete) {
     nextActions.push({ label: `Fix the blocking problem, then re-run ${phase.label}`, commands: phase.command ? commandsFor(phase.command) : [] });
   }
