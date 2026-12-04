@@ -49,7 +49,8 @@ task; this never authorizes source writes before Implementation or any remote Gi
 - End every lifecycle phase by running
   `poimen context phase-end --task <task-id> --phase <phase> --status <manifest-phase-status>`.
   Follow `SHOW`: paste the Markdown phase summary verbatim into visible assistant
-  text before another tool call. At a stop, begin the final reply with that summary.
+  text before another tool call, unless `SHOW` says the Poimen hook already showed it
+  (only between automatic phases). At a stop, begin the final reply with that summary.
   Recover it with `poimen task summary --last` if needed. Obey the final `NEXT` line.
   Continue in the same task on `NEXT (auto)` and use structured choices for engineer decisions.
 - No dead ends: never stop on an unmet precondition (unfinished task, missing knowledge,

@@ -28,7 +28,7 @@ technology or test-file changes (`governance/automated-test-lifecycle.md`).
 After persisting the phase result and transition, finalize the phase with
 `poimen context phase-end --task <task-id> --phase requirements --status <manifest-phase-status>`.
 Follow `SHOW`: paste the Markdown summary unchanged in visible assistant text before
-another tool call. At a stop, begin your final reply with that summary. Recover it with
+another tool call (between automatic phases `SHOW` may say the Poimen hook already showed it). At a stop, begin your final reply with that summary. Recover it with
 `poimen task summary --last` if needed. Obey the final `NEXT` line. On `NEXT (auto)`,
 load and execute the next phase contract in this same active task. Use structured
 choices when the directive calls for an engineer decision.

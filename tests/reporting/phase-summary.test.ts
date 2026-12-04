@@ -1,4 +1,6 @@
 import { describe, expect, it } from "../test-api.js";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { buildPhaseEndDirective, buildPhaseSummary, renderPhaseSummaryMarkdown, renderPhaseSummaryText } from "../../src/reporting/phase-summary.js";
 
 // D-093: the end-of-phase summary engineers see after every phase.
@@ -71,6 +73,15 @@ describe("phase summary", () => {
     expect(blocked.attention.some((item) => item.severity === "critical")).toBe(true);
     expect(blocked.next_actions[0]!.label).toContain("Fix the blocking problem");
     expect(build("## Verdict (M)\n```\nSTATUS: PASS | WARN | BLOCKED\n```\n").attention.map((item) => item.severity)).toEqual(["info"]);
+  });
+
+  it("reads the verdict from the shipped review template, wherever the report put it", () => {
+    const { manifest, runtime } = fixture({ current: "human-review", phases: { testing: "passed", ai_review: "passed" }, review: [{ phase: "review", status: "passed", changes: [] }] });
+    const build = (reviewReport: string) => buildPhaseSummary({ manifest, runtime, reviewReport, enabledAgents: [], skillPrefix: "poimen" }).attention.map((item) => item.severity);
+    const template = fs.readFileSync(path.join(process.cwd(), "framework", "templates", "review.md"), "utf8");
+    expect(build(template)).toEqual(["info"]);
+    expect(build(template.replace("STATUS: PASS | WARN | BLOCKED", "STATUS: BLOCKED"))).toContain("critical");
+    expect(build("## Verdict (M)\n\n## External Context Used (M)\nSTATUS: PASS\nSTATUS: WARN\n")).toContain("medium");
   });
 
   it("offers approve/abandon through the agent at human review", () => {
@@ -232,7 +243,9 @@ describe("phase-end directive", () => {
     input.manifest.approvals.requirements = { status: "pending", decided_by: null, conditions: [] } as any;
     const summary = buildPhaseSummary(input);
     expect(summary.phase.status).toBe("passed");
-    expect(summary.attention.some(item => item.text.includes("approval"))).toBe(false);
+    expect(summary.attention.some(item => item.text.includes("Your approval"))).toBe(false);
+    // The stale record is still surfaced, quietly, so a gate the agent failed to pause at is not hidden.
+    expect(summary.attention.filter(item => item.text.includes("still recorded as pending")).map(item => item.severity)).toEqual(["low"]);
     expect(summary.next_actions[0]!.label).toBe("Continuing automatically to Plan");
   });
 

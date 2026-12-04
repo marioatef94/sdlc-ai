@@ -13,9 +13,14 @@ poimen context phase-end --task <task-id> --phase <phase> --status <manifest-pha
 ```
 
 Follow the `SHOW` instruction. Paste the ended phase's Markdown summary unchanged
-into the next visible assistant message before another tool call. The Phase Change
+into the next visible assistant message before another tool call. In Claude Code with the
+Poimen summary hook on, the hook shows the summary itself. Between automatic phases `SHOW` then
+asks only for the ended phase and its attention items, so the engineer does not read it twice.
+At every stop the full summary is pasted, because the hook may not have run. The Phase Change
 Review in the tool output is also available for inspection. The summary covers
 progress, attention items, decisions, risks, changes by repository, and **What next** options.
+An AI review whose verdict is `WARN`, or that leaves findings open, shows as ⚠️ "complete with
+warnings" (`passed-with-warnings` in `--format json` progress); it is never shown as clean.
 
 Obey the final `NEXT` line. On an eligible auto boundary, immediately load and execute
 the next phase contract in the same task. At a human handoff, offer the applicable

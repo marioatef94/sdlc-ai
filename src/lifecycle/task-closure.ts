@@ -101,7 +101,8 @@ export interface EligibilityResult {
 }
 
 /** Approve eligibility — every condition must hold; reasons are honest and specific (PG-004). */
-export function checkApproveEligibility(manifest: TaskClosureManifest): EligibilityResult {
+/** `review` carries the AI reviewer's own verdict from review.md, which can disagree with the manifest. */
+export function checkApproveEligibility(manifest: TaskClosureManifest, review: { verdict?: string; unreadable?: boolean } = {}): EligibilityResult {
   const reasons: string[] = [];
 
   if (manifest.lifecycle.current_phase !== "human-review") {
@@ -116,10 +117,14 @@ export function checkApproveEligibility(manifest: TaskClosureManifest): Eligibil
   if (!PASSING_PHASE_STATUSES.has(manifest.phases.ai_review)) {
     reasons.push(`phases.ai_review is "${manifest.phases.ai_review}", not passed or conditionally-passed`);
   }
-  const blocked = (manifest.review_findings ?? []).filter((finding) => finding.status === "BLOCKED");
+  const blocked = (manifest.review_findings ?? []).filter((finding) => String(finding.status).toUpperCase() === "BLOCKED");
   if (blocked.length > 0) {
     reasons.push(`${blocked.length} unresolved BLOCKED review finding(s): ${blocked.map((f) => f.id ?? "unknown").join(", ")}`);
   }
+  if (review.verdict === "BLOCKED" || review.verdict === "UNAVAILABLE") {
+    reasons.push(`review.md verdict is ${review.verdict}, although phases.ai_review is "${manifest.phases.ai_review}"`);
+  }
+  if (review.unreadable) reasons.push("review.md could not be read safely (too large, or not a regular file)");
   const existingDisposition = manifest.lifecycle.disposition?.state ?? "none";
   if (existingDisposition !== "none") {
     reasons.push(`task already has a disposition: "${existingDisposition}"`);

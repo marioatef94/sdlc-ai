@@ -40,6 +40,9 @@ Source template: `.poimen/adapters/claude-code/templates/settings.json`.
   keys are never reported as drift.
 - The `hooks.PostToolUse` entry runs `poimen context summary-hook`, which shows the
   engineer each ended phase's summary. It is appended beside user hooks, never twice.
+  A deleted entry is restored by the next materialization; to switch the hook off, set
+  `"env": { "POIMEN_SUMMARY_HOOK": "off" }` in `.claude/settings.json` or
+  `.claude/settings.local.json`.
 - Never rendered here: credentials, machine-local state, model ids, or any other hook
   (those need verified syntax and explicit human approval).
 - Removal: `remove-managed-section` semantics = remove only Poimen-owned keys; the

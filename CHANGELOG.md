@@ -7,6 +7,28 @@ dist-tag until 1.0.
 
 ## Unreleased — release candidate for 0.1.0-beta.1
 
+### Fixed after independent review
+
+- At every stop the agent pastes the full phase summary, even with the Claude Code hook on; the
+  short form is used only between automatic phases. Workflow instructions say the same.
+- The review verdict comes from the latest round and tolerates Markdown emphasis, so an old
+  BLOCKED result no longer blocks approval. Review severities are labelled as counted from
+  `review.md`.
+- `poimen approve` refuses when `review.md` says BLOCKED or UNAVAILABLE, or cannot be read,
+  even if the manifest says the AI review passed. A lowercase `blocked` finding also blocks.
+- `context resolve` without a topic still records agent-reported context and resolver status.
+- In Claude Code with the summary hook on, the agent no longer pastes the summary a second time.
+- The summary hook skips loading the full CLI unless a phase may have ended (about 0.09 s per
+  Bash call instead of 0.15 s).
+- Review warnings name the review file and the open findings' severities; a stale pending
+  approval during Auto Mode is shown as a low note.
+- Displayed task text drops terminal control characters.
+- The AI review verdict is found in reports that follow the shipped review template, and an
+  unreadable or oversized `review.md` is reported instead of read.
+- Auto Mode accepts engineer names written in any script.
+- `context resolve` keeps Windows line endings.
+- The Claude Code summary hook can be switched off with `POIMEN_SUMMARY_HOOK=off`.
+
 ### Fixed after the try-out run
 
 - The phase summary shows the AI review verdict and open findings instead of a clean result.

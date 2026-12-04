@@ -14,6 +14,7 @@ import {
   type PhaseChangeBaseline,
 } from "../lifecycle/phase-change-review.js";
 import { isAiIdentity } from "../lifecycle/task-closure.js";
+import { readBoundedText } from "../utils/filesystem.js";
 import { renderPhaseChangeReview } from "../rendering/phase-change-review.js";
 import { buildPhaseEndDirective, loadPhaseSummary, phaseSummaryAgents, renderPhaseSummaryMarkdown, type PhaseSummary } from "../reporting/phase-summary.js";
 import type { Deps } from "../types/index.js";
@@ -166,10 +167,22 @@ function assertHumanNames(manifest: any, manifestRel: string): void {
   for (const field of ["authorized_by", "resumed_by"]) {
     const value = manifest.lifecycle.auto_run?.[field];
     if (typeof value !== "string") continue;
-    const words = value.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    const words = value.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
     if (!isAiIdentity(value) && !words.every((word) => PLACEHOLDER_WORDS.has(word))) continue;
-    throw new CliError(`lifecycle.auto_run.${field} must name the person, not "${value}". Set it in ${manifestRel} to the output of \`git config user.name\` (ask the engineer if that is empty), then rerun this command.`);
+    throw new CliError(`lifecycle.auto_run.${field} must name the person, not "${value}". Set it in ${manifestRel} to the output of \`git config user.name\` (ask the engineer if that is empty), then rerun this command. If that name is itself a placeholder, ask the engineer for their name and set it with \`git config user.name "<name>"\`.`);
   }
+}
+
+/**
+ * True when this phase-end runs inside Claude Code with the Poimen summary hook installed and on:
+ * the engineer then already sees the summary, so the agent should not paste it again.
+ */
+export function summaryHookShows(root: string, env: Record<string, string | undefined> = process.env): boolean {
+  if (env.CLAUDECODE !== "1" || env.POIMEN_SUMMARY_HOOK === "off") return false;
+  try {
+    return readBoundedText(path.join(root, ".claude", "settings.json"), 1024 * 1024, ".claude/settings.json", { noFollow: true })
+      .includes("poimen context summary-hook");
+  } catch { return false; }
 }
 
 /** Records the pause the directive orders, so a session that ends here still shows it is waiting. */
@@ -237,7 +250,10 @@ export function runPhaseChangeEndCommand(cwd: string, opts: PhaseChangeEndOption
   });
   persistPause(context, opts.task, opts.phase, next);
   const stop = !next.startsWith("NEXT (auto):");
-  const show = "SHOW: Tool output is collapsed in the chat. Paste the phase summary above unchanged as your next visible assistant message to the engineer, before any other tool call or text. Include the phase heading, Needs your attention, and What next. If you need to recover it, run `poimen task summary --last`."
+  // At a stop the full summary is always pasted: if the hook did not run, nothing else would show it.
+  const show = !stop && summaryHookShows(context.root)
+    ? "SHOW: The Poimen hook has already shown the engineer this phase summary. Do not paste it again. In your next visible message, name the phase that ended and repeat each item under Needs your attention, in one line each. Then load the next phase's workflow file and keep executing in the same task as directed by NEXT."
+    : "SHOW: Tool output is collapsed in the chat. Paste the phase summary above unchanged as your next visible assistant message to the engineer, before any other tool call or text. Include the phase heading, Needs your attention, and What next. If you need to recover it, run `poimen task summary --last`."
     + (stop ? " Your final reply to the engineer must begin with the phase heading and the full summary, then the question if a decision is needed."
       : " After posting the summary, load the next phase's workflow file and keep executing in the same task as directed by NEXT.");
   deps.out(opts.json ? JSON.stringify({ ...review, summary, show, next }) : [renderPhaseChangeReview(review), markdown, `${show}\n${next}`].join("\n\n"));

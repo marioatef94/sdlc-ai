@@ -12,8 +12,9 @@ function option(command: string, name: string): string | undefined {
  * does not depend on the model repeating it. The text is rebuilt from the task records rather than
  * copied from tool output. Any unexpected input yields nothing: a hook must never disrupt the session.
  */
-export function phaseSummaryHook(input: string): string | undefined {
+export function phaseSummaryHook(input: string, env: Record<string, string | undefined> = process.env): string | undefined {
   try {
+    if (env.POIMEN_SUMMARY_HOOK === "off") return undefined;
     const event = JSON.parse(input);
     if (event?.tool_name !== "Bash") return undefined;
     const command = String(event.tool_input?.command ?? "").replace(/\\\r?\n/g, " ");
