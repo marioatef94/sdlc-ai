@@ -10,6 +10,10 @@ REPLAY-03 resumed the interrupted native Claude Code run (REPLAY-02) and passed:
 
 Known limits: replies at paused gates print the file-change table before the summary; the agent-written resume record did not note that the reply was synthetic; the browser check and the Abandon flow were not repeated on this RC (both passed on an earlier one). The AI review of the fixture change ended in WARN with open findings about that test product.
 
+### Re-review fixes on `46cee61` (2026-12-04)
+
+An independent re-review of PR #51 confirmed each earlier fix and found four issues, now fixed: the full summary is pasted at every stop even with the hook on (the hook may not have run); workflow instructions match; the review verdict comes from the latest round and tolerates Markdown emphasis; `review.md` severity counts are labelled separately. On `46cee61`: 1,161 / 1,161 tests on macOS (with and without a Claude Code session environment), Linux Node 22.13.0 and 24; package smoke; 156 / 156 command checks. Windows, GitHub CI and a live Claude Code session remain unverified.
+
 ### Multi-perspective review fixes on `655a770` (2026-12-04)
 
 A review of every change since `e8abe29` (bugs, security, audit, UX, performance) found 3 medium and 6 low issues and one low pre-existing gap; all are addressed. `poimen approve` now refuses when `review.md` says BLOCKED or UNAVAILABLE; `context resolve` keeps recording audit fields; Claude Code no longer shows each summary twice when the hook is on; the hook costs about 0.09 s per Bash call instead of 0.15 s.
