@@ -10,6 +10,16 @@ REPLAY-03 resumed the interrupted native Claude Code run (REPLAY-02) and passed:
 
 Known limits: replies at paused gates print the file-change table before the summary; the agent-written resume record did not note that the reply was synthetic; the browser check and the Abandon flow were not repeated on this RC (both passed on an earlier one). The AI review of the fixture change ended in WARN with open findings about that test product.
 
+### Try-out fixes on `9872f82` (2026-12-04)
+
+Fixed after the hands-on run: review warnings missing from the summary, a misleading approval headline in Auto Mode, context selection erased and manifest reformatted by `context resolve`, a completed auto run unable to record a conditional AI review, the requirement ID format, the dirty-tree wording during delivery, and no printed guardrail hash.
+
+On `9872f82`: 1,150 / 1,150 tests on macOS, Linux Node 22.13.0 and Linux Node 24 (Docker); package smoke; 156 / 156 installed command checks; docs CLI sync 8 / 8.
+
+**Not verified:** Windows, and any GitHub CI run since `3e0d50a` (jobs do not start because of an account billing or spending limit). Claude and Codex lifecycle runs were not repeated. Merging to `dev` before a green CI run was the owner's decision. Run CI, including Windows, before publishing.
+
+Unchanged by design: lifecycle commands remain human-invoked, and review subagents remain read-only.
+
 ### Rechecks on `e8abe29` (2026-12-03)
 
 Two defects were fixed after REPLAY-03: an agent-written resume can now record that it came from chat and quote the reply, and Auto Mode no longer stops after a persisted Tasks skip. On `e8abe29`: 1,139 tests on macOS, package smoke and 156 command checks passed. A Codex backend lifecycle reached final human review with 8 of 8 phase summaries unchanged; the built app passed its Maven tests and HTTP checks. The frontend browser check passed, and the Claude abandon flow passed on `8a2cc32`. The full Claude lifecycle was not repeated after these fixes. During one Codex pause the manifest was not marked paused.
