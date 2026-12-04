@@ -21,7 +21,6 @@ export interface WorkspaceCheck {
   warnings: string[];
 }
 
-/** Read-only operational preflight; it never chooses a dirty-worktree resolution. */
 /** Once Implementation has started, edits on the task's own recorded branch are the task's work in progress. */
 function isTaskDelivery(manifest: any, repoId: string, branch: string | null): boolean {
   const record = manifest?.source_control?.repositories?.find((entry: any) => entry?.repo_id === repoId);
@@ -29,6 +28,7 @@ function isTaskDelivery(manifest: any, repoId: string, branch: string | null): b
     && ["implementation", "testing", "review", "ai-review", "human-review"].includes(manifest?.lifecycle?.current_phase);
 }
 
+/** Read-only operational preflight; it never chooses a dirty-worktree resolution. */
 export function checkWorkspace(cwd: string, taskId?: string): WorkspaceCheck {
   const readiness = resolvePoimenReadiness(cwd);
   if (!readiness.configured || !readiness.ns || !readiness.project) throw new CliError(readiness.blockers.join("; "));

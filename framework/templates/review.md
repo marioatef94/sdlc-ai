@@ -55,6 +55,12 @@ expansion is a finding).
 
 ## Verdict (M)
 
+```
+STATUS: PASS | WARN | BLOCKED
+SUMMARY: …
+DETAILS: …
+```
+
 ## External Context Used (M)
 
 <!-- Group only manifest capability_context.usage entries by phase and capability. Show the
@@ -68,12 +74,6 @@ expansion is a finding).
 - Implementation:
 - Testing:
 - AI Review:
-
-```
-STATUS: PASS | WARN | BLOCKED
-SUMMARY: …
-DETAILS: …
-```
 
 <!-- If human review later requests behavior-affecting changes:
      implementation → relevant testing reruns → AI review reruns → human review repeats. -->

@@ -5,6 +5,7 @@ import { discoverNamespace } from "../framework/namespace-discovery.js";
 import { localPath } from "../framework/paths.js";
 import { CliError } from "../types/index.js";
 import { safeDisplayText } from "../utils/public-text.js";
+import { readBoundedText } from "../utils/filesystem.js";
 import { auroraText, type AuroraTone } from "../ui/aurora.js";
 import { checkAbandonEligibility, checkApproveEligibility, isTaskTerminal } from "../lifecycle/task-closure.js";
 import { taskTestingReportPath } from "./task-testing-report.js";
@@ -63,10 +64,19 @@ const AGENTS: Record<string, { label: string; prefix: string }> = {
 /** Finding states that no longer need the engineer; anything else (e.g. "open", "WARN") is still open. */
 const SETTLED = new Set(["pass", "passed", "fixed", "resolved", "closed", "accepted", "accepted-by-human", "dismissed"]);
 
-/** The AI reviewer's own verdict. The manifest phase result can read "passed" while this says WARN. */
+const VERDICTS = ["BLOCKED", "UNAVAILABLE", "WARN", "PASS"];
+const REVIEW_LIMIT = 1024 * 1024;
+
+/**
+ * The AI reviewer's own verdict. The manifest phase result can read "passed" while this says WARN.
+ * Reads the Verdict section; a report that put its STATUS elsewhere yields its most severe one.
+ */
 function reviewVerdict(report: string | undefined): string | undefined {
+  const statuses = (text: string) => [...text.matchAll(/^[ \t]*STATUS:[ \t]*(PASS|WARN|BLOCKED|UNAVAILABLE)[ \t\r]*$/gm)].map((match) => match[1]!);
   const section = report?.split(/^## Verdict\b.*$/m)[1]?.split(/^## /m)[0];
-  return section?.match(/^[ \t]*STATUS:[ \t]*(PASS|WARN|BLOCKED|UNAVAILABLE)[ \t]*$/m)?.[1];
+  const found = statuses(section ?? "");
+  const candidates = found.length ? found : statuses(report ?? "");
+  return VERDICTS.find((verdict) => candidates.includes(verdict));
 }
 
 const DONE = new Set(["passed", "completed", "conditionally-passed", "waived-by-human", "approved"]);
@@ -164,6 +174,7 @@ export function buildPhaseSummary(input: {
   runtime?: any;
   testing?: any;
   reviewReport?: string;
+  reviewUnreadable?: boolean;
   enabledAgents: string[];
   skillPrefix: string;
   phase?: string;
@@ -224,6 +235,9 @@ export function buildPhaseSummary(input: {
   const atHumanReview = !cancelled && currentPhase?.key === "human_review";
   const verdict = phase.key === "ai_review" || atHumanReview ? reviewVerdict(input.reviewReport) : undefined;
   const open = findings.filter((finding) => finding?.status !== "BLOCKED" && !SETTLED.has(String(finding?.status).toLowerCase()));
+  if (input.reviewUnreadable && (phase.key === "ai_review" || atHumanReview)) {
+    attention.push({ severity: "high", text: "review.md could not be read safely (too large, or not a regular file); open it before approving" });
+  }
   if (verdict === "BLOCKED") attention.push({ severity: "critical", text: "AI review verdict is BLOCKED; read review.md for the reason" });
   if (open.length || verdict === "WARN" || verdict === "UNAVAILABLE") {
     const names = open.slice(0, 5).map((finding) => safeDisplayText(finding?.id ?? finding?.title ?? "unnamed")).join(", ");
@@ -372,8 +386,12 @@ export function loadPhaseSummary(cwd: string, taskId: string | undefined, option
     enabledAgents = phaseSummaryAgents(project);
   } catch { enabledAgents = []; }
   const reviewFile = path.join(root, ns.tasksDir, taskId, "review.md");
-  const reviewReport = fs.existsSync(reviewFile) ? fs.readFileSync(reviewFile, "utf8") : undefined;
-  return buildPhaseSummary({ manifest, runtime, testing, reviewReport, enabledAgents, skillPrefix: ns.skillPrefix, ...options });
+  let reviewReport: string | undefined;
+  let reviewUnreadable = false;
+  if (fs.lstatSync(reviewFile, { throwIfNoEntry: false })) {
+    try { reviewReport = readBoundedText(reviewFile, REVIEW_LIMIT, "review.md", { noFollow: true }); } catch { reviewUnreadable = true; }
+  }
+  return buildPhaseSummary({ manifest, runtime, testing, reviewReport, reviewUnreadable, enabledAgents, skillPrefix: ns.skillPrefix, ...options });
 }
 
 // ── Rendering ───────────────────────────────────────────────────────────────────

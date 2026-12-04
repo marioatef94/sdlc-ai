@@ -7,6 +7,14 @@ dist-tag until 1.0.
 
 ## Unreleased — release candidate for 0.1.0-beta.1
 
+### Fixed after independent review
+
+- The AI review verdict is found in reports that follow the shipped review template, and an
+  unreadable or oversized `review.md` is reported instead of read.
+- Auto Mode accepts engineer names written in any script.
+- `context resolve` keeps Windows line endings.
+- The Claude Code summary hook can be switched off with `POIMEN_SUMMARY_HOOK=off`.
+
 ### Fixed after the try-out run
 
 - The phase summary shows the AI review verdict and open findings instead of a clean result.

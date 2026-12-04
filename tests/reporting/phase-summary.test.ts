@@ -1,4 +1,6 @@
 import { describe, expect, it } from "../test-api.js";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { buildPhaseEndDirective, buildPhaseSummary, renderPhaseSummaryMarkdown, renderPhaseSummaryText } from "../../src/reporting/phase-summary.js";
 
 // D-093: the end-of-phase summary engineers see after every phase.
@@ -71,6 +73,15 @@ describe("phase summary", () => {
     expect(blocked.attention.some((item) => item.severity === "critical")).toBe(true);
     expect(blocked.next_actions[0]!.label).toContain("Fix the blocking problem");
     expect(build("## Verdict (M)\n```\nSTATUS: PASS | WARN | BLOCKED\n```\n").attention.map((item) => item.severity)).toEqual(["info"]);
+  });
+
+  it("reads the verdict from the shipped review template, wherever the report put it", () => {
+    const { manifest, runtime } = fixture({ current: "human-review", phases: { testing: "passed", ai_review: "passed" }, review: [{ phase: "review", status: "passed", changes: [] }] });
+    const build = (reviewReport: string) => buildPhaseSummary({ manifest, runtime, reviewReport, enabledAgents: [], skillPrefix: "poimen" }).attention.map((item) => item.severity);
+    const template = fs.readFileSync(path.join(process.cwd(), "framework", "templates", "review.md"), "utf8");
+    expect(build(template)).toEqual(["info"]);
+    expect(build(template.replace("STATUS: PASS | WARN | BLOCKED", "STATUS: BLOCKED"))).toContain("critical");
+    expect(build("## Verdict (M)\n\n## External Context Used (M)\nSTATUS: PASS\nSTATUS: WARN\n")).toContain("medium");
   });
 
   it("offers approve/abandon through the agent at human review", () => {

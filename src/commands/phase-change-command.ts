@@ -166,7 +166,7 @@ function assertHumanNames(manifest: any, manifestRel: string): void {
   for (const field of ["authorized_by", "resumed_by"]) {
     const value = manifest.lifecycle.auto_run?.[field];
     if (typeof value !== "string") continue;
-    const words = value.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    const words = value.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
     if (!isAiIdentity(value) && !words.every((word) => PLACEHOLDER_WORDS.has(word))) continue;
     throw new CliError(`lifecycle.auto_run.${field} must name the person, not "${value}". Set it in ${manifestRel} to the output of \`git config user.name\` (ask the engineer if that is empty), then rerun this command.`);
   }

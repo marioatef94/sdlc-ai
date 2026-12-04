@@ -15,6 +15,14 @@ describe("manifest update serialization", () => {
     expect(parseYaml(result)).toEqual(next);
   });
 
+  it("keeps Windows line endings", () => {
+    const windows = source.replace(/\n/g, "\r\n");
+    const next: any = parseYaml(windows);
+    next.context.resolver_status = "resolved";
+    next.roles = { selected: [] };
+    expect(serializeManifestUpdate(windows, next).replace(/\r\n/g, "")).not.toContain("\n");
+  });
+
   it("returns the source unchanged when nothing changed", () => {
     expect(serializeManifestUpdate(source, parseYaml(source))).toBe(source);
   });

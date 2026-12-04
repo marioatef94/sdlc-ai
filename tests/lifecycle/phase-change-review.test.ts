@@ -353,6 +353,15 @@ describe("phase-end Auto Mode records", () => {
     expect(phaseSummaryHook("not json")).toBe(undefined);
   });
 
+  it("accepts a person's name in any script", () => {
+    for (const name of ["李明", "Дмитрий Иванов", "प्रिया"]) autoTask(name).end();
+  });
+
+  it("switches the summary hook off on request", () => {
+    const input = JSON.stringify({ tool_name: "Bash", tool_input: { command: "poimen context phase-end --task T-1 --phase requirements" }, tool_response: { stdout: "NEXT" } });
+    expect(phaseSummaryHook(input, { POIMEN_SUMMARY_HOOK: "off" })).toBe(undefined);
+  });
+
   it("rejects a placeholder in place of the human's name, naming the fix", () => {
     for (const name of ["requesting-human", "synthetic-human-test-response", "the user", "codex"]) {
       expect(() => autoTask(name).end()).toThrow(/git config user\.name/);

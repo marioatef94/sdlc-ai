@@ -36,7 +36,9 @@ export function recordContextSelection(manifest: any, result: ContextResolutionR
  * formatting and comments. Falls back to full serialization when splicing cannot reproduce `next`.
  */
 export function serializeManifestUpdate(source: string, next: Record<string, unknown>): string {
-  const full = () => stringifyYaml(next, { lineWidth: 120 });
+  const eol = source.includes("\r\n") ? "\r\n" : "\n";
+  const render = (value: unknown) => stringifyYaml(value, { lineWidth: 120 }).replace(/\n/g, eol);
+  const full = () => render(next);
   const document = parseDocument(source);
   const root = document.contents;
   if (document.errors.length || !isMap(root) || root.flow) return full();
@@ -50,14 +52,14 @@ export function serializeManifestUpdate(source: string, next: Record<string, unk
     if (Object.hasOwn(next, key) && isDeepStrictEqual(previous[key], next[key])) continue;
     const start: number = pair.key.range[0];
     const end: number = pair.value?.range?.[1] ?? pair.key.range[2];
-    let text = Object.hasOwn(next, key) ? stringifyYaml({ [key]: next[key] }, { lineWidth: 120 }) : "";
-    if (!source.slice(start, end).endsWith("\n")) text = text.replace(/\n$/, "");
+    let text = Object.hasOwn(next, key) ? render({ [key]: next[key] }) : "";
+    if (!source.slice(start, end).endsWith("\n")) text = text.replace(/\r?\n$/, "");
     edits.push({ start, end, text });
   }
   let result = source;
   for (const edit of edits.reverse()) result = result.slice(0, edit.start) + edit.text + result.slice(edit.end);
   const added = Object.keys(next).filter((key) => !seen.has(key) && next[key] !== undefined);
-  if (added.length) result = `${result.replace(/\n*$/, "\n")}${stringifyYaml(Object.fromEntries(added.map((key) => [key, next[key]])), { lineWidth: 120 })}`;
+  if (added.length) result = `${result.replace(/(\r?\n)*$/, eol)}${render(Object.fromEntries(added.map((key) => [key, next[key]])))}`;
   try { return isDeepStrictEqual(parseYaml(result), parseYaml(full())) ? result : full(); } catch { return full(); }
 }
 
