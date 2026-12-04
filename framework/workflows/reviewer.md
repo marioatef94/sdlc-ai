@@ -133,6 +133,10 @@ entries in the existing manifest synchronized with their reviewer artifacts so
 human-only closure and the read-only task dashboard can show the same finding
 status. This structured summary never counts as a human approval.
 
+Record the phase result so it matches the verdict: `PASS` → `phases.ai_review: passed`;
+`WARN` → `conditionally-passed` (valid for a completed auto run; human review still
+decides); `BLOCKED` or `UNAVAILABLE` → never a passing result.
+
 ## Approval gate
 
 None of its own. It **feeds** the human review gate (`approvals.human_review`), which is

@@ -60,7 +60,8 @@ and the project guardrails file. The task records **references**:
 
 - `guardrails.catalog_version` and `guardrails.catalog_hash` — the exact catalog the
   selection was made from (the hash is computed by tooling over the catalog index plus
-  every category file, in index order).
+  every category file, in index order). `poimen context resolve` prints both values;
+  copy them, never compute or invent them.
 - `guardrails.selected_categories[]` — selected category ids.
 - `guardrails.selected_rules[]` — selected rule ids (canonical, profile, and project).
 - `guardrails.selection_reasons[]` — why each non-obvious selection or filter decision

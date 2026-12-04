@@ -7,6 +7,17 @@ dist-tag until 1.0.
 
 ## Unreleased — release candidate for 0.1.0-beta.1
 
+### Fixed after the try-out run
+
+- The phase summary shows the AI review verdict and open findings instead of a clean result.
+- A running Auto Mode phase is no longer headlined as waiting for approval.
+- `poimen context resolve` without a topic or changed path keeps the task's recorded context
+  selection, and it rewrites only the manifest blocks it changes.
+- A completed auto run can record the AI review as `conditionally-passed`.
+- The requirements template uses the `R-001` ID format that the tasks schema requires.
+- Readiness describes uncommitted edits on the task branch during delivery as expected work.
+- `poimen context resolve` prints the guardrail catalog version and hash.
+
 ### Security
 
 - Managed writes now check every existing path component, from the repository root

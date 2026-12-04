@@ -22,6 +22,13 @@ export interface WorkspaceCheck {
 }
 
 /** Read-only operational preflight; it never chooses a dirty-worktree resolution. */
+/** Once Implementation has started, edits on the task's own recorded branch are the task's work in progress. */
+function isTaskDelivery(manifest: any, repoId: string, branch: string | null): boolean {
+  const record = manifest?.source_control?.repositories?.find((entry: any) => entry?.repo_id === repoId);
+  return Boolean(branch) && record?.branch === branch
+    && ["implementation", "testing", "review", "ai-review", "human-review"].includes(manifest?.lifecycle?.current_phase);
+}
+
 export function checkWorkspace(cwd: string, taskId?: string): WorkspaceCheck {
   const readiness = resolvePoimenReadiness(cwd);
   if (!readiness.configured || !readiness.ns || !readiness.project) throw new CliError(readiness.blockers.join("; "));
@@ -58,7 +65,9 @@ export function checkWorkspace(cwd: string, taskId?: string): WorkspaceCheck {
       if (probe.state !== "available") throw new Error(probe.reason ?? probe.state);
       branch = probe.gitBranch ?? null;
       dirty = Boolean(probe.gitStatus?.length);
-      if (dirty) warnings.push(`${id}: working tree is dirty; a human resolution is required before mutation.`);
+      if (dirty) warnings.push(isTaskDelivery(manifest, id, branch)
+        ? `${id}: uncommitted changes on task branch "${branch}"; expected during delivery, confirm they all belong to this task.`
+        : `${id}: working tree is dirty; a human resolution is required before mutation.`);
       const identityFile = path.join(route.root, `.${ns.id}-project`, "project.yaml");
       if (!sameCanonicalPath(route.root, controlCanonicalRoot) && fs.existsSync(identityFile)) {
         const member: any = parseYaml(fs.readFileSync(identityFile, "utf8"));

@@ -55,6 +55,22 @@ describe("workspace operational readiness", () => {
     expect(result.warnings.some((warning) => warning.includes("dirty"))).toBe(true);
     expect(snapshotsEqual(before, snapshot(root))).toBe(true);
   });
+  it("treats edits on the task branch during delivery as expected work", async () => {
+    const root = await configured();
+    git(root, "config", "user.email", "test@example.invalid"); git(root, "config", "user.name", "Test");
+    git(root, "commit", "-qm", "base", "--allow-empty"); git(root, "checkout", "-qb", "poimen-task");
+    const { manifest, file } = task(root);
+    const project: any = parseYaml(fs.readFileSync(path.join(root, ".poimen-project", "project.yaml"), "utf8"));
+    manifest.repos = { ...manifest.repos, primary: project.repo.id, supporting: [], affected: [] };
+    manifest.source_control = { branch: "poimen-task", repositories: [{ repo_id: project.repo.id, branch: "poimen-task", base_branch: "main", base_revision: "0".repeat(40), outcome: "created" }] };
+    manifest.lifecycle.current_phase = "implementation";
+    fs.writeFileSync(file, stringifyYaml(manifest));
+    const during = checkWorkspace(root, "TASK-1").warnings.join("\n");
+    expect(during).toContain("expected during delivery");
+    manifest.lifecycle.current_phase = "analysis";
+    fs.writeFileSync(file, stringifyYaml(manifest));
+    expect(checkWorkspace(root, "TASK-1").warnings.join("\n")).toContain("a human resolution is required");
+  });
   it("recognizes the control repository through an alias path", async () => {
     const root = await configured();
     const parent = makeRepo(); dirs.push(parent);
