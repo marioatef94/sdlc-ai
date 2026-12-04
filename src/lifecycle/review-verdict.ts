@@ -2,7 +2,6 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { readBoundedText } from "../utils/filesystem.js";
 
-const VERDICTS = ["BLOCKED", "UNAVAILABLE", "WARN", "PASS"];
 const REVIEW_LIMIT = 1024 * 1024;
 const SEVERITIES = ["Critical", "High", "Medium", "Low", "Info"];
 
@@ -23,26 +22,32 @@ export function readReviewReport(root: string, tasksDir: string, taskId: string)
   catch { return { path: relative, unreadable: true }; }
 }
 
+/** The last section with this heading: a rerun appends a new round below the old one. */
 function section(report: string, heading: string): string | undefined {
-  return report.split(new RegExp(`^## ${heading}\\b.*$`, "m"))[1]?.split(/^## /m)[0];
+  const parts = report.split(new RegExp(`^## ${heading}\\b.*$`, "m"));
+  return parts.length > 1 ? parts.at(-1)!.split(/^## /m)[0] : undefined;
+}
+
+/** STATUS lines in order, tolerating Markdown emphasis such as **STATUS:** **PASS**. */
+function statuses(text: string): string[] {
+  return [...text.matchAll(/^[ \t]*[*_]*STATUS:?[*_]*:?[ \t]*[*_]*(PASS|WARN|BLOCKED|UNAVAILABLE)[*_]*[ \t\r]*$/gm)].map((match) => match[1]!);
 }
 
 /**
  * The AI reviewer's own verdict. The manifest phase result can read "passed" while this says WARN.
- * Reads the Verdict section; a report that put its STATUS elsewhere yields its most severe one.
+ * Reads the last Verdict section; otherwise the last STATUS line in the report (the latest round).
  */
 export function reviewVerdict(report: string | undefined): string | undefined {
-  const statuses = (text: string) => [...text.matchAll(/^[ \t]*STATUS:[ \t]*(PASS|WARN|BLOCKED|UNAVAILABLE)[ \t\r]*$/gm)].map((match) => match[1]!);
-  const found = statuses(report ? section(report, "Verdict") ?? "" : "");
-  const candidates = found.length ? found : statuses(report ?? "");
-  return VERDICTS.find((verdict) => candidates.includes(verdict));
+  if (!report) return undefined;
+  const found = statuses(section(report, "Verdict") ?? "");
+  return (found.length ? found : statuses(report)).at(-1);
 }
 
 /** Severity counts of unresolved rows in the Findings table, e.g. "1 Medium, 5 Low". */
 export function openFindingSeverities(report: string | undefined): string {
   const counts = new Map<string, number>();
   for (const line of (report ? section(report, "Findings") ?? "" : "").split(/\r?\n/)) {
-    const cells = line.split("|").slice(1, -1).map((cell) => cell.trim());
+    const cells = line.split("|").slice(1, -1).map((cell) => cell.replace(/[*_`]/g, "").trim());
     const severity = SEVERITIES.find((item) => item.toLowerCase() === cells[1]?.toLowerCase());
     if (!severity || /^(fixed|accepted|resolved|closed)/i.test(cells.at(-1) ?? "")) continue;
     counts.set(severity, (counts.get(severity) ?? 0) + 1);

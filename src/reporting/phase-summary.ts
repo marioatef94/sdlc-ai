@@ -232,8 +232,10 @@ export function buildPhaseSummary(input: {
   if (open.length || verdict === "WARN" || verdict === "UNAVAILABLE") {
     const names = open.slice(0, 5).map((finding) => safeDisplayText(finding?.id ?? finding?.title ?? "unnamed")).join(", ");
     const severities = openFindingSeverities(input.reviewReport);
-    const count = open.length ? `${open.length} open review finding(s)${severities ? ` (${severities})` : ""}: ${names}${open.length > 5 ? ` and ${open.length - 5} more` : ""}` : "";
-    const lead = verdict === "WARN" || verdict === "UNAVAILABLE" ? `AI review verdict is ${verdict}${count ? ` with ${count}` : ""}` : count;
+    const count = open.length ? `${open.length} open review finding(s): ${names}${open.length > 5 ? ` and ${open.length - 5} more` : ""}` : "";
+    const verdictText = verdict === "WARN" || verdict === "UNAVAILABLE" ? `AI review verdict is ${verdict}${count ? ` with ${count}` : ""}` : count;
+    // The table in review.md is counted separately from the manifest list, so it is labelled as such.
+    const lead = `${verdictText}${severities ? `${verdictText ? "; " : ""}review.md lists ${severities} unresolved` : ""}`;
     attention.push({ severity: verdict === "UNAVAILABLE" ? "high" : "medium", text: `${lead}. Read ${reviewPath} before approving` });
     for (const item of progress) if (item.phase === "ai_review" && DONE.has(item.status)) item.status = "passed-with-warnings";
   }

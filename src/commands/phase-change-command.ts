@@ -250,9 +250,9 @@ export function runPhaseChangeEndCommand(cwd: string, opts: PhaseChangeEndOption
   });
   persistPause(context, opts.task, opts.phase, next);
   const stop = !next.startsWith("NEXT (auto):");
-  const show = summaryHookShows(context.root)
-    ? "SHOW: The Poimen hook has already shown the engineer this phase summary. Do not paste it again. In your next visible message, name the phase that ended and repeat each item under Needs your attention, in one line each."
-      + (stop ? " Then ask the question if a decision is needed, using the What next options." : " Then load the next phase's workflow file and keep executing in the same task as directed by NEXT.")
+  // At a stop the full summary is always pasted: if the hook did not run, nothing else would show it.
+  const show = !stop && summaryHookShows(context.root)
+    ? "SHOW: The Poimen hook has already shown the engineer this phase summary. Do not paste it again. In your next visible message, name the phase that ended and repeat each item under Needs your attention, in one line each. Then load the next phase's workflow file and keep executing in the same task as directed by NEXT."
     : "SHOW: Tool output is collapsed in the chat. Paste the phase summary above unchanged as your next visible assistant message to the engineer, before any other tool call or text. Include the phase heading, Needs your attention, and What next. If you need to recover it, run `poimen task summary --last`."
     + (stop ? " Your final reply to the engineer must begin with the phase heading and the full summary, then the question if a decision is needed."
       : " After posting the summary, load the next phase's workflow file and keep executing in the same task as directed by NEXT.");

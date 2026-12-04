@@ -9,6 +9,11 @@ dist-tag until 1.0.
 
 ### Fixed after independent review
 
+- At every stop the agent pastes the full phase summary, even with the Claude Code hook on; the
+  short form is used only between automatic phases. Workflow instructions say the same.
+- The review verdict comes from the latest round and tolerates Markdown emphasis, so an old
+  BLOCKED result no longer blocks approval. Review severities are labelled as counted from
+  `review.md`.
 - `poimen approve` refuses when `review.md` says BLOCKED or UNAVAILABLE, or cannot be read,
   even if the manifest says the AI review passed. A lowercase `blocked` finding also blocks.
 - `context resolve` without a topic still records agent-reported context and resolver status.
