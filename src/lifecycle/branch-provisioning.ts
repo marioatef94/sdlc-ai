@@ -1,6 +1,8 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { writeContainedFile } from "../utils/filesystem.js";
 import { spawnSync } from "node:child_process";
+import { gitProbeEnv } from "../utils/git-prerequisite.js";
 import { CliError } from "../types/index.js";
 
 export const DEFAULT_BASE_BRANCH = "master";
@@ -50,10 +52,13 @@ export interface BranchProvisionOptions {
   /**
    * Repo IDs for which the human typed the exact discard confirmation. "discard-and-switch" is
    * refused without it. Tracked staged/unstaged changes are saved as a patch under `discardBackupDir`
-   * before being discarded; untracked files are never touched.
+   * before being discarded; untracked and ignored files are never touched (a switch that would
+   * overwrite one is refused with SwitchObstructedError).
    */
   discardConfirmed?: readonly string[];
   discardBackupDir?: string;
+  /** Containment root for discard backups (the control repository); defaults to the backup dir. */
+  discardBackupRoot?: string;
 }
 
 export interface BranchProvisioningPrompt {
@@ -87,6 +92,7 @@ interface PreparedTarget {
 export interface BranchProvisioningPlan {
   /** Where discarded tracked changes are saved as a patch (discard-and-switch only). */
   discardBackupDir?: string;
+  discardBackupRoot?: string;
   status: "ready" | "waiting-for-human";
   branch: string;
   waiting_reason?: "dirty-resolution-required" | "manual-clean" | "carry-unavailable";
@@ -108,6 +114,18 @@ export class CarryChangesError extends CliError {
   constructor(repoId: string, detail: string) {
     super(`Could not carry uncommitted changes for "${repoId}" safely: ${detail}. Choose isolated-worktree or manual-clean.`);
     this.name = "CarryChangesError";
+  }
+}
+
+/**
+ * Git refuses to overwrite untracked files on a plain switch but silently replaces ignored
+ * ones, and `--discard-changes` replaces both. Poimen therefore refuses any switch whose
+ * target tree tracks a path occupied by an untracked or ignored file, before any write.
+ */
+export class SwitchObstructedError extends CliError {
+  constructor(public readonly repoId: string, public readonly paths: readonly string[], branch: string, source: string) {
+    super(`BLOCKED: switching "${repoId}" to ${branch} would overwrite untracked or ignored files at paths tracked by ${source}: ${paths.join(", ")}. No Git or task-artifact changes were made. Move or remove these files, or choose isolated-worktree or manual-clean.`);
+    this.name = "SwitchObstructedError";
   }
 }
 
@@ -141,8 +159,9 @@ export function formatDirtyWorktreePrompt(prompt: BranchProvisioningPrompt): str
     "",
     "3. Discard tracked changes and switch (destructive)",
     `   Tracked staged and unstaged changes are discarded before switching to ${prompt.target_branch};`,
-    "   they are first saved as a patch. Untracked files are never touched.",
-    "   Requires typing the repository ID to confirm.",
+    "   they are first saved as a patch. Untracked and ignored files are never touched;",
+    "   the switch is refused if one occupies a path the target branch tracks.",
+    "   Requires explicit confirmation: --confirm-discard <repository-id>.",
     "",
     "4. Use an isolated Git worktree (optional)",
     `   Leave ${prompt.current_branch ?? "detached HEAD"} and its changes exactly where they are and`,
@@ -171,12 +190,37 @@ export function taskManifestAllowsBranchReuse(
     );
 }
 
-interface GitResult { status: number | null; stdout: string; stderr: string }
-export type GitRunner = (cwd: string, args: readonly string[]) => GitResult;
+interface GitResult {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+  /** Undecoded stdout; present when the runner was called with `{ raw: true }`. */
+  stdoutBytes?: Uint8Array;
+}
+export interface GitRunOptions {
+  /** Return stdout as undecoded bytes in `stdoutBytes` (recovery patches must be byte-exact). */
+  raw?: boolean;
+}
+export type GitRunner = (cwd: string, args: readonly string[], options?: GitRunOptions) => GitResult;
 
-const runGit: GitRunner = (cwd, args) => {
+/** Large enough for realistic recovery patches; overflow fails closed (non-zero result). */
+const RAW_MAX_BUFFER = 256 * 1024 * 1024;
+
+const runGit: GitRunner = (cwd, args, options = {}) => {
+  if (options.raw) {
+    const result = spawnSync("git", ["-C", cwd, ...args], {
+      shell: false, timeout: 15_000, maxBuffer: RAW_MAX_BUFFER, env: gitProbeEnv(),
+    });
+    const bytes = result.stdout ?? Buffer.alloc(0);
+    return {
+      status: result.error ? null : result.status,
+      stdout: bytes.toString("utf8"),
+      stdoutBytes: bytes,
+      stderr: result.stderr?.toString("utf8") || result.error?.message || "",
+    };
+  }
   const result = spawnSync("git", ["-C", cwd, ...args], {
-    encoding: "utf8", shell: false, timeout: 15_000,
+    encoding: "utf8", shell: false, timeout: 15_000, env: gitProbeEnv(),
   });
   return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
 };
@@ -215,7 +259,10 @@ export function assertValidGitBranchName(name: string, runner: GitRunner = runGi
     throw new CliError(`Invalid task branch name "${name}".`);
   }
   const result = runner(process.cwd(), ["check-ref-format", "--branch", name]);
-  if (result.status !== 0) throw new CliError(`Invalid task branch name "${name}".`);
+  if (typeof result.status === "number" && result.status !== 0) throw new CliError(`Invalid task branch name "${name}".`);
+  if (result.status !== 0) {
+    throw new CliError(`Git could not be executed to validate task branch name "${name}": ${result.stderr.trim() || "git is unavailable. Install Git or add it to PATH"}.`);
+  }
 }
 
 /**
@@ -315,15 +362,21 @@ export function planTaskBranchProvisioning(
       }
     }
 
-    return {
+    const item: PreparedTarget = {
       target, canonicalPath, baseBranch, baseRef, baseRevision, originalBranch, originalRevision,
       statusSnapshot, changes, dirtyResolution, worktreePath, runtimeWorktreePath,
       action: hasLocal ? "reuse-local" : hasRemote ? "reuse-remote" : "create",
     };
+    const switchesInPlace = dirty
+      ? dirtyResolution === "carried-to-task-branch" || dirtyResolution === "staged-and-carried" || dirtyResolution === "discarded-before-switch"
+      : true;
+    if (switchesInPlace) assertSwitchUnobstructed(branch, item, runner);
+    return item;
   });
 
   return {
     ...(options.discardBackupDir ? { discardBackupDir: options.discardBackupDir } : {}),
+    ...(options.discardBackupRoot ? { discardBackupRoot: options.discardBackupRoot } : {}),
     status: waitingReason ? "waiting-for-human" : "ready",
     branch,
     ...(waitingReason ? { waiting_reason: waitingReason } : {}),
@@ -448,26 +501,79 @@ export function recordBranchProvisioning(
   };
 }
 
+/**
+ * Ordinary switches also pass `--no-overwrite-ignore` so Git itself refuses to replace ignored
+ * files, as a second safeguard behind the obstruction preflight. Every Git with `git switch`
+ * (2.23+) supports it. `--discard-changes` keeps Git's default, so the preflight is the guard.
+ */
+const PROTECT_IGNORED = "--no-overwrite-ignore";
+
 function switchArgs(branch: string, item: PreparedTarget, discard = false): string[] {
-  const force = discard ? ["--discard-changes"] : [];
-  if (item.action === "reuse-local") return ["switch", ...force, branch];
+  const force = discard ? ["--discard-changes"] : [PROTECT_IGNORED];
+  // Never let a user's submodule.recurse=true setting extend an in-place switch into
+  // initialized submodules. The superproject patch backup cannot represent uncommitted
+  // submodule worktree edits, so recursive checkout could destroy data it cannot restore.
+  const command = ["switch", "--no-recurse-submodules"];
+  if (item.action === "reuse-local") return [...command, ...force, branch];
   const start = item.action === "reuse-remote" ? `refs/remotes/origin/${branch}` : item.baseRef;
   return item.action === "reuse-remote"
-    ? ["switch", ...force, "--no-track", "-c", branch, start]
-    : ["switch", ...force, "-c", branch, start];
+    ? [...command, ...force, "--no-track", "-c", branch, start]
+    : [...command, ...force, "-c", branch, start];
 }
 
-/** Save tracked changes as a binary patch before they are discarded; refuses to discard without a backup. */
+/**
+ * Save tracked changes before they are discarded; refuses to discard without a backup.
+ * `diff HEAD` alone is not enough: a staged change whose working-tree copy was reverted
+ * produces an empty HEAD diff. The index and working tree are therefore saved separately
+ * (restore with `git apply --index <id>.staged.patch` then `git apply <id>.unstaged.patch`).
+ */
 function saveDiscardPatch(plan: BranchProvisioningPlan, item: PreparedTarget, runner: GitRunner): string {
   const dir = plan.discardBackupDir;
   if (!dir) throw new CliError(`Refusing to discard changes in "${item.target.repoId}" without a backup location.`);
-  const diff = runner(item.target.path, ["diff", "HEAD", "--binary"]);
-  if (diff.status !== 0) throw new CliError(`Could not back up changes in "${item.target.repoId}" before discarding: ${gitFailure(diff)}`);
-  fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, `${item.target.repoId}.patch`);
-  fs.writeFileSync(file, diff.stdout, "utf8");
+  // Patches are captured and persisted as raw bytes: decoding stdout would corrupt any
+  // non-UTF-8 content. External diff drivers and textconv filters would produce output
+  // `git apply` cannot restore, and the run is pinned to the worktree root so a
+  // `diff.relative` setting cannot narrow the backup to a subdirectory.
+  const capture = (args: string[], label: string): Uint8Array => {
+    const result = runner(item.canonicalPath, [...RECOVERY_DIFF, ...args], { raw: true });
+    if (result.status !== 0) throw new CliError(`Could not back up ${label} in "${item.target.repoId}" before discarding: ${gitFailure(result)}`);
+    if (!(result.stdoutBytes instanceof Uint8Array)) {
+      throw new CliError(`Could not back up ${label} in "${item.target.repoId}" before discarding: Git output was not captured byte-for-byte.`);
+    }
+    return result.stdoutBytes;
+  };
+  const combined = capture(["HEAD"], "changes");
+  const staged = capture(["--cached"], "staged changes");
+  const unstaged = capture([], "unstaged changes");
+  const containment = plan.discardBackupRoot ?? dir;
+  fs.mkdirSync(containment, { recursive: true, mode: 0o700 });
+  // Never replace an earlier backup: a retried task-branch run (after another repository
+  // failed) gets the next free name, so the first discard stays recoverable.
+  let stem = item.target.repoId;
+  for (let n = 2; fs.existsSync(path.join(dir, `${stem}.patch`)); n++) {
+    if (n > 1000) throw new CliError(`Cannot allocate a new discard backup name for "${item.target.repoId}".`);
+    stem = `${item.target.repoId}-${n}`;
+  }
+  const file = path.join(dir, `${stem}.patch`);
+  const save = (target: string, content: Uint8Array) => writeContainedFile(containment, target, content, { mode: 0o600, exclusive: true });
+  save(file, combined);
+  save(path.join(dir, `${stem}.staged.patch`), staged);
+  save(path.join(dir, `${stem}.unstaged.patch`), unstaged);
   return file;
 }
+
+/**
+ * Byte-exact, `git apply`-compatible diff regardless of user diff configuration: context
+ * (`diff.context`), prefixes (`diff.noprefix`, `diff.mnemonicPrefix`), path scope
+ * (`diff.relative`), blank context lines (`diff.suppressBlankEmpty`), and rename/copy
+ * detection (`diff.renames`) are all pinned so the documented restore commands apply.
+ */
+const RECOVERY_DIFF = [
+  "-c", "core.quotepath=off", "-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false",
+  "-c", "diff.relative=false", "-c", "diff.suppressBlankEmpty=false", "-c", "diff.renames=false",
+  "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--binary", "--unified=3", "--no-renames",
+  "--src-prefix=a/", "--dst-prefix=b/",
+] as const;
 
 function worktreeAddArgs(branch: string, item: PreparedTarget): string[] {
   if (item.action === "reuse-local") return ["worktree", "add", item.worktreePath!, branch];
@@ -488,7 +594,89 @@ function revalidatePlan(plan: BranchProvisioningPlan, runner: GitRunner): void {
     if (item.worktreePath && fs.existsSync(item.worktreePath)) {
       throw new CliError(`Poimen-managed worktree path appeared after preflight for "${item.target.repoId}"; no changes were made.`);
     }
+    // Ignored files are invisible to the status snapshot, so obstructions are rechecked.
+    if (item.dirtyResolution !== "isolated-worktree") assertSwitchUnobstructed(plan.branch, item, runner);
   }
+}
+
+function switchStartRef(branch: string, item: PreparedTarget): string {
+  if (item.action === "reuse-local") return `refs/heads/${branch}`;
+  return item.action === "reuse-remote" ? `refs/remotes/origin/${branch}` : item.baseRef;
+}
+
+function assertSwitchUnobstructed(branch: string, item: PreparedTarget, runner: GitRunner): void {
+  const start = switchStartRef(branch, item);
+  const paths = switchObstructions(item, start, item.dirtyResolution === "discarded-before-switch", runner);
+  if (paths.length) {
+    const source = start.replace(/^refs\/heads\//, "").replace(/^refs\/remotes\//, "");
+    throw new SwitchObstructedError(item.target.repoId, paths, branch, source);
+  }
+}
+
+/**
+ * Paths a switch to `start` would write over without Git protecting them: an untracked or
+ * ignored file, symlink, or non-empty directory at (or a non-directory at an ancestor of) a
+ * path the target tree tracks and the index does not. A tracked path is checked too, for a
+ * file/directory replacement: a working-tree directory holding untracked or ignored content
+ * where the index tracks a file, or an untracked file at an ancestor of a tracked path. Such
+ * content is in no recovery patch and Git replaces it. A plain switch only rewrites paths that
+ * differ between HEAD and the target; `--discard-changes` rewrites every target path.
+ * Paths are handled as raw bytes (latin1 keys) so non-UTF-8 names are checked exactly.
+ */
+function switchObstructions(item: PreparedTarget, start: string, discard: boolean, runner: GitRunner): string[] {
+  const list = (args: string[]): string[] => {
+    const result = runner(item.canonicalPath, args, { raw: true });
+    if (result.status !== 0) {
+      throw new CliError(`Could not inspect paths tracked by ${start} in "${item.target.repoId}": ${gitFailure(result)}`);
+    }
+    // An injected runner without raw support still yields exact UTF-8 path names.
+    const bytes = result.stdoutBytes ?? Buffer.from(result.stdout, "utf8");
+    return Buffer.from(bytes).toString("latin1").split("\0").filter(Boolean);
+  };
+  const tree = (ref: string): Map<string, string> => {
+    const entries = new Map<string, string>();
+    for (const line of list(["ls-tree", "-r", "-z", "--full-tree", ref])) {
+      const tab = line.indexOf("\t");
+      const [mode, type, oid] = line.slice(0, tab).split(" ");
+      if (type !== "commit") entries.set(line.slice(tab + 1), `${mode} ${oid}`);
+    }
+    return entries;
+  };
+  const targetTree = tree(start);
+  const headTree = discard ? undefined : tree("HEAD");
+  const index = new Set(list(["ls-files", "-z", "--full-name"]));
+  const root = Buffer.from(`${item.canonicalPath}/`);
+  const onDisk = (rel: string): fs.Stats | undefined => {
+    try { return fs.lstatSync(Buffer.concat([root, Buffer.from(rel, "latin1")])); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT" || (error as NodeJS.ErrnoException).code === "ENOTDIR") return undefined;
+      throw error;
+    }
+  };
+  const holdsUntracked = (rel: string): boolean => {
+    const entries = fs.readdirSync(Buffer.concat([root, Buffer.from(rel, "latin1")]), { encoding: "buffer", withFileTypes: true });
+    return entries.some((entry) => {
+      const child = `${rel}/${entry.name.toString("latin1")}`;
+      return entry.isDirectory() ? holdsUntracked(child) : !index.has(child);
+    });
+  };
+  const found = new Set<string>();
+  for (const [rel, entry] of targetTree) {
+    if (headTree?.get(rel) === entry) continue;
+    const tracked = index.has(rel);
+    const segments = rel.split("/");
+    for (let depth = 1; depth < segments.length; depth += 1) {
+      const ancestor = segments.slice(0, depth).join("/");
+      if (index.has(ancestor)) break;
+      const stat = onDisk(ancestor);
+      if (!stat) break;
+      if (!stat.isDirectory()) { found.add(ancestor); break; }
+    }
+    const stat = onDisk(rel);
+    if (!stat) continue;
+    if (tracked ? stat.isDirectory() && holdsUntracked(rel) : !stat.isDirectory() || holdsUntracked(rel)) found.add(rel);
+  }
+  return [...found].sort().map((rel) => Buffer.from(rel, "latin1").toString("utf8"));
 }
 
 function rollback(
@@ -513,9 +701,7 @@ function rollback(
         }
       }
     } else {
-      const restoreArgs = item.originalBranch
-        ? ["switch", item.originalBranch]
-        : ["switch", "--detach", item.originalRevision];
+      const restoreArgs = restoreSwitchArgs(item);
       const restore = runner(item.target.path, restoreArgs);
       if (restore.status !== 0) {
         errors.push(`${item.target.repoId}: restore failed`);
@@ -536,11 +722,17 @@ function rollback(
   return errors;
 }
 
+function restoreSwitchArgs(item: PreparedTarget): string[] {
+  return item.originalBranch
+    ? ["switch", "--no-recurse-submodules", PROTECT_IGNORED, item.originalBranch]
+    : ["switch", "--no-recurse-submodules", PROTECT_IGNORED, "--detach", item.originalRevision];
+}
+
 function ensureCarryFailureDidNotMutate(item: PreparedTarget, branch: string, runner: GitRunner): void {
   const current = runner(item.target.path, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
   const currentBranch = current.status === 0 ? current.stdout.trim() : null;
   if (currentBranch !== item.originalBranch) {
-    const restoreArgs = item.originalBranch ? ["switch", item.originalBranch] : ["switch", "--detach", item.originalRevision];
+    const restoreArgs = restoreSwitchArgs(item);
     const restore = runner(item.target.path, restoreArgs);
     if (restore.status !== 0) throw new CliError(`Carry failed for "${item.target.repoId}" and the original branch could not be restored.`);
   }

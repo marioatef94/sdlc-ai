@@ -1,6 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Plan, TargetRepoContext } from "../types/index.js";
 import { NamespaceContext } from "../framework/namespace.js";
 import { localPath } from "../framework/paths.js";
@@ -31,6 +31,8 @@ export interface JournalFile {
   before_sha256?: string;
   /** Planned content hash; absent for a deletion. */
   after_sha256?: string;
+  /** Permission bits of the original file, so recovery never widens them. */
+  before_mode?: number;
 }
 
 export interface UpgradeJournal {
@@ -75,24 +77,46 @@ export function journalDir(ns: NamespaceContext, stamp: string): string {
   return localPath(ns, `upgrade-backups/${stamp}`);
 }
 
+function journalFileRel(ns: NamespaceContext, stamp: string): string {
+  return `${journalDir(ns, stamp)}/journal.json`;
+}
+
+/**
+ * Journal and backup paths are resolved against the owning repository with the shared
+ * containment checks (R05): a backup tree, journal directory, or local-state directory
+ * redirected through a symlink outside the repository is refused, never read or written.
+ */
 function journalFile(root: string, ns: NamespaceContext, stamp: string): string {
-  return path.join(root, journalDir(ns, stamp), "journal.json");
+  return resolveManagedPath(root, journalFileRel(ns, stamp));
+}
+
+function backupFile(root: string, ns: NamespaceContext, stamp: string, relPath: string): string {
+  return resolveManagedPath(root, `${journalDir(ns, stamp)}/files/${relPath}`);
 }
 
 function writeJournal(root: string, ns: NamespaceContext, journal: UpgradeJournal): void {
   const file = journalFile(root, ns, journal.id);
-  const tmp = `${file}.tmp`;
-  fs.writeFileSync(tmp, `${JSON.stringify(journal, null, 2)}\n`, "utf8");
-  fs.renameSync(tmp, file);
+  // Unique, exclusive, private temp file: a pre-planted journal.json.tmp link is never followed (SEC-05).
+  const tmp = `${file}.tmp-${process.pid}-${randomUUID()}`;
+  fs.writeFileSync(tmp, `${JSON.stringify(journal, null, 2)}\n`, { encoding: "utf8", flag: "wx", mode: 0o600 });
+  try {
+    // Re-check after staging so the rename never lands through a link swapped in meanwhile.
+    journalFile(root, ns, journal.id);
+    fs.renameSync(tmp, file);
+  } catch (error) {
+    fs.rmSync(tmp, { force: true });
+    throw error;
+  }
 }
 
 export function readJournals(root: string, ns: NamespaceContext): UpgradeJournal[] {
-  const dir = path.join(root, localPath(ns, "upgrade-backups"));
+  const dir = resolveManagedPath(root, localPath(ns, "upgrade-backups"));
   let names: string[] = [];
   try { names = fs.readdirSync(dir).sort(); } catch { return []; }
   const journals: UpgradeJournal[] = [];
   for (const name of names) {
-    const text = readTextIfExists(path.join(dir, name, "journal.json"));
+    if (!JOURNAL_ID_SHAPE.test(name)) continue;
+    const text = readTextIfExists(journalFile(root, ns, name));
     if (text === undefined) continue;
     try {
       const parsed = JSON.parse(text) as UpgradeJournal;
@@ -104,6 +128,26 @@ export function readJournals(root: string, ns: NamespaceContext): UpgradeJournal
   return journals;
 }
 
+/**
+ * A recorded mode comes from a machine-local but untrusted journal: keep only rwx bits and never
+ * allow group/other write or any special bit. Absent or malformed values fall back to private 0600.
+ */
+function safeRecordedMode(value: unknown): number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 ? (value & 0o755) : 0o600;
+}
+
+/** True when the file is a regular file with the recorded content (and mode, when recorded). */
+function matchesBefore(root: string, file: JournalFile): boolean {
+  const resolved = resolveManagedPath(root, file.path);
+  const stat = fs.lstatSync(resolved, { throwIfNoEntry: false });
+  if (!file.existed) return stat === undefined;
+  if (!stat || !stat.isFile()) return false;
+  if (contentHash(fs.readFileSync(resolved, "utf8")) !== file.before_sha256) return false;
+  return file.before_mode === undefined || !POSIX || (stat.mode & 0o777) === safeRecordedMode(file.before_mode);
+}
+
+const POSIX = process.platform !== "win32";
+
 export function incompleteJournals(root: string, ns: NamespaceContext): UpgradeJournal[] {
   return readJournals(root, ns).filter((journal) => journal.status === "in-progress");
 }
@@ -111,8 +155,21 @@ export function incompleteJournals(root: string, ns: NamespaceContext): UpgradeJ
 /** Preview hashes use exact bytes, including line endings. Undefined means the target was absent. */
 export function upgradeTargetHash(root: string, relPath: string): string | undefined {
   try {
-    const bytes = fs.readFileSync(resolveManagedPath(root, relPath));
-    return createHash("sha256").update(bytes).digest("hex");
+    const resolved = resolveManagedPath(root, relPath);
+    // Identity as well as bytes: record every lexical path component so retargeting an
+    // in-repository parent symlink cannot pass freshness merely because the destination
+    // contains a same-byte, same-mode file.
+    const rootReal = fs.realpathSync(root);
+    let current = rootReal;
+    const identity: string[] = [];
+    for (const segment of relPath.split(/[\\/]/).filter(Boolean)) {
+      current = path.join(current, segment);
+      const stat = fs.lstatSync(current);
+      identity.push(stat.isSymbolicLink()
+        ? `${segment}=link:${fs.readlinkSync(current)}`
+        : `${segment}=${stat.isDirectory() ? "dir" : "file"}:${stat.mode & 0o7777}`);
+    }
+    return `${JSON.stringify(identity)}:${createHash("sha256").update(fs.readFileSync(resolved)).digest("hex")}`;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
     throw error;
@@ -133,24 +190,37 @@ export function staleUpgradeMessage(paths: string[]): string {
 /** Back up originals and write the in-progress journal. Writes nothing in the workspace itself. */
 export function beginJournal(target: TargetRepoContext, ns: NamespaceContext, plan: Plan, requestedStamp: string, now: string): UpgradeJournal {
   const files: JournalFile[] = [];
-  // Never reuse an existing backup directory: pick the first free suffix.
+  // Never reuse an existing backup directory. mkdir without `recursive` is atomic, so two
+  // concurrent upgrades can never share one (SEC-05). Backups are private to the user.
+  const parentRel = localPath(ns, "upgrade-backups");
+  fs.mkdirSync(resolveManagedPath(target.root, parentRel), { recursive: true, mode: 0o700 });
   let stamp = requestedStamp;
-  for (let n = 2; fs.existsSync(path.join(target.root, journalDir(ns, stamp))); n++) {
-    if (n > 1000) throw new CliError(`Cannot allocate an upgrade backup directory under ${journalDir(ns, "")}.`);
-    stamp = `${requestedStamp}-${n}`;
+  let dir = "";
+  for (let n = 2; ; n++) {
+    if (n > 1000) throw new CliError(`Cannot allocate an upgrade backup directory under ${parentRel}.`);
+    dir = resolveManagedPath(target.root, journalDir(ns, stamp));
+    try {
+      fs.mkdirSync(dir, { mode: 0o700 });
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      stamp = `${requestedStamp}-${n}`;
+    }
   }
-  const dir = path.join(target.root, journalDir(ns, stamp));
-  fs.mkdirSync(path.join(dir, "files"), { recursive: true });
+  fs.mkdirSync(path.join(dir, "files"), { mode: 0o700 });
   const record = (relPath: string, after?: string): void => {
-    const before = readTextIfExists(resolveManagedPath(target.root, relPath));
+    const resolved = resolveManagedPath(target.root, relPath);
+    const before = readTextIfExists(resolved);
+    const beforeMode = before !== undefined ? fs.statSync(resolved).mode & 0o1777 : undefined;
     if (before !== undefined) {
-      const backup = path.join(dir, "files", ...relPath.split("/"));
-      fs.mkdirSync(path.dirname(backup), { recursive: true });
-      fs.writeFileSync(backup, before, "utf8");
+      const backup = backupFile(target.root, ns, stamp, relPath);
+      fs.mkdirSync(path.dirname(backup), { recursive: true, mode: 0o700 });
+      backupFile(target.root, ns, stamp, relPath);
+      fs.writeFileSync(backup, before, { encoding: "utf8", flag: "wx", mode: 0o600 });
     }
     files.push({
       path: relPath, existed: before !== undefined,
-      ...(before !== undefined ? { before_sha256: contentHash(before) } : {}),
+      ...(before !== undefined ? { before_sha256: contentHash(before), before_mode: beforeMode } : {}),
       ...(after !== undefined ? { after_sha256: contentHash(after) } : {}),
     });
   };
@@ -180,11 +250,22 @@ export function applyPlanWithJournal(
   const journal = beginJournal(target, ns, plan, stamp, now);
   try {
     assertCurrent();
+  } catch (error) {
+    // Nothing was applied: close the journal so it never blocks later upgrades or recovery.
+    writeJournal(target.root, ns, { ...journal, status: "rolled-back" });
+    throw error;
+  }
+  try {
     const count = applyPlanWithValidation(target, plan, validatePersisted);
     writeJournal(target.root, ns, { ...journal, status: "complete" });
     return { count, backupDir: journalDir(ns, journal.id) };
   } catch (error) {
-    writeJournal(target.root, ns, { ...journal, status: "rolled-back" });
+    // Mark the journal rolled-back only when every file is verifiably back in its original
+    // state; otherwise leave it in progress so `poimen upgrade --recover` still finds it.
+    // Type and mode count too: a link replaced by a same-content regular file is not restored.
+    let restored = false;
+    try { restored = journal.files.every((file) => matchesBefore(target.root, file)); } catch { restored = false; }
+    if (restored) writeJournal(target.root, ns, { ...journal, status: "rolled-back" });
     throw error;
   }
 }
@@ -198,10 +279,11 @@ export interface RecoveryReport { restored: string[]; removed: string[]; unchang
  */
 export function recoverJournal(target: TargetRepoContext, ns: NamespaceContext, journal: UpgradeJournal): RecoveryReport {
   const report: RecoveryReport = { restored: [], removed: [], unchanged: [], problems: [] };
-  const dir = path.join(target.root, journalDir(ns, journal.id));
-  const restores: Array<{ relPath: string; content: string }> = [];
-  const removals: string[] = [];
   assertJournalId(journal.id);
+  // Validate the journal's own location before trusting anything read through it.
+  journalFile(target.root, ns, journal.id);
+  const restores: Array<{ relPath: string; content: string; mode?: number; forceMode?: boolean }> = [];
+  const removals: string[] = [];
   for (const file of journal.files) {
     if (!isRecoverableManagedPath(ns, String(file.path))) {
       report.problems.push(`${String(file.path)}: not a Poimen-managed path; recovery refuses to touch it`);
@@ -210,12 +292,21 @@ export function recoverJournal(target: TargetRepoContext, ns: NamespaceContext, 
     const current = readTextIfExists(resolveManagedPath(target.root, file.path));
     const currentHash = current === undefined ? undefined : contentHash(current);
     if (file.existed) {
-      if (currentHash === file.before_sha256) { report.unchanged.push(file.path); continue; }
+      if (currentHash === file.before_sha256) {
+        // Same bytes but a different recorded mode: rewrite atomically with the recorded mode.
+        const currentMode = POSIX ? fs.statSync(resolveManagedPath(target.root, file.path)).mode & 0o777 : undefined;
+        // Narrow only: a recorded mode can remove permissions that widened, never add any.
+        const narrowed = currentMode === undefined ? undefined : currentMode & safeRecordedMode(file.before_mode);
+        if (POSIX && file.before_mode !== undefined && narrowed !== undefined && narrowed !== currentMode) {
+          restores.push({ relPath: file.path, content: current!, mode: narrowed, forceMode: true });
+        } else report.unchanged.push(file.path);
+        continue;
+      }
       const appliedOrMissing = current === undefined ? file.after_sha256 === undefined : currentHash === file.after_sha256;
-      const backup = readTextIfExists(path.join(dir, "files", ...file.path.split("/")));
+      const backup = readTextIfExists(backupFile(target.root, ns, journal.id, file.path));
       if (!appliedOrMissing) report.problems.push(`${file.path}: changed after the interrupted upgrade; restore it manually from ${journalDir(ns, journal.id)}/files/`);
       else if (backup === undefined || contentHash(backup) !== file.before_sha256) report.problems.push(`${file.path}: backup is missing or does not match its recorded hash`);
-      else restores.push({ relPath: file.path, content: backup });
+      else restores.push({ relPath: file.path, content: backup, mode: safeRecordedMode(file.before_mode), forceMode: true });
     } else {
       if (current === undefined) { report.unchanged.push(file.path); continue; }
       if (currentHash === file.after_sha256) removals.push(file.path);
@@ -223,10 +314,30 @@ export function recoverJournal(target: TargetRepoContext, ns: NamespaceContext, 
     }
   }
   if (report.problems.length) return report;
+  // Validate the complete operation before any mutation: every removal target and the
+  // journal state file must resolve inside the repository, or nothing changes.
+  for (const relPath of removals) {
+    const resolved = resolveManagedPath(target.root, relPath);
+    if (fs.lstatSync(resolved, { throwIfNoEntry: false })?.isSymbolicLink()) report.problems.push(`${relPath}: is a symbolic link; recovery leaves it in place`);
+  }
+  if (report.problems.length) return report;
+  journalFile(target.root, ns, journal.id);
+  // Modes are applied to the staged file before it is renamed into place (forceMode), so there is
+  // no window in which restored bytes are visible with the wrong permissions.
   if (restores.length) applyStaged(target.root, restores);
-  for (const relPath of removals) fs.rmSync(resolveManagedPath(target.root, relPath));
+  const removed: string[] = [];
+  for (const relPath of removals) {
+    // Re-checked at deletion time as well as during validation above.
+    const resolved = resolveManagedPath(target.root, relPath);
+    if (fs.lstatSync(resolved, { throwIfNoEntry: false })?.isSymbolicLink()) { report.problems.push(`${relPath}: became a symbolic link during recovery; left in place`); continue; }
+    fs.rmSync(resolved);
+    removed.push(relPath);
+  }
   report.restored = restores.map((item) => item.relPath);
-  report.removed = removals;
+  report.removed = removed;
+  // A late race can be detected only after earlier safe restores/removals happened. Keep
+  // the journal open and report the exact partial result instead of claiming success.
+  if (report.problems.length) return report;
   writeJournal(target.root, ns, { ...journal, status: "recovered" });
   return report;
 }

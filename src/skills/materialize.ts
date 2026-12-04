@@ -4,7 +4,7 @@ import { parse as parseYaml } from "yaml";
 import { CliError, Plan, PlanEntry, TargetRepoContext } from "../types/index.js";
 import { NamespaceContext } from "../framework/namespace.js";
 import { projectPath } from "../framework/paths.js";
-import { readTextIfExists } from "../utils/filesystem.js";
+import { assertNoSymlinkEscape, readTextIfExists } from "../utils/filesystem.js";
 import { applyPlanWithValidation } from "../materialization/executor.js";
 import { CanonicalSkill, SkillScope } from "./types.js";
 import { listSkillIds, readSkill } from "./store.js";
@@ -66,14 +66,56 @@ function nativeSkillPath(adapter: SupportedSkillAdapter, id: string): string {
   return PORTABLE_ADAPTERS.has(adapter) ? `.agents/skills/${id}/SKILL.md` : `.claude/skills/${id}/SKILL.md`;
 }
 
-function hasSymlinkComponent(root: string, relative: string): boolean {
-  let current = root;
-  for (const part of relative.split("/")) {
-    current = path.join(current, part);
-    try { if (fs.lstatSync(current).isSymbolicLink()) return true; }
-    catch (error: any) { if (error?.code !== "ENOENT") throw error; }
+/**
+ * Codex reads skill invocation policy from `agents/openai.yaml` inside the skill folder
+ * and ignores Claude's `disable-model-invocation` frontmatter; without the file Codex
+ * permits implicit invocation (`allow_implicit_invocation` defaults to true). Custom
+ * skills use the same file and format as Poimen's built-in Codex skills
+ * (framework/adapters/codex/templates/skill-policy-openai.yaml).
+ */
+export const CODEX_POLICY_FILE = "agents/openai.yaml";
+
+/** The Codex policy file is generated from the skill's invocation choice; imported files may not supply it. */
+export function isReservedSkillFile(relative: string): boolean {
+  return path.posix.normalize(relative.replaceAll("\\", "/")).replace(/^\.\//, "").toLowerCase() === CODEX_POLICY_FILE;
+}
+
+export function renderCodexPolicy(explicitOnly: boolean): string {
+  return `policy:\n  allow_implicit_invocation: ${explicitOnly ? "false" : "true"}\n`;
+}
+
+const CODEX_POLICY_RENDERINGS = new Set([renderCodexPolicy(true), renderCodexPolicy(false)]);
+
+/** Effective invocation policy each configured agent receives, for the add preview. */
+export function describeInvocationPolicy(adapter: string, explicitOnly: boolean): string {
+  switch (adapter) {
+    case "claude-code":
+      return explicitOnly ? "explicit-only (SKILL.md disable-model-invocation: true)" : "model invocation allowed";
+    case "codex":
+      return explicitOnly
+        ? `explicit-only (${CODEX_POLICY_FILE} policy.allow_implicit_invocation: false)`
+        : `implicit invocation allowed (${CODEX_POLICY_FILE} policy.allow_implicit_invocation: true)`;
+    default:
+      return explicitOnly
+        ? "explicit-only requested (shared SKILL.md disable-model-invocation: true); this agent's enforcement is not verified"
+        : "model invocation allowed";
   }
-  return false;
+}
+
+/**
+ * True when `relative` cannot be written safely under `root`: a component is a
+ * dangling symlink or a symlink resolving outside the real root. Symlinks that
+ * resolve inside the root (e.g. `.claude -> native/claude`) are allowed.
+ */
+function hasSymlinkComponent(root: string, relative: string): boolean {
+  try {
+    const rootReal = fs.realpathSync(root);
+    assertNoSymlinkEscape(rootReal, path.resolve(rootReal, relative), relative);
+    return false;
+  } catch (error) {
+    if (error instanceof CliError) return true;
+    throw error;
+  }
 }
 
 function renderNativeSkillMd(skill: CanonicalSkill): string {
@@ -120,7 +162,26 @@ export function planSkillMaterialization(root: string, ns: NamespaceContext, ski
             ? { path: relPath, owner: adapter, action: "UPDATE", reason: `update Poimen-managed materialization for ${adapter}`, desiredContent: rendered }
             : { path: relPath, owner: adapter, action: "CONFLICT", reason: `existing ${relPath} was not written by Poimen (or drifted); refusing to overwrite` };
       const entries = [main];
+      if (adapter === "codex") {
+        const policyPath = path.posix.join(path.posix.dirname(relPath), CODEX_POLICY_FILE);
+        const policy = renderCodexPolicy(skill.meta.invocation.explicit_only);
+        const unsafePolicy = hasSymlinkComponent(root, policyPath);
+        const presentPolicy = unsafePolicy ? undefined : readTextIfExists(path.join(root, policyPath));
+        entries.push(unsafePolicy
+          ? { path: policyPath, owner: adapter, action: "CONFLICT", reason: "Codex policy path contains a symlink" }
+          : presentPolicy === undefined
+            ? { path: policyPath, owner: adapter, action: "CREATE", reason: `Codex invocation policy for ${skill.meta.id}`, desiredContent: policy }
+            : presentPolicy === policy
+              ? { path: policyPath, owner: adapter, action: "NO_CHANGE", reason: "Codex invocation policy already materialized" }
+              : CODEX_POLICY_RENDERINGS.has(presentPolicy)
+                ? { path: policyPath, owner: adapter, action: "UPDATE", reason: `update Poimen-managed Codex invocation policy for ${skill.meta.id}`, desiredContent: policy }
+                : { path: policyPath, owner: adapter, action: "CONFLICT", reason: `existing ${policyPath} was not written by Poimen; refusing to overwrite` });
+      }
       for (const [relative, encoded] of Object.entries(skill.files ?? {})) {
+        if (isReservedSkillFile(relative)) {
+          entries.push({ path: path.posix.join(path.posix.dirname(relPath), relative), owner: adapter, action: "CONFLICT", reason: `${CODEX_POLICY_FILE} is reserved for the generated Codex invocation policy` });
+          continue;
+        }
         const data = Buffer.from(encoded, "base64");
         const content = data.toString("utf8");
         if (!Buffer.from(content, "utf8").equals(data) || content.includes("\0")) throw new CliError(`Supporting file ${relative} is not UTF-8 text; adapter materialization cannot preserve it.`);
@@ -140,6 +201,61 @@ export function planSkillMaterialization(root: string, ns: NamespaceContext, ski
  * (the plan), materialized (files actually written), and runtime-verified
  * (never claimed here — writing a file is not runtime verification).
  */
+/**
+ * Policy-file-only reconciliation for an already-stored skill (skills created before the
+ * Codex policy was generated). Returns the CREATE/UPDATE/CONFLICT entries for
+ * `agents/openai.yaml`; nothing else about the native surface is touched. A differing
+ * user-authored file is a CONFLICT and is never overwritten.
+ */
+export function planCodexPolicyReconciliation(root: string, ns: NamespaceContext, skill: CanonicalSkill, adapterIds: readonly string[]): PlanEntry[] {
+  if (!adapterIds.includes("codex")) return [];
+  const policyPath = path.posix.join(path.posix.dirname(nativeSkillPath("codex", skill.meta.id)), CODEX_POLICY_FILE);
+  return planSkillMaterialization(root, ns, skill, ["codex"]).filter((entry) => entry.path === policyPath);
+}
+
+export function describePolicyConflict(entry: PlanEntry): string {
+  return `CONFLICT ${entry.path}: ${entry.reason}. Move your file aside or delete it (Poimen generates this file from the skill's invocation setting), then re-run; it was left untouched.`;
+}
+
+/**
+ * Restore missing generated Codex policy files for stored project and global skills.
+ * Best-effort like the other post-configuration reconciliation: conflicts are reported, never fatal.
+ */
+export function reconcileCodexPolicies(
+  root: string,
+  ns: NamespaceContext,
+  report: (line: string) => void,
+  env: NodeJS.ProcessEnv = process.env,
+): void {
+  let adapters: string[];
+  try { adapters = configuredAdapterIds(root, ns); } catch { return; }
+  if (!adapters.includes("codex")) return;
+  for (const scope of ["project", "global"] as const) {
+    let ids: string[];
+    try { ids = listSkillIds(scope, root, scope === "project" ? ns : undefined, env); } catch { continue; }
+    for (const id of ids) {
+      let skill: CanonicalSkill | undefined;
+      try { skill = readSkill(scope, id, root, scope === "project" ? ns : undefined, env); } catch { continue; }
+      if (!skill) continue;
+      const nativeRoot = nativeSkillRoot(scope, root, env);
+      // Never touch the policy of a native skill folder Poimen does not own: if the skill's own
+      // files conflict (a foreign skill with the same ID), its policy file is left alone too.
+      const ownership = planSkillMaterialization(nativeRoot, ns, skill, ["codex"]);
+      if (ownership.some((entry) => entry.action === "CONFLICT" && !entry.path.endsWith(CODEX_POLICY_FILE))) {
+        report(`${scope} skill "${id}": the Codex skill folder is not managed by Poimen (ownership conflict); its invocation policy was left untouched.`);
+        continue;
+      }
+      const plan = planCodexPolicyReconciliation(nativeRoot, ns, skill, adapters);
+      const writable = plan.filter((entry) => entry.action === "CREATE" || entry.action === "UPDATE");
+      if (writable.length) {
+        applyPlanWithValidation({ root: nativeRoot } as TargetRepoContext, { entries: writable } as Plan, () => {});
+        report(`Restored Codex invocation policy for ${scope} skill "${id}" (${writable.map((entry) => entry.path).join(", ")}).`);
+      }
+      for (const entry of plan.filter((item) => item.action === "CONFLICT")) report(`${scope} skill "${id}": ${describePolicyConflict(entry)}`);
+    }
+  }
+}
+
 export function applySkillMaterialization(root: string, plan: PlanEntry[]): { written: number; conflicts: PlanEntry[] } {
   const conflicts = plan.filter((entry) => entry.action === "CONFLICT" || entry.action === "NOT_IMPLEMENTED");
   if (conflicts.length) return { written: 0, conflicts };
@@ -159,6 +275,12 @@ export function planSkillRemovalMaterialization(root: string, skillId: string, a
       // Match the scope too: a global removal must not delete a same-ID project skill's files.
       if (existing.includes(`${MARKER_PREFIX} id=${skillId}${scope ? ` scope=${scope}` : ""}`)) {
         const entries: PlanEntry[] = [{ path: relPath, owner: adapter, action: "DELETE", reason: `remove Poimen-managed materialization for ${adapter}` }];
+        if (adapter === "codex") {
+          const policyPath = path.posix.join(path.posix.dirname(relPath), CODEX_POLICY_FILE);
+          const unsafe = hasSymlinkComponent(root, policyPath);
+          const present = unsafe ? undefined : readTextIfExists(path.join(root, policyPath));
+          entries.push({ path: policyPath, owner: adapter, action: unsafe ? "PRESERVE" : present === undefined ? "NO_CHANGE" : CODEX_POLICY_RENDERINGS.has(present) ? "DELETE" : "PRESERVE", reason: present !== undefined && CODEX_POLICY_RENDERINGS.has(present) && !unsafe ? "remove Poimen-generated Codex invocation policy" : "Codex policy file drifted or is a symlink; preserve" });
+        }
         for (const [relative, encoded] of Object.entries(skill?.files ?? {})) {
           const supportPath = path.posix.join(path.posix.dirname(relPath), relative);
           const unsafe = hasSymlinkComponent(root, supportPath);
@@ -200,8 +322,11 @@ export function reconcileGlobalSkillsForAdapters(
     if (!skill) continue;
     const nativeRoot = nativeSkillRoot("global", root, env);
     const plan = planSkillMaterialization(nativeRoot, ns, skill, newlyConfiguredAdapterIds);
-    const writable = plan.filter((entry) => entry.action === "CREATE" || entry.action === "UPDATE");
     const conflicts = plan.filter((entry) => entry.action === "CONFLICT");
+    // All-or-nothing per adapter: an adapter with any conflicting file (for example a foreign
+    // skill with the same ID) gets no partial writes, so its policy can never be changed alone.
+    const blockedOwners = new Set(conflicts.map((entry) => entry.owner));
+    const writable = plan.filter((entry) => (entry.action === "CREATE" || entry.action === "UPDATE") && !blockedOwners.has(entry.owner));
     if (writable.length) {
       applyPlanWithValidation({ root: nativeRoot } as TargetRepoContext, { entries: writable } as Plan, () => {});
       report(`Materialized global skill "${id}" to newly configured agent(s): ${writable.map((entry) => entry.owner).join(", ")}.`);

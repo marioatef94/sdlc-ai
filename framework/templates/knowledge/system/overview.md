@@ -1,7 +1,7 @@
 ---
 status: draft
 trust: draft
-owner: ""
+owner: unassigned
 topic_triggers: [system, services, domains, overview]
 path_triggers: []
 last_validated: null

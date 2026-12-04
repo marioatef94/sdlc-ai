@@ -20,6 +20,16 @@ Neutral source contract for task decomposition (Claude Code
 Convert the approved plan's high-level workstreams into small, executable,
 machine-validatable implementation units without changing the approved approach or scope.
 
+## End of phase (required)
+
+After persisting the phase result and transition, finalize the phase with
+`poimen context phase-end --task <task-id> --phase tasks --status <manifest-phase-status>`.
+Follow `SHOW`: paste the Markdown summary unchanged in visible assistant text before
+another tool call. At a stop, begin your final reply with that summary. Recover it with
+`poimen task summary --last` if needed. Obey the final `NEXT` line. On `NEXT (auto)`,
+load and execute the next phase contract in this same active task. Use structured
+choices when the directive calls for an engineer decision.
+
 ## Invocation ownership
 
 Manual mode is human-invoked and stops after this phase. In auto mode, neutral
@@ -99,8 +109,9 @@ continues to implementation when no pause condition applies.
 
 ## Stop condition
 
-Manual stops after valid task decomposition. Auto continues only after atomic persistence;
-validation failure or discovered scope/plan defects pause and return to the owning phase.
+Finalize with `poimen context phase-end` as described in **End of phase (required)**.
+Show the Markdown phase summary verbatim in your next assistant message to the
+engineer, then follow the final `NEXT` line.
 
 ## Failure behavior
 

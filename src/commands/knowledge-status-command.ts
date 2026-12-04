@@ -1,11 +1,13 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { parse as parseYaml } from "yaml";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
 import { localPath } from "../framework/paths.js";
 import { resolveRefreshTargets } from "../knowledge/refresh-targets.js";
 import { validateKnowledgeRoot } from "../knowledge/validator.js";
+import { knowledgeApprovalState } from "../knowledge/approval-drift.js";
 import { sourceChangesSince } from "../knowledge/source-drift.js";
-import type { Deps } from "../types/index.js";
+import { CliError, type Deps } from "../types/index.js";
 
 export interface KnowledgeStatusOptions {
   repositoryId?: string;
@@ -21,6 +23,8 @@ export interface KnowledgeStatusEntry {
   reason: string;
   content_revision: string | null;
   baseline_content_revision: string | null;
+  /** Whether knowledge still matches what a human approved (per-artifact hashes recorded at approval). */
+  approval?: { state: "matches-approved" | "changed-since-approval" | "not-approved" | "unknown" };
 }
 
 export interface KnowledgeStatusCommandResult {
@@ -39,6 +43,8 @@ export function runKnowledgeStatusCommand(
   options: KnowledgeStatusOptions,
   deps: Pick<Deps, "out">,
 ): number {
+  // Usage error: fail like `knowledge sources` instead of reporting an "unavailable" entry with exit 0.
+  if (options.repositoryId && options.all) throw new CliError("Provide either --repo <repo-id> or --all, not both.");
   let result: KnowledgeStatusCommandResult;
   try {
     const resolutions = resolveRefreshTargets(cwd, { repositoryId: options.repositoryId, all: options.all });
@@ -92,7 +98,12 @@ export function runKnowledgeStatusCommand(
         baseline_content_revision: baseline,
       };
     });
-    result = { repositories };
+    result = {
+      repositories: repositories.map((entry, index) => {
+        const target = resolutions[index]?.target;
+        return target ? { ...entry, approval: approvalDrift(target.controlRoot, target.targetRepositoryPath, target.targetKnowledgeRoot, entry.repository_id) } : entry;
+      }),
+    };
   } catch (error) {
     result = {
       repositories: [{
@@ -110,6 +121,10 @@ export function runKnowledgeStatusCommand(
   } else {
     for (const repo of result.repositories) {
       deps.out(`${repo.repository_id}: ${repo.recommendation} — ${repo.reason}`);
+      if (repo.approval?.state === "changed-since-approval") {
+        deps.out("  Approved knowledge changed since the human approved it (content revision differs).");
+        deps.out(`  Review the change and re-approve it with your coding agent's knowledge-approve workflow.`);
+      }
     }
   }
   return 0;
@@ -137,5 +152,31 @@ function readBaselineRevision(controlRoot: string, repositoryId: string): string
     return typeof parsed?.content_revision === "string" ? parsed.content_revision : null;
   } catch {
     return null;
+  }
+}
+
+function approvalDrift(controlRoot: string, repoRoot: string, knowledgeRoot: string, repositoryId: string): NonNullable<KnowledgeStatusEntry["approval"]> {
+  // A workspace member's approval is recorded in the control repository's registry, not in the
+  // member checkout; use it whenever the control repository registers this repository.
+  const record = workspaceApprovalRecord(controlRoot, repositoryId);
+  // For a member, an unreadable control registry must not fall back to the member checkout.
+  if (record === UNREADABLE) return { state: "unknown" };
+  // A member repository (different from the control repository) never falls back to its own
+  // checkout: without a control registry entry its approval state is unknown.
+  if (record === undefined && path.resolve(controlRoot) !== path.resolve(repoRoot)) return { state: "unknown" };
+  return { state: knowledgeApprovalState(repoRoot, knowledgeRoot, repositoryId, record) };
+}
+
+const UNREADABLE = Symbol("unreadable-control-registry");
+
+function workspaceApprovalRecord(controlRoot: string, repositoryId: string): unknown {
+  const discovery = discoverNamespace(controlRoot);
+  if (discovery.status !== "configured") return undefined;
+  try {
+    const project = parseYaml(fs.readFileSync(path.join(controlRoot, discovery.ns.projectDir, "project.yaml"), "utf8")) as any;
+    const member = (project?.workspace?.repos ?? []).find((repo: any) => repo?.id === repositoryId);
+    return member ? (member.knowledge?.approval ?? null) : undefined;
+  } catch {
+    return discovery.manifest?.identity?.mode === "workspace" ? UNREADABLE : undefined;
   }
 }

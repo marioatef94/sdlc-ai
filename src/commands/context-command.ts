@@ -4,7 +4,7 @@ import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { loadFramework } from "../config/framework-loader.js";
 import { resolveTaskContext } from "../context/resolver.js";
 import { selectRoles, recordRoleSelection } from "../context/role-selector.js";
-import { recordContextSelection } from "../context/selection-recorder.js";
+import { recordContextSelection, serializeManifestUpdate } from "../context/selection-recorder.js";
 import { serializeContextTelemetry } from "../context/telemetry.js";
 import type { AgentReportedContextEntry, SelectedContextEntry } from "../context/types.js";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
@@ -12,7 +12,7 @@ import { localPath, projectPath } from "../framework/paths.js";
 import { validateKnowledgeReconciliation, type KnowledgeReconciliationCheck } from "../lifecycle/knowledge-reconciliation.js";
 import type { Deps } from "../types/index.js";
 import { CliError } from "../types/index.js";
-import { applyStaged } from "../utils/filesystem.js";
+import { applyStaged, writeContainedFile } from "../utils/filesystem.js";
 import { SchemaValidator } from "../validation/schema-validator.js";
 import { generateWorkerEnvelope, validateEnvelopePersistence } from "../workers/envelope-generator.js";
 import { matchMappings } from "../skills/mapping.js";
@@ -66,7 +66,8 @@ export function runContextResolveCommand(cwd: string, opts: ContextResolveOption
   const project = parseYaml(fs.readFileSync(path.join(root, projectPath(ns, "project.yaml")), "utf8")) as any;
   const localFile = path.join(root, localPath(ns, "config.yaml"));
   const local = fs.existsSync(localFile) ? parseYaml(fs.readFileSync(localFile, "utf8")) as any : {};
-  const manifest = parseYaml(fs.readFileSync(taskManifestFile, "utf8")) as any;
+  const manifestSource = fs.readFileSync(taskManifestFile, "utf8");
+  const manifest = parseYaml(manifestSource) as any;
   const runtimeFile = path.join(root, localPath(ns, `tasks/${opts.task}/runtime.yaml`));
   const taskRuntime = fs.existsSync(runtimeFile) ? parseYaml(fs.readFileSync(runtimeFile, "utf8")) as any : undefined;
   const ctx = loadFramework();
@@ -105,12 +106,16 @@ export function runContextResolveCommand(cwd: string, opts: ContextResolveOption
   const lifecycleBlocked = phase === "implementation" && knowledgeCheck?.status === "invalid";
   const roleSelection = selectRoles(ctx, logicalPhase, opts.topic, opts.changedPath, opts.role ?? [], now);
   const skillSuggestions = matchMappings(root, logicalPhase, opts.topic, opts.changedPath);
-  const persisted = recordRoleSelection(recordContextSelection(manifest, result), roleSelection);
+  // A call with no topic or changed path (typically a worker envelope) has nothing to select by;
+  // its empty result must not erase the selection the task already recorded.
+  const keepPrior = !opts.topic.length && !opts.changedPath.length && !result.selected_context.length
+    && Boolean(manifest.context?.selected_context?.length);
+  const persisted = recordRoleSelection(keepPrior ? manifest : recordContextSelection(manifest, result), roleSelection);
   new SchemaValidator(ctx).assertValid("task-manifest.schema.json", persisted, taskManifestRel);
   const telemetryRel = `${ns.localDir}/tasks/${opts.task}/context-telemetry.jsonl`;
   const telemetryFile = path.join(root, telemetryRel);
   const writes = [
-    { relPath: taskManifestRel, content: stringifyYaml(persisted, { lineWidth: 120 }) },
+    { relPath: taskManifestRel, content: serializeManifestUpdate(manifestSource, persisted) },
     { relPath: telemetryRel, content: (fs.existsSync(telemetryFile) ? fs.readFileSync(telemetryFile, "utf8") : "") + serializeContextTelemetry(result.telemetry) },
   ];
   let envelopePath: string | undefined;
@@ -140,9 +145,15 @@ export function runContextResolveCommand(cwd: string, opts: ContextResolveOption
   applyStaged(root, writes);
   if (skillSuggestions.length) {
     const evidenceFile = path.join(root, localPath(ns, `tasks/${opts.task}/skill-routing.jsonl`));
-    fs.mkdirSync(path.dirname(evidenceFile), { recursive: true });
-    for (const suggestion of skillSuggestions) {
-      fs.appendFileSync(evidenceFile, JSON.stringify({ at: now, phase, skill_id: suggestion.mapping.skill_id, scope: suggestion.mapping.scope, content_identity: suggestion.content_identity, matched_rule: suggestion.reason, selection: "suggested", invocation: "unverified", outcome: "candidate" }) + "\n");
+    try {
+      for (const suggestion of skillSuggestions) {
+        writeContainedFile(root, evidenceFile, JSON.stringify({ at: now, phase, skill_id: suggestion.mapping.skill_id, scope: suggestion.mapping.scope, content_identity: suggestion.content_identity, matched_rule: suggestion.reason, selection: "suggested", invocation: "unverified", outcome: "candidate" }) + "\n", { append: true });
+      }
+    } catch (error) {
+      // The manifest, telemetry and any envelope were already committed above; say so honestly.
+      const failure = error instanceof CliError ? error : new CliError(String(error));
+      failure.state = "Task manifest and context telemetry were updated; skill-routing evidence was not recorded.";
+      throw failure;
     }
   }
   const output = {
@@ -153,6 +164,8 @@ export function runContextResolveCommand(cwd: string, opts: ContextResolveOption
     knowledge_reconciliation_check: knowledgeCheck ?? null, envelope: envelopePath ?? null,
     selected_roles: roleSelection, skill_suggestions: skillSuggestions.map(({ mapping, reason, content_identity }) => ({ skill_id: mapping.skill_id, scope: mapping.scope, reason, content_identity, status: "suggested; invocation unverified" })), agent_reported_context: result.agent_reported_context,
     model_routing: routing,
+    prior_selection_kept: keepPrior,
+    guardrail_catalog: { catalog_version: ctx.guardrailCatalog.catalogVersion, catalog_hash: ctx.guardrailCatalog.catalogHash },
   };
   if (opts.json) deps.out(JSON.stringify(output, null, 2));
   else {
@@ -163,6 +176,8 @@ export function runContextResolveCommand(cwd: string, opts: ContextResolveOption
     for (const role of roleSelection) deps.out(`  role ${role.role_id} (${role.binding}) <- ${role.selection_reasons.join(", ")}`);
     for (const suggestion of output.skill_suggestions) deps.out(`  suggest skill ${suggestion.skill_id} (${suggestion.scope}) <- ${suggestion.reason}; invocation unverified`);
     if (envelopePath) deps.out(`Worker envelope: ${envelopePath}`);
+    if (keepPrior) deps.out("No topic or changed path given: the task's recorded context selection was kept.");
+    deps.out(`Guardrail catalog: version ${ctx.guardrailCatalog.catalogVersion}, hash ${ctx.guardrailCatalog.catalogHash}`);
   }
   return result.status === "resolved" && !lifecycleBlocked ? 0 : 1;
 }

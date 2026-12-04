@@ -289,3 +289,89 @@ function walk(dir: string): string[] {
   }
   return out;
 }
+
+// Approved knowledge edited after approval (e.g. Implementation reconciliation) must be
+// visible as needing re-review instead of silently still reading as approved.
+describe("knowledge status — approval drift", () => {
+  it("reports changed-since-approval only when content differs from the approved revision", () => {
+    const root = standaloneFixture();
+    const before = status(root, {}).result.repositories[0];
+    expect(before.approval.state).toBe("not-approved");
+    const revision = before.content_revision as string;
+    write(root, ".acme-project/project.yaml", `mode: standalone\nrepo: { id: standalone-api }\nonboarding:\n  knowledge_approval:\n    repo_id: standalone-api\n    actor_type: human\n    content_revision: "${revision}"\n`);
+    expect(status(root, {}).result.repositories[0].approval.state).toBe("matches-approved");
+    fs.appendFileSync(path.join(root, ".acme-project/knowledge/data/main.md"), "\nA new stable fact.\n");
+    expect(status(root, {}).result.repositories[0].approval.state).toBe("changed-since-approval");
+  });
+});
+
+// R05 regression: refresh anchors the knowledge root and every file it rewrites to the
+// owning repository; a redirected knowledge tree is refused and never demoted/rewritten.
+describe("knowledge refresh containment (R05)", () => {
+  function link(target: string, at: string): boolean {
+    try {
+      fs.symlinkSync(target, at, process.platform === "win32" ? "junction" : "dir");
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  it("refuses a standalone knowledge root linked outside the repository", () => {
+    if (process.platform === "win32") return;
+    const root = standaloneFixture();
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-refresh-outside-"));
+    roots.push(outside);
+    installKnowledge(outside, "knowledge", "standalone-api", "approved");
+    fs.rmSync(path.join(root, ".acme-project", "knowledge"), { recursive: true });
+    if (!link(path.join(outside, "knowledge"), path.join(root, ".acme-project", "knowledge"))) return;
+    const first = run(root, {});
+    const victim = path.join(outside, "knowledge", "business", "main.md");
+    fs.writeFileSync(victim, fs.readFileSync(victim, "utf8").replace("# business", "# business (changed)"));
+    const second = run(root, {});
+    expect(first.result.overall_status).toBe("FAILED");
+    expect(second.result.overall_status).toBe("FAILED");
+    expect(second.result.repositories[0].reason).toMatch(/symlink outside the repo/);
+    expect(fs.readFileSync(victim, "utf8")).toContain("status: approved");
+    expect(fs.readFileSync(path.join(outside, "knowledge", "index.md"), "utf8")).toContain("status: approved");
+  });
+
+  it("refuses a workspace member knowledge root linked outside the member repository", () => {
+    if (process.platform === "win32") return;
+    const fixture = workspaceFixture();
+    const member = path.join(fixture.parent, "member-a");
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-refresh-outside-"));
+    roots.push(outside);
+    installKnowledge(outside, "knowledge", "member-a", "approved");
+    // Without an index file the resolver used to check only that the (linked) directory exists.
+    fs.rmSync(path.join(outside, "knowledge", "index.md"));
+    fs.rmSync(path.join(member, "knowledge"), { recursive: true });
+    if (!link(path.join(outside, "knowledge"), path.join(member, "knowledge"))) return;
+    const first = run(fixture.control, { repositoryId: "member-a" }).result;
+    const victim = path.join(outside, "knowledge", "business", "main.md");
+    fs.writeFileSync(victim, fs.readFileSync(victim, "utf8").replace("# business", "# business (changed)"));
+    const second = run(fixture.control, { repositoryId: "member-a" }).result;
+    expect(first.overall_status).toBe("FAILED");
+    expect(second.overall_status).toBe("FAILED");
+    expect(second.repositories[0].reason).toMatch(/symlink outside the repo/);
+    expect(fs.readFileSync(victim, "utf8")).toContain("status: approved");
+  });
+});
+
+// Final review M5: a workspace member's approval is recorded in the control repo registry.
+describe("knowledge status — workspace member approval drift", () => {
+  it("uses the control repo approval record and flags an edited member", () => {
+    const { control, parent } = workspaceFixture();
+    const before = status(control, { repositoryId: "member-a" }).result.repositories[0];
+    expect(before.approval.state).toBe("not-approved");
+    const projectFile = path.join(control, ".acme-project/project.yaml");
+    const project = fs.readFileSync(projectFile, "utf8").replace(
+      "knowledge: { initialization_status: knowledge-drafted, placement_policy: target-repo }",
+      `knowledge: { initialization_status: initialized, placement_policy: target-repo, approval: { repo_id: member-a, approved_at: "2026-11-29T00:00:00Z", actor_type: human, content_revision: "${before.content_revision}", artifact_hashes: {}, approved_coverage: fixture } }`,
+    );
+    fs.writeFileSync(projectFile, project);
+    expect(status(control, { repositoryId: "member-a" }).result.repositories[0].approval.state).toBe("matches-approved");
+    fs.appendFileSync(path.join(parent, "member-a", "knowledge", "data", "main.md"), "\nEdited after approval.\n");
+    expect(status(control, { repositoryId: "member-a" }).result.repositories[0].approval.state).toBe("changed-since-approval");
+  });
+});

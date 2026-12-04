@@ -208,8 +208,12 @@
             "paused_at_phase": { "type": ["string", "null"], "enum": [null, "requirements", "analysis", "clarification", "plan", "tasks", "implementation", "testing", "review"] },
             "pause_reason": { "type": ["string", "null"] },
             "resumed_by": { "type": ["string", "null"] },
-            "resumed_at": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/iso8601Timestamp" }] }
-          }
+            "resumed_at": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/iso8601Timestamp" }] },
+            "resume_channel": { "enum": [null, "terminal", "agent-session"], "description": "OPTIONAL: where the human answered the blocker. agent-session means the coding agent recorded a reply from its chat." },
+            "resume_source_reference": { "type": ["string", "null"], "description": "OPTIONAL: the human's reply that authorized the resume, quoted, including any label such as synthetic or test." }
+          },
+          "if": { "properties": { "resume_channel": { "type": "string" } }, "required": ["resume_channel"] },
+          "then": { "required": ["resume_source_reference"], "properties": { "resumed_by": { "type": "string", "minLength": 1 }, "resume_source_reference": { "type": "string", "minLength": 1 } } }
         },
         "disposition": {
           "type": "object",
@@ -222,7 +226,8 @@
             "decided_at": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/iso8601Timestamp" }] },
             "source_reference": { "type": ["string", "null"] },
             "reason": { "type": "string" },
-            "history": { "type": "array" }
+            "history": { "type": "array" },
+            "channel": { "enum": ["terminal", "agent-session"], "description": "Where the human recorded the closure: typed in a terminal, or chosen in the coding agent's choice menu and recorded by the agent (D-093). Absent on older, terminal-only records." }
           },
           "allOf": [
             {
@@ -638,7 +643,7 @@
       } } } },
       "then": { "properties": {
         "lifecycle": { "properties": { "current_phase": { "const": "human-review" } } },
-        "phases": { "properties": { "ai_review": { "const": "passed" } } },
+        "phases": { "properties": { "ai_review": { "enum": ["passed", "conditionally-passed"] } } },
         "approvals": { "properties": {
           "requirements": { "properties": { "status": { "enum": ["approved", "not-required"] } } },
           "scope": { "properties": { "status": { "enum": ["approved", "not-required"] } } },

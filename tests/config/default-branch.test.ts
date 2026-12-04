@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { spawnSync } from "node:child_process";
 import { parse as parseYaml } from "yaml";
-import { cleanup, makeDeps, makeRepo } from "../helpers.js";
+import { cleanup, makeDeps, makePlainDir } from "../helpers.js";
 import { runConfigCommand } from "../../src/commands/config-command.js";
 import { detectDefaultBaseBranch } from "../../src/config/default-branch.js";
 
@@ -16,7 +16,7 @@ function git(root: string, ...args: string[]): void {
 }
 
 function gitRepo(branch: string): string {
-  const root = makeRepo();
+  const root = makePlainDir();
   dirs.push(root);
   git(root, "init", "-q", "-b", branch);
   fs.writeFileSync(path.join(root, "package.json"), '{"name":"branch-fixture"}\n');
@@ -29,9 +29,18 @@ describe("default base branch detection (BUG-05)", () => {
   it("detects main, and keeps master as the fallback when nothing is detectable", () => {
     expect(detectDefaultBaseBranch(gitRepo("main"))).toBe("main");
     expect(detectDefaultBaseBranch(gitRepo("trunk"))).toBe("trunk");
-    const plain = makeRepo();
+    const plain = makePlainDir();
     dirs.push(plain);
     expect(detectDefaultBaseBranch(plain)).toBe("master");
+  });
+
+  it("uses the unborn initial branch before the first commit", () => {
+    for (const branch of ["main", "trunk"]) {
+      const root = makePlainDir();
+      dirs.push(root);
+      git(root, "init", "-q", "-b", branch);
+      expect(detectDefaultBaseBranch(root)).toBe(branch);
+    }
   });
 
   it("first configuration records the detected branch instead of master", async () => {

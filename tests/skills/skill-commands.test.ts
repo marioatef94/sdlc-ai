@@ -55,6 +55,39 @@ describe("global Poimen home resolution", () => {
   });
 });
 
+describe("native skill symlink containment", () => {
+  function link(target: string, at: string): void {
+    fs.symlinkSync(target, at, process.platform === "win32" ? "junction" : "dir");
+  }
+
+  it("accepts a .claude symlink that resolves inside the repository", async () => {
+    const r = repo();
+    fs.mkdirSync(path.join(r, "native", "claude"), { recursive: true });
+    link(path.join(r, "native", "claude"), path.join(r, ".claude"));
+    await configureClaude(r);
+    const skillDir = writeSkillFixture(fs.mkdtempSync(path.join(os.tmpdir(), "poimen-skill-src-")));
+    dirs.push(skillDir);
+    const { env } = isolatedHome();
+    await runSkillAddCommand(r, { scope: "project", path: skillDir, name: "Linked Native", dryRun: false, yes: true }, makeDeps().deps, noPrompts, env);
+    expect(fs.existsSync(path.join(r, "native", "claude", "skills", "linked-native", "SKILL.md"))).toBe(true);
+  });
+
+  it("still refuses a native skill directory symlinked outside the repository", async () => {
+    const r = repo();
+    await configureClaude(r);
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-outside-"));
+    dirs.push(outside);
+    fs.rmSync(path.join(r, ".claude", "skills"), { recursive: true, force: true });
+    fs.mkdirSync(path.join(r, ".claude"), { recursive: true });
+    link(outside, path.join(r, ".claude", "skills"));
+    const skillDir = writeSkillFixture(fs.mkdtempSync(path.join(os.tmpdir(), "poimen-skill-src-")));
+    dirs.push(skillDir);
+    const { env } = isolatedHome();
+    await expect(runSkillAddCommand(r, { scope: "project", path: skillDir, name: "Escaping", dryRun: false, yes: true }, makeDeps().deps, noPrompts, env)).rejects.toThrow(/native surface could not be materialized/);
+    expect(fs.readdirSync(outside)).toEqual([]);
+  });
+});
+
 describe("poimen skill add", () => {
   it("adds a global skill without requiring a framework source checkout or any project configuration", async () => {
     const r = repo();
@@ -462,5 +495,249 @@ describe("project skill routing and complete imports", () => {
     fs.mkdirSync(path.join(r, ".claude/skills/collision-skill/references"), { recursive: true });
     fs.writeFileSync(path.join(r, ".claude/skills/collision-skill/references/guide.md"), "different");
     await expect(runSkillAddCommand(r, { scope: "project", path: source, name: "Collision Skill", dryRun: false, yes: true }, makeDeps().deps, noPrompts, env)).rejects.toThrow(/materialized/);
+  });
+});
+
+// SEC-02 regression: a skill id is a single path segment. Traversal ids must be rejected
+// before any filesystem access, and removal must never follow a store entry outside the store.
+describe("skill id containment", () => {
+  it("rejects traversal ids on remove before touching the filesystem", async () => {
+    const r = repo();
+    const { env, home } = isolatedHome();
+    const victim = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-victim-"));
+    dirs.push(victim);
+    fs.writeFileSync(path.join(victim, "skill.yaml"), "id: victim\n");
+    fs.writeFileSync(path.join(victim, "keep.txt"), "keep");
+    const relative = path.relative(path.join(home, "skills"), victim);
+    const t = makeDeps();
+    await expect(runSkillRemoveCommand(r, relative, { scope: "global", dryRun: false, yes: true }, t.deps, env)).rejects.toThrow(/Invalid skill id/);
+    await expect(runSkillRemoveCommand(r, "../../x", { scope: "global", dryRun: false, yes: true }, t.deps, env)).rejects.toThrow(/Invalid skill id/);
+    expect(fs.readFileSync(path.join(victim, "keep.txt"), "utf8")).toBe("keep");
+    expect(() => readSkill("global", "a/../../b", r, undefined, env)).toThrow(/Invalid skill id/);
+  });
+
+  it("refuses to remove a store entry that is a symlink to elsewhere", async () => {
+    const r = repo();
+    const { env, home } = isolatedHome();
+    const victim = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-victim-"));
+    dirs.push(victim);
+    fs.writeFileSync(path.join(victim, "skill.yaml"), "id: linked-skill\n");
+    fs.writeFileSync(path.join(victim, "instructions.md"), "x\n");
+    fs.mkdirSync(path.join(home, "skills"), { recursive: true });
+    try {
+      fs.symlinkSync(victim, path.join(home, "skills", "linked-skill"), process.platform === "win32" ? "junction" : "dir");
+    } catch {
+      return;
+    }
+    const t = makeDeps();
+    await expect(runSkillRemoveCommand(r, "linked-skill", { scope: "global", dryRun: false, yes: true }, t.deps, env)).rejects.toThrow(/not a plain directory/);
+    expect(fs.existsSync(path.join(victim, "skill.yaml"))).toBe(true);
+  });
+});
+
+// SEC-07 regression: preview lists support files without printing their contents,
+// escapes terminal control sequences, and rejects credential-bearing source URLs.
+describe("skill add preview safety", () => {
+  it("does not print support file contents and escapes control characters", async () => {
+    const r = repo();
+    const { env } = isolatedHome();
+    const src = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-skill-src-"));
+    dirs.push(src);
+    writeSkillFixture(src, "Use the helper.\u001b[2J\u001b[1;1HHidden\n");
+    fs.writeFileSync(path.join(src, "helper.txt"), "POIMEN_FIXTURE_MARKER\n");
+    const t = makeDeps();
+    expect(await runSkillAddCommand(r, { scope: "global", path: src, name: "Fixture Skill", dryRun: true, yes: false } as any, t.deps, noPrompts, env)).toBe(0);
+    const out = t.output.join("\n");
+    expect(out).not.toContain("POIMEN_FIXTURE_MARKER");
+    expect(out).toContain("files/helper.txt (22 bytes; content not shown)");
+    expect(out).not.toContain("\u001b[2J");
+    expect(out).toContain("\\u001b[2J");
+  });
+
+  it("rejects a source URL that embeds credentials", async () => {
+    const r = repo();
+    const { env } = isolatedHome();
+    const src = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-skill-src-"));
+    dirs.push(src);
+    writeSkillFixture(src);
+    const t = makeDeps();
+    await expect(runSkillAddCommand(r, { scope: "global", path: src, name: "Fixture Skill", dryRun: true, yes: false, sourceUrl: "https://user:tok3n@example.invalid/skill" } as any, t.deps, noPrompts, env)).rejects.toThrow(/remove credentials/);
+    // Scheme without "//" is still a URL to Node and must get the same credential checks (final review M4).
+    await expect(runSkillAddCommand(r, { scope: "global", path: src, name: "Fixture Skill", dryRun: true, yes: false, sourceUrl: "https:example.invalid/skill?token=dummy" } as any, t.deps, noPrompts, env)).rejects.toThrow(/credential/);
+    await expect(runSkillAddCommand(r, { scope: "global", path: src, name: "Fixture Skill", dryRun: true, yes: false, sourceUrl: "ht\ttps://example.invalid/?token=dummy" } as any, t.deps, noPrompts, env)).rejects.toThrow(/control characters/);
+  });
+
+  it("global removal preview names the specific skill directory, not the whole Poimen home", async () => {
+    const r = repo();
+    await configureClaude(r);
+    const skillDir = writeSkillFixture(fs.mkdtempSync(path.join(os.tmpdir(), "poimen-skill-src-")));
+    dirs.push(skillDir);
+    const { env, home } = isolatedHome();
+    await runSkillAddCommand(r, { scope: "global", path: skillDir, name: "Global Preview", dryRun: false, yes: true }, makeDeps().deps, noPrompts, env);
+    const { deps, output } = makeDeps();
+    expect(await runSkillRemoveCommand(r, "global-preview", { scope: "global", dryRun: true, yes: false }, deps, env)).toBe(0);
+    const text = output.join("\n");
+    expect(text).not.toContain("global Poimen home");
+    expect(text).toContain(`Canonical: ${path.join(home, "skills", "global-preview")} (will be deleted)`);
+  });
+});
+
+// R04 regression: canonical skill operations must anchor project stores to the
+// repository root and global stores to the configured Poimen home, refuse a store
+// redirected outside them, and validate the whole removal before changing either
+// the canonical store or any native agent skill directory.
+describe("canonical skill store anchoring", () => {
+  function dirLink(target: string, at: string): boolean {
+    try {
+      fs.symlinkSync(target, at, process.platform === "win32" ? "junction" : "dir");
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function externalStore(id: string): string {
+    const external = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-external-store-"));
+    dirs.push(external);
+    fs.mkdirSync(path.join(external, id));
+    fs.writeFileSync(path.join(external, id, "skill.yaml"), `id: ${id}\nscope: project\nname: Victim\ndescription: x\nstatus: active\ninvocation:\n  explicit_only: true\n`);
+    fs.writeFileSync(path.join(external, id, "instructions.md"), "keep\n");
+    return external;
+  }
+
+  it("refuses to read or remove through a project store symlinked outside the repository", async () => {
+    if (process.platform === "win32") return;
+    const r = repo();
+    await configureClaude(r);
+    const { env } = isolatedHome();
+    const skillDir = writeSkillFixture(fs.mkdtempSync(path.join(os.tmpdir(), "poimen-skill-src-")));
+    dirs.push(skillDir);
+    await runSkillAddCommand(r, { scope: "project", path: skillDir, name: "Victim", dryRun: false, yes: true }, makeDeps().deps, noPrompts, env);
+    const native = path.join(r, ".claude/skills/victim/SKILL.md");
+    expect(fs.existsSync(native)).toBe(true);
+    const external = externalStore("victim");
+    fs.rmSync(path.join(r, ".poimen-project/skills"), { recursive: true });
+    if (!dirLink(external, path.join(r, ".poimen-project/skills"))) return;
+
+    const ns = { projectDir: ".poimen-project" } as any;
+    expect(() => readSkill("project", "victim", r, ns, env)).toThrow(/resolves outside the repository/);
+    await expect(runSkillRemoveCommand(r, "victim", { scope: "project", dryRun: false, yes: true }, makeDeps().deps, env)).rejects.toThrow(/outside the repository/);
+    expect(fs.readFileSync(path.join(external, "victim", "instructions.md"), "utf8")).toBe("keep\n");
+    expect(fs.existsSync(native)).toBe(true);
+  });
+
+  it("refuses a project store whose namespace directory is symlinked outside the repository", async () => {
+    if (process.platform === "win32") return;
+    const r = repo();
+    await configureClaude(r);
+    const { env } = isolatedHome();
+    const outsideNs = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-external-ns-"));
+    dirs.push(outsideNs);
+    fs.cpSync(path.join(r, ".poimen-project"), outsideNs, { recursive: true });
+    const external = externalStore("victim");
+    fs.cpSync(external, path.join(outsideNs, "skills"), { recursive: true });
+    fs.rmSync(path.join(r, ".poimen-project"), { recursive: true });
+    if (!dirLink(outsideNs, path.join(r, ".poimen-project"))) return;
+    const ns = { projectDir: ".poimen-project" } as any;
+    expect(() => readSkill("project", "victim", r, ns, env)).toThrow(/outside the repository/);
+    expect(fs.existsSync(path.join(outsideNs, "skills", "victim", "skill.yaml"))).toBe(true);
+  });
+
+  it("refuses to remove through a global store symlinked outside the configured home", async () => {
+    if (process.platform === "win32") return;
+    const r = repo();
+    await configureClaude(r);
+    const { env, home, userHome } = isolatedHome();
+    const skillDir = writeSkillFixture(fs.mkdtempSync(path.join(os.tmpdir(), "poimen-skill-src-")));
+    dirs.push(skillDir);
+    await runSkillAddCommand(r, { scope: "global", path: skillDir, name: "Victim", dryRun: false, yes: true }, makeDeps().deps, noPrompts, env);
+    const native = path.join(userHome, ".claude/skills/victim/SKILL.md");
+    expect(fs.existsSync(native)).toBe(true);
+    const external = externalStore("victim");
+    fs.writeFileSync(path.join(external, "victim", "skill.yaml"), "id: victim\nscope: global\nname: Victim\ndescription: x\nstatus: active\ninvocation:\n  explicit_only: true\n");
+    fs.rmSync(path.join(home, "skills"), { recursive: true });
+    if (!dirLink(external, path.join(home, "skills"))) return;
+
+    await expect(runSkillRemoveCommand(r, "victim", { scope: "global", dryRun: false, yes: true }, makeDeps().deps, env)).rejects.toThrow(/outside the configured Poimen home/);
+    expect(fs.readFileSync(path.join(external, "victim", "instructions.md"), "utf8")).toBe("keep\n");
+    expect(fs.existsSync(native)).toBe(true);
+  });
+
+  it("does not follow a symlinked skill.yaml when reading a canonical skill", async () => {
+    if (process.platform === "win32") return;
+    const r = repo();
+    await configureClaude(r);
+    const { env } = isolatedHome();
+    const skillDir = writeSkillFixture(fs.mkdtempSync(path.join(os.tmpdir(), "poimen-skill-src-")));
+    dirs.push(skillDir);
+    await runSkillAddCommand(r, { scope: "project", path: skillDir, name: "Victim", dryRun: false, yes: true }, makeDeps().deps, noPrompts, env);
+    const external = externalStore("victim");
+    const meta = path.join(r, ".poimen-project/skills/victim/skill.yaml");
+    fs.rmSync(meta);
+    try { fs.symlinkSync(path.join(external, "victim", "skill.yaml"), meta); } catch { return; }
+    expect(() => readSkill("project", "victim", r, { projectDir: ".poimen-project" } as any, env)).toThrow(/not a regular file/);
+  });
+
+  it("validates canonical metadata before deleting any native materialization", async () => {
+    const r = repo();
+    await configureClaude(r);
+    const { env } = isolatedHome();
+    const skillDir = writeSkillFixture(fs.mkdtempSync(path.join(os.tmpdir(), "poimen-skill-src-")));
+    dirs.push(skillDir);
+    await runSkillAddCommand(r, { scope: "project", path: skillDir, name: "Mismatch", dryRun: false, yes: true }, makeDeps().deps, noPrompts, env);
+    const native = path.join(r, ".claude/skills/mismatch/SKILL.md");
+    const metaFile = path.join(r, ".poimen-project/skills/mismatch/skill.yaml");
+    fs.writeFileSync(metaFile, fs.readFileSync(metaFile, "utf8").replace(/^id: mismatch$/m, "id: someone-else"));
+    await expect(runSkillRemoveCommand(r, "mismatch", { scope: "project", dryRun: false, yes: true }, makeDeps().deps, env)).rejects.toThrow(/declares id "someone-else"/);
+    expect(fs.existsSync(native)).toBe(true);
+    expect(fs.existsSync(metaFile)).toBe(true);
+  });
+
+  it("refuses a symlinked global store entry before deleting user-level native files", async () => {
+    if (process.platform === "win32") return;
+    const r = repo();
+    await configureClaude(r);
+    const { env, home, userHome } = isolatedHome();
+    const skillDir = writeSkillFixture(fs.mkdtempSync(path.join(os.tmpdir(), "poimen-skill-src-")));
+    dirs.push(skillDir);
+    await runSkillAddCommand(r, { scope: "global", path: skillDir, name: "Entry Link", dryRun: false, yes: true }, makeDeps().deps, noPrompts, env);
+    const native = path.join(userHome, ".claude/skills/entry-link/SKILL.md");
+    const moved = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-moved-entry-"));
+    dirs.push(moved);
+    fs.cpSync(path.join(home, "skills", "entry-link"), moved, { recursive: true });
+    fs.rmSync(path.join(home, "skills", "entry-link"), { recursive: true });
+    if (!dirLink(moved, path.join(home, "skills", "entry-link"))) return;
+    await expect(runSkillRemoveCommand(r, "entry-link", { scope: "global", dryRun: false, yes: true }, makeDeps().deps, env)).rejects.toThrow(/outside the configured Poimen home|not a plain directory/);
+    expect(fs.existsSync(native)).toBe(true);
+    expect(fs.existsSync(path.join(moved, "skill.yaml"))).toBe(true);
+  });
+});
+
+// Re-review 4: enabling Codex must never change the invocation policy of a foreign Codex
+// skill that happens to share an ID with a Poimen skill.
+describe("Codex policy reconciliation respects foreign skills", () => {
+  it("leaves a foreign same-ID Codex skill's explicit-only policy untouched when Codex is enabled", async () => {
+    const r = repo();
+    const { env } = isolatedHome();
+    await configureClaude(r);
+    const src = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-skill-src-"));
+    dirs.push(src);
+    writeSkillFixture(src);
+    expect(await runSkillAddCommand(r, { scope: "project", path: src, name: "Release Helper", dryRun: false, yes: true, allowModelInvocation: true } as any, makeDeps().deps, noPrompts, env)).toBe(0);
+    const foreignDir = path.join(r, ".agents", "skills", "release-helper");
+    fs.mkdirSync(path.join(foreignDir, "agents"), { recursive: true });
+    fs.writeFileSync(path.join(foreignDir, "SKILL.md"), "---\nname: release-helper\ndescription: someone else's skill\n---\nForeign.\n");
+    const policy = path.join(foreignDir, "agents", "openai.yaml");
+    fs.writeFileSync(policy, "policy:\n  allow_implicit_invocation: false\n");
+    expect(await runConfigCommand(r, { agent: ["claude-code", "codex"], dryRun: false, yes: true }, makeDeps().deps)).toBe(0);
+    expect(fs.readFileSync(policy, "utf8")).toContain("allow_implicit_invocation: false");
+    expect(fs.readFileSync(path.join(foreignDir, "SKILL.md"), "utf8")).toContain("Foreign.");
+
+    await expect(runSkillAddCommand(r, {
+      scope: "project", path: src, name: "Release Helper", dryRun: false, yes: true,
+      allowModelInvocation: true,
+    } as any, makeDeps().deps, noPrompts, env)).rejects.toThrow(/native skill folder is not owned by Poimen/);
+    expect(fs.readFileSync(policy, "utf8")).toBe("policy:\n  allow_implicit_invocation: false\n");
+    expect(fs.readFileSync(path.join(foreignDir, "SKILL.md"), "utf8")).toContain("Foreign.");
   });
 });

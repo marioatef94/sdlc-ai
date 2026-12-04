@@ -250,7 +250,13 @@ known AI-identity strings rather than relying on prose alone.
 
 The canonical manifest is the cross-session authority; conversation memory is not.
 Automatic authorization records the initiating human, timestamp, and source reference.
-Never write an AI identity to `authorized_by` or `resumed_by`.
+Never write an AI identity to `authorized_by` or `resumed_by`. Write the person's name from
+`git config user.name`, asking if it is empty, never a placeholder such as "requesting human";
+`phase-end` rejects those. When `phase-end` orders a pause it records `status: paused`; after
+the human answers, set `status: running` and clear `paused_at_phase` and `pause_reason`.
+When you record a resume from a reply in your chat, also set `resume_channel: agent-session`
+and set `resume_source_reference` to that reply, quoted. Keep any label it carries, such as
+synthetic or test, and never present such a reply as a real human decision.
 
 When paused, invoke the configured native command for the paused phase with `--resume`.
 The phase loads the manifest, confirms `execution_mode: auto` and `status: paused`, shows

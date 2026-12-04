@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -18,6 +19,22 @@ export const FRAMEWORK_SRC = path.resolve(HERE, "..", "framework");
  * package instead.
  */
 export function makeRepo(): string {
+  const root = makePlainDir();
+  const result = spawnSync("git", ["-C", root, "init", "-q"], { encoding: "utf8", shell: false });
+  if (result.status !== 0) throw new Error(`git init failed in test fixture: ${result.stderr}`);
+  return root;
+}
+
+/** Create `dir` (if needed) and make it its own Git repository top level. */
+export function initRepoAt(dir: string): string {
+  fs.mkdirSync(dir, { recursive: true });
+  const result = spawnSync("git", ["-C", dir, "init", "-q"], { encoding: "utf8", shell: false });
+  if (result.status !== 0) throw new Error(`git init failed in test fixture: ${result.stderr}`);
+  return dir;
+}
+
+/** An empty temporary directory that is deliberately NOT a Git repository. */
+export function makePlainDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "poimen-test-"));
 }
 

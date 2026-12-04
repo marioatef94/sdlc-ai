@@ -2,10 +2,12 @@ import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 import * as fs from "node:fs";
 import { CliError, type Deps } from "../types/index.js";
+import { resolveManagedPath } from "../utils/filesystem.js";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
 import {
   listSkillIds,
   readSkill,
+  planSkillFilesRemoval,
   removeSkillFiles,
   skillsAreIdentical,
   skillsRootForScope,
@@ -13,10 +15,18 @@ import {
   writeSkill,
 } from "./store.js";
 import { readImportSource } from "./import.js";
+import { escapeTerminalControls, escapeTerminalField as field } from "./terminal-text.js";
+
+export { escapeTerminalControls };
 import {
   applySkillMaterialization,
+  CODEX_POLICY_FILE,
   configuredAdapterIds,
+  describeInvocationPolicy,
+  isReservedSkillFile,
+  describePolicyConflict,
   nativeSkillRoot,
+  planCodexPolicyReconciliation,
   planSkillMaterialization,
   planSkillRemovalMaterialization,
   pruneEmptyNativeSkillDirs,
@@ -43,12 +53,78 @@ export interface SkillAddOptions {
   sourceRevision?: string;
 }
 
+/** Query/fragment parameter name parts that carry credentials (e.g. ?token=, ?sig=, X-Amz-Signature, #access_token). */
+const CREDENTIAL_PARAM_PARTS = new Set([
+  "token", "key", "apikey", "sig", "signature", "secret", "password", "passwd", "pwd", "pass",
+  "credential", "credentials", "auth", "authorization", "bearer", "jwt", "session", "sessionid", "sas", "otp", "pat",
+]);
+const CREDENTIAL_PARAM_SUBSTRINGS = ["token", "secret", "signature", "password", "credential", "apikey", "privatekey"];
+
+function looksLikeCredentialParam(name: string): boolean {
+  const lower = name.toLowerCase();
+  const compact = lower.replace(/[^a-z0-9]/g, "");
+  return lower.split(/[^a-z0-9]+/).some((part) => CREDENTIAL_PARAM_PARTS.has(part))
+    || CREDENTIAL_PARAM_SUBSTRINGS.some((fragment) => compact.includes(fragment));
+}
+
+function credentialParams(params: URLSearchParams): string[] {
+  return [...new Set([...params.keys()].filter(looksLikeCredentialParam))];
+}
+
 /** Optional single-line provenance values; stored as inert metadata, never fetched or executed. */
 function provenanceValue(label: string, value: string | undefined): string | undefined {
   if (value === undefined) return undefined;
   const trimmed = value.trim();
   if (!trimmed || trimmed.length > 500 || /[\r\n\0]/.test(trimmed)) throw new CliError(`Invalid ${label}: provide a non-empty single-line value of at most 500 characters.`);
+  if (/^[a-z][a-z0-9+.-]*:\/\/[^/@\s]*@/i.test(trimmed)) throw new CliError(`Invalid ${label}: remove credentials from the URL (user:password@ or token@). No files were changed.`);
   return trimmed;
+}
+
+/**
+ * Credential-shaped names anywhere after the first `?` or `#`, however the query or fragment
+ * is nested (`#state=x?access_token=y`, `#/route?key=z`, `?a=1#b?token=2`). Parsing the
+ * fragment as one query string misses embedded parameters, so the raw tail is split on every
+ * separator.
+ */
+function credentialNamesInTail(tail: string): string[] {
+  const names: string[] = [];
+  for (const piece of tail.split(/[?&#;]/)) {
+    const eq = piece.indexOf("=");
+    if (eq <= 0) continue;
+    let name = piece.slice(0, eq);
+    try { name = decodeURIComponent(name); } catch { /* keep the raw name */ }
+    for (const candidate of name.split("/")) if (candidate && looksLikeCredentialParam(candidate)) names.push(candidate);
+  }
+  return [...new Set(names)];
+}
+
+/**
+ * Provenance policy: a URL-shaped source must be http(s) without userinfo. Credential-named
+ * query/fragment parameters are rejected; every other query and fragment is dropped, so
+ * nothing from them is stored or printed. Returns the stored form and whether anything was removed.
+ */
+function provenanceUrl(label: string, value: string | undefined): { url: string | undefined; stripped: boolean } {
+  const trimmed = provenanceValue(label, value);
+  // Any scheme-prefixed value is URL-shaped, with or without "//" (Node parses "https:host/?q" as
+  // an https URL). Two or more scheme letters keep Windows drive paths ("C:\\dir") out of this branch.
+  // URL parsers silently drop tab characters, which could hide a scheme from the check below.
+  if (trimmed !== undefined && /[\t\u0000-\u001f\u007f]/.test(trimmed)) throw new CliError(`Invalid ${label}: control characters are not allowed. No files were changed.`);
+  if (trimmed === undefined || !/^[a-z][a-z0-9+.-]+:/i.test(trimmed)) return { url: trimmed, stripped: false };
+  let url: URL;
+  try { url = new URL(trimmed); } catch { throw new CliError(`Invalid ${label}: not a valid URL. No files were changed.`); }
+  if (url.protocol !== "https:" && url.protocol !== "http:") throw new CliError(`Invalid ${label}: only http(s) URLs are accepted as provenance. No files were changed.`);
+  if (url.username || url.password) throw new CliError(`Invalid ${label}: remove credentials from the URL (user:password@ or token@). No files were changed.`);
+  const tailStart = trimmed.search(/[?#]/);
+  const tail = tailStart === -1 ? "" : trimmed.slice(tailStart);
+  const found = credentialNamesInTail(tail);
+  if (found.length) {
+    throw new CliError(`Invalid ${label}: remove credential-bearing query or fragment parameters (${found.map((name) => escapeTerminalControls(name, { singleLine: true })).join(", ")}) from the URL. No files were changed.`);
+  }
+  const stripped = tail.length > 0;
+  url.search = "";
+  url.hash = "";
+  if (url.href.length > 500) throw new CliError(`Invalid ${label}: provide a non-empty single-line value of at most 500 characters.`);
+  return { url: url.href, stripped };
 }
 
 export interface SkillAddPrompts {
@@ -110,6 +186,12 @@ export async function runSkillAddCommand(
 
   const importPath = opts.path ?? await prompts.path();
   const imported = readImportSource(importPath);
+  // Codex reads invocation policy from agents/openai.yaml; Poimen generates it from the
+  // explicit-only choice, so an imported copy could silently re-enable implicit invocation.
+  const reserved = Object.keys(imported.files).filter(isReservedSkillFile);
+  if (reserved.length) {
+    throw new CliError(`Cannot import ${reserved.map((file) => `"${field(file)}"`).join(", ")}: ${CODEX_POLICY_FILE} is reserved for the Codex invocation policy Poimen generates from --allow-model-invocation. Remove it from the skill folder and try again. No files were changed.`);
+  }
   const name = opts.name ?? await prompts.name(imported.name);
   if (!name.trim()) throw new CliError("Skill name is required.");
   const request = opts.request !== undefined ? opts.request : (deps.isInteractive() ? await prompts.notes() : "");
@@ -129,10 +211,11 @@ export async function runSkillAddCommand(
 
   const id = deriveIdFromName(name);
   validateSkillId(id);
-  const upstreamUrl = provenanceValue("--source-url", opts.sourceUrl);
+  const { url: upstreamUrl, stripped: urlStripped } = provenanceUrl("--source-url", opts.sourceUrl);
   const revision = provenanceValue("--source-revision", opts.sourceRevision);
 
-  if (id !== name.trim()) deps.out(`Note: skill ID "${id}" was derived from the name "${name.trim()}".`);
+  if (id !== name.trim()) deps.out(`Note: skill ID "${id}" was derived from the name "${field(name.trim())}".`);
+  if (urlStripped) deps.out("Note: the query string and fragment were removed from --source-url; only the scheme, host, and path are recorded as provenance.");
   if (!opts.allowModelInvocation) deps.out("Note: imported skills are explicit-only (the agent will not auto-load them). Use --allow-model-invocation only for skills you trust.");
   const instructions = imported.body || `${name.trim()}\n`;
   const candidate: CanonicalSkill = {
@@ -159,8 +242,42 @@ export async function runSkillAddCommand(
   const canonicalDir = path.join(skillsRootForScope(scope, root, ns, env), id);
   if (fs.existsSync(canonicalDir) && fs.lstatSync(canonicalDir).isSymbolicLink()) throw new CliError(`Canonical skill path is a symlink: ${canonicalDir}`);
   const existing = readSkill(scope, id, root, ns, env);
+  const effectiveNsForExisting = ns ?? resolveNamespace(root);
   if (existing) {
     if (skillsAreIdentical(existing, candidate)) {
+      // Skills stored before the Codex policy was generated lack agents/openai.yaml; restore it.
+      const adapters = effectiveNsForExisting ? configuredAdapterIds(root, effectiveNsForExisting) : [];
+      const nativeRoot = nativeSkillRoot(scope, root, env);
+      // A policy file belongs to the native skill folder, not merely to the canonical
+      // Poimen skill. Re-check ownership of the complete native folder on retries: a
+      // foreign same-ID SKILL.md must make the whole Codex adapter all-or-nothing.
+      const ownershipEntries = effectiveNsForExisting
+        ? planSkillMaterialization(nativeRoot, effectiveNsForExisting, existing, adapters)
+        : [];
+      const ownershipConflicts = ownershipEntries.filter((entry) =>
+        entry.action === "CONFLICT" && !entry.path.endsWith(CODEX_POLICY_FILE),
+      );
+      if (ownershipConflicts.length) {
+        for (const entry of ownershipConflicts) {
+          deps.out(`CONFLICT ${field(entry.path)}: ${field(entry.reason)}. The native skill folder and its invocation policy were left untouched.`);
+        }
+        throw new CliError(`Skill "${id}" (${scope}) already exists, but its native skill folder is not owned by Poimen; its invocation policy was not changed.`);
+      }
+      const policyEntries = effectiveNsForExisting
+        ? planCodexPolicyReconciliation(nativeRoot, effectiveNsForExisting, existing, adapters)
+        : [];
+      const policyConflicts = policyEntries.filter((entry) => entry.action === "CONFLICT");
+      const policyWrites = policyEntries.filter((entry) => entry.action === "CREATE" || entry.action === "UPDATE");
+      for (const entry of policyConflicts) deps.out(describePolicyConflict({ ...entry, path: field(entry.path) }));
+      if (policyConflicts.length) throw new CliError(`Skill "${id}" (${scope}) already exists, but its Codex invocation policy file conflicts and was not changed.`);
+      if (policyWrites.length) {
+        for (const entry of policyWrites) deps.out(`  ${entry.action} ${field(entry.path)} (${entry.owner}): ${field(entry.reason)}`);
+        if (opts.dryRun) { deps.out("Dry run: no files were changed."); return 0; }
+        if (!opts.yes && !await deps.confirm(`Restore the Codex invocation policy for "${id}" (${scope})?`)) { deps.out("Cancelled. No files were changed."); return 1; }
+        applySkillMaterialization(nativeRoot, policyWrites);
+        deps.out(`Skill "${id}" (${scope}) already exists with identical content; restored its Codex invocation policy.`);
+        return 0;
+      }
       deps.out(`Skill "${id}" (${scope}) already exists with identical content. Nothing to do.`);
       return 0;
     }
@@ -183,22 +300,28 @@ export async function runSkillAddCommand(
   if (mapping && mappings.some((item) => item.skill_id === id && item.scope === scope)) throw new CliError("A mapping for this skill already exists; use poimen skill map set.");
   const conflicts = plan.filter((entry) => entry.action === "CONFLICT");
 
-  deps.out(`Skill: ${candidate.meta.name} (${id}), scope: ${scope}`);
-  deps.out(`Canonical storage: ${scope === "global" ? "global Poimen home" : `${effectiveNs?.projectDir}/skills/${id}`}`);
+  deps.out(`Skill: ${field(candidate.meta.name)} (${id}), scope: ${scope}`);
+  deps.out(`Canonical storage: ${scope === "global" ? "global Poimen home" : `${field(effectiveNs?.projectDir)}/skills/${id}`}`);
   deps.out(`  CREATE skill.yaml`);
-  deps.out(`  CREATE instructions.md\n${candidate.instructions}`);
-  for (const [file, encoded] of Object.entries(candidate.files ?? {})) deps.out(`  CREATE files/${file}\n${Buffer.from(encoded, "base64").toString("utf8")}`);
-  deps.out(`Project use: ${mapping ? `suggest in ${mapping.phases.join(", ")} when ${[...mapping.path_prefixes.map((p) => `path ${p}`), ...mapping.topics.map((t) => `topic ${t}`)].join(" or ")}` : "available on demand; no mapping"}`);
-  if (mapping) deps.out(`  UPDATE ${effectiveNs?.projectDir}/skill-mappings.yaml`);
-  deps.out(`Source: ${imported.importedFrom}${upstreamUrl ? `; upstream ${upstreamUrl}` : ""}${revision ? `; revision ${revision}` : ""}`);
+  // Instructions are shown for review (they become agent instructions); terminal control
+  // sequences are escaped so imported text cannot hide or rewrite what the human sees.
+  deps.out(`  CREATE instructions.md\n${escapeTerminalControls(candidate.instructions)}`);
+  // Support files are listed, not printed: they may hold large or sensitive content (SEC-07).
+  for (const [file, encoded] of Object.entries(candidate.files ?? {})) {
+    deps.out(`  CREATE files/${field(file)} (${Buffer.from(encoded, "base64").length} bytes; content not shown)`);
+  }
+  deps.out(`Project use: ${mapping ? `suggest in ${field(mapping.phases.join(", "))} when ${field([...mapping.path_prefixes.map((p) => `path ${p}`), ...mapping.topics.map((t) => `topic ${t}`)].join(" or "))}` : "available on demand; no mapping"}`);
+  if (mapping) deps.out(`  UPDATE ${field(effectiveNs?.projectDir)}/skill-mappings.yaml`);
+  deps.out(`Source: ${field(imported.importedFrom)}${upstreamUrl ? `; upstream ${field(upstreamUrl)}` : ""}${revision ? `; revision ${field(revision)}` : ""}`);
   deps.out(`Native adapters: ${adapterIds.length ? adapterIds.join(", ") : "none configured"}`);
-  if (scope === "global" && plan.length) deps.out(`Native surfaces: user-level (${nativeRoot}); available to every project without repository copies.`);
+  for (const adapter of adapterIds) deps.out(`  Invocation (${adapter}): ${describeInvocationPolicy(adapter, candidate.meta.invocation.explicit_only)}`);
+  if (scope === "global" && plan.length) deps.out(`Native surfaces: user-level (${field(nativeRoot)}); available to every project without repository copies.`);
   deps.out("Limitation: native skill availability is materialized; actual agent invocation is not verified.");
   for (const entry of plan) {
-    if (entry.action === "CREATE" || entry.action === "UPDATE") deps.out(`  ${entry.action} ${entry.path} (${entry.owner})`);
+    if (entry.action === "CREATE" || entry.action === "UPDATE") deps.out(`  ${entry.action} ${field(entry.path)} (${entry.owner})`);
   }
   if (conflicts.length) {
-    for (const entry of conflicts) deps.out(`  CONFLICT ${entry.path} (${entry.owner}): ${entry.reason}`);
+    for (const entry of conflicts) deps.out(`  CONFLICT ${field(entry.path)} (${entry.owner}): ${field(entry.reason)}`);
     throw new CliError("Cannot add this skill: a configured coding agent's native surface could not be materialized. No files were changed.");
   }
 
@@ -266,22 +389,23 @@ export function runSkillListCommand(cwd: string, deps: Pick<Deps, "out">, env: N
   ];
   const widths = {
     id: Math.max(2, ...rows.map(row => row.id.length)),
-    name: Math.max(10, ...rows.map(row => row.skill.meta.name.length)),
-    provider: Math.max(14, ...rows.map(row => skillOrigin(row.skill).label.length + 2)),
+    name: Math.max(10, ...rows.map(row => field(row.skill.meta.name).length)),
+    provider: Math.max(14, ...rows.map(row => field(skillOrigin(row.skill).label).length + 2)),
     scope: 7,
   };
   deps.out(`${"ID".padEnd(widths.id)}  ${"Skill Name".padEnd(widths.name)}  ${"Org / Provider".padEnd(widths.provider)}  ${"Scope".padEnd(widths.scope)}  Status`);
   deps.out("─".repeat(widths.id + widths.name + widths.provider + widths.scope + 16));
   for (const row of rows) {
     const origin = skillOrigin(row.skill);
-    const provider = skillLink(origin.label, origin.target, linked);
+    const label = field(origin.label);
+    const provider = skillLink(label, origin.target, linked);
     const mapping = mappings.find(m => m.scope === row.scope.toLowerCase() && m.skill_id === row.id);
     const revision = row.skill.meta.source?.revision;
     const details = [
-      ...(revision ? [`revision: ${revision}`] : []),
-      ...(!linked && origin.target ? [origin.target] : []),
+      ...(revision ? [`revision: ${field(revision)}`] : []),
+      ...(!linked && origin.target ? [field(origin.target)] : []),
     ];
-    deps.out(`${row.id.padEnd(widths.id)}  ${row.skill.meta.name.padEnd(widths.name)}  ${provider}${" ".repeat(Math.max(0, widths.provider - origin.label.length - 2))}  ${row.scope.padEnd(widths.scope)}  ${row.skill.meta.status}${mapping?.policy === "suggest" ? " (suggest)" : ""}${details.length ? `  ${details.join("  ")}` : ""}`);
+    deps.out(`${row.id.padEnd(widths.id)}  ${field(row.skill.meta.name).padEnd(widths.name)}  ${provider}${" ".repeat(Math.max(0, widths.provider - label.length - 2))}  ${row.scope.padEnd(widths.scope)}  ${row.skill.meta.status}${mapping?.policy === "suggest" ? " (suggest)" : ""}${details.length ? `  ${details.join("  ")}` : ""}`);
   }
   return 0;
 }
@@ -299,6 +423,7 @@ export async function runSkillRemoveCommand(
   deps: Pick<Deps, "out" | "confirm">,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<number> {
+  validateSkillId(id);
   const root = path.resolve(cwd);
   const ns = resolveNamespace(root);
   const inGlobal = Boolean(readSkill("global", id, root, undefined, env));
@@ -337,7 +462,8 @@ export async function runSkillRemoveCommand(
   const toDelete = removalPlan.filter((entry) => entry.action === "DELETE");
 
   deps.out(`Skill: ${id}, scope: ${scope}`);
-  deps.out(`Canonical: ${scope === "global" ? "global Poimen home" : `${ns?.projectDir}/skills/${id}`} (will be deleted)`);
+  const canonicalDir = scope === "global" ? path.join(skillsRootForScope("global", root, undefined, env), id) : `${ns?.projectDir}/skills/${id}`;
+  deps.out(`Canonical: ${canonicalDir} (will be deleted)`);
   if (mapped) deps.out(`  REMOVE ${ns?.projectDir}/skill-mappings.yaml entry for ${id}`);
   for (const entry of toDelete) deps.out(`  DELETE ${entry.path} (${entry.owner})`);
   for (const entry of removalPlan.filter((entry) => entry.action === "PRESERVE")) {
@@ -351,6 +477,14 @@ export async function runSkillRemoveCommand(
   if (!opts.yes && !await deps.confirm(`Remove skill "${id}" (${scope})?`)) {
     deps.out("Cancelled. No files were changed.");
     return 1;
+  }
+
+  // Validate the whole removal before changing anything: the canonical entry (anchored
+  // store, plain directory, matching metadata) and every native deletion path. A refusal
+  // here leaves both the canonical store and every native agent directory untouched.
+  planSkillFilesRemoval(scope, id, root, scope === "project" ? ns : undefined, env);
+  for (const { target, plan } of removalPlans) {
+    for (const entry of plan) if (entry.action === "DELETE") resolveManagedPath(target, entry.path);
   }
 
   for (const { target, adapters, plan } of removalPlans) {

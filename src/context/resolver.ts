@@ -1,3 +1,4 @@
+import * as fs from "node:fs";
 import * as path from "node:path";
 import { sha256 } from "../utils/hashing.js";
 import { CliError } from "../types/index.js";
@@ -9,6 +10,13 @@ import type { ContextDiagnostic, ContextResolutionInput, ContextResolutionResult
 
 const STATUSES = new Set<KnowledgeStatus>(["draft", "approved", "stale", "conflicted"]);
 const TRUST = new Set<KnowledgeTrust>(["verified", "approved", "draft", "stale", "conflicted", "external-untrusted"]);
+
+/** The authoritative approval record a route's knowledge is compared against, when the control project holds it. */
+function approvalRecordFor(project: any, repoId: string): unknown {
+  const member = (project?.workspace?.repos ?? []).find((repo: any) => repo?.id === repoId);
+  if (member) return member.knowledge?.approval ?? null;
+  return undefined;
+}
 
 /** Deterministic, index-first context selection. It never scans sibling repositories. */
 export function resolveTaskContext(input: ContextResolutionInput): ContextResolutionResult {
@@ -54,10 +62,52 @@ export function resolveTaskContext(input: ContextResolutionInput): ContextResolu
     const indexRevision = `sha256:${sha256(indexText)}`;
     const knowledgeRoot = path.dirname(indexFile);
     const references = parseIndexReferences(indexText);
+    // Verified lazily: only when a document in this repository claims approved/verified trust, so
+    // repositories without such claims pay nothing (N03). A recorded approval that cannot be
+    // compared (an oversized or unreadable document makes the revision uncomputable) is
+    // unverified, never "unchanged": fail closed to draft trust (N02).
+    let approvalChecked = false;
+    let approvalDrifted = false;
+    const approvalDrift = (): boolean => {
+      if (approvalChecked) return approvalDrifted;
+      approvalChecked = true;
+      let reason = "knowledge changed since human approval; approved labels are treated as draft until it is re-approved";
+      try {
+        const state = io.approvalState?.(route.root, knowledgeRoot, route.repoId, approvalRecordFor(input.project, route.repoId));
+        if (state === "changed-since-approval") approvalDrifted = true;
+        else if (state === "not-approved" || state === "unknown") {
+          // A document may only claim approval when a verifiable human approval record backs it (F04).
+          approvalDrifted = true;
+          reason = state === "not-approved"
+            ? "documents claim approval but no human approval record exists for this repository; approved labels are treated as draft"
+            : "the human approval record for this repository could not be read or has no content revision; approved labels are treated as draft";
+        }
+      }
+      catch (error) {
+        approvalDrifted = true;
+        reason = `knowledge approval could not be verified (${error instanceof Error ? error.message : String(error)}); approved labels are treated as draft`;
+      }
+      if (approvalDrifted) diagnostics.push({ state: "stale", repo_id: route.repoId, reasons: [reason] });
+      return approvalDrifted;
+    };
     telemetry.candidate_index_entries_inspected += references.length;
     for (const reference of references) {
       let absolutePath: string;
-      try { absolutePath = resolveRepositoryFile(knowledgeRoot, reference); }
+      try {
+        absolutePath = resolveRepositoryFile(knowledgeRoot, reference);
+        // Only regular Markdown files are hashed into the approved content revision, so only those
+        // may be selected as knowledge: an indexed link (even inside the knowledge root) or a
+        // non-Markdown target could change without changing the approved revision.
+        const declared = path.resolve(knowledgeRoot, reference);
+        const leaf = fs.lstatSync(declared, { throwIfNoEntry: false });
+        if (leaf?.isSymbolicLink()) throw new Error(`Knowledge document is a symlink and cannot be trusted: ${reference}`);
+        if (leaf && (!leaf.isFile() || path.extname(reference) !== ".md")) throw new Error(`Knowledge document must be a regular .md file: ${reference}`);
+        // On case-insensitive filesystems "a.md" can open "a.MD", which the validator does not hash.
+        // Require the exact on-disk name so selected content is always inside the approved revision.
+        if (leaf && !fs.readdirSync(path.dirname(declared)).includes(path.basename(declared))) {
+          throw new Error(`Knowledge document name does not match the file on disk exactly: ${reference}`);
+        }
+      }
       catch (error) {
         diagnostics.push({ state: "blocked", repo_id: route.repoId, relative_path: reference, reasons: [error instanceof Error ? error.message : String(error)] });
         continue;
@@ -70,8 +120,13 @@ export function resolveTaskContext(input: ContextResolutionInput): ContextResolu
       telemetry.estimated_bytes_loaded += frontmatter.bytesRead;
       telemetry.candidate_documents_identified += 1;
       const metadata = frontmatter.metadata ?? {};
-      const status = normalizeStatus(metadata.status);
-      const trust = normalizeTrust(metadata.trust, status);
+      const claimedStatus = normalizeStatus(metadata.status);
+      const claimedTrust = normalizeTrust(metadata.trust, claimedStatus);
+      // Frontmatter is editable after approval: never let a drifted document keep approved trust.
+      const claimsApproval = claimedStatus === "approved" || claimedTrust === "approved" || claimedTrust === "verified";
+      const drifted = claimsApproval && approvalDrift();
+      const status = drifted && claimedStatus === "approved" ? "draft" : claimedStatus;
+      const trust = drifted && (claimedTrust === "approved" || claimedTrust === "verified") ? "draft" : claimedTrust;
       const repoRelative = path.relative(route.root, absolutePath).replaceAll("\\", "/");
       const knowledgeId = stringValue(metadata.feature) ?? stringValue(metadata.id) ?? path.basename(reference, ".md");
       const reasons = matchTriggers({

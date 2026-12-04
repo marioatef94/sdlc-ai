@@ -1,6 +1,7 @@
 # Poimen task manifest
 # Copy to: {{paths.tasks}}/<task-id>/manifest.yaml
-# Storage: tracked in standalone mode; machine-local and gitignored in workspace-control mode.
+# Storage: wherever the runtime manifest paths.tasks points (machine-local and gitignored by default;
+# tracked only for a standalone repo configured with tracked task history).
 #
 # Task ID rules:
 # - When an external work item exists, use its identifier.
@@ -97,6 +98,8 @@ lifecycle:
     pause_reason: null
     resumed_by: null                 # resuming human; never an AI identity
     resumed_at: null                 # ISO-8601 timestamp with timezone
+    resume_channel: null             # terminal | agent-session (agent recorded a chat reply)
+    resume_source_reference: null    # that reply, quoted, with any synthetic/test label
 
 # disposition: (OPTIONAL block — terminal task closure; see workflows/approve.md
 # and governance/lifecycle.md "Human approval records". Absent on manifests

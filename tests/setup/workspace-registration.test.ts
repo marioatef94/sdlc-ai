@@ -210,6 +210,28 @@ describe("workspace-aware setup registration", () => {
     });
   });
 
+  it("setup aborts without writing when a reviewed file is created during confirmation (R03)", async () => {
+    const root = controlRepo();
+    const edited = "# Notes written by another editor while setup was waiting\n";
+    const t = makeDeps({ confirm: async (question: string) => { if (/Apply this setup/.test(question)) fs.writeFileSync(path.join(root, "CLAUDE.md"), edited); return true; } });
+    expect(await runSetupCommand(root, { dryRun: false }, t.deps, setupPrompts("standalone"), undefined, setupServices(), registrationPrompts([]))).toBe(1);
+    expect(t.errors.join("\n")).toContain("Files changed while the plan was being reviewed");
+    expect(t.errors.join("\n")).toContain("CLAUDE.md");
+    expect(fs.readFileSync(path.join(root, "CLAUDE.md"), "utf8")).toBe(edited);
+    expect(fs.existsSync(path.join(root, ".poimen"))).toBe(false);
+  });
+
+  it("setup aborts when a planned file is created while an earlier setup prompt is open (R03)", async () => {
+    const root = controlRepo();
+    const edited = "# Written while the integrations prompt was open\n";
+    const t = makeDeps();
+    // Another editor creates CLAUDE.md while the user is still answering "configure integrations?".
+    const prompts: IntegrationPrompts = { ...integrationPrompts({} as IntegrationConfigurationInput), configureNow: async () => { fs.writeFileSync(path.join(root, "CLAUDE.md"), edited); return false; } };
+    expect(await runSetupCommand(root, { dryRun: false }, t.deps, setupPrompts("standalone"), undefined, setupServices(), registrationPrompts([]), prompts)).toBe(1);
+    expect(t.errors.join("\n")).toContain("CLAUDE.md");
+    expect(fs.readFileSync(path.join(root, "CLAUDE.md"), "utf8")).toBe(edited);
+  });
+
   it("standalone setup never offers repo registration and renders native handoff", async () => {
     const root = controlRepo(); const t = makeDeps();
     const repoPrompts = registrationPrompts([], {
@@ -503,7 +525,11 @@ describe("workspace-aware setup registration", () => {
     expect(await runSetupCommand(root, { dryRun: false }, t.deps, setupPrompts("workspace"), undefined, setupServices(), registrationPrompts([input]))).toBe(1);
 
     expect(snapshot(root)).toEqual(before);
-    expect(t.errors.join("\n")).toContain("Unresolved conflicts");
+    const errors = t.errors.join("\n");
+    expect(errors).toContain("Unresolved conflicts");
+    // The blocked path is named in full with a corrective action, not left at a dead end.
+    expect(errors).toContain(".claude/skills/poimen-plan/SKILL.md");
+    expect(errors).toContain("Move or rename each blocked file");
   });
 
   it("apply failure is not reported as completion and skips post-validation", async () => {
@@ -551,3 +577,20 @@ function exitPrompt(): Error {
   error.name = "ExitPromptError";
   return error;
 }
+
+// Regression: scripted `repo add --path ... --yes` retried a failed validation forever because
+// the scripted prompt always returns the same flag value (100% CPU hang on duplicate paths).
+describe("scripted repo registration fails fast", () => {
+  it("rejects an invalid scripted path instead of re-prompting", async () => {
+    const { collectRepoRegistration, scriptedRepoRegistrationPrompts } = await import("../../src/ui/repo-prompts.js");
+    const root = controlRepo();
+    const t = makeDeps();
+    const missing = path.join(root, "does-not-exist");
+    const outcome = await Promise.race([
+      collectRepoRegistration(root, { mode: "workspace", repo: { id: "control-repo" }, workspace: { id: "platform-workspace", role: "root", repos: [] } }, { repo_connections: {} }, [], scriptedRepoRegistrationPrompts({ path: missing, id: "ghost" }), t.deps).then(() => "resolved", (error: Error) => error.message),
+      new Promise<string>((resolve) => setTimeout(() => resolve("TIMEOUT: looped"), 5000)),
+    ]);
+    expect(outcome).toContain("does-not-exist");
+    expect(outcome).not.toContain("TIMEOUT");
+  });
+});

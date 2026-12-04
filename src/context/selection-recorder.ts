@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { isDeepStrictEqual } from "node:util";
+import { isMap, isScalar, parse as parseYaml, parseDocument, stringify as stringifyYaml } from "yaml";
 import { applyStaged } from "../utils/filesystem.js";
 import type { ContextMode, ContextResolutionResult, SelectedContextEntry } from "./types.js";
 
@@ -30,10 +31,40 @@ export function recordContextSelection(manifest: any, result: ContextResolutionR
   return normalized;
 }
 
+/**
+ * Rewrites only the top-level blocks that changed, so the rest of the manifest keeps its exact
+ * formatting and comments. Falls back to full serialization when splicing cannot reproduce `next`.
+ */
+export function serializeManifestUpdate(source: string, next: Record<string, unknown>): string {
+  const full = () => stringifyYaml(next, { lineWidth: 120 });
+  const document = parseDocument(source);
+  const root = document.contents;
+  if (document.errors.length || !isMap(root) || root.flow) return full();
+  const previous = document.toJS() as Record<string, unknown>;
+  const edits: Array<{ start: number; end: number; text: string }> = [];
+  const seen = new Set<string>();
+  for (const pair of root.items as any[]) {
+    if (!isScalar(pair.key) || !pair.key.range) return full();
+    const key = String(pair.key.value);
+    seen.add(key);
+    if (Object.hasOwn(next, key) && isDeepStrictEqual(previous[key], next[key])) continue;
+    const start: number = pair.key.range[0];
+    const end: number = pair.value?.range?.[1] ?? pair.key.range[2];
+    let text = Object.hasOwn(next, key) ? stringifyYaml({ [key]: next[key] }, { lineWidth: 120 }) : "";
+    if (!source.slice(start, end).endsWith("\n")) text = text.replace(/\n$/, "");
+    edits.push({ start, end, text });
+  }
+  let result = source;
+  for (const edit of edits.reverse()) result = result.slice(0, edit.start) + edit.text + result.slice(edit.end);
+  const added = Object.keys(next).filter((key) => !seen.has(key) && next[key] !== undefined);
+  if (added.length) result = `${result.replace(/\n*$/, "\n")}${stringifyYaml(Object.fromEntries(added.map((key) => [key, next[key]])), { lineWidth: 120 })}`;
+  try { return isDeepStrictEqual(parseYaml(result), parseYaml(full())) ? result : full(); } catch { return full(); }
+}
+
 export function persistContextSelection(root: string, manifestRelativePath: string, result: ContextResolutionResult): any {
   const current = fs.readFileSync(path.join(root, manifestRelativePath), "utf8");
   const manifest = recordContextSelection(parseYaml(current), result);
-  applyStaged(root, [{ relPath: manifestRelativePath, content: stringifyYaml(manifest, { lineWidth: 120 }) }]);
+  applyStaged(root, [{ relPath: manifestRelativePath, content: serializeManifestUpdate(current, manifest) }]);
   return manifest;
 }
 

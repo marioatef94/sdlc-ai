@@ -20,6 +20,16 @@ describe("CLI yes/no confirmations", () => {
     }));
   });
 
+  it("can render the prompt on a caller-chosen output stream (stderr for --json)", async () => {
+    const output = { write() { return true; } } as unknown as NodeJS.WritableStream;
+    await createYesNoPrompt(confirmMock, { output })("Record the decision");
+
+    expect(confirmMock).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "Record the decision?" }),
+      expect.objectContaining({ output }),
+    );
+  });
+
   it("normalizes legacy and current inline hints through the shared prompt", async () => {
     await yesNoPrompt("Apply this setup? [y/N]");
     await yesNoPrompt("Save these changes? [Y/n]");

@@ -1,11 +1,12 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse as parseYaml } from "yaml";
-import { assertRepoId, readCompleteCurrentIdentity, validateIdentity } from "../config/scope.js";
+import { assertRepoId, assertWorkspaceId, readCompleteCurrentIdentity, validateIdentity } from "../config/scope.js";
 import { resolveRepositoryFile, resolveRepositoryTarget } from "../context/repository-router.js";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
 import { localPath, projectPath } from "../framework/paths.js";
 import { CliError } from "../types/index.js";
+import { resolveManagedPath } from "../utils/filesystem.js";
 
 export interface KnowledgeValidationTarget {
   controlRoot: string;
@@ -41,7 +42,14 @@ export function resolveKnowledgeValidationTarget(
 
   const manifestIdentity = discovery.manifest.identity;
   if (!manifestIdentity?.repo.id) throw new CliError("The runtime manifest does not declare identity.repo.id.");
+  // The manifest is repository-controlled; its id becomes a path segment downstream.
+  assertRepoId(manifestIdentity.repo.id);
+  if (manifestIdentity.workspace?.id) assertWorkspaceId(manifestIdentity.workspace.id);
   if (!repositoryId) {
+    // Anchor the knowledge root to the repository (R05): a namespace or knowledge directory
+    // redirected through a symlink outside the repository is refused, never followed.
+    const knowledgeRel = projectPath(discovery.ns, "knowledge");
+    resolveManagedPath(controlRoot, knowledgeRel);
     return {
       controlRoot,
       workspaceId: manifestIdentity.workspace?.id ?? null,
@@ -50,7 +58,7 @@ export function resolveKnowledgeValidationTarget(
         : null,
       targetRepositoryId: manifestIdentity.repo.id,
       targetRepositoryPath: controlRoot,
-      targetKnowledgeRoot: path.resolve(controlRoot, projectPath(discovery.ns, "knowledge")),
+      targetKnowledgeRoot: resolveRepositoryFile(controlRoot, knowledgeRel),
       projectDir: discovery.ns.projectDir,
       selectedByRepositoryId: false,
     };
@@ -77,6 +85,8 @@ export function resolveKnowledgeValidationTarget(
   if (route.placement !== "target-repo") {
     throw new CliError(`Repository "${repositoryId}" uses reference-only knowledge placement and has no persistent member knowledge root.`);
   }
+  // Every existing component (not only an existing index file) must stay inside the member.
+  resolveManagedPath(route.root, route.indexRelativePath);
   const indexFile = resolveRepositoryFile(route.root, route.indexRelativePath);
   const knowledgeRoot = path.dirname(indexFile);
   if (!fs.existsSync(knowledgeRoot)) {

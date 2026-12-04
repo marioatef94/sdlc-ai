@@ -26,6 +26,16 @@ Review verifies the durable-test chain defined by
 `governance/automated-test-lifecycle.md`: Plan decision = Implementation test diff =
 Testing native-runner evidence.
 
+## End of phase (required)
+
+After persisting the phase result and transition, finalize the phase with
+`poimen context phase-end --task <task-id> --phase review --status <manifest-phase-status>`.
+Follow `SHOW`: paste the Markdown summary unchanged in visible assistant text before
+another tool call. At a stop, begin your final reply with that summary. Recover it with
+`poimen task summary --last` if needed. Obey the final `NEXT` line. On `NEXT (auto)`,
+load and execute the next phase contract in this same active task. Use structured
+choices when the directive calls for an engineer decision.
+
 ## Invocation ownership
 
 Manual mode is human-invoked. Auto mode may enter only from persisted task-local
@@ -123,6 +133,10 @@ entries in the existing manifest synchronized with their reviewer artifacts so
 human-only closure and the read-only task dashboard can show the same finding
 status. This structured summary never counts as a human approval.
 
+Record the phase result so it matches the verdict: `PASS` → `phases.ai_review: passed`;
+`WARN` → `conditionally-passed` (valid for a completed auto run; human review still
+decides); `BLOCKED` or `UNAVAILABLE` → never a passing result.
+
 ## Approval gate
 
 None of its own. It **feeds** the human review gate (`approvals.human_review`), which is
@@ -158,9 +172,11 @@ Structured result plus execution block naming **human review**. Set auto status 
 
 ## Stop condition
 
-Always stops after `review.md` and the recommendation. Human review and merge remain human
-actions; after behavior-affecting changes the cycle is implementation → re-test →
-re-review → human review.
+Finalize with `poimen context phase-end` as described in **End of phase (required)**.
+Show the Markdown phase summary verbatim in your next assistant message to the
+engineer, then follow the final `NEXT` line.
+Human review and merge remain human actions. After behavior-affecting changes, repeat
+Implementation, Testing, and independent AI review before handing off to the engineer.
 
 ## Failure behavior
 

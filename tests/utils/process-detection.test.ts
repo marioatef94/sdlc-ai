@@ -65,16 +65,13 @@ describe("runtime process detection", () => {
     ]);
     expect(f.calls[1].args).toEqual([
       "/d",
+      "/v:off",
       "/s",
       "/c",
-      "call",
-      "C:\\Program Files\\nodejs\\claude.cmd",
-      "--version",
+      '""C:\\Program Files\\nodejs\\claude.cmd" --version"',
     ]);
     expect(f.calls[1].options).not.toHaveProperty("shell", true);
-    expect(f.calls[1].args).not.toContain(
-      '"C:\\Program Files\\nodejs\\claude.cmd" --version',
-    );
+    expect(f.calls[1].options).toHaveProperty("windowsVerbatimArguments", true);
   });
 
   it("detects Codex when Windows exposes only an extensionless native launcher", () => {
@@ -136,7 +133,7 @@ describe("runtime process detection", () => {
 
     expect(probe("agent").ok).toBe(true);
     expect(f.calls[1].command).toBe(throughCmd ? "cmd.exe" : launcher);
-    if (throughCmd) expect(f.calls[1].args[4]).toBe(launcher);
+    if (throughCmd) expect(f.calls[1].args[4]).toBe(`""${launcher}" --version"`);
   });
 
   it("does not execute PowerShell shims when discovery succeeds", () => {
@@ -147,6 +144,15 @@ describe("runtime process detection", () => {
     );
     const probe = createVersionProbe({ platform: "win32", spawnSync: f.spawn });
 
+    expect(probe("agent").ok).toBe(false);
+    expect(f.calls).toHaveLength(1);
+  });
+
+  it("refuses cmd launchers whose discovered paths contain shell metacharacters", () => {
+    const f = fakeSpawn(({ command }) => command === "where.exe"
+      ? result(0, "C:\\Tools\\safe&whoami\\agent.cmd\r\n")
+      : result(0, "must not run"));
+    const probe = createVersionProbe({ platform: "win32", spawnSync: f.spawn });
     expect(probe("agent").ok).toBe(false);
     expect(f.calls).toHaveLength(1);
   });

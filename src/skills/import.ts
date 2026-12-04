@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse as parseYaml } from "yaml";
 import { CliError } from "../types/index.js";
+import { escapeTerminalField as field } from "./terminal-text.js";
 
 export interface ImportedSkillSource {
   /** Best-effort name derived from frontmatter or the source path. */
@@ -64,7 +65,7 @@ function withoutCode(markdown: string): string {
  */
 export function readImportSource(inputPath: string): ImportedSkillSource {
   const resolved = path.resolve(inputPath);
-  if (!fs.existsSync(resolved)) throw new CliError(`Skill import path does not exist: ${inputPath}`);
+  if (!fs.existsSync(resolved)) throw new CliError(`Skill import path does not exist: ${field(inputPath)}`);
   if (fs.lstatSync(resolved).isSymbolicLink()) throw new CliError("Skill import symlinks are not supported.");
   const stat = fs.statSync(resolved);
   let filePath: string;
@@ -76,7 +77,7 @@ export function readImportSource(inputPath: string): ImportedSkillSource {
       const markdownFiles = fs.readdirSync(resolved).filter((entry) => entry.toLowerCase().endsWith(".md"));
       if (markdownFiles.length !== 1) {
         throw new CliError(
-          `Skill directory "${inputPath}" must contain a SKILL.md, or exactly one .md file if SKILL.md is absent.`,
+          `Skill directory "${field(inputPath)}" must contain a SKILL.md, or exactly one .md file if SKILL.md is absent.`,
         );
       }
       filePath = path.join(resolved, markdownFiles[0]!);
@@ -97,15 +98,15 @@ export function readImportSource(inputPath: string): ImportedSkillSource {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const absolute = path.join(dir, entry.name);
         const relative = path.relative(resolved, absolute).replaceAll("\\", "/");
-        if (entry.isSymbolicLink()) throw new CliError(`Skill import symlink is unsafe: ${relative}`);
+        if (entry.isSymbolicLink()) throw new CliError(`Skill import symlink is unsafe: ${field(relative)}`);
         if (entry.isDirectory()) { walk(absolute); continue; }
-        if (!entry.isFile()) throw new CliError(`Unsupported skill import entry: ${relative}`);
+        if (!entry.isFile()) throw new CliError(`Unsupported skill import entry: ${field(relative)}`);
         if (absolute === filePath) continue;
         if (++count > 100) throw new CliError("Skill import exceeds 100 supporting files.");
         const data = fs.readFileSync(absolute);
         bytes += data.length;
         if (bytes > 5_000_000) throw new CliError("Skill import exceeds 5 MB of supporting files.");
-        if (!Buffer.from(data.toString("utf8"), "utf8").equals(data) || data.includes(0)) throw new CliError(`Supporting file ${relative} is not UTF-8 text and cannot be materialized faithfully.`);
+        if (!Buffer.from(data.toString("utf8"), "utf8").equals(data) || data.includes(0)) throw new CliError(`Supporting file ${field(relative)} is not UTF-8 text and cannot be materialized faithfully.`);
         files[relative] = data.toString("base64");
       }
     };
@@ -115,8 +116,8 @@ export function readImportSource(inputPath: string): ImportedSkillSource {
     for (const [source, content] of markdown) for (const match of withoutCode(content).matchAll(/\]\((?!https?:|#|mailto:)([^)#]+)(?:#[^)]*)?\)/g)) {
       const ref = decodeURIComponent(match[1]!).replaceAll("\\", "/");
       const target = path.posix.normalize(path.posix.join(path.posix.dirname(source), ref));
-      if (/^(?:\/|[A-Za-z]:)/.test(ref) || target === ".." || target.startsWith("../")) throw new CliError(`Unsafe skill reference: ${ref}`);
-      if (!fs.existsSync(path.join(resolved, target)) || !fs.statSync(path.join(resolved, target)).isFile()) throw new CliError(`Missing skill reference: ${ref}`);
+      if (/^(?:\/|[A-Za-z]:)/.test(ref) || target === ".." || target.startsWith("../")) throw new CliError(`Unsafe skill reference: ${field(ref)}`);
+      if (!fs.existsSync(path.join(resolved, target)) || !fs.statSync(path.join(resolved, target)).isFile()) throw new CliError(`Missing skill reference: ${field(ref)}`);
     }
   }
   return { name, description, body: body.trim(), importedFrom: filePath, files };

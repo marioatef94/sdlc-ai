@@ -46,6 +46,16 @@ task; this never authorizes source writes before Implementation or any remote Gi
   recommended when the UI supports descriptions. Never require the human to type a
   yes/no answer in free text. If no structured choice UI exists, show a numbered menu
   and treat an empty response as Yes.
+- End every lifecycle phase by running
+  `poimen context phase-end --task <task-id> --phase <phase> --status <manifest-phase-status>`.
+  Follow `SHOW`: paste the Markdown phase summary verbatim into visible assistant
+  text before another tool call. At a stop, begin the final reply with that summary.
+  Recover it with `poimen task summary --last` if needed. Obey the final `NEXT` line.
+  Continue in the same task on `NEXT (auto)` and use structured choices for engineer decisions.
+- No dead ends: never stop on an unmet precondition (unfinished task, missing knowledge,
+  dirty repo) without offering the ways forward and carrying out the chosen one. Record a
+  human's Approve/Abandon choice yourself with `poimen approve … --agent-session`; never ask
+  the human to run a command you can run. Details: `{{paths.runtime}}/governance/engineer-experience.md`.
 
 The authoritative rule bodies are in `{{paths.runtime}}/guardrails/core.yaml`; resolve
 the per-execution set through `guardrails/selection.md` and `guardrails/injection.md`.
@@ -61,8 +71,9 @@ the per-execution set through `guardrails/selection.md` and `guardrails/injectio
   (`project.yaml → context.mode`: knowledge-aware default | cost-optimized;
   set with `poimen config --context-strategy <value>`. Distinct from Workspace Knowledge's
   knowledge scan scope and the manual/auto execution mode.)
-- Task artifacts: `{{paths.tasks}}/<task-id>/` (tracked in standalone mode;
-  machine-local in a workspace control repo; workspace members cannot create them)
+- Task artifacts: `{{paths.tasks}}/<task-id>/` (the runtime manifest's `paths.tasks` is
+  authoritative: machine-local and gitignored by default; a standalone repo configured with
+  tracked task history keeps them in the project folder; workspace members cannot create them)
 - Machine-local state: `{{paths.local}}/` (gitignored)
 
 ## Lifecycle

@@ -252,6 +252,20 @@ describe("task lifecycle execution state", () => {
     expect(schemas.isValid("task-manifest.schema.json", completedTooEarly)).toBe(false);
   });
 
+  it("records how an agent-written resume was answered, quoting the reply", () => {
+    const schemas = new SchemaValidator(loadFramework());
+    const resumed = validAuto();
+    Object.assign(resumed.lifecycle.auto_run, {
+      resumed_by: "human:mario", resumed_at: "2026-08-01T11:00:00+02:00",
+      resume_channel: "agent-session", resume_source_reference: "SYNTHETIC test answer: option 1",
+    });
+    expect(schemas.isValid("task-manifest.schema.json", resumed)).toBe(true);
+    resumed.lifecycle.auto_run.resume_source_reference = null;
+    expect(schemas.isValid("task-manifest.schema.json", resumed)).toBe(false);
+    expect(manifest().lifecycle.auto_run).toHaveProperty("resume_channel", null);
+    expect(loadFramework().readText("governance/automatic-execution.md")).toContain("resume_source_reference");
+  });
+
   it("keeps a completed auto task schema-valid after human approve or abandon closes it", () => {
     const schemas = new SchemaValidator(loadFramework());
     const awaitingReview = () => {

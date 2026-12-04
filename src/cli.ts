@@ -1,10 +1,12 @@
 #!/usr/bin/env node
+import * as fs from "node:fs";
+import { phaseSummaryHook } from "./commands/summary-hook.js";
 import { PoimenCommand } from "./cli-routing.js";
 import { runConfigCommand, runFocusedModelManagement } from "./commands/config-command.js";
 import { runSetupCommand } from "./commands/setup-command.js";
 import { CliError, type Deps } from "./types/index.js";
 import { discoverNamespace } from "./framework/namespace-discovery.js";
-import { interactiveConfirm, stdinIsInteractive } from "./ui/confirmation.js";
+import { interactiveConfirm, stderrConfirm, stderrIsInteractive, stdinIsInteractive } from "./ui/confirmation.js";
 import { renderError } from "./ui/presenters/error.js";
 import { renderWordmark } from "./ui/brand.js";
 import { renderCommandBrand } from "./ui/command-brand.js";
@@ -50,6 +52,8 @@ import { resolveTaskRouting, recordTaskRouting } from "./models/runtime.js";
 import { runPhaseChangeEndCommand, runPhaseChangeStartCommand } from "./commands/phase-change-command.js";
 import { runTaskBranchCommand } from "./commands/task-branch-command.js";
 import { assertHumanClosureContext, runApproveCommand } from "./commands/approve-command.js";
+import { colorsEnabled } from "./ui/terminal.js";
+import { loadPhaseSummary, renderPhaseSummaryMarkdown, renderPhaseSummaryText } from "./reporting/phase-summary.js";
 import { runSkillAddCommand, runSkillListCommand, runSkillRemoveCommand, runSkillMapSetCommand, runSkillMapRemoveCommand, runSkillMapListCommand } from "./skills/skill-commands.js";
 import { runInteractiveSelection, terminalSelectionPrompts } from "./lifecycle/interactive-selection.js";
 import { createWorkflowSelection } from "./lifecycle/selection.js";
@@ -196,7 +200,7 @@ workspaceView.command("readiness")
   .option("--json", "emit structured readiness", false)
   .action((opts: { task?: string; json: boolean }) => { process.exitCode = runWorkspaceReadinessCommand(process.cwd(), opts.task, opts.json, deps); });
 
-const taskView = program.command("task").description("Read-only task views");
+const taskView = program.command("task").description("Task views (read-only) and local task branch provisioning");
 taskView.command("dashboard")
   .description("Render the full task dashboard from authoritative task artifacts")
   .requiredOption("--task <task-id>", "task ID")
@@ -205,6 +209,24 @@ taskView.command("dashboard")
     const format = opts.format ?? "text";
     if (!["text", "json", "html"].includes(format)) throw new CliError("Task dashboard format must be text, json, or html.");
     process.exitCode = runTaskDashboardCommand(process.cwd(), opts.task, format as "text" | "json" | "html", deps);
+  });
+
+taskView.command("summary")
+  .description("End-of-phase summary: status, what needs your attention, decisions, risks, changed files by repo, and what to do next")
+  .option("--task <task-id>", "task ID (required unless using --last)")
+  .option("--last", "recover the latest recorded phase of the most recently updated active task as Markdown", false)
+  .option("--phase <phase>", "phase to summarize (default: the most recently recorded phase)")
+  .option("--format <format>", "text (coloured when a terminal), markdown (for agent chats), or json; defaults to text")
+  .option("--all", "also list machine-local evidence files", false)
+  .action((opts: { task?: string; last: boolean; phase?: string; format?: string; all: boolean }) => {
+    if (!opts.task && !opts.last) throw new CliError("Required option '--task <task-id>' is missing. Use --last to recover the latest phase instead.");
+    if (opts.last && (opts.task || opts.phase || (opts.format && opts.format !== "markdown"))) {
+      throw new CliError("--last selects the task and phase and requires Markdown output.");
+    }
+    const format = opts.last ? "markdown" : opts.format ?? "text";
+    if (!["text", "markdown", "json"].includes(format)) throw new CliError("Task summary format must be text, markdown, or json.");
+    const summary = loadPhaseSummary(process.cwd(), opts.task, { phase: opts.phase, includeLocal: opts.all });
+    deps.out(format === "json" ? JSON.stringify(summary, null, 2) : format === "markdown" ? renderPhaseSummaryMarkdown(summary) : renderPhaseSummaryText(summary, colorsEnabled()));
   });
 
 taskView.command("branch")
@@ -320,18 +342,18 @@ integration.command("disable").description("Disable existing Poimen integration 
 
 const config = program
   .command("config")
-  .description("Read-only configuration dashboard (legacy mutation flags remain aliases)")
+  .description("Configuration dashboard (read-only); with --agent and --yes, the non-interactive setup for scripts and CI")
   .option(
     "--agent <agent-id>",
-    "compatibility alias: enable an AI coding agent; prefer poimen agent add",
+    "non-interactive setup: AI coding agent to configure (repeatable)",
     (value: string, previous: string[]) => [...previous, value],
     [],
   )
-  .option("--namespace <id>", "compatibility alias: framework namespace; prefer poimen setup")
-  .option("--mode <mode>", "compatibility alias: standalone or workspace; prefer poimen setup")
-  .option("--workspace-role <role>", "compatibility alias: workspace role; prefer poimen setup")
-  .option("--repo-id <id>", "compatibility alias: stable repo identity; prefer poimen setup")
-  .option("--workspace-id <id>", "compatibility alias: stable workspace identity; prefer poimen setup")
+  .option("--namespace <id>", "non-interactive setup: framework namespace (default poimen)")
+  .option("--mode <mode>", "non-interactive setup: standalone or workspace")
+  .option("--workspace-role <role>", "non-interactive setup: workspace role (root or member)")
+  .option("--repo-id <id>", "non-interactive setup: stable repo ID (required when it cannot be inferred with high confidence)")
+  .option("--workspace-id <id>", "non-interactive setup: stable workspace ID")
   .option("--base-branch <branch>", "compatibility alias: default task base branch; prefer poimen repo update")
   .option(
     "--context-strategy <strategy>",
@@ -339,13 +361,13 @@ const config = program
   )
   .option(
     "--task-history <storage>",
-    "compatibility alias: standalone task history storage; prefer poimen setup",
+    "standalone task history storage (local or tracked); set it with this option at first configuration, it is locked afterward (setup has no equivalent)",
   )
   .option("--manage-repos", "compatibility alias: prefer poimen repo add", false)
   .option("--integration", "compatibility alias: prefer poimen integration add", false)
   .option("--manage-models", "compatibility alias: prefer poimen model set", false)
-  .option("--dry-run", "compatibility mutation preview; no dashboard effect", false)
-  .option("--yes", "compatibility mutation approval; no dashboard effect", false)
+  .option("--dry-run", "preview the non-interactive setup without writing", false)
+  .option("--yes", "apply the reviewed non-interactive setup", false)
   .action(async (opts: {
     agent: string[];
     namespace?: string;
@@ -535,8 +557,14 @@ context.command("phase-start")
   .option("--resume", "reuse the unfinished baseline for this phase", false)
   .option("--json", "emit stable machine-readable output", false)
   .action((opts) => { process.exitCode = runPhaseChangeStartCommand(process.cwd(), opts, deps); });
+context.command("summary-hook").hide()
+  .description("Claude Code hook: show the ended phase summary to the engineer")
+  .action(() => {
+    const message = process.stdin.isTTY ? undefined : phaseSummaryHook(fs.readFileSync(0, "utf8"));
+    if (message) deps.out(message);
+  });
 context.command("phase-end")
-  .description("Compare against the phase baseline, persist attribution, and render Human Review file changes")
+  .description("Persist phase file changes and report the ended phase summary and NEXT directive")
   .requiredOption("--task <task-id>", "active task ID")
   .requiredOption("--phase <phase>", "lifecycle phase")
   .requiredOption("--status <status>", "persisted phase status")
@@ -546,7 +574,7 @@ context.command("phase-end")
 
 program
   .command("approve")
-  .description("Human-only terminal task closure: approve or abandon a task awaiting human review")
+  .description("Record your closure decision: approve a task awaiting human review, or abandon any task that has no closure decision yet")
   .requiredOption("--task <task-id>", "task ID to close")
   .option("--approve", "record disposition.state: approved (requires human_review.status: pending and passed testing/ai_review, no BLOCKED findings)", false)
   .option("--abandon", "record disposition.state: abandoned (never deletes artifacts, branches, or worktrees)", false)
@@ -554,11 +582,14 @@ program
   .requiredOption("--source-reference <ref>", "where the decision was recorded (conversation, PR, ticket)")
   .option("--reason <text>", "free-form justification")
   .option("--json", "emit stable machine-readable output", false)
-  .action(async (opts: { task: string; approve: boolean; abandon: boolean; decidedBy: string; sourceReference: string; reason?: string; json: boolean }) => {
+  .option("--agent-session", "used by your coding agent to record the choice you made in its Approve/Abandon menu", false)
+  .action(async (opts: { task: string; approve: boolean; abandon: boolean; decidedBy: string; sourceReference: string; reason?: string; json: boolean; agentSession: boolean }) => {
     if (opts.approve === opts.abandon) {
       throw new CliError("Specify exactly one of --approve or --abandon.");
     }
-    await assertHumanClosureContext(opts.task, deps);
+    // --json keeps stdout a single JSON document: the confirmation prompt moves to stderr.
+    const approveDeps: Deps = opts.json ? { ...deps, confirm: stderrConfirm, isInteractive: stderrIsInteractive } : deps;
+    await assertHumanClosureContext(opts.task, approveDeps, process.env, opts.agentSession);
     process.exitCode = await runApproveCommand(
       process.cwd(),
       {
@@ -568,8 +599,9 @@ program
         sourceReference: opts.sourceReference,
         reason: opts.reason,
         json: opts.json,
+        agentSession: opts.agentSession,
       },
-      deps,
+      approveDeps,
     );
   });
 
@@ -594,8 +626,8 @@ function renderFirstRun(): void {
     deps.out("");
     deps.out("Get started");
     deps.out("  1. poimen setup                     Configure agents and identity");
-    deps.out("  2. <agent>: <namespace>-init        Initialize repo knowledge");
-    deps.out("  3. <agent>: <namespace>-requirements   Begin the lifecycle");
+    deps.out("  2. In your agent: /poimen-knowledge --here   Build repo knowledge (Codex: $poimen-knowledge)");
+    deps.out("  3. In your agent: /poimen-requirements \"<request>\"   Start a task");
   }
   deps.out("");
 }

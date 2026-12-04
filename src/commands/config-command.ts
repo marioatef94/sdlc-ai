@@ -1,6 +1,8 @@
 import { parse as parseYaml } from "yaml";
+import { checkGitPrerequisite } from "../utils/git-prerequisite.js";
 import * as path from "node:path";
 import * as fs from "node:fs";
+import { assertNoSymlinkTargets } from "../utils/filesystem.js";
 import { CliError, Deps, FrameworkContext, Plan, TargetRepoContext } from "../types/index.js";
 import { loadAdapterDescriptor, loadFramework } from "../config/framework-loader.js";
 import { SchemaValidator } from "../validation/schema-validator.js";
@@ -14,10 +16,12 @@ import { buildConfigPlan, planHasConflicts, planWrites, validatePlannedContent }
 import { planRuntimeSnapshot } from "../materialization/runtime-snapshot.js";
 import { withLedgerEntry } from "../materialization/generation-ledger.js";
 import { applyPlan, applyPlanWithValidation } from "../materialization/executor.js";
-import { reconcileGlobalSkillsForAdapters } from "../skills/materialize.js";
+import { reconcileCodexPolicies, reconcileGlobalSkillsForAdapters } from "../skills/materialize.js";
+import { listSkillIds } from "../skills/store.js";
 import { renderPreviewWithDisclosure } from "../ui/views/preview.js";
+import { rejectStalePlan, snapshotPlanTargets } from "../materialization/stale-plan.js";
 import { renderCancelled } from "../ui/presenters/cancel.js";
-import { renderError, renderNotConfigured } from "../ui/presenters/error.js";
+import { renderError, renderPlanConflicts, renderNotConfigured } from "../ui/presenters/error.js";
 import { renderNoOp, renderSuccess } from "../ui/presenters/result.js";
 import { count, promptNavigationInstructions } from "../ui/prompt-theme.js";
 import { createTerminalPresentation } from "../ui/terminal.js";
@@ -258,6 +262,7 @@ async function runIntegrationManagement(
       ? composeCustomProvider(ctx, target, ns, await requiredPrompt(prompts.customProvider, "custom provider")(ctx))
       : composeCustomCapability(ctx, target, ns, await requiredPrompt(prompts.customCapability, "custom capability")(ctx));
     deps.out("Preview");
+    const customReviewed = snapshotPlanTargets(target.root, customPlan);
     await renderPreviewWithDisclosure(customPlan, ns, deps, {
       forceDetail: opts.dryRun || opts.yes,
       interactive: !opts.dryRun && !opts.yes,
@@ -267,6 +272,7 @@ async function runIntegrationManagement(
       ? (deps.out("Confirmation skipped via --yes; no executable verifier is permitted."), true)
       : await deps.confirm("Save these declarative custom integration files? [Y/n]");
     if (!approved) return (renderCancelled(deps, "Configuration"), 1);
+    if (rejectStalePlan(target.root, customReviewed, deps)) return 1;
     const written = applyPlanWithValidation(target, customPlan, () => {
       const persistedCtx = withProjectIntegrationCatalog(ctxOverride ?? loadFramework(), target.root, ns);
       validatePersistedIntegration(target, ns, persistedCtx);
@@ -340,6 +346,7 @@ async function runIntegrationManagement(
   deps.out("Preview");
   renderIntegrationsTable(ctx, composition.project, composition.local, deps.out);
   deps.out("");
+  const integrationReviewed = snapshotPlanTargets(target.root, composition.plan);
   await renderPreviewWithDisclosure(composition.plan, ns, deps, {
     forceDetail: opts.dryRun || opts.yes,
     interactive: !opts.dryRun && !opts.yes,
@@ -355,6 +362,7 @@ async function runIntegrationManagement(
     renderCancelled(deps, "Configuration");
     return 1;
   }
+  if (rejectStalePlan(target.root, integrationReviewed, deps)) return 1;
   const written = applyPlanWithValidation(target, composition.plan, () => {
     const persistedCtx = withProjectIntegrationCatalog(ctxOverride ?? loadFramework(), target.root, ns);
     validatePersistedIntegration(target, ns, persistedCtx);
@@ -444,6 +452,7 @@ async function runRepoManagement(
     deps.out(`  Enabled               ${registration.input.enabled ? "Yes" : "No"}`);
   }
   deps.out("");
+  const registrationReviewed = snapshotPlanTargets(target.root, composition.plan);
   await renderPreviewWithDisclosure(composition.plan, ns, deps, {
     forceDetail: opts.dryRun || opts.yes,
     interactive: !opts.dryRun && !opts.yes,
@@ -455,10 +464,7 @@ async function runRepoManagement(
     return 0;
   }
   if (planHasConflicts(composition.plan)) {
-    renderError(deps, {
-      what: "Unresolved conflicts exist",
-      why: "Blocked entries are listed in the preview above. Nothing was applied.",
-    });
+    renderPlanConflicts(deps, composition.plan.entries.filter((entry) => entry.action === "CONFLICT"), "Blocked entries are listed in the preview above. Nothing was applied.");
     return 1;
   }
   const approved = opts.yes
@@ -469,6 +475,7 @@ async function runRepoManagement(
     return 1;
   }
 
+  if (rejectStalePlan(target.root, registrationReviewed, deps)) return 1;
   const written = applyPlan(target, composition.plan);
   const writtenProject = parseYaml(fs.readFileSync(path.join(target.root, projectRel), "utf8"));
   const writtenLocal = parseYaml(fs.readFileSync(path.join(target.root, localRel), "utf8"));
@@ -491,6 +498,8 @@ export async function runConfigurationCommand(
   const prepared = prepareConfigurationCommand(cwd, opts, deps, ctxOverride);
   if (!prepared) return 1;
   const { ctx, target, ns, descriptors, detections, plan } = prepared;
+  // Snapshot at plan time, before any preview interaction (SEC-08).
+  const reviewed = snapshotPlanTargets(target.root, plan);
 
   if (opts.presentation !== "setup") {
     const products = descriptors.map((current) => String(current.adapter.product)).join(", ");
@@ -510,15 +519,14 @@ export async function runConfigurationCommand(
     return 0;
   }
   if (planHasConflicts(plan)) {
-    renderError(deps, {
-      what: "Unresolved conflicts exist",
-      why: "Nothing was applied; an atomic apply requires a conflict-free plan.",
-    });
+    renderPlanConflicts(deps, plan.entries.filter((entry) => entry.action === "CONFLICT"), "Nothing was applied; an atomic apply requires a conflict-free plan.");
     return 1;
   }
   const terminal = createTerminalPresentation();
   const writes = planWrites(plan);
   if (writes.length === 0) {
+    // Managed files already match, but skills stored by an earlier release may lack their Codex policy.
+    reconcileCodexPolicies(target.root, ns, deps.out);
     renderNoOp(deps, `All ${count(plan.entries.length, "managed file")} already match. No changes required.`);
     if (opts.presentation === "setup") {
       renderSuccess(terminal, deps, "Poimen setup completed");
@@ -526,6 +534,10 @@ export async function runConfigurationCommand(
     }
     return 0;
   }
+
+  // Validate the global skill store (the same containment check the store applies) BEFORE any
+  // write: a redirected store must block with zero changes, not fail after the apply (F08).
+  listSkillIds("global", target.root, ns);
 
   let approved: boolean;
   if (opts.yes) {
@@ -549,8 +561,15 @@ export async function runConfigurationCommand(
     return 1;
   }
 
+  if (rejectStalePlan(target.root, reviewed, deps)) return 1;
   const written = applyPreparedConfiguration(prepared, deps);
-  reconcileGlobalSkillsForAdapters(target.root, ns, descriptors.map((current) => String(current.adapter.id)), deps.out);
+  try {
+    reconcileGlobalSkillsForAdapters(target.root, ns, descriptors.map((current) => String(current.adapter.id)), deps.out);
+    reconcileCodexPolicies(target.root, ns, deps.out);
+  } catch (error) {
+    // The configuration is already written and validated; never claim otherwise (F08).
+    deps.err(`Warning: configuration was applied; global skills were not reconciled: ${error instanceof Error ? error.message.replace(/\s*No files were changed\.?$/, "") : String(error)}. Fix the cause and rerun.`);
+  }
   deps.out("");
   if (opts.presentation === "setup") renderSuccess(terminal, deps, "Poimen setup completed");
   else deps.out(`Applied ${count(written, "file change")}.`);
@@ -614,6 +633,8 @@ export function prepareConfigurationCommand(
   ctxOverride?: FrameworkContext,
   detectionOverrides?: Record<string, AgentDetection>,
 ): PreparedConfiguration | undefined {
+  const gitFailure = checkGitPrerequisite(cwd);
+  if (gitFailure) throw new CliError(gitFailure.message);
   let ctx = ctxOverride ?? loadFramework();
   const target: TargetRepoContext = { root: path.resolve(cwd) };
   const agents = [...new Set(opts.agents)];
@@ -697,6 +718,10 @@ function applyContextStrategyOption(target: TargetRepoContext, ns: NamespaceCont
 }
 
 export function validatePreparedConfiguration(prepared: PreparedConfiguration): void {
+  // Before any backup, journal or write: no planned target may be a symbolic link.
+  assertNoSymlinkTargets(prepared.target.root, prepared.plan.entries
+    .filter((entry) => entry.action === "CREATE" || entry.action === "UPDATE" || entry.action === "DELETE" || (entry.action === "CONFLICT" && entry.proposedContent !== undefined))
+    .map((entry) => entry.path));
   const schemas = new SchemaValidator(prepared.ctx);
   validatePlannedContent(prepared.ctx, prepared.ns, prepared.plan, schemas);
   semanticallyValidatePlannedDocs(prepared.ctx, prepared.ns, prepared.plan);
@@ -933,3 +958,4 @@ function blockLegacyConfiguration(target: TargetRepoContext, ns: NamespaceContex
   });
   return true;
 }
+

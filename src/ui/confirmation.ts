@@ -8,12 +8,18 @@ import { poimenPromptTheme, question } from "./prompt-theme.js";
  */
 type ConfirmPrompt = typeof confirm;
 
-export function createYesNoPrompt(confirmPrompt: ConfirmPrompt = confirm): (message: string) => Promise<boolean> {
-  return (message) => confirmPrompt({
-    message: question(message.replace(/\s*\[[yY]\/[nN]\]\s*$/, "")),
-    default: true,
-    theme: poimenPromptTheme,
-  });
+export function createYesNoPrompt(
+  confirmPrompt: ConfirmPrompt = confirm,
+  context?: Parameters<ConfirmPrompt>[1],
+): (message: string) => Promise<boolean> {
+  return (message) => {
+    const config = {
+      message: question(message.replace(/\s*\[[yY]\/[nN]\]\s*$/, "")),
+      default: true,
+      theme: poimenPromptTheme,
+    };
+    return context === undefined ? confirmPrompt(config) : confirmPrompt(config, context);
+  };
 }
 
 export const yesNoPrompt = createYesNoPrompt();
@@ -26,4 +32,15 @@ export const interactiveConfirm = Object.assign(confirmInteractive, { navigation
 
 export function stdinIsInteractive(): boolean {
   return Boolean(process.stdin.isTTY && process.stdout.isTTY);
+}
+
+/**
+ * Confirmation rendered on stderr, so a command whose stdout is a machine-readable
+ * document (`--json`) keeps stdout pure. Requires a terminal on stdin and stderr.
+ */
+export const stderrYesNoPrompt = createYesNoPrompt(confirm, { output: process.stderr });
+export const stderrConfirm = Object.assign((message: string) => stderrYesNoPrompt(message), { navigation: true as const });
+
+export function stderrIsInteractive(): boolean {
+  return Boolean(process.stdin.isTTY && process.stderr.isTTY);
 }

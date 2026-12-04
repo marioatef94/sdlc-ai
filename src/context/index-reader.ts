@@ -2,6 +2,8 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse as parseYaml } from "yaml";
 import type { ContextResolverIo } from "./types.js";
+import { MAX_REPOSITORY_TEXT_BYTES, openRegularFile, readBoundedText } from "../utils/filesystem.js";
+import { knowledgeApprovalState } from "../knowledge/approval-drift.js";
 
 const FRONTMATTER_LIMIT = 64 * 1024;
 
@@ -9,16 +11,17 @@ export function defaultContextResolverIo(): ContextResolverIo {
   return {
     exists: fs.existsSync,
     realpath: (file) => fs.realpathSync.native(file),
-    readIndex: (file) => fs.readFileSync(file, "utf8"),
+    readIndex: (file) => readBoundedText(file, MAX_REPOSITORY_TEXT_BYTES, `Knowledge index ${path.basename(file)}`),
     readFrontmatter: readFrontmatterOnly,
-    readDocument: (file) => fs.readFileSync(file, "utf8"),
+    readDocument: (file) => readBoundedText(file, MAX_REPOSITORY_TEXT_BYTES, `Knowledge document ${path.basename(file)}`),
     now: () => new Date().toISOString(),
     monotonicMs: () => Number(process.hrtime.bigint() / 1_000_000n),
+    approvalState: knowledgeApprovalState,
   };
 }
 
 export function readFrontmatterOnly(file: string): { metadata: Record<string, unknown> | null; bytesRead: number } {
-  const handle = fs.openSync(file, "r");
+  const handle = openRegularFile(file, `Knowledge document ${path.basename(file)}`);
   try {
     const buffer = Buffer.alloc(FRONTMATTER_LIMIT);
     let total = 0;

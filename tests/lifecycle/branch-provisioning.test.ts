@@ -14,7 +14,10 @@ import {
   planTaskBranchProvisioning,
   provisionTaskBranches,
   recordBranchProvisioning,
+  SwitchObstructedError,
   taskManifestAllowsBranchReuse,
+  type DirtyRepositoryChoice,
+  assertValidGitBranchName,
   type GitRunner,
 } from "../../src/lifecycle/branch-provisioning.js";
 import { resolveRepositoryRoutes } from "../../src/context/repository-router.js";
@@ -41,6 +44,10 @@ function repo(name: string): string {
   git(root, "init", "-q", "-b", "master");
   git(root, "config", "user.email", "poimen@example.invalid");
   git(root, "config", "user.name", "Poimen Test");
+  // Recovery assertions are byte-exact and must not inherit a Windows runner's
+  // global checkout conversion policy.
+  git(root, "config", "core.autocrlf", "false");
+  git(root, "config", "core.eol", "lf");
   fs.writeFileSync(path.join(root, ".gitignore"), ".poimen-local/\n");
   fs.writeFileSync(path.join(root, "README.md"), `${name}\n`);
   fs.writeFileSync(path.join(root, "tracked.txt"), "base\n");
@@ -96,6 +103,24 @@ describe("requirements task branch naming", () => {
     expect(deriveRequirementsBranchName({ namespace: "poimen", title: "a".repeat(100) }).length).toBeLessThanOrEqual(48);
     expect(deriveRequirementsBranchName({ namespace: "poimen", title: "بحث", existingNames: ["poimen-01"] }))
       .toBe("poimen-02");
+  });
+});
+
+describe("task branch name validation", () => {
+  it("reports a real git check-ref-format exit 128 as an invalid name, not an execution failure", () => {
+    expect(() => assertValidGitBranchName("bad name")).toThrow(/Invalid task branch name "bad name"/);
+  });
+
+  it("distinguishes an invalid name from a git execution failure", () => {
+    expect(() => assertValidGitBranchName("bad name", () => ({ status: 1, stdout: "", stderr: "" })))
+      .toThrow(/Invalid task branch name "bad name"/);
+    expect(() => assertValidGitBranchName("task/ok", () => ({ status: null, stdout: "", stderr: "" })))
+      .toThrow(/Git could not be executed/);
+    expect(() => assertValidGitBranchName("task/ok", () => ({ status: null, stdout: "", stderr: "spawn git ENOENT" })))
+      .toThrow(/Git could not be executed.*ENOENT/);
+    expect(() => assertValidGitBranchName("bad name", () => ({ status: 128, stdout: "", stderr: "fatal: bad" })))
+      .toThrow(/Invalid task branch name "bad name"/);
+    expect(() => assertValidGitBranchName("task/ok", () => ({ status: 0, stdout: "", stderr: "" }))).not.toThrow();
   });
 });
 
@@ -310,7 +335,10 @@ describe("isolated-worktree resolution", () => {
     const first = repo("preexisting branch");
     const second = repo("later failure");
     git(first, "branch", "TASK-42");
+    git(first, "config", "submodule.recurse", "true");
+    const commands: Array<{ cwd: string; args: string[] }> = [];
     const runner: GitRunner = (cwd, args) => {
+      commands.push({ cwd, args: [...args] });
       if (cwd === second && args[0] === "switch") return { status: 1, stdout: "", stderr: "injected failure" };
       const result = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", shell: false });
       return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
@@ -320,5 +348,310 @@ describe("isolated-worktree resolution", () => {
     ], options(first), runner);
     expect(() => applyBranchProvisioningPlan(plan, runner)).toThrow(/injected failure/);
     expect(git(first, "branch", "--list", "TASK-42")).toContain("TASK-42");
+    expect(commands.some(({ cwd, args }) => cwd === first
+      && args[0] === "switch"
+      && args.includes("--no-recurse-submodules")
+      && args.includes("master"))).toBe(true);
+  });
+});
+
+function discardOptions(root: string, choice: DirtyRepositoryChoice = "discard-and-switch") {
+  return {
+    taskId: "TASK-42",
+    worktreeRoot: path.join(root, ".poimen-local", "worktrees"),
+    runtimeWorktreeRoot: ".poimen-local/worktrees",
+    resolutions: { app: choice },
+    discardConfirmed: ["app"],
+    discardBackupDir: path.join(root, ".poimen-local", "discarded", "TASK-42"),
+    discardBackupRoot: root,
+  } as const;
+}
+
+function rawGit(cwd: string, ...args: string[]): Buffer {
+  const result = spawnSync("git", ["-C", cwd, ...args], { shell: false });
+  if (result.status !== 0) throw new Error(result.stderr.toString() || `git ${args.join(" ")} failed`);
+  return result.stdout;
+}
+
+describe("discard-and-switch resolution", () => {
+  it("preserves dirty submodule worktrees even when submodule.recurse is enabled", () => {
+    const root = repo("discard submodule");
+    const child = repo("discard submodule child");
+    fs.writeFileSync(path.join(child, "child.txt"), "first\n");
+    git(child, "add", "child.txt");
+    git(child, "commit", "-q", "-m", "child first");
+    const first = git(child, "rev-parse", "HEAD");
+    fs.writeFileSync(path.join(child, "child.txt"), "second\n");
+    git(child, "commit", "-qam", "child second");
+    const second = git(child, "rev-parse", "HEAD");
+
+    git(root, "-c", "protocol.file.allow=always", "submodule", "add", "-q", child, "sub");
+    git(path.join(root, "sub"), "checkout", "-q", first);
+    git(root, "add", ".gitmodules", "sub");
+    git(root, "commit", "-q", "-m", "submodule at first");
+    git(root, "branch", "base-with-second");
+    git(root, "switch", "-q", "base-with-second");
+    git(path.join(root, "sub"), "checkout", "-q", second);
+    git(root, "add", "sub");
+    git(root, "commit", "-q", "-m", "submodule at second");
+    git(root, "switch", "-q", "master");
+    git(path.join(root, "sub"), "checkout", "-q", first);
+    git(root, "config", "submodule.recurse", "true");
+    fs.writeFileSync(path.join(root, "sub", "child.txt"), "precious local edit\n");
+
+    const plan = planTaskBranchProvisioning("TASK-42", [{ repoId: "app", path: root, baseBranch: "base-with-second" }], discardOptions(root));
+    expect(applyBranchProvisioningPlan(plan)[0]?.dirty_resolution).toBe("discarded-before-switch");
+    expect(fs.readFileSync(path.join(root, "sub", "child.txt"), "utf8")).toBe("precious local edit\n");
+    expect(git(path.join(root, "sub"), "rev-parse", "HEAD")).toBe(first);
+  });
+
+  it("saves recovery patches byte-for-byte so non-UTF-8 text and binary edits restore exactly", () => {
+    const root = repo("discard bytes");
+    const binaryBase = Buffer.from([0x00, 0x01, 0x02, 0xff, 0xfe, 0x00, 0x80]);
+    fs.writeFileSync(path.join(root, "blob.bin"), binaryBase);
+    git(root, "add", "blob.bin");
+    git(root, "commit", "-q", "-m", "binary");
+    // Latin-1 "café\n" (0xE9 is not valid UTF-8), a staged binary edit, and a staged change
+    // with a further unstaged edit on top.
+    const latin1 = Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0a]);
+    const binary = Buffer.from([0x00, 0xc3, 0x28, 0xff, 0x00, 0xe9, 0x0a, 0x80, 0x81]);
+    const stagedReadme = Buffer.from([0x73, 0x74, 0x61, 0x67, 0x65, 0x64, 0xe9, 0x0a]);
+    const workingReadme = Buffer.concat([stagedReadme, Buffer.from([0x6d, 0xf6, 0x0a])]);
+    fs.writeFileSync(path.join(root, "tracked.txt"), latin1);
+    fs.writeFileSync(path.join(root, "blob.bin"), binary);
+    fs.writeFileSync(path.join(root, "README.md"), stagedReadme);
+    git(root, "add", "blob.bin", "README.md");
+    fs.writeFileSync(path.join(root, "README.md"), workingReadme);
+    const expectedCombined = rawGit(root, "diff", "--binary", "HEAD");
+    const expectedStaged = rawGit(root, "diff", "--binary", "--cached");
+    const indexBefore = rawGit(root, "ls-files", "--stage", "-z");
+
+    const plan = planTaskBranchProvisioning("TASK-42", [{ repoId: "app", path: root }], discardOptions(root));
+    expect(applyBranchProvisioningPlan(plan)[0]?.dirty_resolution).toBe("discarded-before-switch");
+    expect(git(root, "status", "--porcelain=v1")).toBe("");
+
+    const dir = path.join(root, ".poimen-local", "discarded", "TASK-42");
+    expect(fs.readFileSync(path.join(dir, "app.patch")).equals(expectedCombined)).toBe(true);
+    expect(fs.readFileSync(path.join(dir, "app.staged.patch")).equals(expectedStaged)).toBe(true);
+
+    git(root, "apply", "--index", path.join(dir, "app.staged.patch"));
+    git(root, "apply", path.join(dir, "app.unstaged.patch"));
+    expect(rawGit(root, "ls-files", "--stage", "-z").equals(indexBefore)).toBe(true);
+    expect(fs.readFileSync(path.join(root, "tracked.txt")).equals(latin1)).toBe(true);
+    expect(fs.readFileSync(path.join(root, "blob.bin")).equals(binary)).toBe(true);
+    expect(fs.readFileSync(path.join(root, "README.md")).equals(workingReadme)).toBe(true);
+
+    // The combined patch alone also restores the full working tree byte-for-byte.
+    git(root, "reset", "-q", "--hard");
+    git(root, "apply", path.join(dir, "app.patch"));
+    expect(fs.readFileSync(path.join(root, "tracked.txt")).equals(latin1)).toBe(true);
+    expect(fs.readFileSync(path.join(root, "blob.bin")).equals(binary)).toBe(true);
+    expect(fs.readFileSync(path.join(root, "README.md")).equals(workingReadme)).toBe(true);
+  });
+
+  it("ignores external diff drivers and textconv filters when saving the recovery patch", () => {
+    const root = repo("discard textconv");
+    fs.writeFileSync(path.join(root, ".gitattributes"), "*.txt diff=lossy\n");
+    git(root, "add", ".gitattributes");
+    git(root, "commit", "-q", "-m", "attributes");
+    git(root, "config", "diff.lossy.textconv", "sh -c 'echo REDACTED'");
+    git(root, "config", "diff.external", "sh -c 'echo EXTERNAL' --");
+    fs.writeFileSync(path.join(root, "tracked.txt"), "precious\n");
+    const plan = planTaskBranchProvisioning("TASK-42", [{ repoId: "app", path: root }], discardOptions(root));
+    applyBranchProvisioningPlan(plan);
+    const patch = fs.readFileSync(path.join(root, ".poimen-local", "discarded", "TASK-42", "app.patch"), "utf8");
+    expect(patch).toContain("+precious");
+    expect(patch).not.toContain("REDACTED");
+    expect(patch).not.toContain("EXTERNAL");
+    git(root, "apply", path.join(root, ".poimen-local", "discarded", "TASK-42", "app.patch"));
+    expect(fs.readFileSync(path.join(root, "tracked.txt"), "utf8")).toBe("precious\n");
+  });
+});
+
+describe("discard backups under customized diff configuration", () => {
+  it("writes patches the documented restore applies despite diff.context, prefix, relative, and rename settings", () => {
+    const root = repo("discard diff config");
+    const lines = Array.from({ length: 12 }, (_, i) => `line ${i + 1}\n`).join("");
+    fs.mkdirSync(path.join(root, "sub"));
+    fs.writeFileSync(path.join(root, "sub", "long.txt"), lines);
+    fs.writeFileSync(path.join(root, "moved.txt"), lines);
+    git(root, "add", "sub/long.txt", "moved.txt");
+    git(root, "commit", "-q", "-m", "long files");
+    for (const [key, value] of [
+      ["diff.context", "0"], ["diff.noprefix", "true"], ["diff.mnemonicPrefix", "true"],
+      ["diff.renames", "copies"], ["diff.relative", "true"], ["diff.suppressBlankEmpty", "true"],
+    ]) git(root, "config", key!, value!);
+    // A staged middle-line edit, a further unstaged edit, and a staged rename with an edit.
+    const staged = lines.replace("line 6\n", "staged 6\n");
+    fs.writeFileSync(path.join(root, "sub", "long.txt"), staged);
+    git(root, "add", "sub/long.txt");
+    const working = staged.replace("line 9\n", "working 9\n");
+    fs.writeFileSync(path.join(root, "sub", "long.txt"), working);
+    git(root, "mv", "moved.txt", "renamed.txt");
+    const renamed = lines.replace("line 4\n", "renamed 4\n");
+    fs.writeFileSync(path.join(root, "renamed.txt"), renamed);
+    git(root, "add", "renamed.txt");
+    const indexBefore = rawGit(root, "ls-files", "--stage", "-z");
+
+    const plan = planTaskBranchProvisioning("TASK-42", [{ repoId: "app", path: path.join(root, "sub") }], discardOptions(root));
+    applyBranchProvisioningPlan(plan);
+    expect(git(root, "status", "--porcelain=v1")).toBe("");
+    git(root, "switch", "-q", "master");
+
+    const dir = path.join(root, ".poimen-local", "discarded", "TASK-42");
+    git(root, "apply", "--index", path.join(dir, "app.staged.patch"));
+    git(root, "apply", path.join(dir, "app.unstaged.patch"));
+    expect(rawGit(root, "ls-files", "--stage", "-z").equals(indexBefore)).toBe(true);
+    expect(fs.readFileSync(path.join(root, "sub", "long.txt"), "utf8")).toBe(working);
+    expect(fs.readFileSync(path.join(root, "renamed.txt"), "utf8")).toBe(renamed);
+    expect(fs.existsSync(path.join(root, "moved.txt"))).toBe(false);
+
+    git(root, "reset", "-q", "--hard");
+    git(root, "clean", "-q", "-f", "renamed.txt");
+    git(root, "apply", path.join(dir, "app.patch"));
+    expect(fs.readFileSync(path.join(root, "sub", "long.txt"), "utf8")).toBe(working);
+    expect(fs.readFileSync(path.join(root, "renamed.txt"), "utf8")).toBe(renamed);
+  });
+});
+
+describe("switch obstruction preflight", () => {
+  /** The base branch tracks `paths`; the current branch (`work`) does not and ignores them. */
+  function obstructedRepo(name: string, paths: Record<string, string>, ignore: string[]): string {
+    const root = repo(name);
+    fs.writeFileSync(path.join(root, ".gitignore"), [".poimen-local/", ...ignore, ""].join("\n"));
+    git(root, "commit", "-q", "-am", "ignore drafts");
+    git(root, "branch", "work");
+    for (const [rel, content] of Object.entries(paths)) {
+      fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+      fs.writeFileSync(path.join(root, rel), content);
+      git(root, "add", "-f", rel);
+    }
+    git(root, "commit", "-q", "-m", "base tracks the drafts");
+    git(root, "switch", "-q", "work");
+    return root;
+  }
+
+  const snapshot = (root: string, files: string[]) => ({
+    ...state(root),
+    files: Object.fromEntries(files.map((file) => [file, fs.readFileSync(path.join(root, file)).toString("hex")])),
+    branches: git(root, "branch", "--list"),
+    backups: fs.existsSync(path.join(root, ".poimen-local", "discarded")),
+  });
+
+  it.each([
+    ["discard-and-switch"], ["carry"], ["stage-and-carry"],
+  ] as Array<[DirtyRepositoryChoice]>)("%s refuses to overwrite an ignored file the base tracks, with zero writes", (choice) => {
+    const root = obstructedRepo(`obstructed ${choice}`, { "draft.txt": "base draft\n" }, ["draft.txt"]);
+    fs.writeFileSync(path.join(root, "draft.txt"), "precious ignored draft\n");
+    fs.writeFileSync(path.join(root, "tracked.txt"), "dirty\n");
+    const before = snapshot(root, ["draft.txt", "tracked.txt"]);
+    let caught: unknown;
+    try {
+      applyBranchProvisioningPlan(planTaskBranchProvisioning("TASK-42", [{ repoId: "app", path: root }], discardOptions(root, choice)));
+    } catch (error) { caught = error; }
+    expect(caught).toBeInstanceOf(SwitchObstructedError);
+    expect((caught as SwitchObstructedError).paths).toEqual(["draft.txt"]);
+    expect((caught as Error).message).toMatch(/^BLOCKED: .*draft\.txt.*No Git or task-artifact changes were made/);
+    expect(snapshot(root, ["draft.txt", "tracked.txt"])).toEqual(before);
+  });
+
+  it("refuses a clean-repository switch that would replace ignored files, directories, and file ancestors", () => {
+    const root = obstructedRepo("obstructed clean", {
+      "draft.txt": "base\n", "build/out.txt": "base\n", "notes/a.txt": "base\n",
+    }, ["draft.txt", "build/", "notes"]);
+    fs.writeFileSync(path.join(root, "draft.txt"), "mine\n");
+    fs.mkdirSync(path.join(root, "build"));
+    fs.writeFileSync(path.join(root, "build", "other.txt"), "mine\n");
+    fs.writeFileSync(path.join(root, "notes"), "a file where the base has a directory\n");
+    const before = snapshot(root, ["draft.txt", "build/other.txt", "notes"]);
+    expect(before.status).toBe("");
+    let caught: unknown;
+    try { provisionTaskBranches("TASK-42", [{ repoId: "app", path: root }]); } catch (error) { caught = error; }
+    expect(caught).toBeInstanceOf(SwitchObstructedError);
+    expect((caught as SwitchObstructedError).paths).toEqual(["draft.txt", "notes"]);
+    expect(snapshot(root, ["draft.txt", "build/other.txt", "notes"])).toEqual(before);
+    // An unrelated ignored file under a directory the base tracks into is not an obstruction.
+    fs.unlinkSync(path.join(root, "draft.txt"));
+    fs.unlinkSync(path.join(root, "notes"));
+    expect(provisionTaskBranches("TASK-42", [{ repoId: "app", path: root }])[0]?.outcome).toBe("created");
+    expect(fs.readFileSync(path.join(root, "build", "other.txt"), "utf8")).toBe("mine\n");
+  });
+
+  it("discard refuses to overwrite an untracked copy of a path whose deletion is staged", () => {
+    const root = repo("obstructed staged deletion");
+    git(root, "rm", "-q", "--cached", "tracked.txt");
+    fs.writeFileSync(path.join(root, "tracked.txt"), "untracked work not in any patch\n");
+    const before = snapshot(root, ["tracked.txt"]);
+    expect(() => applyBranchProvisioningPlan(planTaskBranchProvisioning("TASK-42", [{ repoId: "app", path: root }], discardOptions(root))))
+      .toThrow(SwitchObstructedError);
+    expect(snapshot(root, ["tracked.txt"])).toEqual(before);
+    // A plain carry leaves the untracked copy alone (HEAD and base agree), so it is allowed.
+    applyBranchProvisioningPlan(planTaskBranchProvisioning("TASK-42", [{ repoId: "app", path: root }], discardOptions(root, "carry")));
+    expect(fs.readFileSync(path.join(root, "tracked.txt"), "utf8")).toBe("untracked work not in any patch\n");
+  });
+
+  it("rechecks before mutation for an ignored file that appears after planning", () => {
+    const root = obstructedRepo("obstructed late", { "draft.txt": "base\n" }, ["draft.txt"]);
+    fs.writeFileSync(path.join(root, "tracked.txt"), "dirty\n");
+    const plan = planTaskBranchProvisioning("TASK-42", [{ repoId: "app", path: root }], discardOptions(root));
+    expect(plan.status).toBe("ready");
+    fs.writeFileSync(path.join(root, "draft.txt"), "late draft\n");
+    const before = snapshot(root, ["draft.txt", "tracked.txt"]);
+    expect(() => applyBranchProvisioningPlan(plan)).toThrow(SwitchObstructedError);
+    expect(snapshot(root, ["draft.txt", "tracked.txt"])).toEqual(before);
+  });
+});
+
+describe("file and directory replacements of tracked paths", () => {
+  it.each([
+    ["a directory of ignored files replacing a tracked file", (root: string) => {
+      fs.writeFileSync(path.join(root, "target"), "tracked file\n");
+      return { ignore: "target/", tracked: ["target"], replace: () => {
+        fs.unlinkSync(path.join(root, "target"));
+        fs.mkdirSync(path.join(root, "target"));
+        fs.writeFileSync(path.join(root, "target", "keep"), "precious ignored build output\n");
+      }, keep: "target/keep", blocked: ["target"] };
+    }],
+    ["an ignored file replacing a tracked directory", (root: string) => {
+      fs.mkdirSync(path.join(root, "cache"));
+      fs.writeFileSync(path.join(root, "cache", "a.txt"), "tracked\n");
+      return { ignore: "/cache", tracked: ["cache/a.txt"], replace: () => {
+        fs.rmSync(path.join(root, "cache"), { recursive: true });
+        fs.writeFileSync(path.join(root, "cache"), "precious ignored file\n");
+      }, keep: "cache", blocked: ["cache"] };
+    }],
+  ] as const)("discard-and-switch refuses %s, with zero writes", (_label, setup) => {
+    const root = repo("replaced tracked path");
+    const spec = setup(root);
+    fs.appendFileSync(path.join(root, ".gitignore"), `${spec.ignore}\n`);
+    git(root, "add", "-f", ".gitignore", ...spec.tracked);
+    git(root, "commit", "-q", "-m", "track the path");
+    spec.replace();
+    const before = { ...state(root), keep: fs.readFileSync(path.join(root, spec.keep), "utf8"), branches: git(root, "branch", "--list") };
+    expect(before.status).not.toBe("");
+    let caught: unknown;
+    try {
+      applyBranchProvisioningPlan(planTaskBranchProvisioning("TASK-42", [{ repoId: "app", path: root }], discardOptions(root)));
+    } catch (error) { caught = error; }
+    expect(caught).toBeInstanceOf(SwitchObstructedError);
+    expect((caught as SwitchObstructedError).paths).toEqual(spec.blocked);
+    expect({ ...state(root), keep: fs.readFileSync(path.join(root, spec.keep), "utf8"), branches: git(root, "branch", "--list") }).toEqual(before);
+    expect(fs.existsSync(path.join(root, ".poimen-local", "discarded"))).toBe(false);
+  });
+
+  it("passes --no-overwrite-ignore to every ordinary switch as a second safeguard", () => {
+    const root = repo("no overwrite ignore");
+    const switches: string[][] = [];
+    const recording: GitRunner = (cwd, args, opts) => {
+      if (args[0] === "switch") switches.push([...args]);
+      const result = spawnSync("git", ["-C", cwd, ...args], opts?.raw ? { shell: false } : { encoding: "utf8", shell: false });
+      const stdout = result.stdout ?? "";
+      return opts?.raw
+        ? { status: result.status, stdout: stdout.toString(), stdoutBytes: stdout as Buffer, stderr: String(result.stderr ?? "") }
+        : { status: result.status, stdout: stdout as string, stderr: String(result.stderr ?? "") };
+    };
+    fs.writeFileSync(path.join(root, "tracked.txt"), "dirty\n");
+    applyBranchProvisioningPlan(planTaskBranchProvisioning("TASK-42", [{ repoId: "app", path: root }], discardOptions(root, "carry")), recording);
+    expect(switches).toEqual([["switch", "--no-recurse-submodules", "--no-overwrite-ignore", "-c", "TASK-42", "refs/heads/master"]]);
   });
 });

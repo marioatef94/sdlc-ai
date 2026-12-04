@@ -7,6 +7,7 @@ import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { runContextBenchmark } from "../../src/context/benchmark.js";
 import { defaultContextResolverIo } from "../../src/context/index-reader.js";
 import { resolveTaskContext } from "../../src/context/resolver.js";
+import { validateKnowledgeRoot } from "../../src/knowledge/validator.js";
 import { normalizeTaskManifestContext, recordContextSelection } from "../../src/context/selection-recorder.js";
 import { serializeContextTelemetry } from "../../src/context/telemetry.js";
 import { normalizeKnowledgePlacementPolicy } from "../../src/context/repository-router.js";
@@ -133,6 +134,71 @@ describe("deterministic federated context resolution", () => {
     const cost = resolveTaskContext(input(fixture, { contextMode: "cost-optimized" }));
     expect(cost.selected_context.some((entry) => ["stale-refunds", "draft-refunds"].includes(entry.knowledge_id))).toBe(false);
     expect(cost.diagnostics.filter((entry) => ["stale-refunds", "draft-refunds"].includes(entry.knowledge_id ?? "")).every((entry) => entry.state === "stale" || entry.state === "rejected")).toBe(true);
+  });
+
+  it("does not trust approved labels in knowledge that changed since human approval (R09)", () => {
+    const fixture = workspaceFixture();
+    const base = defaultContextResolverIo();
+    const matching = resolveTaskContext(input(fixture, { contextMode: "cost-optimized", io: { ...base, approvalState: () => "matches-approved" } }));
+    expect(matching.selected_context.some((entry) => entry.knowledge_id === "refunds")).toBe(true);
+    expect(matching.selected_context.find((entry) => entry.knowledge_id === "refunds")?.trust).toBe("approved");
+
+    const drifted = resolveTaskContext(input(fixture, { contextMode: "cost-optimized", io: { ...base, approvalState: () => "changed-since-approval" } }));
+    expect(drifted.selected_context.some((entry) => entry.knowledge_id === "refunds")).toBe(false);
+    expect(drifted.diagnostics.some((entry) => entry.repo_id === "managed-service" && entry.reasons.some((reason) => reason.includes("changed since human approval")))).toBe(true);
+
+    const unverifiable = resolveTaskContext(input(fixture, { contextMode: "cost-optimized", io: { ...base, approvalState: () => { throw new Error("Knowledge document main.md is too large"); } } }));
+    expect(unverifiable.selected_context.some((entry) => entry.knowledge_id === "refunds")).toBe(false);
+    expect(unverifiable.diagnostics.some((entry) => entry.reasons.some((reason) => reason.includes("could not be verified")))).toBe(true);
+
+    const aware = resolveTaskContext(input(fixture, { io: { ...base, approvalState: () => "changed-since-approval" } }));
+    for (const entry of aware.selected_context.filter((item) => item.repo_id === "managed-service")) {
+      expect(["approved", "verified"].includes(entry.trust)).toBe(false);
+    }
+  });
+
+  it("binds workspace-member trust to the control repo's approval record and fails closed on invalid knowledge (F04, H2)", () => {
+    const fixture = workspaceFixture();
+    const knowledgeRoot = path.join(fixture.managed, "knowledge");
+    const refundsSelected = (project: any) => resolveTaskContext(input(fixture, { project, contextMode: "cost-optimized" }))
+      .selected_context.some((entry) => entry.knowledge_id === "refunds");
+    const withApproval = (revision: string) => {
+      const project = structuredClone(fixture.project);
+      project.workspace.repos[0].knowledge.approval = { repo_id: "managed-service", approved_at: "2026-08-01T00:00:00Z", actor_type: "human", content_revision: revision, artifact_hashes: {}, approved_coverage: "fixture" };
+      return project;
+    };
+    // No approval record: frontmatter alone cannot claim approval.
+    expect(refundsSelected(fixture.project)).toBe(false);
+    // This fixture is structurally invalid (no owners, incomplete category coverage). The real
+    // approval workflow refuses invalid revisions, so a hash-matching record on invalid knowledge
+    // can only come from tampering: it must fail closed (final review H2). The positive path,
+    // a matching record on valid knowledge, is covered through the approvalState hook above.
+    const validation = validateKnowledgeRoot(knowledgeRoot, "managed-service", false);
+    expect(validation.status).toBe("invalid");
+    expect(refundsSelected(withApproval(validation.content_revision))).toBe(false);
+    // Editing the member's knowledge after approval keeps it unapproved.
+    fs.appendFileSync(path.join(knowledgeRoot, "business", "refunds.md"), "Edited after approval.\n");
+    expect(refundsSelected(withApproval(validation.content_revision))).toBe(false);
+  });
+
+  it("never selects an indexed knowledge document that is a symlink, even inside the knowledge root (H2)", () => {
+    const fixture = workspaceFixture();
+    const doc = path.join(fixture.managed, "knowledge", "business", "refunds.md");
+    const hidden = path.join(fixture.managed, "knowledge", "business", "refunds-body.txt");
+    fs.renameSync(doc, hidden);
+    try { fs.symlinkSync("refunds-body.txt", doc); } catch { return; }
+    const result = resolveTaskContext(input(fixture, { contextMode: "cost-optimized" }));
+    expect(result.selected_context.some((entry) => entry.knowledge_id === "refunds")).toBe(false);
+    expect(result.diagnostics.some((entry) => entry.state === "blocked" && entry.reasons.some((reason) => reason.includes("symlink")))).toBe(true);
+  });
+
+  it("never selects a knowledge document whose on-disk name differs in case (re-review H2)", () => {
+    const fixture = workspaceFixture();
+    const dir = path.join(fixture.managed, "knowledge", "business");
+    fs.renameSync(path.join(dir, "refunds.md"), path.join(dir, "refunds.MD"));
+    if (!fs.existsSync(path.join(dir, "refunds.md"))) return; // case-sensitive filesystem: nothing to bypass
+    const result = resolveTaskContext(input(fixture, { contextMode: "cost-optimized" }));
+    expect(result.selected_context.some((entry) => entry.knowledge_id === "refunds")).toBe(false);
   });
 
   it("blocks unauthorized repositories, missing bindings, invalid bindings, and missing managed indexes", () => {
@@ -291,5 +357,16 @@ describe("structured persistence and bounded worker generation", () => {
     expect(fs.existsSync(path.join(taskDir, "envelopes"))).toBe(false);
     const persisted = parseYaml(fs.readFileSync(path.join(taskDir, "manifest.yaml"), "utf8")) as any;
     expect(persisted.context.resolver_status).toBe("blocked");
+  });
+});
+
+describe("knowledge approval record location contract", () => {
+  it("both approval workflows name the record locations context resolution reads (F04)", () => {
+    const root = path.resolve(import.meta.dirname, "..", "..");
+    for (const workflow of ["knowledge-approve.md", "workspace-knowledge.md"]) {
+      const text = fs.readFileSync(path.join(root, "framework", "workflows", workflow), "utf8");
+      expect(text).toContain("onboarding.knowledge_approval");
+      expect(text).toContain("workspace.repos[<repo-id>].knowledge.approval");
+    }
   });
 });

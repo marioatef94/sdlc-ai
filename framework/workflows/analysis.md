@@ -30,6 +30,16 @@ classification with reasons, and record any material unknown explicitly — a ma
 unknown must never silently read as low impact. The assessment is recorded in `analysis.md`
 (this phase's owned artifact); Plan remains the manifest `risk` writer.
 
+## End of phase (required)
+
+After persisting the phase result and transition, finalize the phase with
+`poimen context phase-end --task <task-id> --phase analysis --status <manifest-phase-status>`.
+Follow `SHOW`: paste the Markdown summary unchanged in visible assistant text before
+another tool call. At a stop, begin your final reply with that summary. Recover it with
+`poimen task summary --last` if needed. Obey the final `NEXT` line. On `NEXT (auto)`,
+load and execute the next phase contract in this same active task. Use structured
+choices when the directive calls for an engineer decision.
+
 ## Invocation ownership
 
 Manual mode is human-invoked and stops after this phase. Auto mode may enter only from
@@ -128,8 +138,9 @@ human to invoke its native command.
 
 ## Stop condition
 
-Manual stops after `analysis.md`. Auto pauses when policy requires human input;
-otherwise neutral orchestration continues clarification after atomic persistence.
+Finalize with `poimen context phase-end` as described in **End of phase (required)**.
+Show the Markdown phase summary verbatim in your next assistant message to the
+engineer, then follow the final `NEXT` line.
 
 ## Failure behavior
 

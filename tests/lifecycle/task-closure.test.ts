@@ -6,6 +6,11 @@ import { parse as parseYaml } from "yaml";
 import { loadFramework } from "../../src/config/framework-loader.js";
 import { SchemaValidator } from "../../src/validation/schema-validator.js";
 import { CliError } from "../../src/types/index.js";
+import { stringify as stringifyYaml } from "yaml";
+import { cleanup, makeDeps, makeRepo } from "../helpers.js";
+import { runConfigCommand } from "../../src/commands/config-command.js";
+import { runApproveCommand } from "../../src/commands/approve-command.js";
+import { discoverNamespace } from "../../src/framework/namespace-discovery.js";
 import {
   applyApprove,
   applyAbandon,
@@ -254,6 +259,71 @@ describe("task-manifest.schema.json: disposition is additive and optional", () =
     manifest.lifecycle.disposition = {
       state: "approved", decided_by: null, decided_at: null, source_reference: null, reason: "", history: [],
     };
+    expect(schemas.isValid("task-manifest.schema.json", manifest)).toBe(false);
+  });
+});
+
+// R12 regression: recording approval rewrites the task manifest through applyStaged and
+// must keep a private (0600) manifest private instead of widening it to the umask default.
+describe("approve command: manifest permissions", () => {
+  it("keeps a 0600 task manifest at 0600 after approval (POSIX)", async () => {
+    if (process.platform === "win32") return;
+    const root = makeRepo();
+    const previous = process.umask(0o022);
+    try {
+      const configured = await runConfigCommand(root, { agent: ["claude-code"], dryRun: false, yes: false }, makeDeps().deps);
+      expect(configured).toBe(0);
+      const discovery = discoverNamespace(root);
+      if (discovery.status !== "configured") throw new Error("fixture namespace is not configured");
+      const manifestFile = path.join(root, discovery.ns.tasksDir, "T-1", "manifest.yaml");
+      fs.mkdirSync(path.dirname(manifestFile), { recursive: true });
+      fs.writeFileSync(manifestFile, stringifyYaml(baseManifest()), { mode: 0o600 });
+      fs.chmodSync(manifestFile, 0o600);
+      const code = await runApproveCommand(root, { taskId: "T-1", disposition: "approve", decidedBy: "a.human", sourceReference: "ref-1", json: true }, makeDeps().deps);
+      expect(code).toBe(0);
+      expect(parseYaml(fs.readFileSync(manifestFile, "utf8")).approvals.human_review.status).toBe("approved");
+      expect(fs.statSync(manifestFile).mode & 0o777).toBe(0o600);
+    } finally {
+      process.umask(previous);
+      cleanup(root);
+    }
+  });
+});
+
+// D-093: the closure record says where the human decided.
+describe("approve command: closure channel", () => {
+  for (const [agentSession, expected] of [[true, "agent-session"], [false, "terminal"]] as const) {
+    it(`records channel ${expected}`, async () => {
+      const root = makeRepo();
+      try {
+        expect(await runConfigCommand(root, { agent: ["claude-code"], dryRun: false, yes: false }, makeDeps().deps)).toBe(0);
+        const discovery = discoverNamespace(root);
+        if (discovery.status !== "configured") throw new Error("fixture namespace is not configured");
+        const manifestFile = path.join(root, discovery.ns.tasksDir, "T-1", "manifest.yaml");
+        fs.mkdirSync(path.dirname(manifestFile), { recursive: true });
+        fs.writeFileSync(manifestFile, stringifyYaml(baseManifest()));
+        const code = await runApproveCommand(root, { taskId: "T-1", disposition: "abandon", decidedBy: "a.human", sourceReference: "Claude Code session: chose Abandon", json: true, agentSession }, makeDeps().deps);
+        expect(code).toBe(0);
+        const saved = parseYaml(fs.readFileSync(manifestFile, "utf8"));
+        expect(saved.lifecycle.disposition.state).toBe("abandoned");
+        expect(saved.lifecycle.disposition.channel).toBe(expected);
+      } finally {
+        cleanup(root);
+      }
+    });
+  }
+});
+
+describe("task manifest schema: closure channel", () => {
+  it("accepts terminal and agent-session channels and rejects anything else", () => {
+    const ctx = loadFramework();
+    const schemas = new SchemaValidator(ctx);
+    const manifest = parseYaml(ctx.readText("templates/task-manifest.yaml")) as any;
+    manifest.lifecycle.disposition = { state: "abandoned", decided_by: "a.human", decided_at: "2026-12-02T10:00:00Z", source_reference: "Codex session", reason: "", history: [], channel: "agent-session" };
+    expect(schemas.isValid("task-manifest.schema.json", manifest)).toBe(true);
+    manifest.lifecycle.disposition.channel = "terminal";
+    expect(schemas.isValid("task-manifest.schema.json", manifest)).toBe(true);
+    manifest.lifecycle.disposition.channel = "chat-bot";
     expect(schemas.isValid("task-manifest.schema.json", manifest)).toBe(false);
   });
 });

@@ -68,7 +68,7 @@ Install Poimen → poimen setup → poimen status → run Workspace Knowledge on
 
 ## Prerequisites
 
-- 🟢 Node.js 22 or newer
+- 🟢 Node.js 22.13 or newer
 - 🔀 Git
 - 🤖 One [supported AI coding agent](#supported-ai-coding-agents) installed locally
 
@@ -84,6 +84,19 @@ npm ci
 npm run build
 npm link
 ```
+
+To update a linked checkout later, rebuild in place; the `poimen` link keeps working:
+
+```bash
+cd poimen
+git pull
+npm ci
+npm run build
+```
+
+Then refresh repositories you already configured, for example `poimen upgrade --root ~/code`
+(or `poimen upgrade --workspace /path/to/your-project`). See
+[Upgrade existing Poimen workspaces](#upgrade-existing-poimen-workspaces-beta).
 
 Then leave the Poimen checkout and enter the Git repository you want to configure:
 
@@ -320,7 +333,7 @@ in the separate `poimen-docs` repository (D-090).
 
 ## Skill listing and Claude model choices
 
-`poimen skill list` displays a compact table with ID, skill name, provider/origin link, scope (Global or Project), and status. A pinned `--source-revision` is shown as `revision: …` after the status. In terminals that support OSC 8, the provider label opens the upstream source or local import folder; redirected output keeps the columns aligned and appends the destination (and revision) after the status. Imported skills are explicit-only by default (the agent will not auto-load untrusted content); pass `--allow-model-invocation` only for skills you trust.
+`poimen skill list` displays a compact table with ID, skill name, provider/origin link, scope (Global or Project), and status. A pinned `--source-revision` is shown as `revision: …` after the status. In terminals that support OSC 8, the provider label opens the upstream source or local import folder; redirected output keeps the columns aligned and appends the destination (and revision) after the status. Imported skills are explicit-only by default (the agent will not auto-load untrusted content); pass `--allow-model-invocation` only for skills you trust. For Codex, Poimen generates the skill's `agents/openai.yaml` (`policy.allow_implicit_invocation`) from that choice, so an imported folder may not supply its own `agents/openai.yaml`; the `skill add` preview shows the effective invocation policy for each configured agent.
 
 `poimen model set` offers Claude Code's documented model aliases (`default`, `sonnet`, `opus`, `haiku`, `fable`). **These are suggestions, not account-discovered models**: Claude Code does not publish an equivalent supported account-aware catalog interface. Check `/model` in Claude Code to see the choices actually available to your account and organization. Mapping a model does not verify execution.
 

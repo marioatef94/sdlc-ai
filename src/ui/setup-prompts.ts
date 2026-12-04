@@ -1,11 +1,12 @@
 import { checkbox, input, select } from "./native-prompts.js";
 import { checkboxPromptTheme, poimenPromptTheme, question, requireSelection, selection } from "./prompt-theme.js";
+import { DEFAULT_NAMESPACE_ID } from "../framework/namespace.js";
 
 export interface SetupChoice { value: string; name: string; checked?: boolean; }
 export interface SetupPrompts {
   readonly navigation?: boolean;
   agents(choices: SetupChoice[]): Promise<string[]>;
-  useDefaultNamespace?(initial: string): Promise<boolean>;
+  useDefaultNamespace?(initial: boolean): Promise<boolean>;
   namespace(initial: string): Promise<string>;
   mode(initial: "standalone" | "workspace"): Promise<"standalone" | "workspace">;
   workspaceRole(initial: "root" | "member"): Promise<"root" | "member">;
@@ -23,8 +24,8 @@ export const interactiveSetupPrompts: SetupPrompts = {
     theme: checkboxPromptTheme(),
   }),
   useDefaultNamespace: (initial) => select({
-    message: selection(`Use the default namespace "${initial}"?`),
-    default: true,
+    message: selection(`Use the default namespace "${DEFAULT_NAMESPACE_ID}"?`),
+    default: initial,
     choices: [
       { value: true, name: "Yes — recommended" },
       { value: false, name: "No, customize it" },

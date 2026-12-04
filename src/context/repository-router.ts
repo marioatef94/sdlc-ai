@@ -126,13 +126,23 @@ function canonicalDirectory(candidate: string, repoId: string, requireGit = fals
 
 export function resolveRepositoryFile(root: string, relativePath: string): string {
   if (path.isAbsolute(relativePath) || relativePath.split(/[\\/]/).includes("..")) throw new CliError(`Repository path traversal is forbidden: ${relativePath}`);
-  const canonicalRoot = fs.realpathSync.native(root);
-  const candidate = path.resolve(canonicalRoot, relativePath);
-  if (!(candidate === canonicalRoot || candidate.startsWith(`${canonicalRoot}${path.sep}`))) throw new CliError(`Repository path escapes registered root: ${relativePath}`);
+  // Use the same native canonicalizer for both sides of containment checks.
+  // Windows can expose one directory through long and 8.3 path spellings; mixing
+  // realpath implementations makes a valid child appear to escape its root.
+  const nativeRoot = fs.realpathSync.native(root);
+  const candidate = path.resolve(nativeRoot, relativePath);
+  if (!isWithinDirectory(nativeRoot, candidate)) throw new CliError(`Repository path escapes registered root: ${relativePath}`);
   if (fs.existsSync(candidate)) {
-    const real = fs.realpathSync.native(candidate);
-    if (!(real === canonicalRoot || real.startsWith(`${canonicalRoot}${path.sep}`))) throw new CliError(`Repository symlink escapes registered root: ${relativePath}`);
-    return real;
+    const canonicalRoot = fs.realpathSync.native(root);
+    const canonicalCandidate = fs.realpathSync.native(candidate);
+    if (!isWithinDirectory(canonicalRoot, canonicalCandidate)) throw new CliError(`Repository symlink escapes registered root: ${relativePath}`);
+    return canonicalCandidate;
   }
   return candidate;
+}
+
+function isWithinDirectory(root: string, candidate: string): boolean {
+  const canonicalRoot = process.platform === "win32" ? root.toLowerCase() : root;
+  const canonicalCandidate = process.platform === "win32" ? candidate.toLowerCase() : candidate;
+  return canonicalCandidate === canonicalRoot || canonicalCandidate.startsWith(`${canonicalRoot}${path.sep}`);
 }

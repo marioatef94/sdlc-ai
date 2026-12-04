@@ -1,5 +1,6 @@
 import { describe, expect, it, afterEach } from "../test-api.js";
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import { spawnSync } from "node:child_process";
 import { parse as parseYaml } from "yaml";
@@ -88,6 +89,26 @@ describe("poimen config", () => {
     ]) {
       expect(text).toContain(p);
     }
+  });
+
+  it("aborts without writing when a reviewed file changes during confirmation (SEC-08)", async () => {
+    const r = repo();
+    const edited = "# My own notes, written while the prompt was open\n";
+    const { code, errors } = await applyConfig(r, { confirm: async (question: string) => { if (/Apply these Poimen configuration changes/.test(question)) fs.writeFileSync(path.join(r, "AGENTS.md"), edited); return true; } });
+    expect(code).toBe(1);
+    expect(errors.join("\n")).toContain("AGENTS.md");
+    expect(fs.readFileSync(path.join(r, "AGENTS.md"), "utf8")).toBe(edited);
+    expect(fs.existsSync(path.join(r, ".poimen"))).toBe(false);
+  });
+
+  it("aborts when a reviewed file changes during the preview interaction, before the final confirmation (R03)", async () => {
+    const r = repo();
+    const edited = "# Edited while the preview was open\n";
+    let first = true;
+    const { code, errors } = await applyConfig(r, { confirm: async () => { if (first) { first = false; fs.writeFileSync(path.join(r, "AGENTS.md"), edited); } return true; } });
+    expect(code).toBe(1);
+    expect(errors.join("\n")).toContain("AGENTS.md");
+    expect(fs.readFileSync(path.join(r, "AGENTS.md"), "utf8")).toBe(edited);
   });
 
   it("rejection writes nothing and reports cancellation", async () => {
@@ -246,7 +267,7 @@ describe("poimen config", () => {
     expect(skill).toContain("Codex: $poimen-plan");
     expect(skill).toContain("Slash-command agents: /poimen-plan");
     expect(skill).toContain("Confirm this entry point was human-invoked, or load persisted task-local auto authorization");
-    expect(skill).toContain("only a persisted pause, cancellation, or final human review returns control to the human");
+    expect(skill).toContain("On `NEXT (auto)`, immediately load and execute the next phase contract in this same active task");
     expect(skill).not.toContain("## MCP readiness");
     const tasksSkill = fs.readFileSync(path.join(r, ".agents/skills/poimen-tasks/SKILL.md"), "utf8");
     expect(tasksSkill).toContain("Codex: $poimen-tasks");
@@ -502,11 +523,10 @@ describe("poimen config", () => {
       command: "cmd.exe",
       args: [
         "/d",
+        "/v:off",
         "/s",
         "/c",
-        "call",
-        "C:\\Program Files\\nodejs\\claude.cmd",
-        "--version",
+        '""C:\\Program Files\\nodejs\\claude.cmd" --version"',
       ],
     });
   });
@@ -528,10 +548,24 @@ describe("poimen config", () => {
     expect(agents).toContain("Never require the human to type a");
     const settings = JSON.parse(fs.readFileSync(path.join(r, ".claude", "settings.json"), "utf8"));
     expect(settings.permissions.allow).toEqual(["Bash(ls:*)"]); // user keys preserved
-    expect(settings.hooks).toEqual({ PreToolUse: [] });
+    expect(settings.hooks.PreToolUse).toEqual([]);
+    expect(JSON.stringify(settings.hooks.PostToolUse)).toContain("poimen context summary-hook");
     expect(settings.custom).toBe(1);
     expect(settings.permissions.deny).toEqual([]); // poimen-owned key merged in
     expect(JSON.stringify(settings)).not.toContain("poimen:managed"); // no markers in JSON
+  });
+
+  it("adds the phase-summary hook beside the user's own PostToolUse hooks, once", async () => {
+    const r = repo();
+    fs.mkdirSync(path.join(r, ".claude"), { recursive: true });
+    const mine = { matcher: "Edit", hooks: [{ type: "command", command: "./lint.sh" }] };
+    fs.writeFileSync(path.join(r, ".claude", "settings.json"), JSON.stringify({ hooks: { PostToolUse: [mine] } }));
+    await applyConfig(r);
+    await applyConfig(r);
+    const hooks = JSON.parse(fs.readFileSync(path.join(r, ".claude", "settings.json"), "utf8")).hooks.PostToolUse;
+    expect(hooks.length).toBe(2);
+    expect(hooks[0]).toEqual(mine);
+    expect(hooks[1].matcher).toBe("Bash");
   });
 
   it("a conflict blocks the whole apply (atomic): nothing is written", async () => {
@@ -757,5 +791,51 @@ describe("poimen config", () => {
         expect(rx.test(content), `${p} matches ${rx}`).toBe(false);
       }
     }
+  });
+});
+
+describe("F08: global skill store failures around configuration", () => {
+  async function withHome<T>(home: string, run: () => Promise<T>): Promise<T> {
+    const saved = process.env.POIMEN_HOME;
+    process.env.POIMEN_HOME = home;
+    try { return await run(); } finally {
+      if (saved === undefined) delete process.env.POIMEN_HOME; else process.env.POIMEN_HOME = saved;
+    }
+  }
+  function tempDir(prefix: string): string {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+    dirs.push(d);
+    return d;
+  }
+
+  it("a global skill store redirected outside the home blocks before any write", async () => {
+    const r = repo();
+    const home = tempDir("poimen-home-");
+    const outside = tempDir("poimen-outside-");
+    fs.symlinkSync(outside, path.join(home, "skills"), "dir");
+    const t = makeDeps();
+    await withHome(home, async () => {
+      await expect(runConfigCommand(r, { agent: ["claude-code"], dryRun: false, yes: true }, t.deps))
+        .rejects.toThrow(/resolves outside the configured Poimen home.*No files were changed/);
+    });
+    expect(fs.existsSync(path.join(r, "CLAUDE.md"))).toBe(false);
+    expect(fs.existsSync(path.join(r, ".poimen-project"))).toBe(false);
+  });
+
+  it("a reconciliation failure after a successful apply is a warning, exit 0, with accurate state", async () => {
+    const r = repo();
+    const home = tempDir("poimen-home-");
+    const skill = path.join(home, "skills", "demo");
+    fs.mkdirSync(path.join(skill, "files"), { recursive: true });
+    fs.writeFileSync(path.join(skill, "skill.yaml"), "name: demo\n");
+    fs.symlinkSync("/etc/hostname", path.join(skill, "files", "link"));
+    const t = makeDeps();
+    const code = await withHome(home, () => runConfigCommand(r, { agent: ["claude-code"], dryRun: false, yes: true }, t.deps));
+    expect(code).toBe(0);
+    expect(fs.existsSync(path.join(r, "CLAUDE.md"))).toBe(true);
+    const errors = t.errors.join("\n");
+    expect(errors).toMatch(/configuration was applied; global skills were not reconciled: .*Unsafe stored skill symlink/);
+    expect(errors).not.toContain("No files were changed");
+    expect(t.output.join("\n")).toContain("Applied");
   });
 });

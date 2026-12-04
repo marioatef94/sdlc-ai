@@ -82,6 +82,15 @@ describe("knowledge validator", () => {
     expect(Object.keys(result.artifact_hashes)).toHaveLength(9);
   });
 
+  it("refuses an over-deep directory chain with a clear error instead of recursing without bound", () => {
+    const root = canonicalFixture();
+    const deep = Array.from({ length: 40 }, (_, i) => `d${i}`).join("/");
+    write(root, `.acme-project/knowledge/system/${deep}/note.md`, documentMeta() + "# Deep\n");
+    const result = validate(root, true);
+    expect(result.status).not.toBe("valid");
+    expect(result.errors.join("\n")).toMatch(/nesting exceeds 32 levels/);
+  });
+
   it("requires every repo-local feature document to be indexed exactly once", () => {
     const root = canonicalFixture();
     const index = path.join(root, ".acme-project/knowledge/index.md");

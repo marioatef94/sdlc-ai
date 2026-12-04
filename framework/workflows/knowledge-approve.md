@@ -80,7 +80,10 @@ After explicit human approval of the displayed exact revision, transition only r
 record non-secret approval metadata (`repo_id`, ISO-8601 `approved_at`, `actor_type:
 human`, deterministic `content_revision` and artifact hashes, approved coverage, and
 source commit when available); and reconcile aggregate workspace onboarding without
-marking siblings approved.
+marking siblings approved. Record it in `project.yaml -> onboarding.knowledge_approval` for a standalone repository,
+or, for a workspace member, in the control repository's `project.yaml ->
+workspace.repos[<repo-id>].knowledge.approval`; context resolution trusts approved labels
+only when this record's `content_revision` matches the current knowledge.
 
 ## Prohibited actions
 

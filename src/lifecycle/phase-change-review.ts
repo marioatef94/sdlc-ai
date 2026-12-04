@@ -13,6 +13,8 @@ export interface FileIdentity {
   sha256: string;
   size: number;
   kind: "file" | "symlink";
+  /** POSIX executable bit of a regular file; absent on Windows and in baselines recorded before it existed. */
+  executable?: boolean;
 }
 
 export interface SnapshotFile {
@@ -95,14 +97,26 @@ function assertSafeRelative(value: string): string {
   return normalized;
 }
 
-function nulStrings(buffer: Buffer): string[] {
-  return buffer.toString("utf8").split("\0").filter(Boolean).map(normalizeRelative);
+/**
+ * Git always reports `/`-separated paths, so a backslash in Git output is a literal filename
+ * character (legal on POSIX). Never translate it: `docs\\report.md` and `docs/report.md` are
+ * distinct files that must keep distinct identities.
+ */
+function gitPaths(buffer: Buffer): string[] {
+  return buffer.toString("utf8").split("\0").filter(Boolean);
+}
+
+function assertSafeGitPath(value: string): string {
+  if (!value || value.startsWith("/") || value.split("/").includes("..") || value === ".git" || value.startsWith(".git/")) {
+    throw new CliError(`Unsafe phase-change path: ${value}`);
+  }
+  return value;
 }
 
 function dirtyPaths(root: string): Set<string> {
   const result = git(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all"]);
   if (result.status !== 0) throw new CliError(`Could not inspect Git state for phase-change capture: ${result.stderr.toString("utf8").trim()}`);
-  const entries = nulStrings(result.stdout);
+  const entries = gitPaths(result.stdout);
   const paths = new Set<string>();
   for (let index = 0; index < entries.length; index += 1) {
     const entry = entries[index]!;
@@ -147,6 +161,10 @@ function identityFromContent(contentInput: Buffer, relativePath: string, normali
   return { sha256: createHash("sha256").update(content).digest("hex"), size: content.length, kind: "file" };
 }
 
+function withMode(identity: FileIdentity, stat: fs.Stats): FileIdentity {
+  return process.platform === "win32" ? identity : { ...identity, executable: (stat.mode & 0o111) !== 0 };
+}
+
 function identityFor(root: string, relativePath: string, normalizedRuntimePaths: Set<string>, virtualFiles: Readonly<Record<string, string>>): FileIdentity | null {
   const absolute = path.resolve(root, relativePath);
   if (!fs.existsSync(absolute)) return virtualFiles[relativePath] === undefined ? null : identityFromContent(Buffer.from(virtualFiles[relativePath]!, "utf8"), relativePath, normalizedRuntimePaths);
@@ -156,14 +174,14 @@ function identityFor(root: string, relativePath: string, normalizedRuntimePaths:
     return { sha256: createHash("sha256").update(target, "utf8").digest("hex"), size: Buffer.byteLength(target), kind: "symlink" };
   }
   if (!stat.isFile()) return null;
-  return identityFromContent(fs.readFileSync(absolute), relativePath, normalizedRuntimePaths);
+  return withMode(identityFromContent(fs.readFileSync(absolute), relativePath, normalizedRuntimePaths), stat);
 }
 
 export function captureRepositorySnapshot(input: CaptureRepository): RepositorySnapshot {
   const root = fs.realpathSync.native(input.root);
   const tracked = git(root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
   if (tracked.status !== 0) throw new CliError(`Could not enumerate repository files for phase-change capture: ${tracked.stderr.toString("utf8").trim()}`);
-  const paths = new Set(nulStrings(tracked.stdout).map(assertSafeRelative));
+  const paths = new Set(gitPaths(tracked.stdout).map(assertSafeGitPath));
   for (const rel of input.include_ignored ?? []) walkIgnored(root, rel, paths);
   for (const rel of Object.keys(input.virtual_files ?? {})) paths.add(assertSafeRelative(rel));
   const dirty = dirtyPaths(root);
@@ -194,7 +212,9 @@ export function createPhaseChangeBaseline(
 
 function sameIdentity(left: FileIdentity | null | undefined, right: FileIdentity | null | undefined): boolean {
   if (!left || !right) return left == null && right == null;
-  return left.sha256 === right.sha256 && left.size === right.size && left.kind === right.kind;
+  // The executable bit is compared only when both snapshots recorded it (older baselines did not).
+  const modeChanged = left.executable !== undefined && right.executable !== undefined && left.executable !== right.executable;
+  return left.sha256 === right.sha256 && left.size === right.size && left.kind === right.kind && !modeChanged;
 }
 
 function globMatches(pattern: string, value: string): boolean {
@@ -216,18 +236,29 @@ function responsibilityFor(pathname: string): PhaseChangeResponsibility {
   return "repository";
 }
 
-function classifyChange(change: Omit<PhaseFileChange, "authorization" | "responsibility" | "why" | "review_focus">, rules: AuthorizedWrite[]): PhaseFileChange {
-  const rule = rules.find((candidate) => candidate.repo_id === change.repo_id && globMatches(candidate.pattern, change.path))
-    // Poimen's own context-resolution telemetry is written by `poimen context resolve`, not by the agent.
-    ?? (/^\.poimen-local\/tasks\/[^/]+\/context-telemetry\.jsonl$/.test(change.path)
-      ? { repo_id: change.repo_id, pattern: change.path, responsibility: "local-runtime" as const, why: "Written by poimen context resolve", review_focus: "Machine-local telemetry only" } as AuthorizedWrite
+function ruleFor(repoId: string, pathname: string, rules: AuthorizedWrite[]): AuthorizedWrite | undefined {
+  const runtimePath = pathname.replace(/\/context-telemetry\.jsonl$/, "/runtime.yaml");
+  return rules.find((candidate) => candidate.repo_id === repoId && globMatches(candidate.pattern, pathname))
+    // An older baseline may have captured the runtime rule before telemetry had its own rule.
+    ?? (runtimePath !== pathname && rules.some(rule => rule.repo_id === repoId && rule.pattern === runtimePath && rule.responsibility === "local-runtime")
+      ? { repo_id: repoId, pattern: pathname, responsibility: "local-runtime", why: "Written by poimen context resolve", review_focus: "Machine-local telemetry only" }
       : undefined);
+}
+
+function classifyChange(change: Omit<PhaseFileChange, "authorization" | "responsibility" | "why" | "review_focus">, rules: AuthorizedWrite[]): PhaseFileChange {
+  const destinationRule = ruleFor(change.repo_id, change.path, rules);
+  // A rename removes its source path: both sides must be authorized, or the removal of an
+  // unauthorized file would be hidden behind an authorized destination.
+  const sourceAuthorized = change.change !== "RENAMED" || !change.previous_path || Boolean(ruleFor(change.repo_id, change.previous_path, rules));
+  const rule = sourceAuthorized ? destinationRule : undefined;
   const responsibility = rule?.responsibility ?? responsibilityFor(change.path);
   return {
     ...change,
     authorization: rule ? "expected" : "unexpected",
     responsibility,
-    why: rule?.why ?? (rule ? "Authorized phase output" : "Not covered by the phase's authorized write set or approved scope"),
+    why: rule?.why ?? (rule ? "Authorized phase output"
+      : destinationRule && !sourceAuthorized ? `Rename source ${change.previous_path} is not covered by the phase's authorized write set`
+      : "Not covered by the phase's authorized write set or approved scope"),
     review_focus: rule?.review_focus ?? (rule ? "Confirm the intended phase result" : "Scope authorization and unintended side effects"),
   };
 }

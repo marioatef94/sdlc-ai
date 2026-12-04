@@ -228,3 +228,17 @@ describe("knowledge validation target resolution", () => {
     expect(result.errors.join(" ")).toMatch(/contracts\/main\.md/);
   });
 });
+
+// SEC-03 regression: identity.repo.id comes from a repository-controlled manifest and is
+// later used as a filename for refresh baselines; it must be validated even with no selector.
+describe("manifest identity validation", () => {
+  it("rejects a traversal repo id in the manifest before any refresh I/O", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-manifest-id-"));
+    roots.push(root);
+    gitInit(root);
+    write(root, ".acme/manifest.yaml", manifest("../../../escape", "standalone"));
+    write(root, ".acme-project/project.yaml", "mode: standalone\nrepo: { id: acme }\n");
+    expect(() => resolveKnowledgeValidationTarget(root)).toThrow(/Invalid repo ID/);
+    expect(fs.existsSync(path.join(root, ".acme-local"))).toBe(false);
+  });
+});

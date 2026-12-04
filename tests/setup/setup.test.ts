@@ -14,7 +14,7 @@ import type { AgentDetection } from "../../src/config/local-config.js";
 import { colorsEnabled, createTerminalPresentation } from "../../src/ui/terminal.js";
 import { SetupPrompts } from "../../src/ui/setup-prompts.js";
 import type { RepoRegistrationPrompts } from "../../src/ui/repo-prompts.js";
-import { cleanup, makeDeps as baseMakeDeps, makeRepo, snapshot, snapshotsEqual } from "../helpers.js";
+import { cleanup, initRepoAt, makeDeps as baseMakeDeps, makePlainDir, makeRepo, snapshot, snapshotsEqual } from "../helpers.js";
 import { requestBack } from "../../src/ui/navigation.js";
 
 const dirs: string[] = [];
@@ -147,7 +147,7 @@ describe("poimen setup", () => {
   it("uses the recommended namespace without asking for custom text and keeps customization available", async () => {
     const defaultRoot = repo();
     expect(await runSetupCommand(defaultRoot, { dryRun: true }, makeDeps().deps, prompts({
-      useDefaultNamespace: async (initial) => { expect(initial).toBe("poimen"); return true; },
+      useDefaultNamespace: async (initial) => { expect(initial).toBe(true); return true; },
       namespace: async () => { throw new Error("custom namespace must not be requested"); },
     }))).toBe(0);
 
@@ -156,6 +156,16 @@ describe("poimen setup", () => {
       useDefaultNamespace: async () => false,
       namespace: async () => "acme",
     }))).toBe(0);
+  });
+
+  it("restores the namespace choice as a boolean when Back returns from custom namespace", async () => {
+    const defaults: boolean[] = [];
+    const p = prompts({
+      useDefaultNamespace: async (initial: boolean) => { defaults.push(initial); return defaults.length > 1; },
+      namespace: async () => requestBack(),
+    });
+    expect(await runSetupCommand(repo(), { dryRun: true }, makeDeps().deps, p)).toBe(0);
+    expect(defaults).toEqual([true, false]);
   });
 
   it("supports workspace-root setup, a valid custom namespace, and multiple agents", async () => {
@@ -228,9 +238,9 @@ describe("poimen setup", () => {
   });
 
   it("is semantically equivalent to advanced config for equivalent values", async () => {
-    const setupParent = makeRepo(); const configParent = makeRepo(); dirs.push(setupParent, configParent);
+    const setupParent = makePlainDir(); const configParent = makePlainDir(); dirs.push(setupParent, configParent);
     const setupRoot = path.join(setupParent, "target"); const configRoot = path.join(configParent, "target");
-    fs.mkdirSync(setupRoot); fs.mkdirSync(configRoot);
+    initRepoAt(setupRoot); initRepoAt(configRoot);
     fs.writeFileSync(path.join(setupRoot, "package.json"), JSON.stringify({ name: "acme-sdlc" }));
     fs.writeFileSync(path.join(configRoot, "package.json"), JSON.stringify({ name: "acme-sdlc" }));
     const p = prompts({ namespace: async () => "acme", mode: async () => "workspace", workspaceRole: async () => "root", workspaceId: async () => "third-party-vendors" });
@@ -267,6 +277,16 @@ describe("poimen setup", () => {
     const noTty = makeDeps({ isInteractive: () => false });
     expect(await runSetupCommand(root, { dryRun: false }, noTty.deps, prompts())).toBe(1);
     expect(noTty.errors.join("\n")).toContain("poimen config");
+    expect(noTty.errors.join("\n")).toMatch(/poimen config --agent <agent-id> --repo-id [a-z0-9<][^\s]* --yes/);
+    expect(noTty.errors.join("\n")).not.toContain("--agent <agent-id> --yes");
+  });
+
+  it("refuses setup outside a Git work tree with zero writes", async () => {
+    const root = makePlainDir(); dirs.push(root);
+    const before = snapshot(root); const t = makeDeps();
+    expect(await runSetupCommand(root, { dryRun: false }, t.deps, prompts())).toBe(1);
+    expect(t.errors.join("\n")).toContain("not inside a Git work tree");
+    expect(snapshotsEqual(before, snapshot(root))).toBe(true);
   });
 
   it("keeps terminal statuses readable with and without colors", () => {
@@ -359,8 +379,8 @@ describe("poimen setup", () => {
     // on macOS os.tmpdir()'s parent segment is the single letter "T", which is
     // not a valid ID. A named parent keeps the low-confidence default present
     // on every OS.
-    const parent = makeRepo(); dirs.push(parent);
-    const root = path.join(parent, "control-repo"); fs.mkdirSync(root);
+    const parent = makePlainDir(); dirs.push(parent);
+    const root = path.join(parent, "control-repo"); initRepoAt(root);
     let repoDefault: string | undefined; let workspaceDefault: string | undefined;
     const p = prompts({ repoId: async (value?: string) => { repoDefault = value; return "confirmed-repo"; }, mode: async () => "workspace", workspaceId: async (value?: string) => { workspaceDefault = value; return "confirmed-workspace"; } });
     await runSetupCommand(root, { dryRun: true }, makeDeps().deps, p, undefined, undefined, registrationPrompts());

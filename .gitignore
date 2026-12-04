@@ -17,4 +17,4 @@ dist/
 .test-dist/
 
 .claude/
-knowledge/
+/knowledge/

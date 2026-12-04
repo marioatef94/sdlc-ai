@@ -101,6 +101,20 @@ function planClaudeRoot(ctx: FrameworkContext, ns: NamespaceContext, decl: Gener
   return { ...base, action: "UPDATE", reason: "append Poimen-managed section; user content preserved byte-for-byte", desiredContent: appendSection(existing, section) };
 }
 
+/** Arrays are user-owned by default merge; add each owned hook entry whose command is absent. */
+function appendOwnedHooks(merged: Json, owned: Json): Json {
+  const result = structuredClone(merged) as any;
+  for (const [event, entries] of Object.entries((owned as any).hooks ?? {})) {
+    const list = result?.hooks?.[event];
+    if (!Array.isArray(list)) continue;
+    for (const entry of entries as any[]) {
+      const present = entry.hooks.every((hook: any) => list.some((item: any) => item?.hooks?.some((other: any) => other?.command === hook.command)));
+      if (!present) list.push(entry);
+    }
+  }
+  return result as Json;
+}
+
 function planSettingsJson(ctx: FrameworkContext, decl: GeneratedFileDecl, existing: string | undefined): PlanEntry {
   const base = { path: decl.path, owner: "claude-code" };
   const owned = ownedSettingsKeys(ctx, decl.source_contract) as Json;
@@ -113,7 +127,7 @@ function planSettingsJson(ctx: FrameworkContext, decl: GeneratedFileDecl, existi
   } catch {
     return { ...base, action: "CONFLICT", reason: "existing .claude/settings.json is not valid JSON; refusing to merge" };
   }
-  const merged = deepMergeOwned(parsed, owned, { onlyIfMissing: true });
+  const merged = appendOwnedHooks(deepMergeOwned(parsed, owned, { onlyIfMissing: true }), owned);
   if (jsonEquals(merged, parsed)) return { ...base, action: "NO_CHANGE", reason: "Poimen-owned keys already present; user keys preserved" };
   return { ...base, action: "UPDATE", reason: "JSON deep-merge: add Poimen-owned keys, preserve all user keys (no markers in JSON)", desiredContent: stableStringifyJson(merged) };
 }

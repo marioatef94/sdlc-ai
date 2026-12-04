@@ -1,4 +1,6 @@
 import { describe, expect, it } from "../test-api.js";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import {
   generateSessionTitle,
   recordSessionNamingOutcome,
@@ -154,5 +156,15 @@ describe("recordSessionNamingOutcome", () => {
       applied_at_phase: "requirements",
     });
     expect((failed as any).phases.requirements).toBe("passed");
+  });
+});
+
+describe("requirements workflow ↔ manifest schema contract for session_naming", () => {
+  it("names every schema-required session_naming field so an agent following the prose writes a valid manifest", () => {
+    const root = path.resolve(import.meta.dirname, "..", "..");
+    const schema = JSON.parse(fs.readFileSync(path.join(root, "framework", "schemas", "task-manifest.schema.json"), "utf8"));
+    const workflow = fs.readFileSync(path.join(root, "framework", "workflows", "requirements.md"), "utf8");
+    for (const field of schema.properties.session_naming.required as string[]) expect(workflow).toContain(field);
+    expect(workflow).toContain("poimen workspace readiness --task <task-id>");
   });
 });

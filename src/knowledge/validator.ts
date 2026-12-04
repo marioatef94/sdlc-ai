@@ -1,6 +1,7 @@
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { createReadBudget, MAX_REPOSITORY_TEXT_BYTES, readBoundedText, type ReadBudget } from "../utils/filesystem.js";
 import { parse as parseYaml } from "yaml";
 
 export const KNOWLEDGE_CATEGORIES = [
@@ -62,14 +63,19 @@ export function validateKnowledgeTree(
   return validateKnowledgeRoot(knowledgeRoot, repoId, approvalReady, `${projectDir}/knowledge`);
 }
 
+/** Total bytes one knowledge validation run may read across all documents. */
+export const KNOWLEDGE_AGGREGATE_LIMIT_BYTES = 64 * 1024 * 1024;
+
 /** Run the same deterministic rules against an already resolved knowledge root. */
 export function validateKnowledgeRoot(
   resolvedKnowledgeRoot: string,
   repoId: string,
   approvalReady = false,
   rootLabel = "knowledge",
+  options: { aggregateLimitBytes?: number } = {},
 ): KnowledgeValidationResult {
   const knowledgeRoot = path.resolve(resolvedKnowledgeRoot);
+  const budget = createReadBudget(options.aggregateLimitBytes ?? KNOWLEDGE_AGGREGATE_LIMIT_BYTES, "Knowledge validation");
   const errors: string[] = [];
   const warnings: string[] = [];
 
@@ -82,8 +88,8 @@ export function validateKnowledgeRoot(
     return finish(repoId, null, null, null, [], errors, warnings);
   }
 
-  const files = walkMarkdown(knowledgeRoot).map((absolutePath) =>
-    parseKnowledgeFile(knowledgeRoot, absolutePath, errors));
+  const files = walkMarkdown(knowledgeRoot, errors).map((absolutePath) =>
+    parseKnowledgeFile(knowledgeRoot, absolutePath, errors, budget));
   const rootIndex = files.find((file) => file.relativePath === "index.md");
   if (!rootIndex) {
     errors.push(`${rootLabel}/index.md: root knowledge index missing`);
@@ -427,8 +433,8 @@ function validateLinks(files: ParsedKnowledgeFile[], knowledgeRoot: string, erro
   }
 }
 
-function parseKnowledgeFile(root: string, absolutePath: string, errors: string[]): ParsedKnowledgeFile {
-  const text = fs.readFileSync(absolutePath, "utf8").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
+function parseKnowledgeFile(root: string, absolutePath: string, errors: string[], budget: ReadBudget): ParsedKnowledgeFile {
+  const text = readBoundedText(absolutePath, MAX_REPOSITORY_TEXT_BYTES, `Knowledge document ${path.basename(absolutePath)}`, { noFollow: true, budget }).replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
   const relativePath = path.relative(root, absolutePath).replaceAll("\\", "/");
   if (!text.startsWith("---\n")) return { relativePath, absolutePath, text, body: text, metadata: null };
   const end = text.indexOf("\n---\n", 4);
@@ -493,16 +499,22 @@ function sha256(value: string): string {
   return crypto.createHash("sha256").update(value, "utf8").digest("hex");
 }
 
-function walkMarkdown(root: string): string[] {
+export const MAX_KNOWLEDGE_DEPTH = 32;
+
+function walkMarkdown(root: string, errors: string[]): string[] {
   const files: string[] = [];
-  const walk = (directory: string) => {
+  const walk = (directory: string, depth: number) => {
+    if (depth > MAX_KNOWLEDGE_DEPTH) {
+      errors.push(`${path.relative(root, directory).split(path.sep).slice(0, 4).join("/")}/...: knowledge directory nesting exceeds ${MAX_KNOWLEDGE_DEPTH} levels; flatten or remove the deep directory chain`);
+      return;
+    }
     for (const entry of fs.readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       const absolute = path.join(directory, entry.name);
-      if (entry.isDirectory()) walk(absolute);
+      if (entry.isDirectory()) walk(absolute, depth + 1);
       else if (entry.isFile() && entry.name.endsWith(".md")) files.push(absolute);
     }
   };
-  walk(root);
+  walk(root, 0);
   return files;
 }
 

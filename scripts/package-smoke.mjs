@@ -64,13 +64,25 @@ function snapshot(root) {
 }
 
 try {
-  const packOutput = run(process.execPath, [npmCli, "pack", "--json", "--silent", "--ignore-scripts=false"]);
-  const packResult = JSON.parse(packOutput);
-  if (!Array.isArray(packResult) || typeof packResult[0]?.filename !== "string") {
-    throw new Error(`npm pack returned an unexpected result: ${packOutput}`);
+  // When POIMEN_PACKAGE_TARBALL is set (release workflow), verify that exact,
+  // already-packed tarball instead of packing again, and leave it in place so the
+  // verified bytes are the ones that get published.
+  const providedTarball = process.env.POIMEN_PACKAGE_TARBALL;
+  let packedFiles;
+  if (providedTarball) {
+    tarballPath = path.resolve(providedTarball);
+    if (!fs.existsSync(tarballPath)) throw new Error(`POIMEN_PACKAGE_TARBALL does not exist: ${tarballPath}`);
+    const listing = run("tar", ["-tzf", tarballPath]);
+    packedFiles = new Set(listing.split(/\r?\n/).filter(Boolean).map((entry) => entry.replaceAll("\\", "/").replace(/^package\//, "")));
+  } else {
+    const packOutput = run(process.execPath, [npmCli, "pack", "--json", "--silent", "--ignore-scripts=false"]);
+    const packResult = JSON.parse(packOutput);
+    if (!Array.isArray(packResult) || typeof packResult[0]?.filename !== "string") {
+      throw new Error(`npm pack returned an unexpected result: ${packOutput}`);
+    }
+    tarballPath = path.join(repoRoot, packResult[0].filename);
+    packedFiles = new Set(packResult[0].files.map((entry) => entry.path.replaceAll("\\", "/")));
   }
-  tarballPath = path.join(repoRoot, packResult[0].filename);
-  const packedFiles = new Set(packResult[0].files.map((entry) => entry.path.replaceAll("\\", "/")));
   for (const required of ["package.json"]) {
     if (!packedFiles.has(required)) throw new Error(`Packed artifact is missing ${required}`);
   }
@@ -79,10 +91,20 @@ try {
       throw new Error(`Packed artifact is missing ${requiredPrefix}**`);
     }
   }
+  // Public-artifact hygiene: development records, sources, tests, local state and
+  // machine-specific paths must never ship (SEC-13).
+  const forbiddenPrefixes = ["framework/architecture/", "src/", "tests/", "scripts/", ".github/", ".poimen-local/", ".test-dist/", "node_modules/"];
+  const forbidden = [...packedFiles].filter((file) => forbiddenPrefixes.some((prefix) => file.startsWith(prefix)) || /(^|\/)\.env(\.|$)|\.pem$|\.key$|\.tgz$/.test(file));
+  if (forbidden.length) throw new Error(`Packed artifact contains files that must not be published: ${forbidden.join(", ")}`);
+  for (const required of ["LICENSE", "README.md", "CHANGELOG.md", "SECURITY.md", "dist/cli.js"]) {
+    if (!packedFiles.has(required)) throw new Error(`Packed artifact is missing ${required}`);
+  }
 
   const installRoot = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-package-install-"));
   const targetRoot = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-package-target-"));
   temporaryRoots.push(installRoot, targetRoot);
+  // Poimen configures a Git work tree; the smoke target must be one, like a real user repository.
+  run("git", ["init", "--quiet", targetRoot], { cwd: targetRoot });
   fs.writeFileSync(path.join(installRoot, "package.json"), '{"name":"poimen-package-smoke","private":true}\n');
   // Cache-first, not cache-only. `npm ci` populates the npm cache from the
   // lockfile's resolved tarball URLs and never fetches registry packuments;
@@ -97,6 +119,20 @@ try {
   const binary = path.join(installRoot, "node_modules", ".bin", process.platform === "win32" ? "poimen.cmd" : "poimen");
   if (!fs.existsSync(binary)) throw new Error("npm did not create the installed poimen binary");
   const binaryEntrypoint = path.join(installRoot, "node_modules", packageName, "dist", "cli.js");
+  // No machine-specific absolute paths in any shipped text file.
+  const installedPackage = path.join(installRoot, "node_modules", packageName);
+  const machinePath = /(?:\/Users\/[A-Za-z0-9._-]+\/|\/home\/[a-z][a-z0-9._-]*\/|[A-Za-z]:\\{1,2}Users\\{1,2})/;
+  const leaks = [];
+  const scan = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const absolute = path.join(dir, entry.name);
+      if (entry.isDirectory()) { if (entry.name !== "node_modules") scan(absolute); continue; }
+      if (!/\.(js|md|ya?ml|json|toml|mjs|txt)$/.test(entry.name)) continue;
+      if (machinePath.test(fs.readFileSync(absolute, "utf8"))) leaks.push(path.relative(installedPackage, absolute));
+    }
+  };
+  scan(installedPackage);
+  if (leaks.length) throw new Error(`Packed artifact contains machine-specific absolute paths: ${leaks.join(", ")}`);
   const version = runInstalledBinary(binary, ["--version"], { cwd: installRoot }).trim();
   if (version !== packageVersion) throw new Error(`Installed poimen --version returned ${JSON.stringify(version)}, expected ${JSON.stringify(packageVersion)}`);
   const help = runInstalledBinary(binary, ["--help"], { cwd: installRoot });
@@ -216,5 +252,5 @@ workspace:
   process.stdout.write(`Package smoke passed: ${path.basename(tarballPath)} installed from the packed tarball (cache-first); resolved runtime dependencies: ${resolvedDependencies.join(", ")}; testing report assets materialized; workspace-member validation and isolated dry-run succeeded.\n`);
 } finally {
   for (const root of temporaryRoots) fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
-  if (tarballPath) fs.rmSync(tarballPath, { force: true, maxRetries: 5, retryDelay: 50 });
+  if (tarballPath && !process.env.POIMEN_PACKAGE_TARBALL) fs.rmSync(tarballPath, { force: true, maxRetries: 5, retryDelay: 50 });
 }

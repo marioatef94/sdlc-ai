@@ -1,4 +1,5 @@
 import { parseArgs } from "node:util";
+import { CliError } from "./types/index.js";
 
 type OptionValue = string | boolean | string[] | undefined;
 type ParsedOptions = Record<string, OptionValue>;
@@ -49,6 +50,7 @@ export class PoimenCommand {
   private readonly arguments: ArgumentDefinition[] = [];
   private handler?: Action;
   private parent?: PoimenCommand;
+  private isHidden = false;
 
   name(value: string): this {
     this.commandName = value;
@@ -80,6 +82,12 @@ export class PoimenCommand {
     child.parent = this;
     this.children.set(name, child);
     return child;
+  }
+
+  /** Runs normally but is left out of its parent's help: for commands agents call, not people. */
+  hide(): this {
+    this.isHidden = true;
+    return this;
   }
 
   argument(syntax: string): this {
@@ -130,7 +138,7 @@ export class PoimenCommand {
     process.stdout.write(this.helpText());
   }
 
-  private pathNames(): string[] {
+  pathNames(): string[] {
     const names: string[] = [];
     let cursor: PoimenCommand | undefined = this;
     while (cursor) {
@@ -148,17 +156,20 @@ export class PoimenCommand {
     if (this.summary) lines.push(this.summary, "");
     if (this.children.size) {
       lines.push("Commands:");
-      const width = Math.max(...[...this.children.keys()].map((name) => name.length));
-      for (const child of this.children.values()) lines.push(`  ${child.commandName.padEnd(width)}  ${child.summary}`);
+      const shown = [...this.children.values()].filter((child) => !child.isHidden);
+      const width = Math.max(...shown.map((child) => child.commandName.length));
+      for (const child of shown) lines.push(`  ${child.commandName.padEnd(width)}  ${child.summary}`);
       lines.push("");
     }
     lines.push("Options:");
-    if (!this.parent && this.versionValue) lines.push("  -V, --version  output the version number");
+    const rows: Array<[string, string]> = [];
+    if (!this.parent && this.versionValue) rows.push(["-V, --version", "output the version number"]);
     for (const option of this.options) {
-      const label = `--${option.name}${option.valueLabel ? ` <${option.valueLabel}>` : ""}`;
-      lines.push(`  ${label.padEnd(34)} ${option.description}`);
+      rows.push([`--${option.name}${option.valueLabel ? ` <${option.valueLabel}>` : ""}`, option.description]);
     }
-    lines.push("  -h, --help     display help for command");
+    rows.push(["-h, --help", "display help for command"]);
+    const optionWidth = Math.max(...rows.map(([label]) => label.length));
+    for (const [label, description] of rows) lines.push(`  ${label.padEnd(optionWidth)}  ${description}`);
     if (this.helpAfter) lines.push(this.helpAfter.trimEnd());
     return `${lines.join("\n")}\n`;
   }
@@ -180,7 +191,26 @@ export class PoimenCommand {
     }
 
     const commandArgs = args.slice(consumed);
+    // An unknown subcommand must not silently render the nearest valid help, even with --help.
+    const stray = args[consumed];
+    if (command.children.size && stray !== undefined && !stray.startsWith("-")) {
+      throw usageError(command, `Unknown command '${stray}'`);
+    }
     if (commandArgs.includes("--help") || commandArgs.includes("-h")) {
+      // Help must not hide a mistyped option: validate option names first.
+      try {
+        parseArgs({
+          args: commandArgs.filter((arg) => arg !== "--help" && arg !== "-h"),
+          options: Object.fromEntries(command.options.map((option) => [option.name, { type: option.type, multiple: option.multiple }])),
+          allowPositionals: true,
+          strict: true,
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if ((error as { code?: string }).code === "ERR_PARSE_ARGS_UNKNOWN_OPTION") {
+          throw usageError(command, message.replace(/^(Unknown option '[^']*')\..*$/s, "$1"));
+        }
+      }
       command.outputHelp();
       return;
     }
@@ -198,10 +228,12 @@ export class PoimenCommand {
       positionals = parsed.positionals;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      throw new Error(message.replace(/^Unknown option/, "unknown option").replace(/^Option/, "option"));
+      // Keep node:util's first sentence; its "positional argument" advice confuses CLI users.
+      const first = message.replace(/^option/, "Option").replace(/^(Unknown option '[^']*')\..*$/s, "$1");
+      throw usageError(command, first);
     }
 
-    if (command.children.size && positionals.length) throw new Error(`unknown command '${positionals[0]}'`);
+    if (command.children.size && positionals.length) throw usageError(command, `Unknown command '${positionals[0]}'`);
     if (!command.handler) {
       command.outputHelp();
       if (command !== this) process.exitCode = 1;
@@ -211,17 +243,22 @@ export class PoimenCommand {
     const parsedOptions: ParsedOptions = {};
     for (const option of command.options) {
       const value = values[option.name] ?? option.defaultValue;
-      if (option.required && value === undefined) throw new Error(`required option '--${option.name} <${option.valueLabel}>' not specified`);
+      if (option.required && value === undefined) throw usageError(command, `Required option '--${option.name} <${option.valueLabel}>' not specified`);
       parsedOptions[option.property] = value;
     }
 
     const positionalValues: Array<string | undefined> = [];
     for (const [index, argument] of command.arguments.entries()) {
       const value = positionals[index];
-      if (argument.required && value === undefined) throw new Error(`missing required argument '${argument.name}'`);
+      if (argument.required && value === undefined) throw usageError(command, `Missing required argument '${argument.name}'`);
       positionalValues.push(value);
     }
-    if (positionals.length > command.arguments.length) throw new Error(`too many arguments: ${positionals.slice(command.arguments.length).join(" ")}`);
+    if (positionals.length > command.arguments.length) throw usageError(command, `Too many arguments: ${positionals.slice(command.arguments.length).join(" ")}`);
     await command.handler(...positionalValues, parsedOptions);
   }
+}
+
+/** Usage mistakes render as one clean error with the exact help command to run. */
+function usageError(command: PoimenCommand, message: string): CliError {
+  return new CliError(`${message.replace(/\.+$/, "")}. Run: ${command.pathNames().join(" ")} --help`);
 }

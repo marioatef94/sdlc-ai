@@ -9,7 +9,7 @@ import {
   repoTypeChoices,
   type RepoType,
 } from "../../src/workspace/repo-registration.js";
-import { cleanup, makeRepo, snapshot } from "../helpers.js";
+import { cleanup, makePlainDir, makeRepo, snapshot } from "../helpers.js";
 
 const dirs: string[] = [];
 afterEach(() => { while (dirs.length) cleanup(dirs.pop()!); });
@@ -89,7 +89,7 @@ describe("shared workspace repo registration", () => {
 
   it("rejects missing and non-Git paths with actionable zero-write errors", () => {
     const control = makeRepo(); dirs.push(control);
-    const plain = makeRepo(); dirs.push(plain);
+    const plain = makePlainDir(); dirs.push(plain);
     const docs = workspaceDocuments();
     const input = { id: "source-service", displayName: "Source Service", repoType: "service" as const };
 

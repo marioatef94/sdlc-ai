@@ -1,6 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { parse as parseYaml, parseDocument, stringify as stringifyYaml } from "yaml";
 import { loadFramework } from "../config/framework-loader.js";
 import { resolveRepositoryRoutes } from "../context/repository-router.js";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
@@ -13,7 +13,9 @@ import {
   type CaptureRepository,
   type PhaseChangeBaseline,
 } from "../lifecycle/phase-change-review.js";
+import { isAiIdentity } from "../lifecycle/task-closure.js";
 import { renderPhaseChangeReview } from "../rendering/phase-change-review.js";
+import { buildPhaseEndDirective, loadPhaseSummary, phaseSummaryAgents, renderPhaseSummaryMarkdown, type PhaseSummary } from "../reporting/phase-summary.js";
 import type { Deps } from "../types/index.js";
 import { CliError } from "../types/index.js";
 import { applyStaged } from "../utils/filesystem.js";
@@ -50,6 +52,7 @@ interface PhaseContext {
   runtimeRel: string;
   runtime: any;
   manifest?: any;
+  enabledAgents: string[];
   repositories: CaptureRepository[];
   controlRepoId: string;
 }
@@ -108,18 +111,23 @@ function loadPhaseContext(cwd: string, task: string, phase: string, repoArgs: re
       ? { [runtimeRel]: stringifyYaml(runtime, { lineWidth: 0 }) }
       : undefined,
   }));
-  return { root, ns, runtimeFile, runtimeRel, runtime, manifest, repositories, controlRepoId };
+  return { root, ns, runtimeFile, runtimeRel, runtime, manifest, enabledAgents: phaseSummaryAgents(project), repositories, controlRepoId };
 }
 
 function taskArtifactRules(context: PhaseContext, task: string, phase: string): AuthorizedWrite[] {
   const base = `${context.ns.tasksDir}/${task}`;
+  const local = localPath(context.ns, `tasks/${task}`);
   const rules: AuthorizedWrite[] = [
     { repo_id: context.controlRepoId, pattern: `${base}/manifest.yaml`, responsibility: "lifecycle-artifact", why: "Lifecycle state and phase result", review_focus: "Phase status, scope, and evidence references" },
     { repo_id: context.controlRepoId, pattern: `${base}/${PHASE_ARTIFACT[phase]}`, responsibility: "lifecycle-artifact", why: "Phase execution record", review_focus: "Phase findings and evidence" },
     { repo_id: context.controlRepoId, pattern: context.runtimeRel, responsibility: "local-runtime", why: "Machine-local phase execution record", review_focus: "Runtime metadata only; no secrets" },
+    { repo_id: context.controlRepoId, pattern: `${local}/effective-guardrails.yaml`, responsibility: "local-runtime", why: "Expanded effective guardrails for this execution", review_focus: "Machine-local rules only; no secrets" },
+    { repo_id: context.controlRepoId, pattern: `${local}/envelopes/*.yaml`, responsibility: "local-runtime", why: "Bounded worker envelopes for this task", review_focus: "Worker scope and permissions" },
+    { repo_id: context.controlRepoId, pattern: `${local}/context-telemetry.jsonl`, responsibility: "local-runtime", why: "Written by poimen context resolve", review_focus: "Machine-local context telemetry" },
+    { repo_id: context.controlRepoId, pattern: `${local}/skill-routing.jsonl`, responsibility: "local-runtime", why: "Written by poimen context resolve when a skill matches", review_focus: "Machine-local routing evidence" },
   ];
   if (phase === "testing" || phase === "implementation" || phase === "review") {
-    rules.push({ repo_id: context.controlRepoId, pattern: `${context.ns.localDir}/tasks/${task}/**`, responsibility: "local-runtime", why: "Machine-local evidence produced by the phase", review_focus: "Evidence identity and relevance; contents remain local" });
+    rules.push({ repo_id: context.controlRepoId, pattern: `${local}/**`, responsibility: "local-runtime", why: "Machine-local evidence produced by the phase", review_focus: "Evidence identity and relevance; contents remain local" });
   }
   if (phase === "implementation") {
     const impacts = context.manifest?.repository_knowledge_impact?.repos ?? [];
@@ -150,6 +158,33 @@ function validateAndWriteRuntime(context: PhaseContext): void {
   applyStaged(context.root, [{ relPath: context.runtimeRel, content: stringifyYaml(context.runtime, { lineWidth: 0 }) }]);
 }
 
+const PLACEHOLDER_WORDS = new Set(["the", "a", "requesting", "initiating", "current", "unknown", "human", "user", "engineer", "requester", "owner", "synthetic", "test", "response"]);
+
+/** The manifest is agent-authored: Auto Mode records must name a person, not a role or an AI. */
+function assertHumanNames(manifest: any, manifestRel: string): void {
+  if (manifest?.lifecycle?.execution_mode !== "auto") return;
+  for (const field of ["authorized_by", "resumed_by"]) {
+    const value = manifest.lifecycle.auto_run?.[field];
+    if (typeof value !== "string") continue;
+    const words = value.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    if (!isAiIdentity(value) && !words.every((word) => PLACEHOLDER_WORDS.has(word))) continue;
+    throw new CliError(`lifecycle.auto_run.${field} must name the person, not "${value}". Set it in ${manifestRel} to the output of \`git config user.name\` (ask the engineer if that is empty), then rerun this command.`);
+  }
+}
+
+/** Records the pause the directive orders, so a session that ends here still shows it is waiting. */
+function persistPause(context: PhaseContext, task: string, phase: string, next: string): void {
+  const prefix = "NEXT (auto, paused): stop and ask the engineer: ";
+  if (!next.startsWith(prefix) || context.manifest?.lifecycle?.auto_run?.status !== "running") return;
+  const relPath = `${context.ns.tasksDir}/${task}/manifest.yaml`;
+  const document = parseDocument(fs.readFileSync(path.join(context.root, relPath), "utf8"));
+  const auto = ["lifecycle", "auto_run"];
+  document.setIn([...auto, "status"], "paused");
+  document.setIn([...auto, "paused_at_phase"], phase);
+  document.setIn([...auto, "pause_reason"], next.slice(prefix.length).replace(/\.$/, ""));
+  applyStaged(context.root, [{ relPath, content: document.toString({ lineWidth: 0 }) }]);
+}
+
 export function runPhaseChangeStartCommand(cwd: string, opts: PhaseChangeStartOptions, deps: Pick<Deps, "out" | "now">): number {
   const context = loadPhaseContext(cwd, opts.task, opts.phase, opts.repo ?? []);
   if (context.runtime.active_phase_change) {
@@ -174,6 +209,7 @@ export function runPhaseChangeEndCommand(cwd: string, opts: PhaseChangeEndOption
   const context = loadPhaseContext(cwd, opts.task, opts.phase, opts.repo ?? []);
   const baseline = context.runtime.active_phase_change as PhaseChangeBaseline | undefined;
   if (!baseline || baseline.phase !== opts.phase) throw new CliError(`No active phase-change baseline exists for ${opts.phase}.`);
+  assertHumanNames(context.manifest, `${context.ns.tasksDir}/${opts.task}/manifest.yaml`);
   // A phase cannot be reported as passed while its task manifest violates the schema: the agent
   // authors the manifest, so completion is gated on deterministic validation here.
   if (context.manifest && (opts.status === "passed" || opts.status === "conditionally-passed")) {
@@ -187,8 +223,23 @@ export function runPhaseChangeEndCommand(cwd: string, opts: PhaseChangeEndOption
   context.runtime.phase_change_reviews = [...(context.runtime.phase_change_reviews ?? []), review];
   delete context.runtime.active_phase_change;
   validateAndWriteRuntime(context);
-  deps.out(opts.json ? JSON.stringify(review) : renderPhaseChangeReview(review));
-  // Capture succeeded. Existing PG-003/deviation governance—not this helper's exit code—
-  // decides whether an unexpected mutation warns, pauses, blocks, or returns phases.
+  let summary: PhaseSummary | null = null;
+  let markdown = "Phase summary unavailable: check the task records.";
+  try {
+    const loaded = loadPhaseSummary(cwd, opts.task, { phase: opts.phase, phaseEnd: true });
+    if (!opts.json) markdown = renderPhaseSummaryMarkdown(loaded);
+    summary = loaded;
+  } catch {
+    // The file review is already persisted and remains available when summary records cannot be read.
+  }
+  const next = buildPhaseEndDirective({
+    manifest: context.manifest, phase: opts.phase, summary, enabledAgents: context.enabledAgents, skillPrefix: context.ns.skillPrefix,
+  });
+  persistPause(context, opts.task, opts.phase, next);
+  const stop = !next.startsWith("NEXT (auto):");
+  const show = "SHOW: Tool output is collapsed in the chat. Paste the phase summary above unchanged as your next visible assistant message to the engineer, before any other tool call or text. Include the phase heading, Needs your attention, and What next. If you need to recover it, run `poimen task summary --last`."
+    + (stop ? " Your final reply to the engineer must begin with the phase heading and the full summary, then the question if a decision is needed."
+      : " After posting the summary, load the next phase's workflow file and keep executing in the same task as directed by NEXT.");
+  deps.out(opts.json ? JSON.stringify({ ...review, summary, show, next }) : [renderPhaseChangeReview(review), markdown, `${show}\n${next}`].join("\n\n"));
   return 0;
 }

@@ -19,6 +19,8 @@ import { yesNoPrompt } from "./confirmation.js";
 
 export interface RepoRegistrationPrompts {
   readonly navigation?: boolean;
+  /** Values come from flags: a failed validation can never change on retry, so fail fast. */
+  readonly scripted?: boolean;
   addReposNow(initial: boolean): Promise<boolean>;
   repoPath(initial?: string): Promise<string>;
   repoId(initial?: string): Promise<string>;
@@ -93,6 +95,7 @@ export interface ScriptedRepoValues {
 /** Prompt set that answers from flags (falling back to the same defaults the wizard proposes). */
 export function scriptedRepoRegistrationPrompts(values: ScriptedRepoValues): RepoRegistrationPrompts {
   return {
+    scripted: true,
     addReposNow: async () => true,
     repoPath: async () => values.path,
     repoId: async (initial) => values.id ?? initial ?? "",
@@ -133,6 +136,7 @@ export async function collectRepoRegistration(
       break;
     } catch (error) {
       if (error instanceof Error && error.name === "ExitPromptError") throw error;
+      if (prompts.scripted) throw new CliError(`${error instanceof Error ? error.message : String(error)} (--path ${configuredPath})`);
       deps.err(error instanceof Error ? error.message : String(error));
       deps.err("Enter an accessible Git repo path that is not already registered.");
     }
@@ -151,6 +155,7 @@ export async function collectRepoRegistration(
       break;
     } catch (error) {
       if (error instanceof Error && error.name === "ExitPromptError") throw error;
+      if (prompts.scripted) throw error instanceof CliError ? error : new CliError(String(error));
       deps.err(error instanceof Error ? error.message : String(error));
       deps.err("Use a stable lower-case kebab-case identifier, for example apollo-external-api.");
     }
@@ -159,6 +164,7 @@ export async function collectRepoRegistration(
   let displayName = "";
   while (!displayName) {
     displayName = (await prompts.repoDisplayName(defaults.displayName)).trim();
+    if (!displayName && prompts.scripted) throw new CliError("Display name is required: pass --display-name <name>.");
     if (!displayName) deps.err("Display name is required. The entered value was preserved for correction.");
   }
   const repoType = await prompts.repoType("unspecified");

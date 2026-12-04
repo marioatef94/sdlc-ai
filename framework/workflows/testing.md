@@ -28,6 +28,16 @@ HTML dashboard. Evidence breadth scales to the confirmed blast radius
 (`governance/blast-radius.md`): high/critical risk requires broader cross-boundary
 regression evidence, never merely the narrowest passing check.
 
+## End of phase (required)
+
+After persisting the phase result and transition, finalize the phase with
+`poimen context phase-end --task <task-id> --phase testing --status <manifest-phase-status>`.
+Follow `SHOW`: paste the Markdown summary unchanged in visible assistant text before
+another tool call. At a stop, begin your final reply with that summary. Recover it with
+`poimen task summary --last` if needed. Obey the final `NEXT` line. On `NEXT (auto)`,
+load and execute the next phase contract in this same active task. Use structured
+choices when the directive calls for an engineer decision.
+
 ## Invocation ownership
 
 Manual mode is human-invoked and stops after this phase. Auto mode may enter only from
@@ -159,8 +169,9 @@ scope, risk, architecture, contracts, or approved assumptions pauses.
 
 ## Stop condition
 
-Manual stops after the evidence record. Auto continues only after honest evidence,
-pause-policy evaluation, atomic persistence, and independent-context setup.
+Finalize with `poimen context phase-end` as described in **End of phase (required)**.
+Show the Markdown phase summary verbatim in your next assistant message to the
+engineer, then follow the final `NEXT` line.
 
 ## Failure behavior
 

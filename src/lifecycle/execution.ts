@@ -75,6 +75,8 @@ export interface LifecycleState {
     pause_reason: string | null;
     resumed_by: string | null;
     resumed_at: string | null;
+    resume_channel?: "terminal" | "agent-session" | null;
+    resume_source_reference?: string | null;
   };
 }
 

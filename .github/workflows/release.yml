@@ -1,0 +1,111 @@
+# Manual npm publication. Never runs on push or pull request.
+#
+# Two jobs with separated privileges:
+#   verify  - read-only token; checks out the selected ref, installs, builds, tests,
+#             packs ONE tarball, smoke-tests that tarball and uploads it as an artifact.
+#             It has no id-token permission, so code from the ref cannot mint an OIDC token.
+#   publish - runs only for main or a tag, only when dry_run is false, behind the
+#             protected "npm-publish" environment. It never checks out or installs
+#             repository code: it publishes the exact tarball verify produced, with
+#             lifecycle scripts disabled.
+# Requires: a GitHub environment named "npm-publish" with required reviewers and
+# deployment-branch/tag restrictions, and npm Trusted Publishing bound to this
+# repository, workflow "release.yml" and environment "npm-publish" (see RELEASING.md).
+name: Release to npm
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Verify and pack only; do not publish"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-release
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # no id-token: untrusted ref code runs in this job
+    outputs:
+      tarball: ${{ steps.pack.outputs.tarball }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Install dependencies from lockfile
+        run: npm ci
+
+      - name: Test
+        run: npm test
+
+      - name: Verify version is not already published
+        run: |
+          name=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "::error::$name@$version is already published"; exit 1
+          fi
+
+      - name: Pack
+        id: pack
+        run: |
+          mkdir -p "$RUNNER_TEMP/release"
+          npm pack --pack-destination "$RUNNER_TEMP/release" --silent
+          tarball=$(ls "$RUNNER_TEMP/release")
+          test "$(echo "$tarball" | wc -l)" -eq 1
+          echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
+          echo "TARBALL_PATH=$RUNNER_TEMP/release/$tarball" >> "$GITHUB_ENV"
+          sha256sum "$RUNNER_TEMP/release/$tarball"
+
+      - name: Smoke-test the packed tarball
+        run: npm run test:package
+        env:
+          POIMEN_PACKAGE_TARBALL: ${{ env.TARBALL_PATH }}
+
+      - name: Upload verified tarball
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: poimen-tarball
+          path: ${{ env.TARBALL_PATH }}
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: verify
+    if: ${{ !inputs.dry_run && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) }}
+    runs-on: ubuntu-latest
+    environment: npm-publish
+    permissions:
+      contents: read
+      id-token: write # npm provenance / trusted publishing only
+    steps:
+      # No checkout and no npm ci: nothing from the repository is executed here.
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - name: Download verified tarball
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: poimen-tarball
+          path: release
+
+      - name: Publish the verified tarball
+        run: npm publish "release/${TARBALL}" --provenance --access public --tag beta --ignore-scripts
+        env:
+          TARBALL: ${{ needs.verify.outputs.tarball }}

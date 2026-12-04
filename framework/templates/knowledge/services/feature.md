@@ -6,7 +6,7 @@ feature: ""
 category: ""                   # architecture | business | contracts | data | testing | operations
 status: draft                  # draft | approved | stale | conflicted
 trust: draft                   # verified | approved | draft | stale | conflicted
-owner: ""
+owner: unassigned
 topic_triggers: []
 path_triggers: []
 last_validated: null
