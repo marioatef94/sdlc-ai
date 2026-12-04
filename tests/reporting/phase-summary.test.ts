@@ -227,6 +227,15 @@ describe("phase-end directive", () => {
     return { ...input, summary: buildPhaseSummary(input) };
   }
 
+  it("does not say a running Auto Mode phase is waiting for approval", () => {
+    const input = directiveFixture({ current: "plan", phases: { requirements: "passed", plan: "pending" }, review: [{ phase: "requirements", status: "passed", changes: [] }] }, "requirements");
+    input.manifest.approvals.requirements = { status: "pending", decided_by: null, conditions: [] } as any;
+    const summary = buildPhaseSummary(input);
+    expect(summary.phase.status).toBe("passed");
+    expect(summary.attention.some(item => item.text.includes("approval"))).toBe(false);
+    expect(summary.next_actions[0]!.label).toBe("Continuing automatically to Plan");
+  });
+
   it("continues past Tasks when Auto Mode persisted a skip", () => {
     const input = directiveFixture({
       current: "implementation", phases: { requirements: "passed", plan: "passed", tasks: "skipped", implementation: "pending" },

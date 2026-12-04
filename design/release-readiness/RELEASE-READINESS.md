@@ -2,6 +2,8 @@
 
 **Verdict: GO WITH CONDITIONS as of 2026-12-03** for the public npm beta. On `3e0d50a` a native Claude Code run reached final human review and the new `PostToolUse` hook showed 9 of 9 phase summaries (verified in headless output; the interactive display was not visually checked). An earlier run on `20a8cf7`, without the hook, showed only 2 of 8. 1,143 tests on macOS, package smoke, 156 command checks and CI passed. Codex was last run on `e8abe29`. Conditions are the owner actions below.
 
+A hands-on run in the Claude desktop app (2026-12-03) recorded a hook summary for every phase end and was approved by the owner. It showed Auto Mode phases headed "waiting for your approval" while continuing; that is fixed afterwards, with 1,146 tests passing on macOS. Whether the hook messages were visible on screen awaits the owner's confirmation.
+
 Candidate `d35b566` passed 1,137 tests on each of macOS, Linux Node 22.13.0 and Linux Node 24, package smoke, and 156 installed command checks. Docs candidate `56cff41` passed 24 tests with CLI sync enabled. CLI PR #50 passed all seven checks and docs PR #15 passed its check. The replayed tarball SHA-256 is `b21048844d095b2fd07c3df0efe38be50bfc57ca119f2af88862c00e855112d0`.
 
 REPLAY-03 resumed the interrupted native Claude Code run (REPLAY-02) and passed: it reached final human review, all 11 phase summaries appeared unchanged in the agent's own text, no phase review found unexpected changes, the fixture passed `npm test` (17), oxlint, tsc and build, and a synthetic approval on a copy recorded `channel: agent-session`. The two human gates it stopped at were real decisions; one was answered with a labelled synthetic reply.

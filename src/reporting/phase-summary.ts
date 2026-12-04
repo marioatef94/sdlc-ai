@@ -199,7 +199,9 @@ export function buildPhaseSummary(input: {
   // ── Needs your attention ───────────────────────────────────────────────────────
   const attention: PhaseSummary["attention"] = [];
   const gate = GATE[phase.key];
-  const awaitingApproval = Boolean(gate && review && manifest?.approvals?.[gate.gate]?.status === "pending");
+  // A running Auto Mode chain has no routine approval gates: a real one pauses the run first.
+  const autoRunning = manifest?.lifecycle?.execution_mode === "auto" && auto?.status === "running";
+  const awaitingApproval = Boolean(!autoRunning && gate && review && manifest?.approvals?.[gate.gate]?.status === "pending");
   if (awaitingApproval) attention.push({ severity: "medium", text: `Your approval of ${gate!.label} is needed before the next phase` });
   if (awaitingApproval) for (const item of progress) if (item.current) item.status = "awaiting-approval";
   const changes: any[] = Array.isArray(review?.changes) ? review.changes : [];
