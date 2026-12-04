@@ -5,7 +5,7 @@ import { discoverNamespace } from "../framework/namespace-discovery.js";
 import { localPath } from "../framework/paths.js";
 import { CliError } from "../types/index.js";
 import { safeDisplayText } from "../utils/public-text.js";
-import { readBoundedText } from "../utils/filesystem.js";
+import { openFindingSeverities, readReviewReport, reviewVerdict } from "../lifecycle/review-verdict.js";
 import { auroraText, type AuroraTone } from "../ui/aurora.js";
 import { checkAbandonEligibility, checkApproveEligibility, isTaskTerminal } from "../lifecycle/task-closure.js";
 import { taskTestingReportPath } from "./task-testing-report.js";
@@ -63,21 +63,6 @@ const AGENTS: Record<string, { label: string; prefix: string }> = {
 
 /** Finding states that no longer need the engineer; anything else (e.g. "open", "WARN") is still open. */
 const SETTLED = new Set(["pass", "passed", "fixed", "resolved", "closed", "accepted", "accepted-by-human", "dismissed"]);
-
-const VERDICTS = ["BLOCKED", "UNAVAILABLE", "WARN", "PASS"];
-const REVIEW_LIMIT = 1024 * 1024;
-
-/**
- * The AI reviewer's own verdict. The manifest phase result can read "passed" while this says WARN.
- * Reads the Verdict section; a report that put its STATUS elsewhere yields its most severe one.
- */
-function reviewVerdict(report: string | undefined): string | undefined {
-  const statuses = (text: string) => [...text.matchAll(/^[ \t]*STATUS:[ \t]*(PASS|WARN|BLOCKED|UNAVAILABLE)[ \t\r]*$/gm)].map((match) => match[1]!);
-  const section = report?.split(/^## Verdict\b.*$/m)[1]?.split(/^## /m)[0];
-  const found = statuses(section ?? "");
-  const candidates = found.length ? found : statuses(report ?? "");
-  return VERDICTS.find((verdict) => candidates.includes(verdict));
-}
 
 const DONE = new Set(["passed", "completed", "conditionally-passed", "waived-by-human", "approved"]);
 
@@ -175,6 +160,7 @@ export function buildPhaseSummary(input: {
   testing?: any;
   reviewReport?: string;
   reviewUnreadable?: boolean;
+  reviewPath?: string;
   enabledAgents: string[];
   skillPrefix: string;
   phase?: string;
@@ -214,6 +200,9 @@ export function buildPhaseSummary(input: {
   const autoRunning = manifest?.lifecycle?.execution_mode === "auto" && auto?.status === "running";
   const awaitingApproval = Boolean(!autoRunning && gate && review && manifest?.approvals?.[gate.gate]?.status === "pending");
   if (awaitingApproval) attention.push({ severity: "medium", text: `Your approval of ${gate!.label} is needed before the next phase` });
+  else if (autoRunning && gate && review && manifest?.approvals?.[gate.gate]?.status === "pending") {
+    attention.push({ severity: "low", text: `${gate.label} approval is still recorded as pending. Auto Mode should record an eligible gate as not-required, or pause for your approval` });
+  }
   if (awaitingApproval) for (const item of progress) if (item.current) item.status = "awaiting-approval";
   const changes: any[] = Array.isArray(review?.changes) ? review.changes : [];
   const unexpected = changes.filter((change) => change?.authorization === "unexpected");
@@ -223,27 +212,29 @@ export function buildPhaseSummary(input: {
     attention.push({ severity: "high", text: `${unexpected.length} change(s) outside this phase's approved scope${repoCount > 1 ? ` in ${repoCount} repositories` : ""}: ${unexpected.slice(0, 3).map((change) => short(change.path)).join(", ")}${unexpected.length > 3 ? ", …" : ""}. Check they are intended before continuing` });
   }
   const findings: any[] = Array.isArray(manifest?.review_findings) ? manifest.review_findings : [];
-  const blocked = findings.filter((finding) => finding?.status === "BLOCKED");
-  if (blocked.length) attention.push({ severity: "critical", text: `${blocked.length} blocking review finding(s): ${blocked.map((finding) => finding.id ?? finding.title ?? "unnamed").join(", ")}` });
+  const blocked = findings.filter((finding) => String(finding?.status).toUpperCase() === "BLOCKED");
+  if (blocked.length) attention.push({ severity: "critical", text: `${blocked.length} blocking review finding(s): ${blocked.map((finding) => safeDisplayText(finding.id ?? finding.title ?? "unnamed")).join(", ")}` });
   const failing = (testing?.test_cases ?? []).filter((test: any) => test?.status === "EXECUTED-FAIL");
-  if (failing.length) attention.push({ severity: "high", text: `${failing.length} failing test(s): ${failing.slice(0, 3).map((test: any) => test.id ?? test.name ?? "unnamed").join(", ")}` });
+  if (failing.length) attention.push({ severity: "high", text: `${failing.length} failing test(s): ${failing.slice(0, 3).map((test: any) => safeDisplayText(test.id ?? test.name ?? "unnamed")).join(", ")}` });
   const notRun = (testing?.test_cases ?? []).filter((test: any) => test?.status === "UNAVAILABLE" || test?.status === "PROPOSED");
   if (notRun.length) attention.push({ severity: "medium", text: `${notRun.length} planned test(s) were not executed (UNAVAILABLE or PROPOSED)` });
-  if (auto?.status === "paused") attention.push({ severity: "high", text: `Auto mode paused${auto.paused_at_phase ? ` at ${auto.paused_at_phase}` : ""}: ${auto.pause_reason ?? "an answer from you is needed"}` });
+  if (auto?.status === "paused") attention.push({ severity: "high", text: `Auto mode paused${auto.paused_at_phase ? ` at ${auto.paused_at_phase}` : ""}: ${safeDisplayText(auto.pause_reason ?? "an answer from you is needed")}` });
   if (phases[phase.key] === "failed" || phases[phase.key] === "blocked") attention.push({ severity: "critical", text: `${phase.label} ${phases[phase.key]}; see the phase artifact for the reason` });
   if (runtime?.active_phase_change) attention.push({ severity: "medium", text: "A phase change review is still open (the phase did not record its end)" });
   const atHumanReview = !cancelled && currentPhase?.key === "human_review";
+  const reviewPath = input.reviewPath ?? "review.md";
   const verdict = phase.key === "ai_review" || atHumanReview ? reviewVerdict(input.reviewReport) : undefined;
-  const open = findings.filter((finding) => finding?.status !== "BLOCKED" && !SETTLED.has(String(finding?.status).toLowerCase()));
+  const open = findings.filter((finding) => String(finding?.status).toUpperCase() !== "BLOCKED" && !SETTLED.has(String(finding?.status).toLowerCase()));
   if (input.reviewUnreadable && (phase.key === "ai_review" || atHumanReview)) {
-    attention.push({ severity: "high", text: "review.md could not be read safely (too large, or not a regular file); open it before approving" });
+    attention.push({ severity: "high", text: `${reviewPath} could not be read safely (too large, or not a regular file); open it before approving` });
   }
-  if (verdict === "BLOCKED") attention.push({ severity: "critical", text: "AI review verdict is BLOCKED; read review.md for the reason" });
+  if (verdict === "BLOCKED") attention.push({ severity: "critical", text: `AI review verdict is BLOCKED; read ${reviewPath} for the reason` });
   if (open.length || verdict === "WARN" || verdict === "UNAVAILABLE") {
     const names = open.slice(0, 5).map((finding) => safeDisplayText(finding?.id ?? finding?.title ?? "unnamed")).join(", ");
-    const count = open.length ? `${open.length} open review finding(s): ${names}${open.length > 5 ? ", …" : ""}` : "";
+    const severities = openFindingSeverities(input.reviewReport);
+    const count = open.length ? `${open.length} open review finding(s)${severities ? ` (${severities})` : ""}: ${names}${open.length > 5 ? ` and ${open.length - 5} more` : ""}` : "";
     const lead = verdict === "WARN" || verdict === "UNAVAILABLE" ? `AI review verdict is ${verdict}${count ? ` with ${count}` : ""}` : count;
-    attention.push({ severity: verdict === "UNAVAILABLE" ? "high" : "medium", text: `${lead}. Read review.md before approving` });
+    attention.push({ severity: verdict === "UNAVAILABLE" ? "high" : "medium", text: `${lead}. Read ${reviewPath} before approving` });
     for (const item of progress) if (item.phase === "ai_review" && DONE.has(item.status)) item.status = "passed-with-warnings";
   }
   if (atHumanReview) {
@@ -260,7 +251,7 @@ export function buildPhaseSummary(input: {
   }
 
   // ── Risks ──────────────────────────────────────────────────────────────────────
-  const classification = String(manifest?.risk?.classification || "unassessed");
+  const classification = safeDisplayText(manifest?.risk?.classification || "unassessed");
   const riskSeverity: Severity = classification === "critical" ? "critical" : classification === "high" ? "high" : classification === "medium" ? "medium" : classification === "low" ? "low" : "medium";
   const risks: PhaseSummary["risks"] = [];
   for (const reason of manifest?.risk?.reasons ?? []) risks.push({ severity: riskSeverity, text: safeDisplayText(reason) });
@@ -269,12 +260,12 @@ export function buildPhaseSummary(input: {
 
   // ── Changed files, grouped by repository ──────────────────────────────────────
   const branches = new Map<string, string>();
-  for (const repo of manifest?.source_control?.repositories ?? []) if (repo?.repo_id) branches.set(String(repo.repo_id), String(repo.branch ?? manifest?.source_control?.branch ?? ""));
+  for (const repo of manifest?.source_control?.repositories ?? []) if (repo?.repo_id) branches.set(safeDisplayText(repo.repo_id), safeDisplayText(repo.branch ?? manifest?.source_control?.branch ?? ""));
   const order = ["code", "test", "knowledge", "task record", "local evidence"];
   const byRepo = new Map<string, PhaseSummary["repositories"][number]>();
   for (const change of changes) {
-    const id = String(change?.repo_id ?? "unknown");
-    const entry: PhaseSummary["repositories"][number] = byRepo.get(id) ?? { id, branch: branches.get(id) ?? manifest?.source_control?.branch ?? null, changes: [], hidden_local: 0 };
+    const id = safeDisplayText(change?.repo_id ?? "unknown");
+    const entry: PhaseSummary["repositories"][number] = byRepo.get(id) ?? { id, branch: branches.get(id) ?? (manifest?.source_control?.branch ? safeDisplayText(manifest.source_control.branch) : null), changes: [], hidden_local: 0 };
     const kind = fileKind(String(change?.path ?? ""), String(change?.responsibility ?? ""));
     if (kind === "local evidence" && !input.includeLocal && change?.authorization !== "unexpected") entry.hidden_local += 1;
     else entry.changes.push({ change: String(change?.change ?? "MODIFIED"), path: safeDisplayText(change?.path ?? ""), expected: change?.authorization !== "unexpected", kind });
@@ -312,7 +303,7 @@ export function buildPhaseSummary(input: {
   } else if (returning && !endBlocker) {
     nextActions.push({ label: `Returning automatically to ${currentPhase.label}`, commands: [] });
   } else if (atHumanReview && checkAbandonEligibility(manifest).eligible) {
-    const canApprove = !hasBlocker && manifest?.approvals?.human_review && checkApproveEligibility(manifest).eligible;
+    const canApprove = !hasBlocker && manifest?.approvals?.human_review && checkApproveEligibility(manifest, { verdict, unreadable: input.reviewUnreadable }).eligible;
     const command = `poimen approve --task ${manifest.task.id} --${canApprove ? "approve" : "abandon"} --decided-by "<your name>" --source-reference "<PR or ticket>"`;
     nextActions.push({
       label: canApprove ? "Review the change, then tell your agent: approve or abandon this task" : "Abandon this task",
@@ -331,7 +322,7 @@ export function buildPhaseSummary(input: {
 
   return {
     schema_version: 1,
-    task: { id: String(manifest?.task?.id ?? "unknown"), title: safeDisplayText(manifest?.task?.title ?? ""), mode: String(manifest?.lifecycle?.execution_mode ?? "manual"), risk: classification },
+    task: { id: String(manifest?.task?.id ?? "unknown"), title: safeDisplayText(manifest?.task?.title ?? ""), mode: safeDisplayText(manifest?.lifecycle?.execution_mode ?? "manual"), risk: classification },
     phase: { id: phase.key, label: phase.label, status: awaitingApproval ? "awaiting-approval" : String(phases[phase.key] ?? review?.status ?? "unknown"), completed_at: review?.completed_at ?? null },
     progress, next, attention, decisions, risks, repositories, next_actions: nextActions,
   };
@@ -385,13 +376,8 @@ export function loadPhaseSummary(cwd: string, taskId: string | undefined, option
     const project: any = readYaml(path.join(root, ns.projectDir, "project.yaml"));
     enabledAgents = phaseSummaryAgents(project);
   } catch { enabledAgents = []; }
-  const reviewFile = path.join(root, ns.tasksDir, taskId, "review.md");
-  let reviewReport: string | undefined;
-  let reviewUnreadable = false;
-  if (fs.lstatSync(reviewFile, { throwIfNoEntry: false })) {
-    try { reviewReport = readBoundedText(reviewFile, REVIEW_LIMIT, "review.md", { noFollow: true }); } catch { reviewUnreadable = true; }
-  }
-  return buildPhaseSummary({ manifest, runtime, testing, reviewReport, reviewUnreadable, enabledAgents, skillPrefix: ns.skillPrefix, ...options });
+  const review = readReviewReport(root, ns.tasksDir, taskId);
+  return buildPhaseSummary({ manifest, runtime, testing, reviewReport: review.text, reviewUnreadable: review.unreadable, reviewPath: review.path, enabledAgents, skillPrefix: ns.skillPrefix, ...options });
 }
 
 // ── Rendering ───────────────────────────────────────────────────────────────────

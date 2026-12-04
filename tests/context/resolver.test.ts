@@ -318,6 +318,13 @@ describe("structured persistence and bounded worker generation", () => {
     expect(runContextResolveCommand(fixture.control, { ...options, worker: undefined, objective: undefined, artifact: undefined }, deps)).toBe(0);
     const telemetry = fs.readFileSync(path.join(fixture.control, ns.localDir, "tasks", "TASK-42", "context-telemetry.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
     expect(telemetry).toHaveLength(2);
+    // No topic or changed path: the selection is kept, but the call's own records are not dropped.
+    output.length = 0;
+    runContextResolveCommand(fixture.control, { ...options, topic: [], changedPath: [], worker: undefined, objective: undefined, artifact: undefined, agentContext: ["managed-service:docs/notes.md:read for the check"] }, deps);
+    const kept = parseYaml(fs.readFileSync(path.join(taskDir, "manifest.yaml"), "utf8")) as any;
+    expect(kept.context.selected_context).toHaveLength(2);
+    expect(kept.context.agent_reported_context).toEqual([{ repo_id: "managed-service", relative_path: "docs/notes.md", reason: "read for the check" }]);
+    expect(JSON.parse(output[0]!).prior_selection_kept).toBe(true);
     expect(telemetry[1].selection_replay_hits).toBe(2);
 
     persisted.lifecycle.current_phase = "implementation";

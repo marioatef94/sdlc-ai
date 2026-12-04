@@ -9,6 +9,15 @@ dist-tag until 1.0.
 
 ### Fixed after independent review
 
+- `poimen approve` refuses when `review.md` says BLOCKED or UNAVAILABLE, or cannot be read,
+  even if the manifest says the AI review passed. A lowercase `blocked` finding also blocks.
+- `context resolve` without a topic still records agent-reported context and resolver status.
+- In Claude Code with the summary hook on, the agent no longer pastes the summary a second time.
+- The summary hook skips loading the full CLI unless a phase may have ended (about 0.09 s per
+  Bash call instead of 0.15 s).
+- Review warnings name the review file and the open findings' severities; a stale pending
+  approval during Auto Mode is shown as a low note.
+- Displayed task text drops terminal control characters.
 - The AI review verdict is found in reports that follow the shipped review template, and an
   unreadable or oversized `review.md` is reported instead of read.
 - Auto Mode accepts engineer names written in any script.

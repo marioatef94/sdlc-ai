@@ -82,6 +82,17 @@ describe("task-closure: approve eligibility", () => {
     expect(result.reasons.some((r) => r.includes("BLOCKED"))).toBe(true);
   });
 
+  it("treats a lowercase blocked finding as blocking", () => {
+    expect(checkApproveEligibility(baseManifest({ review_findings: [{ id: "F-1", status: "blocked" }] })).eligible).toBe(false);
+  });
+
+  it("is blocked when review.md disagrees with a passing manifest", () => {
+    for (const review of [{ verdict: "BLOCKED" }, { verdict: "UNAVAILABLE" }, { unreadable: true }]) {
+      expect(checkApproveEligibility(baseManifest(), review).eligible).toBe(false);
+    }
+    expect(checkApproveEligibility(baseManifest(), { verdict: "WARN" }).eligible).toBe(true);
+  });
+
   it("is blocked when current_phase is not human-review", () => {
     const result = checkApproveEligibility(baseManifest({ lifecycle: { current_phase: "implementation", execution_mode: "manual" } }));
     expect(result.eligible).toBe(false);
@@ -279,6 +290,9 @@ describe("approve command: manifest permissions", () => {
       fs.mkdirSync(path.dirname(manifestFile), { recursive: true });
       fs.writeFileSync(manifestFile, stringifyYaml(baseManifest()), { mode: 0o600 });
       fs.chmodSync(manifestFile, 0o600);
+      fs.writeFileSync(path.join(path.dirname(manifestFile), "review.md"), "## Verdict (M)\nSTATUS: BLOCKED\n");
+      expect(await runApproveCommand(root, { taskId: "T-1", disposition: "approve", decidedBy: "a.human", sourceReference: "ref-1", json: true }, makeDeps().deps)).toBe(1);
+      fs.writeFileSync(path.join(path.dirname(manifestFile), "review.md"), "## Verdict (M)\nSTATUS: PASS\n");
       const code = await runApproveCommand(root, { taskId: "T-1", disposition: "approve", decidedBy: "a.human", sourceReference: "ref-1", json: true }, makeDeps().deps);
       expect(code).toBe(0);
       expect(parseYaml(fs.readFileSync(manifestFile, "utf8")).approvals.human_review.status).toBe("approved");

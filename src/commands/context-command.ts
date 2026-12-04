@@ -110,7 +110,10 @@ export function runContextResolveCommand(cwd: string, opts: ContextResolveOption
   // its empty result must not erase the selection the task already recorded.
   const keepPrior = !opts.topic.length && !opts.changedPath.length && !result.selected_context.length
     && Boolean(manifest.context?.selected_context?.length);
-  const persisted = recordRoleSelection(keepPrior ? manifest : recordContextSelection(manifest, result), roleSelection);
+  const recorded = recordContextSelection(manifest, result);
+  // Status, diagnostics and agent-reported context are still recorded; only the selection is kept.
+  if (keepPrior) recorded.context.selected_context = manifest.context.selected_context;
+  const persisted = recordRoleSelection(recorded, roleSelection);
   new SchemaValidator(ctx).assertValid("task-manifest.schema.json", persisted, taskManifestRel);
   const telemetryRel = `${ns.localDir}/tasks/${opts.task}/context-telemetry.jsonl`;
   const telemetryFile = path.join(root, telemetryRel);

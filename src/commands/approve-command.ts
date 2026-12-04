@@ -12,6 +12,7 @@ import {
   type TaskClosureManifest,
   type ClosureDecision,
 } from "../lifecycle/task-closure.js";
+import { readReviewReport, reviewVerdict } from "../lifecycle/review-verdict.js";
 
 export interface ApproveCommandOptions {
   taskId: string;
@@ -87,7 +88,8 @@ export async function runApproveCommand(cwd: string, options: ApproveCommandOpti
   };
 
   if (options.disposition === "approve") {
-    const eligibility = checkApproveEligibility(manifest);
+    const review = readReviewReport(root, ns.tasksDir, options.taskId);
+    const eligibility = checkApproveEligibility(manifest, { verdict: reviewVerdict(review.text), unreadable: review.unreadable });
     if (!eligibility.eligible) {
       report(deps, options.json, { task_id: options.taskId, disposition: "approve", ok: false, reasons: eligibility.reasons });
       return 1;

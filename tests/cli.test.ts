@@ -13,7 +13,9 @@ const CLI = path.resolve(HERE, "..", "dist", "cli.js");
 const PACKAGE_VERSION = JSON.parse(fs.readFileSync(path.resolve(HERE, "..", "package.json"), "utf8")).version as string;
 
 function runCli(args: string[], cwd: string) {
-  return spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: "utf8", timeout: 30_000 });
+  // Hermetic: output must not depend on whether the tests run inside a Claude Code session.
+  const { CLAUDECODE: _session, POIMEN_SUMMARY_HOOK: _hook, ...env } = process.env;
+  return spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: "utf8", timeout: 30_000, env });
 }
 
 function runCliWithoutGit(args: string[], cwd: string) {

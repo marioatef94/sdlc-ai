@@ -243,7 +243,9 @@ describe("phase-end directive", () => {
     input.manifest.approvals.requirements = { status: "pending", decided_by: null, conditions: [] } as any;
     const summary = buildPhaseSummary(input);
     expect(summary.phase.status).toBe("passed");
-    expect(summary.attention.some(item => item.text.includes("approval"))).toBe(false);
+    expect(summary.attention.some(item => item.text.includes("Your approval"))).toBe(false);
+    // The stale record is still surfaced, quietly, so a gate the agent failed to pause at is not hidden.
+    expect(summary.attention.filter(item => item.text.includes("still recorded as pending")).map(item => item.severity)).toEqual(["low"]);
     expect(summary.next_actions[0]!.label).toBe("Continuing automatically to Plan");
   });
 
