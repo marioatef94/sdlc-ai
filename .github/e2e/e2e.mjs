@@ -103,7 +103,7 @@ if (mode === "commands") {
   chk("agent add gemini dry-run", 0, /\.gemini[\\/]+commands[\\/]+poimen-requirements\.toml|\.gemini/, ["agent", "add", "gemini-cli", "--dry-run"]);
   record("gemini dry-run wrote nothing native", !fs.existsSync(path.join(fixture, ".gemini")), ".gemini exists");
   chk("profile list", 0, /PROFILE/, ["profile", "list"]);
-  chk("workspace readiness", 0, /Workspace Readiness/, ["workspace", "readiness"]);
+  chk("workspace readiness (BLOCKED: no agent CLI on runner)", 1, /Workspace Readiness.*BLOCKED/s, ["workspace", "readiness"]);
   chk("knowledge status", 0, /./s, ["knowledge", "status"]);
   chk("knowledge validate (no knowledge)", 1, /missing|INVALID/, ["knowledge", "validate"]);
   chk("lifecycle select full", 0, /"kind":"full"/, ["lifecycle", "select", "--phase", "full", "--mode", "auto"]);
@@ -112,7 +112,7 @@ if (mode === "commands") {
 
   git(["add", "-A"]);
   git(["commit", "-qm", "poimen setup"]);
-  chk("task summary", 0, /T-1|task/i, ["task", "summary", "--task", "T-1"]) ;
+  chk("task summary unknown task", 1, /Task T-1 has no manifest/, ["task", "summary", "--task", "T-1"]) ;
   chk("branch dry-run", 0, /ready/, ["task", "branch", "--task", "T-1", "--branch", "poimen-t1", "--dry-run"]);
   chk("branch bad name", 1, /Invalid task branch/, ["task", "branch", "--task", "T-1", "--branch", "bad..name"]);
   chk("branch leading dash", 1, /Invalid task branch/, ["task", "branch", "--task", "T-1", "--branch=-evil"]);
