@@ -224,7 +224,7 @@ describe("task lifecycle execution state", () => {
     value.lifecycle.execution_mode = "auto";
     value.lifecycle.workflow_selection.mode = "auto";
     value.lifecycle.auto_run = {
-      status: "running", authorized_by: "human:mario",
+      status: "running", authorized_by: "human:alex",
       authorized_at: "2026-08-01T10:00:00+02:00", source_reference: "conversation:7177",
       paused_at_phase: null, pause_reason: null, resumed_by: null, resumed_at: null,
     };
@@ -256,7 +256,7 @@ describe("task lifecycle execution state", () => {
     const schemas = new SchemaValidator(loadFramework());
     const resumed = validAuto();
     Object.assign(resumed.lifecycle.auto_run, {
-      resumed_by: "human:mario", resumed_at: "2026-08-01T11:00:00+02:00",
+      resumed_by: "human:alex", resumed_at: "2026-08-01T11:00:00+02:00",
       resume_channel: "agent-session", resume_source_reference: "SYNTHETIC test answer: option 1",
     });
     expect(schemas.isValid("task-manifest.schema.json", resumed)).toBe(true);
@@ -282,7 +282,7 @@ describe("task lifecycle execution state", () => {
     };
     expect(schemas.isValid("task-manifest.schema.json", awaitingReview())).toBe(true);
 
-    const decision = { decidedBy: "human:mario", decidedAt: "2026-08-02T10:00:00Z", sourceReference: "conversation:7177" };
+    const decision = { decidedBy: "human:alex", decidedAt: "2026-08-02T10:00:00Z", sourceReference: "conversation:7177" };
     const approved = applyApprove(awaitingReview(), decision) as any;
     expect(approved.lifecycle.current_phase).toBe("done");
     expect(schemas.isValid("task-manifest.schema.json", approved)).toBe(true);

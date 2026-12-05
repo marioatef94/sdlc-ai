@@ -1,7 +1,7 @@
 capability_matrix_version: 1
 reviewed_at: "2026-08-10"
-# Skills capability re-verified 2026-08-10 against current official adapter docs
-# (see framework/architecture/source-audit.md). All five adapters now document
+# Skills capability re-verified 2026-08-10 against current official adapter docs.
+# All five adapters now document
 # contextual/implicit skill discovery as their default. codex's
 # implicit_invocation_can_be_disabled is downgraded to false: no documented native
 # field was found that forces explicit-only invocation for a Codex skill, so

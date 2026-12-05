@@ -7,6 +7,10 @@ import { spawnSync } from "node:child_process";
 const repoRoot = path.resolve(import.meta.dirname, "..");
 const npmCli = process.env.npm_execpath;
 if (!npmCli) throw new Error("npm_execpath is unavailable; run this script through npm run test:package");
+// npm's CLI is run as a script argument of this Node binary (never through a shell), so it must be an existing JavaScript file.
+if (!/\.c?js$/.test(npmCli) || !fs.statSync(npmCli, { throwIfNoEntry: false })?.isFile()) {
+  throw new Error(`npm_execpath does not point to npm's JavaScript CLI: ${npmCli}`);
+}
 const manifest = JSON.parse(fs.readFileSync(path.join(repoRoot, "package.json"), "utf8"));
 const packageName = manifest.name;
 const packageVersion = manifest.version;
@@ -32,16 +36,25 @@ function run(command, args, options = {}) {
   return result.stdout ?? "";
 }
 
+// Windows runs the npm .cmd shim through cmd.exe, which treats characters such as & | < > ^ % ! " as syntax.
+// The shim lives under the temp folder, so refuse any path or argument that cmd.exe could interpret.
+function windowsShellCommand(binary, args) {
+  for (const value of [binary, ...args]) {
+    if (/[&|<>^%!"\r\n]/.test(value)) throw new Error(`Refusing to pass a value with cmd.exe metacharacters to the shell: ${value}`);
+  }
+  return [path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "cmd.exe"), ["/d", "/s", "/c", "call", binary, ...args]];
+}
+
 function runInstalledBinary(binary, args, options = {}) {
   if (process.platform !== "win32") return run(binary, args, options);
-  const commandInterpreter = process.env.ComSpec ?? "cmd.exe";
-  return run(commandInterpreter, ["/d", "/s", "/c", "call", binary, ...args], options);
+  const [commandInterpreter, shellArgs] = windowsShellCommand(binary, args);
+  return run(commandInterpreter, shellArgs, options);
 }
 
 function executeInstalledBinary(binary, args, options = {}) {
   if (process.platform !== "win32") return execute(binary, args, options);
-  const commandInterpreter = process.env.ComSpec ?? "cmd.exe";
-  return execute(commandInterpreter, ["/d", "/s", "/c", "call", binary, ...args], options);
+  const [commandInterpreter, shellArgs] = windowsShellCommand(binary, args);
+  return execute(commandInterpreter, shellArgs, options);
 }
 
 function snapshot(root) {

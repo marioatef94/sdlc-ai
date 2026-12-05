@@ -65,7 +65,7 @@ describe("interactive lifecycle selection core", () => {
 
   it("requires audited human amendment and preserves completed work", () => {
     const first = finishPhase(startPhase(createWorkflowSelection("custom", "auto", ["requirements"]), "requirements"), "requirements", "completed").selection;
-    const audit = { reason: "new code change", evidence: "requirements identified a defect", decided_by: "human:mario", decided_at: "2026-09-27T12:00:00+03:00", source_reference: "conversation:1" };
+    const audit = { reason: "new code change", evidence: "requirements identified a defect", decided_by: "human:alex", decided_at: "2026-09-27T12:00:00+03:00", source_reference: "conversation:1" };
     const amended = amendSelection(first, ["requirements", "plan", "implementation", "ai_review", "human_review"], audit);
     expect(amended.status.requirements).toBe("completed");
     expect(amended.status.plan).toBe("pending");
