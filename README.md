@@ -142,7 +142,7 @@ Start with Manual mode until you are comfortable with the steps.
 | OpenAI Codex | `$` | `$poimen-requirements "fix login validation"` |
 | Gemini CLI | `/` | `/poimen-requirements "fix login validation"` |
 
-All three are in beta. Claude Code and Codex are tested end to end.
+All three are in beta.
 
 ## Everyday commands
 

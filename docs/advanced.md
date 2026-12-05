@@ -36,7 +36,7 @@ previewed for confirmation, editing, or cancellation before the task starts. No
 
 ### Agent support levels
 
-All three are **beta**: adapter specifications are `draft` and native materialization is `partial`, and Claude Code and Codex are the only ones exercised end to end. Antigravity CLI and GitHub Copilot are catalogued but deferred.
+All three are **beta**: adapter specifications are `draft` and native materialization is `partial`. Antigravity CLI and GitHub Copilot are catalogued but deferred.
 
 Run `poimen status` to get the exact next command for the configured repository. Agent
 availability, authentication, and runtime verification remain local facts; catalog
