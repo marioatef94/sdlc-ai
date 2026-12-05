@@ -19,6 +19,7 @@ import {
   type DirtyRepositoryChoice,
   assertValidGitBranchName,
   type GitRunner,
+  gitFailure,
 } from "../../src/lifecycle/branch-provisioning.js";
 import { resolveRepositoryRoutes } from "../../src/context/repository-router.js";
 
@@ -653,5 +654,12 @@ describe("file and directory replacements of tracked paths", () => {
     fs.writeFileSync(path.join(root, "tracked.txt"), "dirty\n");
     applyBranchProvisioningPlan(planTaskBranchProvisioning("TASK-42", [{ repoId: "app", path: root }], discardOptions(root, "carry")), recording);
     expect(switches).toEqual([["switch", "--no-recurse-submodules", "--no-overwrite-ignore", "-c", "TASK-42", "refs/heads/master"]]);
+  });
+
+  it("adds a sandbox hint only when git reports a blocked write to .git", () => {
+    const hint = /sandbox may be blocking writes to \.git/;
+    expect(gitFailure({ status: 1, stdout: "", stderr: "fatal: cannot lock ref: Operation not permitted" })).toMatch(hint);
+    expect(gitFailure({ status: 1, stdout: "", stderr: "Unable to create '/r/.git/index.lock': Permission denied" })).toMatch(hint);
+    expect(gitFailure({ status: 1, stdout: "", stderr: "fatal: invalid reference" })).not.toMatch(hint);
   });
 });

@@ -307,6 +307,15 @@ describe("phase-end directive", () => {
     expect(buildPhaseEndDirective(data)).toBe("NEXT (auto, paused): stop and ask the engineer: Confirm the supported browsers. Record the answer.");
   });
 
+  it("does not claim the summary is shown when it is unavailable", () => {
+    const data = { ...directiveFixture(), summary: null, unavailableReason: "runtime unreadable" };
+    data.manifest.lifecycle.execution_mode = "manual";
+    const next = buildPhaseEndDirective(data);
+    expect(next).not.toContain("Show the summary above verbatim");
+    expect(next).toContain("could not be built (runtime unreadable)");
+    expect(next).toContain("poimen task summary --last");
+  });
+
   it("stops and offers the summary choices in manual mode", () => {
     const data = directiveFixture();
     data.manifest.lifecycle.execution_mode = "manual";
@@ -336,5 +345,30 @@ describe("phase-end directive", () => {
   it("pauses if the summary is unavailable or the next phase was not persisted", () => {
     expect(buildPhaseEndDirective({ ...directiveFixture(), summary: null })).toContain("The phase summary is unavailable");
     expect(buildPhaseEndDirective(directiveFixture({ current: "implementation" }))).toContain("The manifest does not record an eligible next phase");
+  });
+});
+
+describe("phase summary extras", () => {
+  it("flags a conditionally-passed AI review with no verdict or findings", () => {
+    const { manifest, runtime } = fixture({ current: "human-review", phases: { testing: "passed", ai_review: "conditionally-passed" }, review: [{ phase: "review", status: "passed", changes: [] }] });
+    const summary = buildPhaseSummary({ manifest, runtime, enabledAgents: ["codex"], skillPrefix: "poimen", reviewPath: "review.md" });
+    expect(summary.attention.some((item) => item.severity === "medium" && item.text === "AI review passed with conditions. Read review.md before approving")).toBe(true);
+    expect(summary.progress.find((item) => item.phase === "ai_review")?.status).toBe("passed-with-warnings");
+  });
+
+
+  it("shows a closed task as approved or abandoned, not as waiting for approval", () => {
+    const report = "## STATUS\n\nWARN\n";
+    for (const state of ["approved", "abandoned"] as const) {
+      const { manifest, runtime } = fixture({ current: "done", phases: { testing: "passed", ai_review: "passed" }, review: [{ phase: "review", status: "passed", changes: [] }] });
+      (manifest.lifecycle as any).disposition = { state };
+      const summary = buildPhaseSummary({ manifest, runtime, reviewReport: report, enabledAgents: ["codex"], skillPrefix: "poimen" });
+      const md = renderPhaseSummaryMarkdown(summary);
+      expect(md).toContain(`Task ${state}`);
+      expect(renderPhaseSummaryText(summary, false)).toContain(`Task ${state}`);
+      expect(summary.attention.some((item) => /before approving|Waiting for your final review/.test(item.text))).toBe(false);
+      const human = summary.progress.find((item) => item.phase === "human_review")?.status;
+      expect(human).toBe(state);
+    }
   });
 });
