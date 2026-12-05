@@ -60,6 +60,8 @@ The repository must be public for npm provenance to link back to it.
    ```bash
    npx poimen@beta --version
    ```
+7. After the **first** publish only: in `README.md`, replace the "install from source" steps
+   with the commented `npm-install` block. `CONTRIBUTING.md` already covers building from source.
 
 Pre-1.0 versions are published under the `beta` dist-tag (see `publishConfig`), so
 `npm install poimen` does not pick them up by accident. Use `npm install poimen@beta`.
