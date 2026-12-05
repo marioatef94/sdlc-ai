@@ -795,8 +795,13 @@ function git(target: BranchTarget, args: readonly string[], runner: GitRunner): 
   return result.stdout;
 }
 
-function gitFailure(result: GitResult): string {
-  return (result.stderr || result.stdout || "unknown error").trim();
+const SANDBOX_HINT = " Your AI agent's sandbox may be blocking writes to .git: approve the git command when your agent asks, or allow writes to .git, then run this phase again.";
+
+/** The git error text, plus a sandbox hint when the failure looks like a blocked write to .git. */
+export function gitFailure(result: GitResult): string {
+  const text = (result.stderr || result.stdout || "unknown error").trim();
+  const blocked = /Operation not permitted/i.test(text) || (/index\.lock/.test(text) && /EPERM|Permission denied/i.test(text));
+  return blocked ? `${text}${SANDBOX_HINT}` : text;
 }
 
 function message(error: unknown): string {
