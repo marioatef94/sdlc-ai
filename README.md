@@ -189,12 +189,12 @@ Run it again without `--dry-run` to apply them.
 
 ## Learn more
 
+- [Documentation site](https://poimen.pages.dev): guides, commands and the interactive setup
+  walkthrough
 - [Advanced topics](docs/advanced.md): workspaces with several repositories, task branches,
   skills, model routing, upgrades and Smart Merge
 - [CHANGELOG.md](CHANGELOG.md): what changed in each release
 - [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and [SUPPORT.md](SUPPORT.md)
-
-<!-- docs-link: add the documentation site link here once it is deployed and verified. -->
 
 ## License
 
