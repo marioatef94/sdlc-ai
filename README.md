@@ -10,6 +10,10 @@
 
 <p align="center">Make your AI coding agent work like a careful engineer, with you in charge.</p>
 
+<p align="center">
+  <a href="https://poimen.pages.dev"><strong>📖 Read the documentation →</strong></a>
+</p>
+
 ## What is Poimen?
 
 AI coding agents are fast, but they often skip steps: they guess how your project works,
