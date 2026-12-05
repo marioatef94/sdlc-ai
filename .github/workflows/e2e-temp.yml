@@ -1,0 +1,66 @@
+# TEMPORARY cross-platform end-to-end check. Lives only on test/cross-platform-e2e; never merge.
+name: E2E temp
+
+on:
+  push:
+    branches: [test/cross-platform-e2e]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+        node: [22]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      E2E_ROOT: ${{ runner.temp }}/e2e-root
+      E2E_PREFIX: ${{ runner.temp }}/e2e-prefix
+      TARBALLS: ${{ runner.temp }}/e2e-tarballs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: Install dependencies from lockfile
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Pack and install beta.1
+        run: |
+          mkdir -p "$TARBALLS" "$E2E_PREFIX"
+          npm pack --pack-destination "$TARBALLS" --silent
+          echo '{"name":"e2e-prefix","private":true}' > "$E2E_PREFIX/package.json"
+          (cd "$E2E_PREFIX" && npm install --ignore-scripts --no-audit --no-fund "$TARBALLS"/poimen-0.1.0-beta.1.tgz)
+
+      - name: Area 1 - command checks and dangerous paths
+        run: node .github/e2e/e2e.mjs commands
+
+      - name: Area 3 - dangerous TEMP for package smoke test
+        run: node .github/e2e/e2e.mjs package-temp
+
+      - name: Area 2a - upgrade, prepare fixture on beta.1
+        run: node .github/e2e/e2e.mjs upgrade-prepare
+
+      - name: Area 2b - mutate template, bump version (job only), rebuild, pack, install beta.2
+        run: |
+          node .github/e2e/e2e.mjs mutate
+          npm run build
+          npm pack --pack-destination "$TARBALLS" --silent
+          (cd "$E2E_PREFIX" && npm install --ignore-scripts --no-audit --no-fund "$TARBALLS"/poimen-0.1.0-beta.2.tgz)
+
+      - name: Area 2c - upgrade verify
+        run: node .github/e2e/e2e.mjs upgrade-verify
