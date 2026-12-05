@@ -7,7 +7,7 @@ dist-tag until 1.0.
 
 ## Unreleased — release candidate for 0.1.0-beta.1
 
-### Fixed after independent review
+### Fixed
 
 - At every stop the agent pastes the full phase summary, even with the Claude Code hook on; the
   short form is used only between automatic phases. Workflow instructions say the same.
@@ -28,9 +28,6 @@ dist-tag until 1.0.
 - Auto Mode accepts engineer names written in any script.
 - `context resolve` keeps Windows line endings.
 - The Claude Code summary hook can be switched off with `POIMEN_SUMMARY_HOOK=off`.
-
-### Fixed after the try-out run
-
 - The phase summary shows the AI review verdict and open findings instead of a clean result.
 - A running Auto Mode phase is no longer headlined as waiting for approval.
 - `poimen context resolve` without a topic or changed path keeps the task's recorded context
@@ -44,16 +41,16 @@ dist-tag until 1.0.
 
 - Managed writes now check every existing path component, from the repository root
   down, for symlinks that resolve outside the repository. Previously a symlinked
-  ancestor above a not-yet-created directory was not checked (SEC-01).
+  ancestor above a not-yet-created directory was not checked.
 - `poimen skill remove` validates the skill id as a single path segment before any
   filesystem access and refuses to delete a store entry that is a symlink or whose
-  stored id does not match (SEC-02).
+  stored id does not match.
 - Knowledge refresh validates the repository and workspace ids read from the runtime
-  manifest before using them in file paths (SEC-03).
+  manifest before using them in file paths.
 - Task closure, skill-routing evidence and discard backups now use the same
-  containment checks as other managed writes (SEC-04).
+  containment checks as other managed writes.
 - Phase change review marks a rename as unexpected unless both its source and its
-  destination are authorized (SEC-10).
+  destination are authorized.
 
 ### Changed (behavior you may notice)
 
@@ -73,10 +70,9 @@ dist-tag until 1.0.
 ### Fixed
 
 - Discarding a dirty worktree now saves staged and unstaged patches separately.
-  A staged change whose working copy had been reverted was previously not backed up
-  (SEC-09).
+  A staged change whose working copy had been reverted was previously not backed up.
 - Upgrade Smart Merge bulk approval only includes merges whose result passes a real
-  parser; apply aborts with no writes if a reviewed file changed after preview (D-092).
+  parser; apply aborts with no writes if a reviewed file changed after preview.
 - New files under `src/knowledge/`, `tests/knowledge/` and
   `framework/templates/knowledge/` were silently ignored by Git.
 
@@ -84,12 +80,11 @@ dist-tag until 1.0.
 
 - The release workflow is split into a read-only `verify` job (no `id-token`) that
   tests, packs and smoke-tests one tarball, and a `publish` job behind the protected
-  `npm-publish` environment, limited to `main` or tags, that publishes only that
-  verified tarball with `--ignore-scripts` and never checks out repository code
-  (R07). `RELEASING.md` documents the environment and trusted-publisher binding.
+  `npm-publish` environment, limited to `master` or tags, that publishes only that
+  verified tarball with `--ignore-scripts` and never checks out repository code. `RELEASING.md` documents the environment and trusted-publisher binding.
 - `engines.node` is now `^22.13.0 || >=23.5.0` (was `>=22`), matching the minimum
   runtime of the locked `@inquirer/*` dependencies. README prerequisites say
-  Node.js 22.13 or newer, and CI also tests Node 22.13.0 (R13).
+  Node.js 22.13 or newer, and CI also tests Node 22.13.0.
 - The package is publishable (`private` removed); `npm publish` uses the `beta`
   dist-tag and npm provenance from a manual GitHub Actions workflow.
 - Development records under `framework/architecture/` are no longer shipped.

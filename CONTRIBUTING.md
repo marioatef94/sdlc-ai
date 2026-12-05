@@ -24,12 +24,11 @@ See [`SUPPORT.md`](SUPPORT.md) for where usage questions and security reports go
 
 Open an issue (or comment on an existing one) describing the change before investing
 significant effort — especially for anything touching public CLI syntax, catalog
-contracts, or public documentation, since those changes need to be reconciled with the
-governance decision log (`framework/architecture/decision-log.md`).
+contracts, or public documentation, so the change can be agreed before you build it.
 
 ## Prerequisites for Running and Testing Code
 
-- **Node.js ≥ 22** (see `engines` in [`package.json`](package.json))
+- **Node.js 22.13 or newer** (see `engines` in [`package.json`](package.json))
 - **npm**
 - **Git**
 
@@ -53,12 +52,10 @@ node dist/cli.js --help
 - `src/` — CLI implementation (commands, config, rendering, materialization, workers,
   workflows, etc.)
 - `framework/` — versioned framework contracts: adapters, guardrails, roles, profiles,
-  templates, workflows, governance, and architecture (decision log, source audit,
-  proposals/specifications)
+  templates, workflows and governance
 - `scripts/` — product build support, validation, and packaging smoke tests
 - `tests/` — `node:test` suites, organized to mirror `src/`; TypeScript test
   sources are compiled into the ignored `.test-dist/` directory before execution
-- `design/` — historical design/UX proposals; append-only, not a live spec
 
 ## Branch Naming
 
@@ -78,11 +75,6 @@ identifiers are never required.
 ## Making Changes
 
 - Keep changes focused; do not bundle unrelated refactors with a bug fix or feature.
-- Preserve append-only architecture decisions and source-audit history — corrections
-  belong in new entries, not rewritten historical sections. The one documented exception
-  is removing client-specific naming from historical text (see
-  [Public Framework Boundary](#public-framework-boundary)), which never rewrites Git
-  history itself.
 - Use conventional, meaningful commit prefixes so history stays scannable: `feat:`,
   `fix:`, `docs:`, `test:`, `refactor:`, `chore:`, `security:`. This is a convention, not
   enforced tooling — no commit linter is required to contribute.
@@ -156,13 +148,6 @@ governance, readiness summaries, and evidence. AI coding agents own the concrete
 mechanism. Poimen never installs, configures, downloads, or authenticates an MCP or other
 third-party integration, and never stores credentials.
 Keep that distinction intact in any documentation or CLI-output change.
-
-Public source and documentation must not contain client-specific naming (the project was
-previously developed against a client codebase; that name must never reappear in
-`README.md`, public docs, source code, or new design/architecture entries). Historical
-decision-log and source-audit text may be sanitized in place to remove such naming, but
-only the literal client-identifying strings — never the substance of a historical
-finding — and Git history itself is never rewritten.
 
 ## Submitting a Pull Request
 

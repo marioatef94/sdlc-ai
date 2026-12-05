@@ -33,7 +33,7 @@ describe("open-source readiness", () => {
     expect(publish.environment).toBe("npm-publish");
     expect(publish.permissions).toEqual({ contents: "read", "id-token": "write" });
     expect(publish.if).toContain("inputs.dry_run");
-    expect(publish.if).toContain("refs/heads/main");
+    expect(publish.if).toContain("refs/heads/master");
     expect(publish.if).toContain("refs/tags/");
     const publishUses = publish.steps.map((step: any) => String(step.uses ?? ""));
     expect(publishUses.some((uses: string) => uses.startsWith("actions/checkout"))).toBe(false);

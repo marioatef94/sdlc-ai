@@ -59,7 +59,7 @@ describe("provider-neutral integration resolver", () => {
     }, { integrations: { "issue-tracker": { bindings: { codex: binding } } } }, {
       integrationId: "issue-tracker", capability: "issue-tracker", agentId: "codex", phase: "requirements",
       purpose: "Read one issue", operations, outputArtifact: "requirements/integration.md", resolvedAt: "2026-08-04T10:00:00Z",
-      approvalEvidence: permission === "approval-required" ? { "write-comment": { approved_by: "human:mario", approved_at: "2026-08-04T09:00:00Z", source_reference: "task approval" } } : undefined,
+      approvalEvidence: permission === "approval-required" ? { "write-comment": { approved_by: "human:alex", approved_at: "2026-08-04T09:00:00Z", source_reference: "task approval" } } : undefined,
     });
   };
 

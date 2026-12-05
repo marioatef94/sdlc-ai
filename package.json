@@ -28,7 +28,6 @@
   "files": [
     "dist",
     "framework",
-    "!framework/architecture",
     "README.md",
     "LICENSE",
     "CHANGELOG.md",
@@ -48,8 +47,7 @@
     "prepack": "npm run build",
     "test:package": "node scripts/package-smoke.mjs",
     "pretest": "npm run build",
-    "test": "node scripts/build-tests.mjs && node scripts/run-tests.mjs",
-    "benchmark:context": "npm run build && node scripts/context-benchmark.mjs"
+    "test": "node scripts/build-tests.mjs && node scripts/run-tests.mjs"
   },
   "dependencies": {
     "@inquirer/prompts": "^8.8.1",

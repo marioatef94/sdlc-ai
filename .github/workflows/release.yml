@@ -4,7 +4,7 @@
 #   verify  - read-only token; checks out the selected ref, installs, builds, tests,
 #             packs ONE tarball, smoke-tests that tarball and uploads it as an artifact.
 #             It has no id-token permission, so code from the ref cannot mint an OIDC token.
-#   publish - runs only for main or a tag, only when dry_run is false, behind the
+#   publish - runs only for master or a tag, only when dry_run is false, behind the
 #             protected "npm-publish" environment. It never checks out or installs
 #             repository code: it publishes the exact tarball verify produced, with
 #             lifecycle scripts disabled.
@@ -85,7 +85,7 @@ jobs:
 
   publish:
     needs: verify
-    if: ${{ !inputs.dry_run && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) }}
+    if: ${{ !inputs.dry_run && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/')) }}
     runs-on: ubuntu-latest
     environment: npm-publish
     permissions:

@@ -50,7 +50,7 @@ function baseManifest(overrides: Partial<TaskClosureManifest> = {}): TaskClosure
   } as TaskClosureManifest;
 }
 
-const decision = { decidedBy: "mario.atef", decidedAt: "2026-08-11T12:00:00Z", sourceReference: "conversation-123" };
+const decision = { decidedBy: "alex.reviewer", decidedAt: "2026-08-11T12:00:00Z", sourceReference: "conversation-123" };
 
 describe("task-closure: approve eligibility", () => {
   it("is eligible when every condition holds", () => {
@@ -125,12 +125,12 @@ describe("task-closure: applyApprove", () => {
     const manifest = baseManifest();
     const next = applyApprove(manifest, decision);
     expect(next.lifecycle.disposition?.state).toBe("approved");
-    expect(next.lifecycle.disposition?.decided_by).toBe("mario.atef");
+    expect(next.lifecycle.disposition?.decided_by).toBe("alex.reviewer");
     expect(next.lifecycle.disposition?.decided_at).toBe("2026-08-11T12:00:00Z");
     expect(next.lifecycle.disposition?.source_reference).toBe("conversation-123");
     expect(next.lifecycle.current_phase).toBe("done");
     expect(next.approvals.human_review.status).toBe("approved");
-    expect(next.approvals.human_review.decided_by).toBe("mario.atef");
+    expect(next.approvals.human_review.decided_by).toBe("alex.reviewer");
     // The prior record was an undecided pending placeholder, not a decision, so
     // approval history (decisions only, per the schema) stays empty.
     expect(next.approvals.human_review.history).toHaveLength(0);
@@ -166,7 +166,7 @@ describe("task-closure: abandon", () => {
     const manifest = baseManifest();
     const next = applyAbandon(manifest, decision);
     expect(next.lifecycle.disposition?.state).toBe("abandoned");
-    expect(next.lifecycle.disposition?.decided_by).toBe("mario.atef");
+    expect(next.lifecycle.disposition?.decided_by).toBe("alex.reviewer");
     expect(next.lifecycle.current_phase).toBe("done");
     // approvals.human_review is left exactly as it was — never forced to approved/rejected
     expect(next.approvals.human_review.status).toBe("pending");
@@ -224,7 +224,7 @@ describe("task-closure: isAiIdentity", () => {
   it("flags known AI-identity sentinels case-insensitively", () => {
     expect(isAiIdentity("Claude")).toBe(true);
     expect(isAiIdentity("codex-assistant")).toBe(true);
-    expect(isAiIdentity("mario.atef")).toBe(false);
+    expect(isAiIdentity("alex.reviewer")).toBe(false);
     expect(isAiIdentity(null)).toBe(false);
   });
 });
@@ -254,7 +254,7 @@ describe("task-manifest.schema.json: disposition is additive and optional", () =
     const manifest = parseYaml(ctx.readText("templates/task-manifest.yaml")) as any;
     manifest.lifecycle.disposition = {
       state: "approved",
-      decided_by: "mario.atef",
+      decided_by: "alex.reviewer",
       decided_at: "2026-08-11T12:00:00Z",
       source_reference: "conversation-123",
       reason: "",

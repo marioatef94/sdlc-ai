@@ -50,7 +50,7 @@ describe("lifecycle execution arguments", () => {
       execution_mode: "auto" as const,
       auto_run: {
         status: "running" as const,
-        authorized_by: "human:mario",
+        authorized_by: "human:alex",
         authorized_at: "2026-08-03T12:00:00+03:00",
         source_reference: "conversation:1",
         paused_at_phase: null,
@@ -86,7 +86,7 @@ describe("lifecycle execution arguments", () => {
       execution_mode: "auto" as const,
       auto_run: {
         status: "paused" as const,
-        authorized_by: "human:mario",
+        authorized_by: "human:alex",
         authorized_at: "2026-08-03T12:00:00+03:00",
         source_reference: "conversation:1",
         paused_at_phase: "implementation",

@@ -11,10 +11,8 @@ const RETIRED = [
 
 describe("retired workflow terminology", () => {
   it("is absent from project-owned executable and public sources", () => {
-    const files = ["src", "framework", "design", "README.md", "AGENTS.md"]
-      .flatMap((entry) => collect(path.join(ROOT, entry)))
-      .filter((file) => !file.endsWith("framework/architecture/decision-log.md"))
-      .filter((file) => !file.endsWith("framework/architecture/source-audit.md"));
+    const files = ["src", "framework", "docs", "README.md"]
+      .flatMap((entry) => collect(path.join(ROOT, entry)));
     const matches = files.flatMap((file) => {
       const text = fs.readFileSync(file, "utf8").toLowerCase();
       return RETIRED.filter((term) => text.includes(term)).map((term) => `${path.relative(ROOT, file)}: ${term}`);

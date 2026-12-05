@@ -6,12 +6,11 @@ merge or tag. This guide is for maintainers.
 ## One-time setup
 
 1. Create (or claim) the `poimen` package name on [npmjs.com](https://www.npmjs.com/).
-   The name was unclaimed on 2026-11-29.
 2. Enable two-factor authentication on the npm account that owns the package.
 3. In GitHub → Settings → Environments, create an environment named `npm-publish`
    (this is a manual step; the workflow cannot create it). Add yourself as a
    **required reviewer**, and under **Deployment branches and tags** restrict it to
-   `main` and release tags. Every publish run then waits for your approval.
+   `master` and release tags. Every publish run then waits for your approval.
 4. Configure npm Trusted Publishing. On npmjs.com → package → Settings →
    Trusted Publisher, add GitHub Actions with this repository, the workflow file
    `release.yml` **and the environment name `npm-publish`**. The environment binding
@@ -28,7 +27,7 @@ runs with publishing rights:
   `scripts/package-smoke.mjs` against that exact tarball (`POIMEN_PACKAGE_TARBALL`),
   and uploads the tarball as the `poimen-tarball` artifact.
 - `publish` needs `verify`, runs only when **dry run** is unchecked and the workflow
-  was dispatched from `main` or a tag, and uses the protected `npm-publish`
+  was dispatched from `master` or a tag, and uses the protected `npm-publish`
   environment with `id-token: write` and `contents: read` only. It does not check out
   or install repository code; it downloads the verified tarball and runs
   `npm publish <tarball> --provenance --access public --tag beta --ignore-scripts`.
@@ -50,10 +49,10 @@ The repository must be public for npm provenance to link back to it.
    npm run build && npm test && npm run test:package
    ```
 
-3. Merge to `dev`, confirm that CI is green on Linux, macOS and Windows.
+3. Merge `dev` into `master` and confirm that CI is green on Linux, macOS and Windows.
 4. GitHub → Actions → **Release to npm** → Run workflow with **dry run** checked
    (only the `verify` job runs). Review the packed tarball and smoke-test result.
-5. Run it again from `main` (or a release tag) with **dry run** unchecked, then
+5. Run it again from `master` (or a release tag) with **dry run** unchecked, then
    approve the `npm-publish` environment when prompted.
 6. Check the install from a clean folder:
 
@@ -69,7 +68,7 @@ Pre-1.0 versions are published under the `beta` dist-tag (see `publishConfig`), 
 ## Publishing from a maintainer machine (when GitHub Actions is unavailable)
 
 The release workflow is the preferred path because it adds npm provenance. When GitHub
-Actions cannot run (for example, on an account without Actions minutes), publish the same
+Actions cannot run (for example, during a GitHub outage), publish the same
 way by hand: verify, pack one tarball, smoke-test **that** tarball, then publish it with
 package scripts disabled. Provenance is not available from a local publish.
 
@@ -81,7 +80,7 @@ package scripts disabled. Provenance is not available from a local publish.
 
    It must print nothing.
 
-2. Install, build and run every check (Linux too, if you can: see `TEST-AND-CI-RESULTS.md`):
+2. Install, build and run every check (on Linux too, if you can):
 
    ```bash
    npm ci && npm run build && npm test
