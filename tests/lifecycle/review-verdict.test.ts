@@ -39,3 +39,22 @@ describe("review report details", () => {
     } finally { cleanup(root); }
   });
 });
+
+describe("reviewVerdict STATUS heading", () => {
+  it("reads the first line under a ## STATUS heading", () => {
+    expect(reviewVerdict("# Independent Review: x\n\n## STATUS\n\nWARN\n\n## SUMMARY\nfine\n")).toBe("WARN");
+    expect(reviewVerdict("## Status\nPASS\n")).toBe("PASS");
+    expect(reviewVerdict("## Verdict\n\nBLOCKED\n")).toBe("BLOCKED");
+  });
+  it("accepts lowercase and Markdown emphasis", () => {
+    expect(reviewVerdict("## STATUS\n\nwarn\n")).toBe("WARN");
+    expect(reviewVerdict("## STATUS\n\n**WARN**\n")).toBe("WARN");
+    expect(reviewVerdict("## STATUS\n\n_unavailable_\n")).toBe("UNAVAILABLE");
+  });
+  it("ignores a heading whose first line is not a verdict word", () => {
+    expect(reviewVerdict("## STATUS\n\nAll good here\nWARN\n")).toBe(undefined);
+  });
+  it("lets the latest round win", () => {
+    expect(reviewVerdict("## STATUS\n\nBLOCKED\n\n## SUMMARY\nx\n\n## STATUS\n\nPASS\n\n## SUMMARY\ny\n")).toBe("PASS");
+  });
+});

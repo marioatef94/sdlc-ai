@@ -60,6 +60,7 @@ interface PhaseContext {
 
 function validateIdentity(task: string, phase: string): void {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(task)) throw new CliError("Invalid task ID for phase-change review.");
+  if (phase === "human_review") throw new CliError("Human review has no phase-end step. The engineer's decision is recorded with the approve workflow ($poimen-approve in Codex, /poimen-approve elsewhere), or with `poimen approve` / `poimen abandon` in a normal terminal.");
   if (!PHASES.has(phase)) throw new CliError(`Unsupported lifecycle phase for phase-change review: ${phase}.`);
 }
 
@@ -218,7 +219,7 @@ export function runPhaseChangeStartCommand(cwd: string, opts: PhaseChangeStartOp
 }
 
 export function runPhaseChangeEndCommand(cwd: string, opts: PhaseChangeEndOptions, deps: Pick<Deps, "out" | "now">): number {
-  if (!STATUSES.has(opts.status)) throw new CliError(`Unsupported phase status for phase-change review: ${opts.status}.`);
+  if (!STATUSES.has(opts.status)) throw new CliError(`Unsupported phase status for phase-change review: ${opts.status}. Allowed: ${[...STATUSES].join(", ")}.`);
   const context = loadPhaseContext(cwd, opts.task, opts.phase, opts.repo ?? []);
   const baseline = context.runtime.active_phase_change as PhaseChangeBaseline | undefined;
   if (!baseline || baseline.phase !== opts.phase) throw new CliError(`No active phase-change baseline exists for ${opts.phase}.`);
@@ -237,16 +238,18 @@ export function runPhaseChangeEndCommand(cwd: string, opts: PhaseChangeEndOption
   delete context.runtime.active_phase_change;
   validateAndWriteRuntime(context);
   let summary: PhaseSummary | null = null;
+  let unavailableReason: string | undefined;
   let markdown = "Phase summary unavailable: check the task records.";
   try {
     const loaded = loadPhaseSummary(cwd, opts.task, { phase: opts.phase, phaseEnd: true });
     if (!opts.json) markdown = renderPhaseSummaryMarkdown(loaded);
     summary = loaded;
-  } catch {
+  } catch (error) {
+    unavailableReason = error instanceof Error ? error.message : String(error);
     // The file review is already persisted and remains available when summary records cannot be read.
   }
   const next = buildPhaseEndDirective({
-    manifest: context.manifest, phase: opts.phase, summary, enabledAgents: context.enabledAgents, skillPrefix: context.ns.skillPrefix,
+    manifest: context.manifest, phase: opts.phase, summary, enabledAgents: context.enabledAgents, skillPrefix: context.ns.skillPrefix, unavailableReason,
   });
   persistPause(context, opts.task, opts.phase, next);
   const stop = !next.startsWith("NEXT (auto):");

@@ -22,6 +22,8 @@ export interface PhaseSummary {
   schema_version: 1;
   task: { id: string; title: string; mode: string; risk: string };
   phase: { id: string; label: string; status: string; completed_at: string | null };
+  /** Set once `poimen approve` or abandon closed the task; the headline then names the outcome. */
+  disposition?: "approved" | "abandoned";
   progress: Array<{ phase: string; label: string; status: string; current: boolean }>;
   next: { phase: string | null; label: string };
   attention: Array<{ severity: Severity; text: string }>;
@@ -107,8 +109,14 @@ export function buildPhaseEndDirective(input: {
   summary: PhaseSummary | null;
   enabledAgents: string[];
   skillPrefix: string;
+  /** Why the summary could not be built, when known. */
+  unavailableReason?: string;
 }): string {
   const { manifest, summary } = input;
+  const reason = input.unavailableReason ? safeDisplayText(input.unavailableReason).replace(/[\r\n\u2028\u2029]+/g, " ").trim().replace(/\.$/, "") : "";
+  const showSummary = summary ? "Show the summary above verbatim"
+    : `Tell the engineer the phase summary could not be built${reason ? ` (${reason})` : ""}; \`poimen task summary --last\` shows it once the task records exist`;
+  const then = summary ? ", then ask" : ". Then ask";
   const lifecycle = manifest?.lifecycle;
   const auto = lifecycle?.auto_run;
   const automatic = lifecycle?.execution_mode === "auto";
@@ -131,19 +139,19 @@ export function buildPhaseEndDirective(input: {
     return `NEXT (auto, paused): stop and ask the engineer: ${text}.`;
   };
   if (auto?.status === "cancelled") {
-    return "NEXT (auto, paused): stop here. Show the summary above verbatim. Auto mode was cancelled.";
+    return `NEXT (auto, paused): stop here. ${showSummary}. Auto mode was cancelled.`;
   }
   if (lifecycle?.current_phase === "done" || ["approved", "abandoned"].includes(lifecycle?.disposition?.state)) {
-    return `NEXT (${automatic ? "auto, paused" : "manual"}): stop here. Show the summary above verbatim. The task is already closed.`;
+    return `NEXT (${automatic ? "auto, paused" : "manual"}): stop here. ${showSummary}. The task is already closed.`;
   }
   if (automatic && (auto?.status === "paused" || attention)) {
     return paused(pauseReason || attention?.text || "Auto mode is paused; an answer from you is needed");
   }
   if (completed && next?.key === "human_review" && current === next) {
-    return "NEXT (human review): all phases done. Show the summary above verbatim, then ask the engineer to approve or abandon (record with poimen approve --agent-session after they choose).";
+    return `NEXT (human review): all phases done. ${showSummary}${then} the engineer to approve or abandon (record with poimen approve --agent-session after they choose).`;
   }
   if (!automatic) {
-    return 'NEXT (manual): stop here. Show the summary above verbatim, then ask the engineer which "What next" option to take.';
+    return `NEXT (manual): stop here. ${showSummary}${then} the engineer which "What next" option to take.`;
   }
   if (!settled) return paused(pauseReason || `${phase?.label ?? "The phase"} has no completed result in the manifest`);
   if (auto?.status !== "running") return paused(pauseReason || "The manifest does not record an active auto run");
@@ -193,12 +201,19 @@ export function buildPhaseSummary(input: {
     : cancelled ? { phase: null, label: "Cancelled" }
     : nextEntry ? { phase: nextEntry.phase, label: nextEntry.label } : { phase: null, label: "Done" };
 
+  // A closed task: `poimen approve` leaves phases.human_review pending by design, so show the outcome instead.
+  const closedState = manifest?.lifecycle?.disposition?.state;
+  const closed: "approved" | "abandoned" | undefined = closedState === "approved" || closedState === "abandoned" ? closedState : undefined;
+  if (closed) for (const item of progress) if (item.phase === "human_review") item.status = closed;
+  const beforeApproving = closed === "approved" ? "Accepted when the task was approved; see" : closed ? "See" : "Read";
+  const afterReading = closed ? "" : " before approving";
+
   // ── Needs your attention ───────────────────────────────────────────────────────
   const attention: PhaseSummary["attention"] = [];
   const gate = GATE[phase.key];
   // A running Auto Mode chain has no routine approval gates: a real one pauses the run first.
   const autoRunning = manifest?.lifecycle?.execution_mode === "auto" && auto?.status === "running";
-  const awaitingApproval = Boolean(!autoRunning && gate && review && manifest?.approvals?.[gate.gate]?.status === "pending");
+  const awaitingApproval = Boolean(!closed && !autoRunning && gate && review && manifest?.approvals?.[gate.gate]?.status === "pending");
   if (awaitingApproval) attention.push({ severity: "medium", text: `Your approval of ${gate!.label} is needed before the next phase` });
   else if (autoRunning && gate && review && manifest?.approvals?.[gate.gate]?.status === "pending") {
     attention.push({ severity: "low", text: `${gate.label} approval is still recorded as pending. Auto Mode should record an eligible gate as not-required, or pause for your approval` });
@@ -226,7 +241,7 @@ export function buildPhaseSummary(input: {
   const verdict = phase.key === "ai_review" || atHumanReview ? reviewVerdict(input.reviewReport) : undefined;
   const open = findings.filter((finding) => String(finding?.status).toUpperCase() !== "BLOCKED" && !SETTLED.has(String(finding?.status).toLowerCase()));
   if (input.reviewUnreadable && (phase.key === "ai_review" || atHumanReview)) {
-    attention.push({ severity: "high", text: `${reviewPath} could not be read safely (too large, or not a regular file); open it before approving` });
+    attention.push({ severity: "high", text: `${reviewPath} could not be read safely (too large, or not a regular file); open it${closed ? " to check the review" : " before approving"}` });
   }
   if (verdict === "BLOCKED") attention.push({ severity: "critical", text: `AI review verdict is BLOCKED; read ${reviewPath} for the reason` });
   if (open.length || verdict === "WARN" || verdict === "UNAVAILABLE") {
@@ -236,10 +251,13 @@ export function buildPhaseSummary(input: {
     const verdictText = verdict === "WARN" || verdict === "UNAVAILABLE" ? `AI review verdict is ${verdict}${count ? ` with ${count}` : ""}` : count;
     // The table in review.md is counted separately from the manifest list, so it is labelled as such.
     const lead = `${verdictText}${severities ? `${verdictText ? "; " : ""}review.md lists ${severities} unresolved` : ""}`;
-    attention.push({ severity: verdict === "UNAVAILABLE" ? "high" : "medium", text: `${lead}. Read ${reviewPath} before approving` });
+    attention.push({ severity: verdict === "UNAVAILABLE" ? "high" : "medium", text: `${lead}. ${beforeApproving} ${reviewPath}${afterReading}` });
+    for (const item of progress) if (item.phase === "ai_review" && DONE.has(item.status)) item.status = "passed-with-warnings";
+  } else if ((phase.key === "ai_review" || atHumanReview) && phases.ai_review === "conditionally-passed" && verdict !== "BLOCKED") {
+    attention.push({ severity: "medium", text: `AI review passed with conditions. ${beforeApproving} ${reviewPath}${afterReading}` });
     for (const item of progress) if (item.phase === "ai_review" && DONE.has(item.status)) item.status = "passed-with-warnings";
   }
-  if (atHumanReview) {
+  if (atHumanReview && !closed) {
     attention.push({ severity: "info", text: "Waiting for your final review: approve or abandon this task (your agent can record it for you after you choose)" });
   }
 
@@ -326,6 +344,7 @@ export function buildPhaseSummary(input: {
     schema_version: 1,
     task: { id: String(manifest?.task?.id ?? "unknown"), title: safeDisplayText(manifest?.task?.title ?? ""), mode: safeDisplayText(manifest?.lifecycle?.execution_mode ?? "manual"), risk: classification },
     phase: { id: phase.key, label: phase.label, status: awaitingApproval ? "awaiting-approval" : String(phases[phase.key] ?? review?.status ?? "unknown"), completed_at: review?.completed_at ?? null },
+    ...(closed ? { disposition: closed } : {}),
     progress, next, attention, decisions, risks, repositories, next_actions: nextActions,
   };
 }
@@ -393,6 +412,7 @@ function statusIcon(status: string): string {
   if (status === "passed-with-warnings") return "⚠️";
   if (status === "awaiting-approval") return "⏸️";
   if (status === "failed" || status === "blocked" || status === "rejected") return "❌";
+  if (status === "abandoned") return "🚫";
   if (status === "skipped" || status === "not-required") return "⏭️";
   if (status === "in-progress" || status === "running" || status === "paused") return "⏳";
   return "○";
@@ -408,7 +428,8 @@ export function renderPhaseSummaryMarkdown(summary: PhaseSummary): string {
   const done = DONE.has(summary.phase.status);
   const warned = summary.progress.some((item) => item.current && item.status === "passed-with-warnings");
   const headline = done ? warned ? "complete with warnings" : "complete" : summary.phase.status === "awaiting-approval" ? "done — waiting for your approval" : summary.phase.status;
-  out.push(`### ${warned ? "⚠️" : done ? "✅" : statusIcon(summary.phase.status)} ${summary.phase.label} ${headline} — \`${summary.task.id}\``);
+  if (summary.disposition) out.push(`### ${summary.disposition === "approved" ? "✅" : "🚫"} Task ${summary.disposition} — \`${summary.task.id}\``);
+  else out.push(`### ${warned ? "⚠️" : done ? "✅" : statusIcon(summary.phase.status)} ${summary.phase.label} ${headline} — \`${summary.task.id}\``);
   out.push(`**${cell(summary.task.title || summary.task.id)}** · ${summary.task.mode} mode · risk ${MARK[(summary.risks[0]?.severity ?? "medium")]} ${summary.task.risk} · next: **${summary.next.label}**`);
   out.push("");
   out.push(summary.progress.map((item) => `${item.current ? "**" : ""}${statusIcon(item.status)} ${item.label}${item.current ? "**" : ""}`).join(" → "));
@@ -458,10 +479,11 @@ export function renderPhaseSummaryText(summary: PhaseSummary, color: boolean): s
   const out: string[] = [];
   const done = DONE.has(summary.phase.status);
   const warned = summary.progress.some((item) => item.current && item.status === "passed-with-warnings");
-  out.push(paint(warned ? "warning" : "brand", `━━ ${summary.phase.label} ${done ? warned ? "complete with warnings" : "complete" : summary.phase.status === "awaiting-approval" ? "done — waiting for your approval" : summary.phase.status} · ${summary.task.id} ━━`));
+  if (summary.disposition) out.push(paint(summary.disposition === "approved" ? "success" : "muted", `━━ Task ${summary.disposition} · ${summary.task.id} ━━`));
+  else out.push(paint(warned ? "warning" : "brand", `━━ ${summary.phase.label} ${done ? warned ? "complete with warnings" : "complete" : summary.phase.status === "awaiting-approval" ? "done — waiting for your approval" : summary.phase.status} · ${summary.task.id} ━━`));
   out.push(`${summary.task.title || summary.task.id}  ·  ${summary.task.mode} mode  ·  risk ${paint(tone[summary.risks[0]?.severity ?? "medium"], summary.task.risk)}  ·  next: ${paint("brand", summary.next.label)}`);
   out.push(summary.progress.map((item) => {
-    const text = `${item.status === "passed-with-warnings" ? "▲" : DONE.has(item.status) ? "●" : item.status === "failed" || item.status === "blocked" ? "✖" : "○"} ${item.label}`;
+    const text = `${item.status === "passed-with-warnings" ? "▲" : DONE.has(item.status) ? "●" : item.status === "failed" || item.status === "blocked" || item.status === "abandoned" ? "✖" : "○"} ${item.label}`;
     return item.status === "passed-with-warnings" ? paint("warning", text) : item.current ? paint("brand", text) : DONE.has(item.status) ? paint("success", text) : paint("muted", text);
   }).join("  "));
   out.push("", paint("brand", "Needs your attention"));
