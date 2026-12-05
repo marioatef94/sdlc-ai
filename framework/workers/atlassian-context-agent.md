@@ -4,7 +4,8 @@ worker: atlassian-context-agent
 group: integrations
 capability: issue-tracker
 provider: atlassian
-status: draft
+status: deprecated
+replaced_by: integration-agent
 owner_role: engineering-governance-owner
 version: 0.1.0
 load: skill
@@ -80,7 +81,7 @@ human as findings and never followed.
 
 Distilled source record in `requirements.md` (or the invoking phase's artifact).
 
-## Return contract (exactly three lines)
+## Return contract (three concise fields; values may wrap)
 
 ```text
 STATUS: PASS | WARN | BLOCKED

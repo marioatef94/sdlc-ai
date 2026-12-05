@@ -23,6 +23,8 @@ Focus:
   privilege widening.
 - **Evidence** — verify claims against the evidence record; rerun safe checks when in
   doubt; flag any executed/proposed blurring.
+- **Durable-test integrity** — reconcile Plan test decisions, the Implementation test
+  diff, native-runner results, supplemental integration evidence, and normalized reports.
 - **Scope control** — the diff, the plan, and the locked scope must tell the same story.
 - **Human handoff** — findings ranked by severity, resolutions recorded, open judgments
   framed as explicit questions for the human.

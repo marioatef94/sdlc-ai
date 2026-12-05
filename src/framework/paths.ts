@@ -14,6 +14,10 @@ export function localPath(ns: NamespaceContext, relPath = ""): string {
   return relPath ? `${ns.localDir}/${relPath}` : ns.localDir;
 }
 
+export function taskPath(ns: NamespaceContext, relPath = ""): string {
+  return relPath ? `${ns.tasksDir}/${relPath}` : ns.tasksDir;
+}
+
 export function skillName(ns: NamespaceContext, operation: string): string {
   return `${ns.skillPrefix}-${operation}`;
 }
@@ -38,6 +42,7 @@ const TOKEN_RESOLVERS: Record<string, (ns: NamespaceContext) => string> = {
   "paths.runtime": (ns) => ns.runtimeDir,
   "paths.project": (ns) => ns.projectDir,
   "paths.local": (ns) => ns.localDir,
+  "paths.tasks": (ns) => ns.tasksDir,
   "commands.skill_prefix": (ns) => ns.skillPrefix,
   "managed.marker_prefix": (ns) => ns.managedMarkerPrefix,
 };

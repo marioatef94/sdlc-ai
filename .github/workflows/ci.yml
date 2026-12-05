@@ -1,0 +1,52 @@
+# Internal validation only: no publishing, releases, or coding-agent runtimes.
+name: CI
+
+on:
+  push:
+    branches: [dev, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    strategy:
+      # Report every operating system independently: with fail-fast, the first
+      # failing leg cancels the others and hides whether they would have passed.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: [22]
+        include:
+          # Oldest supported runtime (package.json engines): the locked @inquirer/*
+          # packages need 22.13.0 or newer, so 22.0 to 22.12 must not be tested or claimed.
+          - os: ubuntu-latest
+            node: 22.13.0
+          # Current LTS on one OS: catches runtime changes without tripling the matrix.
+          - os: ubuntu-latest
+            node: 24
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: Install dependencies from lockfile
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Test
+        run: npm test
+
+      - name: Test packed package
+        run: npm run test:package
+
+      - name: Check diff whitespace
+        run: git diff --check

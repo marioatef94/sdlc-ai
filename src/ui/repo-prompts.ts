@@ -1,0 +1,192 @@
+import { input, select } from "./native-prompts.js";
+import type { Deps } from "../types/index.js";
+import { CliError } from "../types/index.js";
+import { assertRepoId } from "../config/scope.js";
+import {
+  canonicalRepoPaths,
+  inferRepoRegistrationDefaults,
+  knowledgePlacementChoices,
+  prepareRepoRegistrations,
+  repoTypeChoices,
+  validateRepoRegistrationPath,
+  type RepoRegistrationInput,
+  type RepoType,
+  type KnowledgePlacementPolicy,
+} from "../workspace/repo-registration.js";
+import { createProgressPresenter } from "./progress.js";
+import { poimenPromptTheme, question, selection } from "./prompt-theme.js";
+import { yesNoPrompt } from "./confirmation.js";
+
+export interface RepoRegistrationPrompts {
+  readonly navigation?: boolean;
+  /** Values come from flags: a failed validation can never change on retry, so fail fast. */
+  readonly scripted?: boolean;
+  addReposNow(initial: boolean): Promise<boolean>;
+  repoPath(initial?: string): Promise<string>;
+  repoId(initial?: string): Promise<string>;
+  repoDisplayName(initial?: string): Promise<string>;
+  repoType(initial: RepoType): Promise<RepoType>;
+  knowledgePlacementPolicy?(initial: KnowledgePlacementPolicy): Promise<KnowledgePlacementPolicy>;
+  confirmRoutingOnly?(): Promise<boolean>;
+  repoEnabled?(initial: boolean): Promise<boolean>;
+  baseBranch?(initial: string): Promise<string>;
+  addAnotherRepo(initial: boolean): Promise<boolean>;
+}
+
+export const interactiveRepoRegistrationPrompts: RepoRegistrationPrompts = {
+  navigation: true,
+  addReposNow: (_initial) => yesNoPrompt("Add source repos to this workspace now"),
+  repoPath: (initial) => input({
+    message: question("Repo path"),
+    default: initial,
+    required: true,
+    theme: poimenPromptTheme,
+  }),
+  repoId: (initial) => input({
+    message: question("Repo ID"),
+    default: initial,
+    required: true,
+    theme: poimenPromptTheme,
+  }),
+  repoDisplayName: (initial) => input({
+    message: question("Display name"),
+    default: initial,
+    required: true,
+    theme: poimenPromptTheme,
+  }),
+  repoType: (initial) => select({
+    message: selection("Select the repo type"),
+    default: initial,
+    choices: repoTypeChoices.map((choice) => ({
+      value: choice.value,
+      name: choice.label,
+    })), theme: poimenPromptTheme,
+  }),
+  knowledgePlacementPolicy: (initial) => select({
+    message: selection("Select the knowledge placement"),
+    default: initial,
+    choices: knowledgePlacementChoices.map((choice) => ({
+      value: choice.value,
+      name: choice.label,
+    })), theme: poimenPromptTheme,
+  }),
+  confirmRoutingOnly: () => yesNoPrompt("Continue with reference-only registration"),
+  repoEnabled: (_initial) => yesNoPrompt("Enable this repo"),
+  baseBranch: (initial) => input({
+    message: question("Base branch"),
+    default: initial,
+    required: true,
+    theme: poimenPromptTheme,
+  }),
+  addAnotherRepo: (_initial) => yesNoPrompt("Register another repo"),
+};
+
+/** Values for a fully scripted, non-interactive registration of exactly one repo. */
+export interface ScriptedRepoValues {
+  path: string;
+  id?: string;
+  displayName?: string;
+  repoType?: RepoType;
+  knowledgePlacementPolicy?: KnowledgePlacementPolicy;
+  enabled?: boolean;
+  baseBranch?: string;
+}
+
+/** Prompt set that answers from flags (falling back to the same defaults the wizard proposes). */
+export function scriptedRepoRegistrationPrompts(values: ScriptedRepoValues): RepoRegistrationPrompts {
+  return {
+    scripted: true,
+    addReposNow: async () => true,
+    repoPath: async () => values.path,
+    repoId: async (initial) => values.id ?? initial ?? "",
+    repoDisplayName: async (initial) => values.displayName ?? initial ?? "",
+    repoType: async (initial) => values.repoType ?? initial,
+    knowledgePlacementPolicy: async (initial) => values.knowledgePlacementPolicy ?? initial,
+    confirmRoutingOnly: async () => true,
+    repoEnabled: async (initial) => values.enabled ?? initial,
+    baseBranch: async (initial) => values.baseBranch ?? initial,
+    addAnotherRepo: async () => false,
+  };
+}
+
+export async function collectRepoRegistration(
+  controlRoot: string,
+  project: any,
+  local: any,
+  prepared: readonly RepoRegistrationInput[],
+  prompts: RepoRegistrationPrompts,
+  deps: Pick<Deps, "out" | "err">,
+): Promise<RepoRegistrationInput> {
+  const progress = createProgressPresenter(deps);
+  const existingPaths = canonicalRepoPaths(controlRoot, local);
+  const preparedState = prepareRepoRegistrations(controlRoot, project, local, prepared);
+  existingPaths.push(...preparedState.registrations.map((entry) => entry.canonicalPath));
+
+  let configuredPath = "";
+  let defaults: ReturnType<typeof inferRepoRegistrationDefaults>;
+  while (true) {
+    configuredPath = (await prompts.repoPath()).trim();
+    try {
+      progress.run(
+        "Validating repo path",
+        () => validateRepoRegistrationPath(controlRoot, configuredPath, existingPaths),
+        "Repo path is available",
+      );
+      defaults = inferRepoRegistrationDefaults(controlRoot, configuredPath);
+      break;
+    } catch (error) {
+      if (error instanceof Error && error.name === "ExitPromptError") throw error;
+      if (prompts.scripted) throw new CliError(`${error instanceof Error ? error.message : String(error)} (--path ${configuredPath})`);
+      deps.err(error instanceof Error ? error.message : String(error));
+      deps.err("Enter an accessible Git repo path that is not already registered.");
+    }
+  }
+
+  const knownIds = new Set<string>([
+    ...(project.workspace?.repos ?? []).map((entry: any) => entry.id),
+    ...prepared.map((entry) => entry.id),
+  ]);
+  let id = "";
+  while (true) {
+    id = (await prompts.repoId(defaults.id)).trim();
+    try {
+      assertRepoId(id);
+      if (knownIds.has(id)) throw new CliError(`Repo "${id}" is already registered. Choose a different repo ID.`);
+      break;
+    } catch (error) {
+      if (error instanceof Error && error.name === "ExitPromptError") throw error;
+      if (prompts.scripted) throw error instanceof CliError ? error : new CliError(String(error));
+      deps.err(error instanceof Error ? error.message : String(error));
+      deps.err("Use a stable lower-case kebab-case identifier, for example apollo-external-api.");
+    }
+  }
+
+  let displayName = "";
+  while (!displayName) {
+    displayName = (await prompts.repoDisplayName(defaults.displayName)).trim();
+    if (!displayName && prompts.scripted) throw new CliError("Display name is required: pass --display-name <name>.");
+    if (!displayName) deps.err("Display name is required. The entered value was preserved for correction.");
+  }
+  const repoType = await prompts.repoType("unspecified");
+  let knowledgePlacementPolicy: KnowledgePlacementPolicy = "target-repo";
+  while (true) {
+    deps.out("Knowledge placement determines where generated business and technical");
+    deps.out("knowledge may be stored for this repo.");
+    deps.out("");
+    deps.out("Target repo stores detailed knowledge with the repo.");
+    deps.out("Reference-only creates no permanent Poimen files in the referenced repo.");
+    deps.out("");
+    deps.out("PLACEMENT       STORAGE");
+    knowledgePlacementPolicy = await prompts.knowledgePlacementPolicy?.("target-repo") ?? "target-repo";
+    if (knowledgePlacementPolicy !== "reference-only") break;
+    deps.out("");
+    deps.out("Reference-only registration permits only explicit task-scoped read-only inspection");
+    deps.out("and never promotes findings to approved persistent knowledge automatically.");
+    if (await prompts.confirmRoutingOnly?.()) break;
+    deps.out("Reference-only was not confirmed. Select the knowledge placement again.");
+  }
+  const enabled = await prompts.repoEnabled?.(true) ?? true;
+  const inheritedBase = project.source_control?.default_base_branch ?? "master";
+  const baseBranch = (await prompts.baseBranch?.(inheritedBase) ?? inheritedBase).trim();
+  return { path: configuredPath, id, displayName, repoType, knowledgePlacementPolicy, enabled, baseBranch };
+}

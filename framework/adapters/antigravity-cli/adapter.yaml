@@ -6,20 +6,59 @@ adapter:
   materializer_status: partial
   runtime_validation_status: not-applicable-at-framework-source-stage
   adapter_status: experimental
-  sources_reviewed_at: "2026-07-09"
+  sources_reviewed_at: "2026-08-10"
   official_sources:
     - url: https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/
       supports: [product transition, CLI identity]
+    - url: https://antigravity.google/docs/skills
+      supports: [Agent Skills, .agents/skills, contextual skill discovery]
 
 runtime:
   command: agy
   verification: "agy --version"
+  version_pattern: '(?:^|\s)v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)\b'
+
+integration_workflow:
+  owner: agent-native
+  invocation: "/{{commands.skill_prefix}}-config"
+  cli_discovery: prohibited
+  readiness_location: "{{paths.local}}/config.yaml"
+
+requirements_file_input:
+  invocation: "/{{commands.skill_prefix}}-requirements --file <path>"
+  worker: requirements-source-reader
+  absolute_paths: environment-permission-dependent
+
+# Legacy read-only compatibility metadata; not part of the canonical forward integration model.
+mcp_discovery:
+  supported: false
+  known_limitations:
+    - No reliable non-mutating output parser is implemented; discovery is reported unsupported.
+
+session:
+  rename_current_session: not-verified
+  mechanism: null
+  documentation_review:
+    official_sources:
+      - url: https://antigravity.google/docs/skills
+        date_reviewed: "2026-08-12"
+    verified_claims: []
+    known_limitations:
+      - No official documentation reviewed describes a programmatic session-rename
+        mechanism reachable from a running Antigravity CLI skill; treated as unverified
+        rather than a fabricated "supported" claim.
+      - No documented mechanism exists to read whether the current session already
+        carries a human-chosen name.
 
 skills:
   path: .agents/skills/<skill-name>/SKILL.md
   invocation: "Use the /<skill-name> skill"
   manual_invocation_enforcement: advisory
-  limitation: Automatic skill selection cannot be fully blocked by Poimen.
+  limitation: >-
+    Antigravity CLI discovers and invokes skills contextually by default (confirmed
+    2026-08-10 against the official Antigravity skills doc); explicit mention by name
+    is optional reinforcement, not a governing mechanism, and automatic skill
+    selection cannot be fully blocked by Poimen.
 
 workers:
   native_custom_agents: false

@@ -1,113 +1,84 @@
 ---
 scope: framework
-status: draft
+status: approved
 owner_role: engineering-governance-owner
-version: 0.1.0
-load: skill
+version: 1.0.0
+load: on-demand
 ---
 
-# `poimen config` - Neutral Contract
+# Config command
 
-Configures which AI coding agents, models, and integrations a project uses. It is a
-framework adoption workflow, not a repeatable task phase. It never analyzes the
-repository and never begins a task.
+`poimen config` is a read-only dashboard and displays the current configuration as workspace,
+AI-coding-agent, model-mapping, registered-repo, and integration tables. Saved display
+names are rendered verbatim. It presents current state before these management areas:
+Workspace, AI coding agents, Model mappings, Repos, Integrations, and Verification.
 
-## Canonical Selection Syntax
+`poimen config validate` checks persisted tracked/local configuration and references
+without writing and supports deterministic `--json` output. Focused top-level `agent`,
+`repo`, `integration`, `model`, and `profile` groups own post-setup changes. Existing beta
+flags remain compatibility aliases routed through the same underlying services.
 
-```text
-poimen config --agent <agent-id>
-```
+`poimen status` is the read-only orientation command. Setup completion and the config
+dashboard reuse its state-derived readiness summary instead of maintaining separate
+next-step rules.
 
-Supported canonical agent IDs:
-
-```text
-poimen config --agent claude-code
-poimen config --agent codex
-poimen config --agent gemini-cli
-poimen config --agent antigravity-cli
-poimen config --agent github-copilot
-```
-
-The legacy `openai` ID is not accepted. The legacy `antigravity` ID is rejected with
-explicit instructions to choose `gemini-cli` or `antigravity-cli`; no files are changed.
-No alternative selection syntax, such as `poimen config agent add <id>`, is implemented.
-
-## Dry Run
+Edits use the same safe journey and normal binary confirmation defaults to Yes:
 
 ```text
-poimen config --agent <agent-id> --dry-run
+collect -> validate -> review -> confirm -> apply -> validate
 ```
 
-Dry-run semantics:
+From a workspace control repo, `poimen repo add` opens the focused interactive
+repo-registration journey. It collects repo ID, display name, local Git path, repo type,
+knowledge-placement policy, and enabled state. It rejects duplicate IDs, duplicate or
+inaccessible paths, and unsupported values before showing the standard repo and
+file-change tables. The complete preview must be confirmed before either the tracked
+registry or machine-local binding is written.
 
-- Loads only configuration and materialization inputs required for the preview.
-- Performs no writes of any kind.
-- Does not analyze repository source code.
-- Reports the exact files and managed sections that would be created, changed,
-  preserved, or conflicted.
-- Does not count as approval.
+Repo management appends to the existing configuration. It does not replace existing
+registrations. The focused repository group is the primary public surface.
 
-## Native Entry Points After Materialization
+`poimen config --integration` remains a backward-compatible, unpromoted route to intent-first
+integration management. `poimen integration list|add|enable|disable|remove|status` is the preferred
+surface. Catalog listing and status read stored declarative intent/readiness only and
+never execute native integration discovery. Native configuration, authentication, access
+mechanism, and provider-specific diagnostics belong to the invoked AI coding agent.
 
-Native or guidance entry points exist only after materialization. First-ever
-configuration must use the provider-independent CLI because native adapter files do not
-exist yet.
+`poimen repo list` is a read-only workspace-control command. `poimen repo add` and
+The unpromoted compatibility alias `poimen config --manage-repos` invokes the same registration implementation.
 
-| Agent | Entry point after materialization |
-|---|---|
-| Claude Code | `/{{commands.skill_prefix}}-config` |
-| OpenAI Codex | `${{commands.skill_prefix}}-config` |
-| Gemini CLI | `/{{commands.skill_prefix}}-config` |
-| Antigravity CLI | shared-skill guidance |
-| GitHub Copilot | shared-skill guidance |
+Integration actions are deliberately separate:
 
-## Implementation Status And First-Run Bootstrap
+- List/search declarative catalog entries and show project selection.
+- Add intent with safe policy defaults and pending agent readiness.
+- Show stored readiness without executing native discovery.
+- Review the advanced-policy boundary without changing native configuration (the current
+  `edit-policy` action is informational; interactive policy mutation is planned).
+- Disable project use or remove only the Poimen project association.
+- Hand native configuration and verification to each enabled agent independently.
+- Advanced provider/capability authoring creates reusable catalog YAML and starter Markdown
+  contracts under `{{paths.project}}/integrations/` as an advanced path, not the normal
+  selection questionnaire.
 
-| Layer | Meaning | Current status |
-|---|---|---|
-| Command contract | The neutral behavior this document specifies | Specified (draft) |
-| Implementation | Provider-independent CLI running `poimen config --agent <agent-id>` | Pilot-implemented for `claude-code`, `codex`, `gemini-cli`, `antigravity-cli`, and `github-copilot` |
-| Native adapter workflow | Generated by materialization after selection | Pilot-materialized where the agent supports a native or advisory surface |
-| Runtime verification | Confirming an enabled agent runtime on a given machine | Local probe recorded in `{{paths.local}}/config.yaml`; absence yields `pending`, never PASS |
+Planned, not currently reachable from the CLI: project/per-agent capability-preference
+editing, provider-replacement preview, human-confirmed project-only custom classification,
+and the `project.capabilities` + local `integrations.bindings` migration composers. The
+current `migrate-legacy` action only translates preserved `mcp_discovery` observations into
+conservative connection readiness for already selected canonical connections. It never
+promotes evidence to verified or removes legacy source blocks.
 
-Bootstrap boundary:
+Every action follows collect → validate → preview → explicit confirmation → atomic apply →
+persisted reread → schema/semantic/integrity validation → result. Dry-run and cancellation
+write nothing. Success is printed only after persisted validation passes.
 
-- run `poimen config --agent <agent-id>` in a repository containing only `.poimen/**`;
-- depend on no AI coding agent runtime;
-- read only `.poimen/**` configuration and adapter definitions;
-- preview all changes and apply them only after human approval;
-- write tracked state to `{{paths.project}}/project.yaml` and local state to
-  `{{paths.local}}/config.yaml`.
+Multiple agents may be enabled. Availability and verification are machine facts. No
+agent-selection precedence exists.
 
-Agent disabling/removal and broader configuration operations remain draft, not
-implemented.
+An AI coding agent is the installed tool that hosts Poimen workflows. A model is an
+optional machine-local capability mapping used by that agent. `poimen model set` with no
+arguments opens the focused interactive mapping journey; fully specified arguments remain
+available for scripting. Missing mappings do not block native workflow execution.
 
-## Where Each Change Lands
-
-| Change | File |
-|---|---|
-| Agent enabled/disabled, integration policy | `{{paths.project}}/project.yaml` (tracked) |
-| Model mappings, detection results, connection references, verification status | `{{paths.local}}/config.yaml` (local, gitignored) |
-| Adapter-native files | Per the agent's adapter descriptor (`.poimen/adapters/<id>/adapter.yaml`) |
-
-## Rules
-
-1. Preview, then apply. Apply only after explicit human approval.
-2. Never store credentials. Authentication stays in each agent/provider's native secure
-   configuration.
-3. Never initialize automatically. `poimen config` does not run `poimen init` and does
-   not create tasks.
-4. Never analyze the repository. Config loads only configuration, selected adapter
-   descriptors, relevant integration definitions, and native agent settings.
-5. Never activate every integration. Enabling a capability does not connect or invoke it.
-6. Materialize only selected adapters.
-7. Preserve existing native files of already-enabled agents.
-8. Generate an agent's native files only when that agent is enabled or explicitly
-   requested by the human.
-9. Be idempotent. Rerunning with no configuration change makes no file changes.
-
-## Verification Semantics
-
-`verify` distinguishes configured, enabled, connected, authenticated, available,
-verified, and invoked states. If an enabled agent runtime is not locally installed, its
-runtime verification is pending, never PASS.
+Config never scans source, generates semantic knowledge, starts a lifecycle phase, stores
+credentials, or invokes an AI coding agent. On successful changes it renders only
+adapter-declared native workspace-knowledge commands.

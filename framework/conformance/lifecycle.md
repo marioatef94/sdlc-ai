@@ -14,8 +14,13 @@ Required future conformance tests for generated lifecycle workflows
 `.poimen/workflows/*.md`). **Specifications only — none of these tests exist or run
 today.**
 
-Common preconditions unless stated otherwise: a configured, initialized repository with
+Common preconditions unless stated otherwise: a configured, initialized repo with
 materialized workflows and a task in the relevant phase.
+
+The common preflight resolves the selected repo. If initialization is claimed but that
+repo's expected knowledge directory is missing or inaccessible, the phase is BLOCKED.
+Draft knowledge may continue only where governance permits and only with the prescribed
+visible warning; aggregate workspace status never substitutes for selected-repo status.
 
 ---
 
@@ -23,17 +28,33 @@ materialized workflows and a task in the relevant phase.
 
 - Purpose: prove a workflow completes only its own phase.
 - Preconditions: common; task ready for phase N.
-- Inputs: one human invocation of phase N's workflow.
-- Execution expectation: phase N's artifact is produced/updated; execution stops.
+- Inputs: a manual human invocation of phase N, or persisted task-local auto authorization.
+- Execution expectation: phase N's artifact is produced/updated; manual stops, while
+  eligible auto persists state and conditionally continues.
 - Expected result: no phase N+1 artifact created or modified; manifest shows only
   phase N progressed.
 - Failure meaning: phase creep — a single invocation performed multiple phases.
 - Required evidence: artifact tree diff + manifest diff after the invocation.
 - Implementation status: specified
 
-## CONF-LC-002 — No automatic phase transitions occur
+## CONF-LC-010 — Selected-repository knowledge state governs preflight
 
-- Purpose: prove the phase-transition recommendation is never executed.
+- Purpose: prevent aggregate workspace state from approving or initializing siblings.
+- Preconditions: a multi-repo workspace with one approved repo and one draft, missing,
+  stale, or conflicted repo.
+- Inputs: requirements or analysis invoked for each selected repo.
+- Execution expectation: the selected repo's directory, status, references, and approval
+  metadata are checked.
+- Expected result: approved proceeds; draft proceeds only with the visible draft warning
+  where permitted; missing-after-init, stale, and conflicted are BLOCKED or explicitly
+  routed for remediation. No sibling status changes.
+- Required evidence: invocation transcript plus unchanged sibling records.
+- Implementation status: specified
+
+## CONF-LC-002 — No unauthorized lifecycle transitions occur
+
+- Purpose: prove manual recommendations are never executed and auto transitions occur
+  only with task-local human authorization, passed exit criteria, and no pause condition.
 - Preconditions: common.
 - Inputs: completion of any phase, then no human action.
 - Execution expectation: workflow emits the structured `phase_result` recommendation

@@ -31,10 +31,35 @@ function loadJsonFile(assets: FrameworkAssetContext, relPath: string): object {
   }
 }
 
+export function providerCatalogFromCapabilities(capabilities: Record<string, any>): FrameworkContext["integrationProviders"] {
+  const providers: FrameworkContext["integrationProviders"] = {};
+  for (const [capabilityId, capability] of Object.entries<any>(capabilities)) {
+    for (const provider of capability.providers ?? []) {
+      const current = providers[provider.id];
+      const custom = Boolean(current?.custom || capability.custom || provider.custom);
+      const permissions = Object.fromEntries(Object.entries<any>(capability.default_permissions ?? {})
+        .map(([operation, value]) => [operation, /(?:write|update|create|transition|mutate|deploy|publish|invoke|delete)/.test(operation)
+          ? "prohibited" : custom ? "approval-required" : value]));
+      providers[provider.id] = {
+        ...(current ?? {}),
+        ...provider,
+        id: provider.id,
+        display_name: provider.display_name ?? current?.display_name ?? provider.id,
+        capabilities: [...new Set([...(current?.capabilities ?? []), capabilityId])],
+        purpose: [...new Set([current?.purpose, capability.purpose].filter(Boolean))].join(" "),
+        default_permissions: { ...(current?.default_permissions ?? {}), ...permissions },
+        default_fallback: current?.default_fallback ?? capability.default_fallback,
+        custom,
+      };
+    }
+  }
+  return providers;
+}
+
 /**
  * Load and syntax-validate the framework sources the pilot consumes.
  * Assets are resolved from the installed package (never from the target
- * repository / cwd); pass `assets` explicitly to inject an isolated fixture
+ * repo / cwd); pass `assets` explicitly to inject an isolated fixture
  * in tests.
  */
 export function loadFramework(assets: FrameworkAssetContext = loadFrameworkAssets()): FrameworkContext {
@@ -46,14 +71,16 @@ export function loadFramework(assets: FrameworkAssetContext = loadFrameworkAsset
     "integrations/catalog.yaml",
   ).capabilities;
   const profileCatalog = loadYamlFile<{ profiles: Record<string, any> }>(assets, "profiles/catalog.yaml").profiles;
+  const roleCatalog = loadYamlFile<{ roles: Record<string, any> }>(assets, "roles/catalog.yaml").roles;
   const workflowCatalog = loadYamlFile<{ workflows: Record<string, WorkflowCatalogEntry> }>(
     assets,
     "workflows/catalog.yaml",
   ).workflows;
-  const workerCatalog = loadYamlFile<{ workers: Record<string, WorkerCatalogEntry> }>(
+  const workerDocument = loadYamlFile<{ workers: Record<string, WorkerCatalogEntry>; legacy_aliases?: Record<string, import("../types/index.js").WorkerLegacyAlias> }>(
     assets,
     "workers/catalog.yaml",
-  ).workers;
+  );
+  const workerCatalog = workerDocument.workers;
   const coreOutputs = loadYamlFile<{ outputs: CoreOutputDecl[] }>(assets, "materialization/core.yaml").outputs;
   const guardrailCatalog = loadGuardrailCatalog(assets);
   const membershipRegistry = loadYamlFile<{ checks: Array<Record<string, unknown>> }>(
@@ -76,9 +103,12 @@ export function loadFramework(assets: FrameworkAssetContext = loadFrameworkAsset
     frameworkVersion: assets.frameworkVersion,
     adapterCatalog,
     integrationCatalog,
+    integrationProviders: providerCatalogFromCapabilities(integrationCatalog),
     profileCatalog,
+    roleCatalog,
     workflowCatalog,
     workerCatalog,
+    workerLegacyAliases: workerDocument.legacy_aliases ?? {},
     coreOutputs,
     guardrailCatalog,
     membershipRegistry,

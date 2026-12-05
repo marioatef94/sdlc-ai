@@ -1,0 +1,201 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/brand/poimen-wordmark-on-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset=".github/assets/brand/poimen-wordmark-on-light.png">
+    <img alt="Poimen" src=".github/assets/brand/poimen-wordmark-on-light.png" width="560">
+  </picture>
+</p>
+
+<h1 align="center">Poimen</h1>
+
+<p align="center">Make your AI coding agent work like a careful engineer, with you in charge.</p>
+
+## What is Poimen?
+
+AI coding agents are fast, but they often skip steps: they guess how your project works,
+change more than you asked, and say "done" without proof.
+
+Poimen gives your agent (Claude Code, OpenAI Codex or Gemini CLI) a clear way of working:
+
+- 🧠 **It learns your repository once.** The agent writes short notes about how your project
+  works. You review them, and every later task reuses them.
+- 🪜 **Every change follows the same steps.** Requirements → Analysis → Plan → Implementation →
+  Testing → AI review → your review.
+- 📋 **You get a summary after each step:** what changed, what needs your attention, and what
+  to do next.
+- 🔍 **Claims need proof.** Tests that ran are kept apart from tests that were only planned.
+- 👤 **You decide.** Poimen never pushes, merges or deploys, and only you can approve the
+  final result.
+
+> **Beta.** Poimen is in public beta. Expect rough edges, and please report them.
+
+## Before you start
+
+You need:
+
+- **Node.js 22.13 or newer.** Check with `node --version`.
+- **Git**
+- **At least one AI coding agent** installed: Claude Code, OpenAI Codex or Gemini CLI.
+
+## Install
+
+<!-- npm-install: replace the "from source" steps below with this block once the package is
+published. See RELEASING.md.
+
+```bash
+npm install -g poimen@beta
+poimen --version
+```
+
+To try Poimen without installing it globally: `npx poimen@beta setup`.
+-->
+
+Poimen is not on npm yet, so install it from source:
+
+```bash
+git clone https://github.com/marioatef94/sdlc-ai.git poimen
+cd poimen
+npm ci
+npm run build
+npm link
+poimen --version
+```
+
+`npm link` makes the `poimen` command available everywhere on your machine.
+
+## Quick start
+
+### 1. Set up your project
+
+Go to the project you want to work on (not the Poimen folder you just cloned) and run setup:
+
+```bash
+cd /path/to/your-project
+poimen setup
+```
+
+Setup asks which AI agents you use, shows every file it will add, and asks before writing.
+It does not read your code or start any work. Add `--dry-run` to only preview.
+
+### 2. Check what to do next
+
+```bash
+poimen status
+```
+
+`status` never changes anything. It tells you what is ready and the exact next command to
+run. Use it whenever you are unsure.
+
+### 3. Teach the agent about your repository (once)
+
+Open your AI agent in the project and run:
+
+| Agent | Command |
+|---|---|
+| Claude Code or Gemini CLI | `/poimen-knowledge --here` |
+| OpenAI Codex | `$poimen-knowledge --here` |
+
+The agent asks before it reads your code and again before it writes anything. Read the notes
+it creates, then approve them, ask for changes, or decide later. Run this in one agent only.
+
+### 4. Start your first task
+
+Describe the change in your agent:
+
+```text
+/poimen-requirements "Show an error message when login fails"
+```
+
+(Codex: `$poimen-requirements "..."`)
+
+Poimen creates a local Git branch for the task and works there. Each step ends with a summary and tells you the command for the next step. You run each
+step yourself; this is **Manual mode**, the default and the best way to learn Poimen.
+
+### 5. Review and finish
+
+When the AI review is done, the task waits for you. Look at the changes (for example with
+`git diff`), then tell your agent to **approve** or **abandon** the task. The agent records
+your choice, or you can record it yourself in a terminal:
+
+```bash
+poimen approve --task <task-id> --approve --decided-by "Your Name" --source-reference "<PR or ticket>"
+```
+
+Poimen does not commit, push or merge. You do that the way you always do.
+
+## Manual or Auto mode
+
+| | Manual (default) | Auto |
+|---|---|---|
+| **Start with** | `/poimen-requirements "<request>"` | `/poimen-requirements --mode auto "<request>"` |
+| **Between steps** | Stops after each step; you run the next one | Continues on its own and shows each summary |
+| **Stops for you** | After every step | When it needs an answer, finds a risk, or the scope grows |
+| **Final review** | Always yours | Always yours |
+
+Start with Manual mode until you are comfortable with the steps.
+
+## Supported AI agents
+
+| Agent | Command prefix | Example |
+|---|---|---|
+| Claude Code | `/` | `/poimen-requirements "fix login validation"` |
+| OpenAI Codex | `$` | `$poimen-requirements "fix login validation"` |
+| Gemini CLI | `/` | `/poimen-requirements "fix login validation"` |
+
+All three are in beta. Claude Code and Codex are tested end to end.
+
+## Everyday commands
+
+In your terminal:
+
+| Command | What it does |
+|---|---|
+| `poimen status` | Shows what is ready and what to do next. Changes nothing |
+| `poimen setup` | First-time setup for a project |
+| `poimen config` | Shows your current configuration. Changes nothing |
+| `poimen agent add <agent>` | Adds another AI agent to the project later |
+| `poimen task summary --last` | Shows the latest step summary again |
+| `poimen upgrade --dry-run` | Previews updating Poimen's files in your projects after you update Poimen |
+| `poimen --help` | Lists every command |
+
+## What Poimen never does
+
+- Push, merge or deploy your code
+- Store passwords, tokens or other credentials
+- Approve work on your behalf
+- Discard your uncommitted changes without asking. If it must, it saves a backup first
+
+## Troubleshooting
+
+| Problem | Try this |
+|---|---|
+| `poimen: command not found` | Run `npm link` again in the Poimen folder, and check that npm's global `bin` folder is on your `PATH` |
+| Errors or warnings that mention the Node.js version | Install Node.js 22.13 or newer, then check with `node --version` |
+| You don't know what to do next | Run `poimen status` |
+| You lost a step summary | Run `poimen task summary --last` |
+
+## Update Poimen
+
+```bash
+cd poimen
+git pull
+npm ci
+npm run build
+poimen upgrade --dry-run --root ~/code
+```
+
+The last command previews updates for the projects under `~/code` that already use Poimen.
+Run it again without `--dry-run` to apply them.
+
+## Learn more
+
+- [Advanced topics](docs/advanced.md): workspaces with several repositories, task branches,
+  skills, model routing, upgrades and Smart Merge
+- [CHANGELOG.md](CHANGELOG.md): what changed in each release
+- [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and [SUPPORT.md](SUPPORT.md)
+
+<!-- docs-link: add the documentation site link here once it is deployed and verified. -->
+
+## License
+
+Poimen is licensed under the [MIT License](LICENSE).

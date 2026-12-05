@@ -9,6 +9,13 @@ const READ_ONLY_WORKERS = new Set([
   "independent-reviewer",
   "external-repo-explorer",
   "cross-repo-impact-analyst",
+  "task-structure-validator",
+  "test-failure-triager",
+  "security-reviewer",
+  "code-reviewer",
+  "architecture-reviewer",
+  "test-reviewer",
+  "integration-agent",
 ]);
 
 const GEMINI_TOOLS: Record<string, string[]> = {
@@ -17,12 +24,15 @@ const GEMINI_TOOLS: Record<string, string[]> = {
   "independent-reviewer": ["read_file", "search"],
   "external-repo-explorer": ["read_file", "search"],
   "cross-repo-impact-analyst": ["read_file", "search"],
+  "task-structure-validator": ["read_file", "search"],
+  "test-failure-triager": ["read_file", "search"],
+  "security-reviewer": ["read_file", "search"],
+  "code-reviewer": ["read_file", "search"],
+  "architecture-reviewer": ["read_file", "search"],
+  "test-reviewer": ["read_file", "search"],
+  "integration-agent": ["read_file", "search"],
+  "requirements-source-reader": ["read_file", "write_file"],
   "evidence-runner": ["read_file", "search", "run_shell_command"],
-  "playwright-test-agent": ["read_file", "search", "run_shell_command"],
-  "atlassian-context-agent": ["read_file", "search"],
-  "github-repository-agent": ["read_file", "search"],
-  "aws-evidence-agent": ["read_file", "search", "run_shell_command"],
-  "figma-design-agent": ["read_file", "search"],
 };
 
 const COPILOT_TOOLS: Record<string, string[]> = {
@@ -31,12 +41,15 @@ const COPILOT_TOOLS: Record<string, string[]> = {
   "independent-reviewer": ["read"],
   "external-repo-explorer": ["read"],
   "cross-repo-impact-analyst": ["read"],
+  "task-structure-validator": ["read"],
+  "test-failure-triager": ["read"],
+  "security-reviewer": ["read"],
+  "code-reviewer": ["read"],
+  "architecture-reviewer": ["read"],
+  "test-reviewer": ["read"],
+  "integration-agent": ["read"],
+  "requirements-source-reader": ["read", "edit"],
   "evidence-runner": ["read", "terminal"],
-  "playwright-test-agent": ["read", "terminal"],
-  "atlassian-context-agent": ["read"],
-  "github-repository-agent": ["read"],
-  "aws-evidence-agent": ["read", "terminal"],
-  "figma-design-agent": ["read"],
 };
 
 export function renderGeminiWorker(ctx: FrameworkContext, ns: NamespaceContext, sourceContract: string): string {
@@ -49,7 +62,7 @@ export function renderGeminiWorker(ctx: FrameworkContext, ns: NamespaceContext, 
       `description: ${JSON.stringify(description)}`,
       "kind: subagent",
       `tools: [${(GEMINI_TOOLS[workerId] ?? ["read_file", "search"]).map((t) => JSON.stringify(t)).join(", ")}]`,
-      "turn_limit: 8",
+      "max_turns: 8",
       "---",
     ],
   });
@@ -95,7 +108,7 @@ function renderMarkdownWorker(ctx: FrameworkContext, ns: NamespaceContext, sourc
     `Capability profile: ${catalogEntry.default_capability}. Concrete model mapping is machine-local (${localPath(ns, "config.yaml")}) and never rendered here.`,
     "",
     readOnlyNote,
-    "Your reply to the parent is EXACTLY the three-line return contract below; detailed findings go to the designated artifact.",
+    "Reply to the parent with concise STATUS / SUMMARY / DETAILS fields; values may wrap and detailed findings go to the designated artifact.",
     "Read your CONTEXT ENVELOPE first (provided by the invoking phase — see Inputs) and operate strictly within it: never load the framework tree, bulk knowledge, or the guardrail catalog; request missing context via the escalation protocol instead of self-serving it.",
     "",
     section("Purpose", purpose),

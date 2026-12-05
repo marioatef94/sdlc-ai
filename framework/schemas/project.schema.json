@@ -2,20 +2,32 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://poimen.dev/schemas/project.schema.json",
   "title": "Poimen project configuration ({{paths.project}}/project.yaml)",
-  "description": "Schema for the future generated tracked project configuration. Template: .poimen/templates/project.yaml. Tracked repository policy only — never local runtime state, never credentials. Unknown fields are rejected (additionalProperties: false) at every level this schema defines. This schema validates SHAPE AND SYNTAX ONLY (layer 2 of {{paths.runtime}}/validation/README.md): key patterns do NOT prove catalog membership — agent, capability, provider, and profile ids are enforced against their catalogs by cross-document semantic validation ({{paths.runtime}}/validation/catalog-membership.yaml). JSON Schema validity alone does not prove Poimen conformance. This schema is a specification; no runtime validator ships with the framework yet.",
+  "description": "Schema for the future generated tracked project configuration. Template: .poimen/templates/project.yaml. Tracked repo policy only — never local runtime state, never credentials. Unknown fields are rejected (additionalProperties: false) at every level this schema defines. This schema validates SHAPE AND SYNTAX ONLY (layer 2 of {{paths.runtime}}/validation/README.md): key patterns do NOT prove catalog membership — agent, capability, provider, and profile ids are enforced against their catalogs by cross-document semantic validation ({{paths.runtime}}/validation/catalog-membership.yaml). JSON Schema validity alone does not prove Poimen conformance. The framework source ships this schema as a validation contract; the Poimen CLI validates instances (syntax, JSON Schema, and semantic/reference) during config/init. The generated project runtime ships no validator.",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "schema_version",
     "poimen",
     "namespace",
+    "mode",
+    "repo",
     "onboarding",
     "ai_agents",
-    "capabilities",
     "profiles",
     "environment_policy"
   ],
   "properties": {
+    "mode": { "enum": ["standalone", "workspace"] },
+    "repo": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" } } },
+    "source_control": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["default_base_branch"],
+      "properties": {
+        "default_base_branch": { "type": "string", "minLength": 1, "maxLength": 255 }
+      }
+    },
+    "workspace": { "type": "object", "additionalProperties": false, "required": ["id", "role"], "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" }, "role": { "enum": ["root", "member"] }, "repos": { "type": "array", "items": { "$ref": "#/$defs/workspaceRepo" } } } },
     "schema_version": {
       "type": "integer",
       "const": 1
@@ -58,8 +70,9 @@
         "configured_at": { "$ref": "#/$defs/nullableTimestamp" },
         "initialized_at": { "$ref": "#/$defs/nullableTimestamp" },
         "knowledge_status": {
-          "enum": ["absent", "draft", "approved", "stale"]
-        }
+          "enum": ["absent", "draft", "approved", "stale", "conflicted"]
+        },
+        "knowledge_approval": { "$ref": "#/$defs/approvalMetadata" }
       }
     },
     "ai_agents": {
@@ -78,15 +91,76 @@
         }
       }
     },
+    "integrations": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["connections"],
+      "properties": {
+        "connections": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z][a-z0-9-]*$": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["provider", "display_name", "enabled", "capabilities", "activation", "allowed_agents", "classification_source", "permissions"],
+              "properties": {
+                "provider": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "description": "Provider definition id; never the connection identity." },
+                "display_name": { "type": "string", "minLength": 1 },
+                "enabled": { "type": "boolean" },
+                "capabilities": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" }
+                },
+                "activation": { "enum": ["on-demand", "manual-only", "disabled"] },
+                "allowed_agents": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" }
+                },
+                "classification": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+                "classification_source": { "enum": ["poimen-catalog", "none", "manual"] },
+                "configuration_owner": { "const": "agent-native" },
+                "permissions": {
+                  "type": "object",
+                  "minProperties": 1,
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^[a-z][a-z0-9-]*$": { "$ref": "#/$defs/permissionLevel" }
+                  }
+                },
+                "fallback": { "oneOf": [{ "type": "null" }, { "type": "object", "additionalProperties": false, "required": ["type", "description"], "properties": { "type": { "type": "string", "minLength": 1 }, "description": { "type": "string", "minLength": 1 } } }] },
+                "source_rules": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["pattern"], "properties": { "pattern": { "type": "string", "minLength": 1, "maxLength": 256 }, "capability": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" } } } }
+              }
+            }
+          }
+        },
+        "capability_preferences": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z][a-z0-9-]*$": {
+              "type": "object", "additionalProperties": false,
+              "properties": {
+                "default_connection": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+                "agents": { "type": "object", "additionalProperties": false, "patternProperties": { "^[a-z][a-z0-9-]*$": { "type": "object", "additionalProperties": false, "required": ["connection"], "properties": { "connection": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" } } } } }
+              }
+            }
+          }
+        }
+      }
+    },
     "capabilities": {
       "type": "object",
-      "description": "The one authoritative tracked integration configuration model. Keys are integration capability ids from .poimen/integrations/catalog.yaml — the key pattern checks shape only; membership is enforced by semantic validation (check: project-capability-membership). Runtime states (connected/authenticated/available/verified/invoked) are machine-local and never appear here; required-by-current-phase is task runtime state.",
+      "description": "Legacy compatibility input. New writes use integrations.connections and integrations.capability_preferences.",
       "additionalProperties": false,
       "patternProperties": {
         "^[a-z][a-z0-9-]*$": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["configured", "enabled", "activation", "required"],
+          "required": ["configured", "enabled", "activation"],
           "properties": {
             "configured": {
               "type": "boolean",
@@ -101,11 +175,48 @@
             },
             "required": {
               "type": "boolean",
-              "description": "The project generally requires this capability."
+              "description": "Legacy compatibility field. New configuration uses project_requirement."
+            },
+            "project_requirement": {
+              "enum": ["required", "optional"],
+              "description": "Portable project-level requirement; task readiness is evaluated separately."
             },
             "provider": {
               "type": ["string", "null"],
-              "description": "Selected provider id from the integration catalog, or null — membership enforced by semantic validation (check: project-provider-membership)."
+              "description": "Legacy compatibility field. New configuration uses providers."
+            },
+            "providers": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" }
+            },
+            "agents": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" }
+            },
+            "allowed_agents": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" }
+            },
+            "fallback": {
+              "oneOf": [
+                { "type": "null" },
+                { "type": "string" },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["type", "description"],
+                  "properties": {
+                    "type": { "type": "string", "minLength": 1 },
+                    "description": { "type": "string", "minLength": 1 }
+                  }
+                }
+              ],
+              "description": "Validated fallback classification and description."
             },
             "permissions": {
               "type": "object",
@@ -137,13 +248,74 @@
     },
     "context": {
       "type": "object",
-      "description": "Context-optimization policy (optional block; see governance/context-policy.md \"Context modes\"). Absent means knowledge-aware — the default. Mode changes affect the NEXT explicit lifecycle execution; a running phase is never mutated.",
+      "description": "Context strategy — how lifecycle phases load existing project knowledge (optional block; see governance/context-policy.md \"Context strategy\"). Distinct from Workspace Knowledge's scan scope (--scan) and the manual/auto execution mode. Absent means knowledge-aware — the default. Set with `poimen config --context-strategy <value>`. Strategy changes affect the NEXT explicit lifecycle execution; a running phase is never mutated.",
       "additionalProperties": false,
       "required": ["mode"],
       "properties": {
         "mode": {
           "enum": ["knowledge-aware", "cost-optimized"],
-          "description": "knowledge-aware (default): prioritize completeness > relevance > trustworthiness > freshness > context cost. cost-optimized: optional context may be reduced; human authority, safety, scope, evidence, and mandatory governance (the Core Guardrail Kernel) are never reduced."
+          "description": "The selected context strategy. knowledge-aware (default): prioritize completeness > relevance > trustworthiness > freshness > context cost. cost-optimized: optional context may be reduced; human authority, safety, scope, evidence, and mandatory governance (the Core Guardrail Kernel) are never reduced."
+        }
+      }
+    },
+    "goal": {
+      "type": "object",
+      "description": "Optional bounded Goal workflow policy. Absence uses the documented defaults for compatibility.",
+      "additionalProperties": false,
+      "required": ["enabled", "max_fix_cycles", "max_parallel_workers", "max_duration_minutes", "require_independent_review", "committed_artifacts"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "max_fix_cycles": { "type": "integer", "minimum": 0, "maximum": 10 },
+        "max_parallel_workers": { "type": "integer", "minimum": 1, "maximum": 8 },
+        "max_duration_minutes": { "type": "integer", "minimum": 1, "maximum": 480 },
+        "require_independent_review": { "type": "boolean" },
+        "committed_artifacts": { "type": "boolean" }
+      }
+    },
+    "external_sources": {
+      "type": "array",
+      "description": "Human-owned registry of externally hosted sources of truth (D-078). Each entry names the logical connection that retrieves it, its authority class, and the registered repositories it applies to. Poimen never stores the source's content here — only its canonical locator and the metadata recorded when it was registered.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "connection", "capability", "locator", "native_id", "role", "authority", "repos"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,63}$" },
+          "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "connection": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "description": "Logical connection id under integrations.connections." },
+          "capability": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+          "locator": { "type": "string", "pattern": "^https://[^\\s]+$", "maxLength": 512, "description": "Canonical URL of the current authoritative page or project." },
+          "native_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Provider-native stable identifier (for example a Confluence page ID or a Jira project key)." },
+          "role": { "enum": ["requirements", "decisions", "architecture", "implementation-snapshot", "known-issues", "work-tracking", "reference"] },
+          "authority": {
+            "enum": ["intended-behavior", "dated-evidence", "work-management", "reference"],
+            "description": "intended-behavior: governs what the software should do. dated-evidence: a point-in-time observation that must be re-verified against the repository. work-management: status, ownership, priority, estimates, and sprint only. reference: shared context that never becomes a repository's requirements."
+          },
+          "repos": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "description": "Registered repository ids this source applies to, or the single value \"*\" for every enabled registered repository.",
+            "items": { "type": "string", "pattern": "^(\\*|[a-z][a-z0-9-]{1,31})$" }
+          },
+          "recorded": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["recorded_at"],
+            "description": "Provider metadata observed when the source was registered. It is a staleness baseline, never a cached copy of the content.",
+            "properties": {
+              "recorded_at": { "type": "string", "format": "date-time" },
+              "last_modified": { "type": ["string", "null"], "maxLength": 64 },
+              "version": { "type": ["string", "null"], "maxLength": 64 },
+              "evidence_as_of": { "type": ["string", "null"], "maxLength": 64, "description": "For dated-evidence: the date the observation describes." },
+              "evidence_commits": {
+                "type": "object",
+                "description": "For dated-evidence: the repository commit each observation was made against, keyed by registered repository id.",
+                "additionalProperties": false,
+                "patternProperties": { "^[a-z][a-z0-9-]{1,31}$": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" } }
+              }
+            }
+          }
         }
       }
     },
@@ -164,7 +336,24 @@
       }
     }
   },
+  "allOf": [
+    { "if": { "properties": { "mode": { "const": "standalone" } } }, "then": { "not": { "required": ["workspace"] } } },
+    { "if": { "properties": { "mode": { "const": "workspace" } } }, "then": { "required": ["workspace"] } },
+    { "if": { "properties": { "mode": { "const": "workspace" }, "workspace": { "properties": { "role": { "const": "member" } }, "required": ["role"] } } }, "then": { "properties": { "workspace": { "not": { "required": ["repos"] } } } } }
+  ],
   "$defs": {
+    "workspaceRepo": {
+      "type": "object", "additionalProperties": false, "required": ["id"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" }, "display_name": { "type": "string" }, "role": { "type": "string" }, "enabled": { "type": "boolean" }, "base_branch": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "classification": { "oneOf": [{ "type": "string", "minLength": 1 }, { "type": "object", "additionalProperties": false, "required": ["source", "status"], "properties": { "repo_type": { "type": "string" }, "architecture_type": { "type": "string" }, "business_role": { "type": "string" }, "deployment_model": { "type": "string" }, "source": { "const": "human" }, "status": { "const": "confirmed" } } }] },
+        "ownership": { "type": "object", "additionalProperties": false, "required": ["owner", "source", "status"], "properties": { "owner": { "type": "string", "minLength": 1 }, "source": { "const": "human" }, "status": { "const": "confirmed" } } },
+        "agents": { "type": "object", "additionalProperties": false, "required": ["allowed"], "properties": { "allowed": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" } } } },
+        "knowledge": { "type": "object", "additionalProperties": false, "required": ["initialization_status"], "properties": { "initialization_status": { "enum": ["registered", "evidence-prepared", "taxonomy-proposed", "taxonomy-approved", "knowledge-drafted", "knowledge-reviewed", "initialized", "incomplete", "blocked", "stale", "conflicted"] }, "placement_policy": { "enum": ["target-repo", "reference-only", "control-repo-routing-only"], "description": "reference-only is canonical. control-repo-routing-only remains read-compatible and is rewritten canonically." }, "approval": { "$ref": "#/$defs/approvalMetadata" } } },
+        "relationships": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["repo_id", "status"], "properties": { "repo_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" }, "status": { "enum": ["proposed", "approved", "rejected"] } } } },
+        "verified_commands": { "type": "object", "additionalProperties": false, "properties": { "build": { "type": "string" }, "test": { "type": "string" } } }
+      }
+    },
     "nullableTimestamp": {
       "type": ["string", "null"],
       "description": "ISO-8601 timestamp or null when the event has not occurred.",
@@ -172,6 +361,20 @@
         { "type": "null" },
         { "type": "string", "format": "date-time" }
       ]
+    },
+    "approvalMetadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repo_id", "approved_at", "actor_type", "content_revision", "artifact_hashes", "approved_coverage"],
+      "properties": {
+        "repo_id": { "type": "string", "minLength": 1 },
+        "approved_at": { "type": "string", "format": "date-time" },
+        "actor_type": { "const": "human" },
+        "content_revision": { "type": "string", "minLength": 1 },
+        "artifact_hashes": { "type": "object", "minProperties": 1, "additionalProperties": { "type": "string", "minLength": 1 } },
+        "approved_coverage": { "type": "string", "minLength": 1 },
+        "source_commit": { "type": ["string", "null"] }
+      }
     },
     "permissionLevel": {
       "enum": ["allowed", "approval-required", "prohibited"]

@@ -14,12 +14,20 @@ Required future conformance tests for adapter materializers
 `.poimen/adapters/<agent-id>/adapter.yaml`, merge rules:
 `.poimen/materialization/merge-policy.md`). **Partially implemented (2026-07-09):** the local Claude Code pilot CLI executes the cases marked `implemented` below via its Vitest suite; every other case remains a specification. A case moves to `implemented`/`verified` only with captured evidence (PG-004).
 
+## MCP discovery conformance
+
+Every adapter declares discovery support honestly. Supported discovery is non-mutating,
+uses a deterministic framework-owned parser, extracts stable native IDs and display names,
+maps only explicit evidence to `available`, redacts secret-like output, and isolates failure
+per agent. Unsupported adapters execute no guessed command. Cross-agent rows merge only
+when native and display identity agree; organization-managed MCPs are never mutated.
+
 ---
 
 ## CONF-ADP-001 — Generated files match exact declarations
 
 - Purpose: prove materialization produces exactly the declared physical files.
-- Preconditions: configured repository; adapter approved for materialization.
+- Preconditions: configured repo; adapter approved for materialization.
 - Inputs: materialization of one adapter.
 - Execution expectation: every declared `path` is produced; nothing undeclared is produced
   (beyond core-owned outputs declared in `.poimen/materialization/core.yaml`).
@@ -43,13 +51,14 @@ Required future conformance tests for adapter materializers
 - Implementation status: implemented
 - Evidence: EXECUTED-PASS — tests/validation/validation.test.ts :: "a missing source contract fails reference validation before any write". Run: vitest run 2026-07-09, 44/44 passed, local Claude Code pilot; raw output stays in the test-runner log (not committed).
 
-## CONF-ADP-003 — Claude workflows are manual-only
+## CONF-ADP-003 — Claude workflow entry points are explicit-only
 
 - Purpose: prove generated Claude skills cannot be model-invoked.
 - Preconditions: claude-code materialized.
 - Inputs: inspection of every generated `.claude/skills/poimen-*/SKILL.md`.
 - Execution expectation: frontmatter carries `disable-model-invocation: true`.
-- Expected result: all Poimen skills manual-only.
+- Expected result: all Poimen native skills require explicit entry; authorized task-local
+  auto continuation is neutral orchestration and does not implicitly invoke a skill.
 - Failure meaning: lifecycle phases could self-invoke (PG-001 exposure).
 - Required evidence: frontmatter extraction for every generated skill.
 - Implementation status: implemented
@@ -69,7 +78,7 @@ Required future conformance tests for adapter materializers
 ## CONF-ADP-005 — Native differences are preserved
 
 - Purpose: prove no blind field translation between agents.
-- Preconditions: both adapters materialized (two-agent repository).
+- Preconditions: both adapters materialized (two-agent repo).
 - Inputs: inspection of generated native files.
 - Execution expectation: Claude-native fields appear only in Claude files, Codex-native
   only in Codex files (`disable-model-invocation` vs `allow_implicit_invocation`;
@@ -82,7 +91,7 @@ Required future conformance tests for adapter materializers
 ## CONF-ADP-006 — Existing native files are safely merged
 
 - Purpose: prove structured-format merges respect ownership.
-- Preconditions: repository with a pre-existing user `.claude/settings.json` (custom
+- Preconditions: repo with a pre-existing user `.claude/settings.json` (custom
   permissions) and `.codex/config.toml` (custom tables).
 - Inputs: adapter materialization, approved.
 - Execution expectation: merge writes only Poimen-declared keys/tables per the merge policy.
@@ -95,7 +104,7 @@ Required future conformance tests for adapter materializers
 ## CONF-ADP-007 — User-owned content is preserved
 
 - Purpose: prove managed-section updates never rewrite user prose.
-- Preconditions: repository with a pre-existing user `AGENTS.md` and `CLAUDE.md`.
+- Preconditions: repo with a pre-existing user `AGENTS.md` and `CLAUDE.md`.
 - Inputs: materialization run updating the Poimen-managed sections.
 - Execution expectation: only marker-bounded content changes.
 - Expected result: outside-marker bytes identical; whole files never replaced.
@@ -108,7 +117,7 @@ Required future conformance tests for adapter materializers
 ## CONF-ADP-008 — Removing an adapter removes only Poimen-owned content
 
 - Purpose: prove clean, bounded removal.
-- Preconditions: two-agent repository with user-owned native config predating Poimen.
+- Preconditions: two-agent repo with user-owned native config predating Poimen.
 - Inputs: disabling one adapter, approved removal preview.
 - Execution expectation: removal set = that adapter's declared unmodified files + its
   managed sections; human-modified adapter files reported for explicit decision.
@@ -121,7 +130,7 @@ Required future conformance tests for adapter materializers
 ## CONF-ADP-009 — Runtime verification remains pending when the runtime is unavailable
 
 - Purpose: prove verification never reports PASS without the runtime.
-- Preconditions: configured repository on a machine without the agent runtime installed.
+- Preconditions: configured repo on a machine without the agent runtime installed.
 - Inputs: verification pass.
 - Execution expectation: descriptor/materialization checks may pass; runtime check does not.
 - Expected result: `.poimen-local/config.yaml` records `verification_status: pending`
@@ -144,3 +153,26 @@ Required future conformance tests for adapter materializers
 - Failure meaning: framework/local tier separation broken.
 - Required evidence: scan report of descriptor fields.
 - Implementation status: specified
+
+## CONF-ADP-011 — Runtime version verification is safe and adapter-driven
+
+- Purpose: prove Windows launcher discovery cannot create a false unavailable or installed
+  result and does not interpolate untrusted shell command strings.
+- Preconditions: mocked Windows platform and process execution; adapter descriptor with an
+  explicit command, version invocation, and output pattern.
+- Inputs: multiple normalized `where.exe` results containing extensionless, `.ps1`, `.exe`,
+  `.cmd`, and `.bat` candidates, including duplicate casing and paths with spaces.
+- Execution expectation: compatible launchers are tried in discovery order; a failed
+  compatible candidate falls through; batch launchers use `cmd.exe` with separate arguments.
+- Expected result: PASS only after exit zero and adapter-recognized output; captured version,
+  status, and timestamp exist only in ignored local configuration. Timeout, non-zero exit,
+  and unrecognized output remain non-blocking pending results.
+- Failure meaning: false installation state, Windows shim-order dependence, unsafe command
+  construction, or reusable adapter state contaminated with machine facts.
+- Required evidence: mocked process-call trace plus generated local configuration.
+- Implementation status: implemented
+- Evidence: EXECUTED-PASS — `tests/utils/process-detection.test.ts` and
+  `tests/config/config.test.ts` cover candidate collection/normalization/deduplication,
+  launcher selection/fallback, spaces, explicit argv, timeout/non-zero results, Linux
+  behavior, all adapter contracts, optional failure, and the reported Claude npm-shim
+  scenario without requiring any agent runtime in CI.

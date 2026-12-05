@@ -56,3 +56,8 @@ kind: ""             # membership | reference-resolution
 `membership` checks compare identifiers against a catalog identifier set.
 `reference-resolution` checks require a referenced path to resolve to an existing
 framework file.
+
+Tasks artifact checks resolve requirement IDs against `requirements.md`, workstream IDs
+against `plan.md`, and dependency IDs against the same `tasks.md`. The semantic validator
+also rejects duplicate task/acceptance IDs, self-dependencies, and dependency cycles;
+JSON Schema patterns alone do not prove those relationships.

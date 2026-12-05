@@ -1,18 +1,43 @@
+---
+status: draft
+trust: draft
+owner: unassigned
+topic_triggers: [architecture, components, contracts, dependencies]
+path_triggers: []
+last_validated: null
+evidence: []
+---
+
 # System architecture: <project-name>
 
 <!-- Reusable framework template — defines the future generated file
-     {{paths.project}}/knowledge/system/architecture.md (feature-oriented
-     layout, SYSTEM level). Generated (draft) by the init workflow; approved
-     by a human. The generated instance does not exist at the framework-source
+     <resolved-knowledge-root>/system/architecture.md (repo-feature-oriented
+     layout, SYSTEM level). Generated (draft) by the workspace-knowledge workflow; approved
+     by a human. Resolve the root using workflows/workspace-knowledge.md:
+     standalone/control: <target-repo>/{{paths.project}}/knowledge;
+     registered target-repo member: <bound-member>/knowledge;
+     reference-only member: no permanent knowledge writes.
+     The generated instance does not exist at the framework-source
      stage.
 
      SYSTEM-level architecture only: cross-service structure, shared
      components, inter-service contracts. Architecture internal to one
-     service's feature belongs in that feature's document
-     (knowledge/services/<service>/architecture/<feature>.md), never here.
+     feature belongs in its repo-local document
+     (knowledge/architecture/<feature-id>.md), never here.
      Contains STABLE facts only — never task details (PG-010). -->
 
-Status: draft
+## Architecture topology
+
+<!-- Conditional: include one scoped Mermaid diagram only when inspected evidence
+     establishes system topology, service relationships, component dependencies, or a
+     meaningful flow. Omit this entire section when no useful evidence-backed visual
+     relationship exists. Never invent missing nodes or edges. Record CONFIRMED, INFERRED,
+     and UNKNOWN qualifications outside the diagram.
+
+     ```mermaid
+     <evidence-backed topology>
+     ```
+-->
 
 ## Component map
 

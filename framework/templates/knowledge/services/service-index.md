@@ -1,4 +1,40 @@
+---
+service: ""
+purpose: ""
+owner: unassigned
+status: draft
+trust: draft
+category_coverage:
+  - category: architecture
+    status: unknown
+    reason: "Not analyzed yet."
+    evidence: []
+  - category: business
+    status: unknown
+    reason: "Not analyzed yet."
+    evidence: []
+  - category: contracts
+    status: unknown
+    reason: "Not analyzed yet."
+    evidence: []
+  - category: data
+    status: unknown
+    reason: "Not analyzed yet."
+    evidence: []
+  - category: testing
+    status: unknown
+    reason: "Not analyzed yet."
+    evidence: []
+  - category: operations
+    status: unknown
+    reason: "Not analyzed yet."
+    evidence: []
+---
+
 # Service knowledge index: <service-id>
+
+> Legacy compatibility template. New initialization uses
+> `layout: repo-feature-oriented` and does not create a service-index tier.
 
 <!-- Reusable framework template — defines the future generated file
      {{paths.project}}/knowledge/services/<service-id>/index.md: the SERVICE
@@ -8,7 +44,7 @@
        Root Knowledge Index → SERVICE INDEX → Feature Metadata
          → Candidate List → Selection
 
-     Generated (draft) by the init workflow when discovery identifies the
+     Generated (draft) by the workspace-knowledge workflow when discovery identifies the
      service; extended as feature knowledge is added. Approved by a human.
      The generated instance does not exist at the framework-source stage.
 
@@ -24,6 +60,10 @@
        contracts/     — the feature's external contracts (HTTP, events, queues)
        testing/       — how the feature is tested, its fixtures and checks
        operations/    — how the feature runs: config, alarms, runbooks -->
+
+The supported category directories are `architecture/`, `business/`, `contracts/`,
+`data/`, `testing/`, and `operations/`. Data documents cover entities, storage
+ownership, persistence rules, lifecycle, and migrations.
 
 - Service: <service-id>
 - Purpose: <one line — must agree with the root index entry>
@@ -42,13 +82,20 @@
 - Path: `{{paths.project}}/knowledge/services/<service-id>/architecture/<feature>.md`
 - Feature: <feature-id>
 - Purpose: <one line>
-- Status: draft <!-- draft | approved | stale | contradicted -->
+- Status: draft <!-- draft | approved | stale | conflicted -->
 - Trust: draft <!-- see context-policy.md "Trust" -->
 - Owner: <team/human owner>
 - Topic triggers: <feature terms>
 - Path triggers: <e.g. src/<service>/<feature>/**>
 - Last validated: <date + by whom/what>
 - Evidence references: <paths/commands>
+
+## Category coverage
+
+The frontmatter `category_coverage` list is authoritative for scan completeness. Every
+full scan accounts for all six categories. `covered` requires at least one indexed
+document in that category. `not-applicable` and `unknown` require a non-empty reason and
+at least one evidence reference; they never become invented content.
 
 ## Index maintenance
 

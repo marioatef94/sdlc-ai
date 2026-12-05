@@ -4,11 +4,11 @@
 
 adapter:
   id: claude-code
-  product: Claude Code
+  product: Claude
   provider: anthropic
   # Reusable descriptor statuses — never project or machine facts.
   # Runtime validation occurs only after a user selects this agent in an
-  # adopting repository (poimen config --agent claude-code).
+  # adopting repo (poimen config --agent claude-code).
   specification_status: draft            # draft | reviewed | verified
   materializer_status: partial           # not-implemented | partial | implemented —
                                          # local pilot CLI (poimen-cli-local) materializes
@@ -23,6 +23,45 @@ adapter:
     - https://code.claude.com/docs/en/settings
     - https://code.claude.com/docs/en/mcp
     - https://code.claude.com/docs/en/hooks
+
+runtime:
+  command: claude
+  verification: "claude --version"
+  version_pattern: '(?:^|\s)v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)\b'
+
+integration_workflow:
+  owner: agent-native
+  invocation: "/{{commands.skill_prefix}}-config"
+  cli_discovery: prohibited
+  readiness_location: "{{paths.local}}/config.yaml"
+
+model_discovery:
+  supported: false
+  manual_guidance: Automatic account-aware model listing is not supported by this CLI adapter. Run /model in Claude Code to see native choices and restrictions, then enter the chosen model name or alias manually. Selection does not verify execution access.
+  official_source: https://code.claude.com/docs/en/model-config
+  evidence_boundary: No private caches, credentials, or fabricated model catalog are read.
+
+requirements_file_input:
+  invocation: "/{{commands.skill_prefix}}-requirements --file <path>"
+  worker: requirements-source-reader
+  absolute_paths: environment-permission-dependent
+
+# Legacy read-only compatibility metadata; not part of the canonical forward integration model.
+mcp_discovery:
+  supported: true
+  command: claude
+  args: [mcp, list]
+  parser: claude-mcp-list-v1
+  native_id_source: server identifier at the start of each native list row
+  display_name_source: parenthesized display label when present; otherwise native ID
+  status_evidence:
+    available: native row explicitly reports connected or available
+    pending-authentication: native row explicitly reports authentication required
+    unavailable: configured row lacks explicit availability evidence
+  management_source: organization/managed marker when exposed; otherwise user
+  known_limitations:
+    - Text output is parsed conservatively; unrecognized rows are omitted.
+    - Configuration presence alone never proves availability.
 
 instructions:
   native_root: CLAUDE.md           # Claude Code does not read AGENTS.md directly
@@ -111,6 +150,23 @@ mcp:
       - Concrete model mappings stay machine-local ({{paths.local}}/config.yaml) — never
         recorded here.
 
+session:
+  rename_current_session: unsupported
+  mechanism: null
+  documentation_review:
+    official_sources:
+      - url: https://code.claude.com/docs/en/overview
+        date_reviewed: "2026-08-12"
+    verified_claims:
+      - "claude --name/-n sets the session name only at CLI launch time; it is not
+         callable from within an already-running session."
+      - "/rename is a user-typed slash command, not a documented API a running
+         skill/workflow can invoke on its own running session."
+    known_limitations:
+      - No documented mechanism exists to read whether the current session already
+        carries a human-chosen name; Poimen never fabricates such a detection and never
+        edits Claude transcript/session files directly as a workaround.
+
 hooks:
   supported: true
   location: .claude/settings.json
@@ -126,7 +182,7 @@ model:
 
 # Future materialization outputs — produced only after this adapter is selected;
 # nothing exists or is generated at the framework-source stage.
-# Initial materialization: config workflow. Verification/reconciliation: init workflow.
+# Initial materialization: config workflow. Verification/reconciliation: workspace-knowledge workflow.
 # Every entry is one exact physical file (no brace/glob pseudo-paths) with:
 #   path · owner (this adapter — core-owned shared files like AGENTS.md are
 #   declared in .poimen/materialization/core.yaml, never here) ·
@@ -175,10 +231,10 @@ generated_files:
     verification:
       - 'frontmatter: disable-model-invocation: true'
       - semantics match the neutral workflow contract
-  - path: .claude/skills/{{commands.skill_prefix}}-init/SKILL.md
+  - path: .claude/skills/{{commands.skill_prefix}}-knowledge/SKILL.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/workflow-rendering.md
-    source_contract: .poimen/workflows/init.md
+    source_contract: .poimen/workflows/workspace-knowledge.md
     create_strategy: create
     reconcile_strategy: replace-managed-content
     conflict_strategy: report-conflict
@@ -186,17 +242,6 @@ generated_files:
     verification:
       - 'frontmatter: disable-model-invocation: true'
       - semantics match the neutral workflow contract
-  - path: .claude/skills/{{commands.skill_prefix}}-add-skill/SKILL.md
-    owner: adapter
-    renderer: .poimen/adapters/claude-code/rendering/workflow-rendering.md
-    source_contract: .poimen/workflows/add-skill.md
-    create_strategy: create
-    reconcile_strategy: replace-managed-content
-    conflict_strategy: report-conflict
-    removal_strategy: remove-owned-file
-    verification:
-      - 'frontmatter: disable-model-invocation: true'
-      - preserves manual-only project-maintenance semantics
   - path: .claude/skills/{{commands.skill_prefix}}-add-guardrail/SKILL.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/workflow-rendering.md
@@ -208,6 +253,35 @@ generated_files:
     verification:
       - 'frontmatter: disable-model-invocation: true'
       - preserves manual-only project-maintenance semantics
+  - path: .claude/skills/{{commands.skill_prefix}}-add-role/SKILL.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/workflow-rendering.md
+    source_contract: .poimen/workflows/add-role.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification: ['frontmatter: disable-model-invocation: true', preserves role/profile distinction]
+  - path: .claude/skills/{{commands.skill_prefix}}-add-profile/SKILL.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/workflow-rendering.md
+    source_contract: .poimen/workflows/add-profile.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification: ['frontmatter: disable-model-invocation: true', never activates profiles automatically]
+  - path: .claude/skills/{{commands.skill_prefix}}-goal/SKILL.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/workflow-rendering.md
+    source_contract: .poimen/workflows/goal.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification:
+      - 'frontmatter: disable-model-invocation: true'
+      - outside lifecycle and explicit invocation only
   - path: .claude/skills/{{commands.skill_prefix}}-requirements/SKILL.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/workflow-rendering.md
@@ -219,7 +293,7 @@ generated_files:
     verification:
       - 'frontmatter: disable-model-invocation: true'
       - runs the lifecycle preflight; stops after its phase
-  - path: .claude/skills/{{commands.skill_prefix}}-analyze/SKILL.md
+  - path: .claude/skills/{{commands.skill_prefix}}-analysis/SKILL.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/workflow-rendering.md
     source_contract: .poimen/workflows/analysis.md
@@ -263,6 +337,17 @@ generated_files:
     verification:
       - 'frontmatter: disable-model-invocation: true'
       - verifies readiness validation + human plan approval before any code change
+  - path: .claude/skills/{{commands.skill_prefix}}-tasks/SKILL.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/workflow-rendering.md
+    source_contract: .poimen/workflows/tasks.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification:
+      - 'frontmatter: disable-model-invocation: true'
+      - validates stable task IDs, traceability, and dependencies without adding an approval gate
   - path: .claude/skills/{{commands.skill_prefix}}-test/SKILL.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/workflow-rendering.md
@@ -274,10 +359,10 @@ generated_files:
     verification:
       - 'frontmatter: disable-model-invocation: true'
       - uses the evidence-status vocabulary exactly
-  - path: .claude/skills/{{commands.skill_prefix}}-review/SKILL.md
+  - path: .claude/skills/{{commands.skill_prefix}}-reviewer/SKILL.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/workflow-rendering.md
-    source_contract: .poimen/workflows/review.md
+    source_contract: .poimen/workflows/reviewer.md
     create_strategy: create
     reconcile_strategy: replace-managed-content
     conflict_strategy: report-conflict
@@ -285,6 +370,7 @@ generated_files:
     verification:
       - 'frontmatter: disable-model-invocation: true'
       - requires independent context
+      - reviewer selection resolved per governance/reviewer-routing.md
   - path: .claude/agents/core/context-validator.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
@@ -295,7 +381,7 @@ generated_files:
     removal_strategy: remove-owned-file
     verification:
       - read-only tools allowlist
-      - three-line return contract documented
+      - three-field return contract documented
   - path: .claude/agents/core/readiness-validator.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
@@ -306,7 +392,7 @@ generated_files:
     removal_strategy: remove-owned-file
     verification:
       - read-only tools allowlist
-      - three-line return contract documented
+      - three-field return contract documented
   - path: .claude/agents/core/evidence-runner.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
@@ -317,7 +403,7 @@ generated_files:
     removal_strategy: remove-owned-file
     verification:
       - non-destructive execution boundary documented
-      - three-line return contract documented
+      - three-field return contract documented
   - path: .claude/agents/core/independent-reviewer.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
@@ -328,7 +414,7 @@ generated_files:
     removal_strategy: remove-owned-file
     verification:
       - read-only tools allowlist
-      - three-line return contract documented
+      - three-field return contract documented
   - path: .claude/agents/core/external-repo-explorer.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
@@ -339,7 +425,7 @@ generated_files:
     removal_strategy: remove-owned-file
     verification:
       - read-only tools allowlist
-      - three-line return contract documented
+      - three-field return contract documented
   - path: .claude/agents/core/cross-repo-impact-analyst.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
@@ -350,7 +436,51 @@ generated_files:
     removal_strategy: remove-owned-file
     verification:
       - read-only tools allowlist
-      - three-line return contract documented
+      - three-field return contract documented
+  - path: .claude/agents/core/security-reviewer.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
+    source_contract: .poimen/workers/security-reviewer.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification:
+      - read-only tools allowlist
+      - three-field return contract documented
+  - path: .claude/agents/core/code-reviewer.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
+    source_contract: .poimen/workers/code-reviewer.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification:
+      - read-only tools allowlist
+      - three-field return contract documented
+  - path: .claude/agents/core/architecture-reviewer.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
+    source_contract: .poimen/workers/architecture-reviewer.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification:
+      - read-only tools allowlist
+      - three-field return contract documented
+  - path: .claude/agents/core/test-reviewer.md
+    owner: adapter
+    renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
+    source_contract: .poimen/workers/test-reviewer.md
+    create_strategy: create
+    reconcile_strategy: replace-managed-content
+    conflict_strategy: report-conflict
+    removal_strategy: remove-owned-file
+    verification:
+      - read-only tools allowlist
+      - three-field return contract documented
   - path: .claude/agents/integrations/atlassian-context-agent.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
@@ -362,11 +492,11 @@ generated_files:
     verification:
       - named MCP reference only; never inline credentials
       - untrusted-input handling documented
-      - three-line return contract documented
-  - path: .claude/agents/integrations/github-repository-agent.md
+      - three-field return contract documented
+  - path: .claude/agents/integrations/github-repo-agent.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
-    source_contract: .poimen/workers/github-repository-agent.md
+    source_contract: .poimen/workers/github-repo-agent.md
     create_strategy: create
     reconcile_strategy: replace-managed-content
     conflict_strategy: report-conflict
@@ -374,7 +504,7 @@ generated_files:
     verification:
       - named MCP reference only; never inline credentials
       - untrusted-input handling documented
-      - three-line return contract documented
+      - three-field return contract documented
   - path: .claude/agents/integrations/aws-evidence-agent.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
@@ -386,7 +516,7 @@ generated_files:
     verification:
       - read-only operation boundary documented
       - untrusted-input handling documented
-      - three-line return contract documented
+      - three-field return contract documented
   - path: .claude/agents/integrations/figma-design-agent.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
@@ -398,7 +528,7 @@ generated_files:
     verification:
       - named MCP reference only; never inline credentials
       - untrusted-input handling documented
-      - three-line return contract documented
+      - three-field return contract documented
   - path: .claude/agents/integrations/playwright-test-agent.md
     owner: adapter
     renderer: .poimen/adapters/claude-code/rendering/worker-rendering.md
@@ -410,7 +540,7 @@ generated_files:
     verification:
       - environment-policy boundary documented
       - untrusted-input handling documented
-      - three-line return contract documented
+      - three-field return contract documented
 known_limitations:
   - Does not read AGENTS.md natively; requires the @AGENTS.md import in CLAUDE.md.
   - Permission rules are prefix-matched and bypassable; not a security boundary.

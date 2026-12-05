@@ -13,8 +13,28 @@ Required future conformance tests for `poimen config --agent <agent-id>`
 (contract: `.poimen/workflows/config.md`, `.poimen/onboarding/config-command.md`).
 **Partially implemented (2026-07-09):** the local Claude Code pilot CLI executes the cases marked `implemented` below via its Vitest suite; every other case remains a specification. A case moves to `implemented`/`verified` only with captured evidence (PG-004).
 
-Common preconditions unless stated otherwise: a clean repository containing only
+Common preconditions unless stated otherwise: a clean repo containing only
 `.poimen/**` (the framework-source stage), a future implemented CLI/materializer.
+
+## Integration-management additions (2026-07-30)
+
+- Enabled adapters report MCP discovery independently; unsupported and failed discovery are
+  visible without hiding successful agents.
+- `poimen config --integration` is interactive, action-based, previews tracked and local
+  Poimen changes, and preserves native installations and authentication.
+- Normal selection is one flat searchable connection list with no capability/provider/
+  transport questionnaire. Portable policy is keyed by stable connection ID; local facts
+  are keyed by agent and native ID.
+- Unknown MCPs are selectable without catalog changes and receive `unclassified`,
+  manual-only, restrictive defaults. Catalog mappings only enhance trusted classification.
+- Cancellation and dry-run produce zero writes. Manual declarations cannot produce a
+  passed verification result.
+- Legacy configuration is readable, never silently rewritten, and migration is previewed
+  and confirmation-gated while preserving non-secret references and stricter permissions.
+- Advanced custom contracts remain regular Markdown/YAML files confined to the active
+  project integration directory and cannot add executable discovery or verification.
+- Integration success follows persisted reread plus schema, semantic, verification-integrity,
+  and identity validation; failed validation rolls back managed changes.
 
 ---
 
@@ -83,10 +103,10 @@ Common preconditions unless stated otherwise: a clean repository containing only
 - Implementation status: implemented
 - Evidence: EXECUTED-PASS — tests/config/config.test.ts :: "apply generates core files and Claude files per the descriptor inventory" (asserts no .codex/** and no .agents/** are created). Run: vitest run 2026-07-09, 44/44 passed, local Claude Code pilot; raw output stays in the test-runner log (not committed).
 
-## CONF-CFG-006 — Config does not inspect repository source code
+## CONF-CFG-006 — Config does not inspect repo source code
 
 - Purpose: prove config reads only configuration and framework contracts.
-- Preconditions: repository containing `.poimen/**` plus marked source files.
+- Preconditions: repo containing `.poimen/**` plus marked source files.
 - Inputs: full configuration run with file-access tracing.
 - Execution expectation: reads limited to `.poimen/**`, existing Poimen state, and the
   native agent config files the merge policy reconciles.
@@ -136,7 +156,7 @@ Common preconditions unless stated otherwise: a clean repository containing only
 ## CONF-CFG-010 — Identical repeated configuration is idempotent
 
 - Purpose: prove reruns are no-ops.
-- Preconditions: a repository already configured with the same selection.
+- Preconditions: a repo already configured with the same selection.
 - Inputs: the identical `poimen config --agent <agent-id>` run, approved.
 - Execution expectation: workflow detects no drift.
 - Expected result: zero file changes (byte-identical tree), report states "no changes".

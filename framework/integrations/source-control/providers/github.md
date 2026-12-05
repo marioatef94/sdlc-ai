@@ -14,11 +14,11 @@ adapter selects the transport: native integration, CLI, MCP, or API.
 
 ## Operation mapping (read)
 
-- Read repositories, including external organization repositories for cross-repository
+- Read repos, including external organization repos for cross-repo
   analysis.
 - Read pull requests, review comments, and check results.
 - Read branches and commits.
-- Retrieve files from remote repositories for external analysis.
+- Retrieve files from remote repos for external analysis.
 
 ## Prohibited / gated
 

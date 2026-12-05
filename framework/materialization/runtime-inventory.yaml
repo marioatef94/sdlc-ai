@@ -1,6 +1,6 @@
 # Poimen runtime-snapshot inventory — the machine-readable contract for what
 # gets copied (verbatim, after template-token rendering) into the target
-# repository's `.<namespace>/` runtime directory at materialization time.
+# repo's `.<namespace>/` runtime directory at materialization time.
 #
 # This is the COMPACT runtime snapshot generated workflows read on
 # invocation — not the full reusable framework source. Never includes: CLI
@@ -17,7 +17,7 @@ runtime_inventory_version: 1
 
 include:
   - poimen.yaml
-  - governance/**
+  - governance/** # includes visual-documentation.md once for every adapter-neutral runtime
   - guardrails/**
   - workflows/**
   - roles/**
@@ -26,14 +26,29 @@ include:
   - validation/catalog-membership.md
   - validation/README.md
   - schemas/**
+  - reporting/**
   - templates/requirements.md
   - templates/analysis.md
   - templates/clarification.md
   - templates/plan.md
+  - templates/tasks.md
   - templates/implementation.md
   - templates/testing.md
+  - templates/testing-report.json
+  - templates/standalone-testing-report.json
   - templates/review.md
+  - templates/goal.md
+  - templates/goal-result.md
+  - templates/project-skills-catalog.yaml
+  - templates/project-skill.md
   - templates/task-manifest.yaml
   - templates/task-runtime.yaml
   - templates/context-envelope.yaml
+  - templates/worker-result.yaml
+  - templates/knowledge/**
   - profiles/catalog.yaml
+  - adapters/catalog.yaml
+  - workers/catalog.yaml
+  - integrations/catalog.yaml
+  - materialization/core.yaml
+  - materialization/merge-policy.md

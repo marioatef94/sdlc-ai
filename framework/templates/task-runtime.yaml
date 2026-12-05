@@ -4,7 +4,8 @@
 # The generated instance does not exist at the framework-source stage.
 #
 # Schema: {{paths.runtime}}/schemas/task-runtime.schema.json (JSON Schema Draft 2020-12).
-# Schema validation is a specification: no runtime validator ships yet.
+# The Poimen CLI validates this file (syntax, JSON Schema, semantic) during
+# config/init; the generated project runtime does not itself run a validator.
 #
 # Tier: LOCAL (gitignored, machine-specific). This record holds the CONCRETE
 # provider/model execution history for a task. Model locality rule:
@@ -17,13 +18,20 @@
 
 schema_version: 1
 
-task_id: ""                     # matches {{paths.project}}/tasks/<task-id>/
+task_id: ""                     # matches {{paths.tasks}}/<task-id>/
+
+# Machine-local execution roots for repositories resolved to isolated linked worktrees.
+# Paths are namespace-relative (never absolute) and are reused by every later phase.
+# - repo_id: web-app
+#   branch: TASK-42
+#   path: {{paths.local}}/worktrees/TASK-42/web-app
+worktrees: []
 
 # One entry per phase execution on this machine (re-runs append new entries).
 #
 # - phase: ""                   # requirements | analysis | clarification | plan |
 #                               # readiness-validation | implementation | testing |
-#                               # review
+#                               # tasks | review
 #                               # readiness-validation: the independent plan-stage
 #                               # validation (never the plan author) — executed
 #                               # during the plan stage, NOT a human approval and
@@ -50,3 +58,19 @@ task_id: ""                     # matches {{paths.project}}/tasks/<task-id>/
 #                               # at execution time — auditable against the
 #                               # manifest's guardrails.catalog_hash
 phase_executions: []
+
+# Phase Change Review is optional for compatibility with older runtime records.
+# Before a phase's first write, Poimen captures one active baseline containing only
+# repo-relative paths, content hashes/sizes, and pre-existing dirty markers. The
+# baseline is removed when the completed review is appended. Review bookkeeping is
+# excluded from runtime.yaml's own fingerprint so capture never reports itself.
+# active_phase_change: {}
+
+# One entry per completed phase execution, including reruns/retries. Entries contain
+# only normalized ADDED/MODIFIED/DELETED/RENAMED path metadata, authorization and
+# responsibility classifications, concise review rationale, and content identities.
+# They never contain absolute paths, credentials, raw evidence, diffs, or file contents.
+phase_change_reviews: []
+
+# Optional local routing intent and nullable native observations; never approvals.
+routing_decisions: []

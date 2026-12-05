@@ -17,13 +17,26 @@ Neutral source contract for the future clarification skill (Claude Code
 
 ## Purpose
 
-Resolve every open question, contradiction, edge case, and assumption in the phase
-conversation with the human; lock scope with explicit in/out lists.
+Classify and resolve open questions, contradictions, edge cases, and assumptions; lock
+scope with explicit in/out lists while involving the human only when mode policy requires
+a decision. Includes resolving any material unknown Analysis recorded in its blast-radius
+assessment (`governance/blast-radius.md`) that could change repositories, contracts, data,
+security, critical paths, or the eventual risk classification.
+
+## End of phase (required)
+
+After persisting the phase result and transition, finalize the phase with
+`poimen context phase-end --task <task-id> --phase clarification --status <manifest-phase-status>`.
+Follow `SHOW`: paste the Markdown summary unchanged in visible assistant text before
+another tool call (between automatic phases `SHOW` may say the Poimen hook already showed it). At a stop, begin your final reply with that summary. Recover it with
+`poimen task summary --last` if needed. Obey the final `NEXT` line. On `NEXT (auto)`,
+load and execute the next phase contract in this same active task. Use structured
+choices when the directive calls for an engineer decision.
 
 ## Invocation ownership
 
-Human-invoked only; one workflow per human invocation. Never started by another
-workflow; never starts one.
+Manual mode is human-invoked and stops after this phase. Auto mode may enter only from
+persisted task-local authorization under `governance/automatic-execution.md`.
 
 ## Preconditions
 
@@ -35,12 +48,21 @@ task. Works only on the current task.
 Open questions from requirements/analysis · human answers captured in the conversation
 (authoritative for business/scope questions).
 
+In Auto Mode, evaluate the complete question set before prompting. Carry safely
+non-blocking items under the automatic-execution policy. If input is required, persist one
+pause containing the smallest consolidated set of blocking questions, their impact, and
+evidence-based recommended answers or bounded options. Never drip routine questions one
+at a time.
+
 ## Required context
+
+Resolve an external capability only when an open question needs additional source evidence.
+Configured connections alone are never loaded. Freeze the resolution for this execution.
 
 Role `requirements-analyst` · `lifecycle.md` (interactive question & approval
 resolution) · `templates/clarification.md` · the task's requirements and analysis
 artifacts · context discovery per `governance/context-discovery.md` under the active
-context mode (`project.yaml → context.mode`): mandatory set always; further knowledge
+context strategy (`project.yaml → context.mode`): mandatory set always; further knowledge
 as selected candidates only.
 
 ## Guardrail selection
@@ -57,7 +79,7 @@ demand for open-question context.
 
 ## Allowed writes
 
-`{{paths.project}}/tasks/<task-id>/clarification.md`; manifest scope-approval record and
+`{{paths.tasks}}/<task-id>/clarification.md`; manifest scope-approval record and
 question-resolution updates only.
 
 ## Prohibited actions
@@ -72,7 +94,9 @@ planning · deploy · merge.
 
 ## Required workers
 
-None mandatory. Optional: `atlassian-context-agent` to re-check a changed source item.
+Conditional: `integration-agent` to re-check a changed external source item. Its fresh
+envelope specifies one integration ID, capability, bounded purpose, allowed neutral
+operations, designated output artifact, and required wait behavior.
 
 ## Required integrations
 
@@ -85,24 +109,28 @@ manifest.
 
 ## Approval gate
 
-**Human scope confirmation** — structured approval record (`approvals.scope` + the
-artifact's "Human scope confirmation" section). Scope cannot lock while any BLOCKING
-question or unapproved assumption remains.
+Manual: **human scope confirmation**. Eligible auto: auditable `not-required` with null
+approver fields. Any BLOCKING question, approval-requiring assumption, contradiction, or
+material scope change pauses and requires a real human decision before scope can lock.
 
 ## Exit criteria
 
 All BLOCKING questions answered · assumptions explicitly approved with approver ·
-contradictions resolved · locked in/out scope recorded · human scope confirmation
-recorded.
+contradictions resolved · locked in/out scope recorded · applicable human confirmation
+or eligible auto `not-required` decision recorded.
 
 ## Phase-transition output
 
-Structured `phase_result` block recommending `plan` with a capability profile.
-Recommendation only.
+Structured result plus execution block. Manual recommends plan and stops; eligible auto
+persists the transition and continues.
+Auto then loads and executes Plan in the same active task without asking the human to
+invoke its native command.
 
 ## Stop condition
 
-Stops after scope lock and the recommendation. Never begins planning.
+Finalize with `poimen context phase-end` as described in **End of phase (required)**.
+Show the Markdown phase summary verbatim in your next assistant message to the
+engineer, then follow the final `NEXT` line.
 
 ## Failure behavior
 

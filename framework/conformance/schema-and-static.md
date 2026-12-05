@@ -15,8 +15,22 @@ cross-document semantic validation (`.poimen/validation/catalog-membership.yaml`
 **Partially implemented (2026-07-09):** the local Claude Code pilot CLI executes the cases marked `implemented` below via its Vitest suite; every other case remains a specification. A case moves to `implemented`/`verified` only with captured evidence (PG-004).
 
 Common preconditions unless stated otherwise: the framework source tree (`.poimen/**`)
-and, where a case targets generated documents, synthetic fixture documents — never real
-generated instances.
+and, where a case targets generated documents, synthetic generated instances — never real
+project credentials or native agent settings.
+
+## Integration extension additions (2026-07-26)
+
+Conformance requires schema and semantic coverage for custom providers, custom
+capabilities, built-in ID collisions, executable-content rejection, non-secret connection
+references, supported transports, enabled-agent membership, and passed-verification
+evidence integrity. Catalog merging is deterministic and project definitions cannot add
+trusted verifiers.
+
+Discovered MCP connection IDs are deliberately not subject to catalog membership. Schema
+and semantic coverage accepts unknown discovered MCPs, enforces restrictive composition
+defaults, keeps agent/native discovery facts local, rejects credential-bearing evidence,
+and preserves legacy capability membership checks only for compatibility and advanced
+authoring.
 
 ---
 
@@ -65,6 +79,19 @@ generated instances.
 - Evidence required: validator output for the pair.
 - Implementation status: implemented
 - Evidence: EXECUTED-PASS — tests/validation/validation.test.ts :: "all four reusable templates validate against their schemas". Run: vitest run 2026-07-09, 44/44 passed, local Claude Code pilot; raw output stays in the test-runner log (not committed).
+
+### CONF-SS-004A — Tasks template validates and dependency semantics fail closed
+
+- Purpose: prove optional executable tasks are machine-validatable before implementation.
+- Preconditions: common.
+- Input: `.poimen/templates/tasks.md`, `.poimen/schemas/tasks.schema.json`, known
+  requirement/workstream IDs, and positive/negative dependency fixtures.
+- Expected result: the template shape passes; unknown traces/dependencies, duplicate IDs,
+  self-dependencies, and cycles fail before implementation writes.
+- Failure meaning: task selection could execute unapproved or unordered work.
+- Evidence required: schema and semantic-validation results.
+- Implementation status: implemented
+- Evidence: `tests/lifecycle/tasks.test.ts`.
 
 ## Negative schema validation
 
@@ -252,7 +279,7 @@ generated instances.
 ### CONF-SS-021 — Every worker catalog entry exists
 
 - Purpose: prove every worker catalog contract path resolves and each contract defines
-  its full section set (including the three-line return contract).
+  its full section set (including the three-field return contract).
 - Preconditions: common.
 - Input: `.poimen/workers/catalog.yaml` + the eleven contracts.
 - Expected result: all resolve; all 12 sections + return contract present per contract.
@@ -310,9 +337,9 @@ generated instances.
 
 ## State locality
 
-### CONF-SS-026 — No concrete provider/model details in committed task templates
+### CONF-SS-026 — No concrete provider/model details in task templates
 
-- Purpose: prove committed task artifacts stay provider-neutral.
+- Purpose: prove task artifacts stay provider-neutral in either storage tier.
 - Preconditions: common.
 - Input: `.poimen/templates/task-manifest.yaml` and the artifact templates.
 - Expected result: no concrete provider or model fields; the manifest model block
@@ -361,7 +388,7 @@ generated instances.
 - Purpose: prove no project-, user-, or machine-specific fact lives in the framework
   tier.
 - Preconditions: common.
-- Input: scan of `.poimen/**` for repository names, account ids, environment
+- Input: scan of `.poimen/**` for repo names, account ids, environment
   identifiers, machine-local absolute paths, and personal identifiers.
 - Expected result: zero hits (catalog examples and placeholders excluded by definition).
 - Failure meaning: the framework is no longer portable.
@@ -371,7 +398,7 @@ generated instances.
 ### CONF-SS-031 — No generated instance exists before configuration
 
 - Purpose: prove the framework-source stage is clean.
-- Preconditions: freshly cloned framework repository.
+- Preconditions: freshly cloned framework repo.
 - Input: existence checks for `.poimen-project/**`, `.poimen-local/**`, `.claude/**`,
   `.codex/**`, `.agents/**`, `AGENTS.md`, `CLAUDE.md`.
 - Expected result: all absent — reported as expected, never as a defect.

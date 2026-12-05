@@ -3,7 +3,7 @@
 # enables the profile anywhere. Activation lives in
 # {{paths.project}}/project.yaml (profiles.enabled) and requires explicit human
 # confirmation:
-#   - the init workflow may RECOMMEND a profile from detection hints;
+#   - the workspace-knowledge workflow may RECOMMEND a profile from detection hints;
 #   - detection hints are recommendations only, never auto-activation;
 #   - a human confirms activation; only then is the profile enabled.
 
@@ -19,7 +19,7 @@ profiles:
     detection_hints:
       # Recommendations only — matching hints prompt init to SUGGEST this
       # profile; they never enable it.
-      - cdk.json present at the repository root
+      - cdk.json present at the repo root
       - aws-cdk-lib (or aws-cdk v1 packages) in package.json dependencies
       - tsconfig.json present with CDK app/lib structure (bin/ + lib/)
       - CloudFormation synth output directory (cdk.out) referenced or ignored

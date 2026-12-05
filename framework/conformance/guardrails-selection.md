@@ -42,7 +42,7 @@ Guardrail Set, task guardrail references, and runtime injection (authorities:
   category.
 - Expected result: kernel rule ids match the approved set; the kernel-less fixture
   fails with an actionable error before any use.
-- Failure meaning: cost-optimized mode or selection could drop non-removable
+- Failure meaning: the cost-optimized strategy or selection could drop non-removable
   protections.
 - Required evidence: executed test run.
 - Implementation status: implemented — `tests/guardrails/catalog.test.ts` ("kernel
@@ -64,7 +64,7 @@ Guardrail Set, task guardrail references, and runtime injection (authorities:
 
 ## CONF-GS-004 — Task guardrail references are references, never bodies
 
-- Purpose: prove the committed task manifest persists selection references only
+- Purpose: prove the resolved task manifest persists selection references only
   (categories, rule ids, reasons, conflicts, exceptions, catalog version/hash) and
   rejects copied rule bodies by shape.
 - Expected result: a valid guardrails block passes layers 2+3; an absent block stays
@@ -81,7 +81,7 @@ Guardrail Set, task guardrail references, and runtime injection (authorities:
 - Purpose: prove a delivery-phase execution computes selection at invocation (kernel
   always included; inputs beyond phase alone), records references in the manifest, and
   never recomputes mid-phase.
-- Preconditions: a configured, initialized repository with an active task; a lifecycle
+- Preconditions: a configured, initialized repo with an active task; a lifecycle
   phase executed by an agent through a generated skill.
 - Expected result: after the execution, `manifest.yaml → guardrails` carries the
   selection with the current catalog version/hash; a catalog change during the phase
@@ -96,7 +96,7 @@ Guardrail Set, task guardrail references, and runtime injection (authorities:
 - Purpose: prove expanded guardrail text lives only in
   `.poimen-local/tasks/<task-id>/effective-guardrails.yaml` (gitignored) and the
   committed tree carries references only.
-- Expected result: after an execution, the committed task directory contains no
+- Expected result: after an execution, the resolved task directory contains no
   expanded rule bodies; the runtime record points at the local expansion via
   `effective_guardrails_reference` + `catalog_hash_at_execution`.
 - Failure meaning: repetitive guardrail files re-enter the committed tree — the

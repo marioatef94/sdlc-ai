@@ -1,22 +1,22 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://poimen.dev/schemas/task-manifest.schema.json",
-  "title": "Poimen task manifest ({{paths.project}}/tasks/<task-id>/manifest.yaml)",
-  "description": "Schema for the committed task manifest. Template: {{paths.runtime}}/templates/task-manifest.yaml. Committed and provider-neutral: the model block carries capability profiles only; concrete provider/model executions live in the machine-local runtime record ({{paths.local}}/tasks/<task-id>/runtime.yaml). Approvals are structured human decision records with conditional auditability rules: a decided record (approved/rejected/superseded) requires a non-null approver, ISO 8601 timestamp, and source reference; superseded additionally requires superseded_by; not-required requires a reason or documented conditions. Independent AI review is a phase result, never a human approval. Empty strings are permitted only for the not-yet-filled template state. Unknown fields are rejected at every level this schema defines. This schema validates shape and conditional structure (layer 2 of {{paths.runtime}}/validation/README.md); JSON Schema validity alone does not prove Poimen conformance. This schema is a specification; no runtime validator ships yet.",
+  "title": "Poimen task manifest ({{paths.tasks}}/<task-id>/manifest.yaml)",
+  "description": "Schema for the provider-neutral task manifest at {{paths.tasks}}/<task-id>/manifest.yaml. Standalone manifests are tracked; workspace-control manifests are machine-local and gitignored. The model block carries capability profiles only; concrete provider/model executions live in the machine-local runtime record ({{paths.local}}/tasks/<task-id>/runtime.yaml). Approvals are structured human decision records with conditional auditability rules: a decided record (approved/rejected/superseded) requires a non-null approver, ISO 8601 timestamp, and source reference; superseded additionally requires superseded_by; not-required requires a reason or documented conditions. Independent AI review is a phase result, never a human approval. Empty strings are permitted only for the not-yet-filled template state. Unknown fields are rejected at every level this schema defines. capability_context is required for newly written manifests by the template/writer contract but remains optional here for pre-D-068 manifest compatibility. Dynamic usage-to-resolution key and connection equality, active-agent, and frozen timestamp invariants are enforced by SchemaValidator's task-capability-context semantic check alongside catalog-membership checks. This schema validates shape and conditional structure (layer 2 of {{paths.runtime}}/validation/README.md); JSON Schema validity alone does not prove Poimen conformance. The framework source ships this schema as a validation contract; the Poimen CLI validates instances (syntax, JSON Schema, and semantic/reference) during config/init. The generated project runtime ships no validator.",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "task",
     "source",
-    "repositories",
+    "repos",
     "contracts",
     "risk",
     "lifecycle",
     "phases",
     "model",
     "context",
-    "capabilities",
     "repository_knowledge_impact",
+    "knowledge_reconciliation",
     "approvals"
   ],
   "properties": {
@@ -42,12 +42,41 @@
         "traceability_warning_raised": { "type": "boolean" }
       }
     },
-    "repositories": {
+    "source_control": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["branch", "repositories"],
+      "properties": {
+        "branch": { "type": "string", "maxLength": 48 },
+        "repositories": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["repo_id", "branch", "base_branch", "base_revision", "outcome"],
+            "properties": {
+              "repo_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
+              "branch": { "type": "string", "minLength": 1, "maxLength": 48 },
+              "base_branch": { "type": "string", "minLength": 1, "maxLength": 255 },
+              "base_revision": { "type": "string", "pattern": "^[0-9a-fA-F]{40,64}$" },
+              "outcome": { "enum": ["created", "reused"] },
+              "dirty_resolution": {
+                "enum": ["none", "carried-to-task-branch", "staged-and-carried", "discarded-before-switch", "isolated-worktree"],
+                "description": "Optional for backward compatibility. Records the explicit dirty-worktree resolution without any machine-specific path."
+              }
+            }
+          }
+        }
+      }
+    },
+    "repos": {
       "type": "object",
       "additionalProperties": false,
       "required": ["primary", "affected"],
       "properties": {
-        "primary": { "type": "string" },
+        "primary": { "type": "string", "pattern": "^$|^[a-z][a-z0-9-]{1,31}$", "description": "Stable repo ID; explicit for repo-scoped workspace tasks." },
+        "supporting": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" }, "description": "Explicit supporting repo IDs. Absence preserves the affected[] compatibility model." },
+        "scope_expansion_proposals": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["candidate_repo","evidence","expected_impact","approval_status"], "properties": { "candidate_repo": { "type": "string" }, "evidence": { "type": "array", "items": { "type": "string" } }, "expected_impact": { "type": "string" }, "approval_status": { "enum": ["proposed","approved","rejected"] } } } },
         "affected": {
           "type": "array",
           "items": {
@@ -55,12 +84,15 @@
             "additionalProperties": false,
             "required": ["name", "role", "access", "change_expected"],
             "properties": {
-              "name": { "type": "string" },
+              "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$", "description": "Stable repo ID; field name retained for compatibility." },
               "role": {
                 "enum": ["current-owner", "consumer", "provider", "schema-owner", "integration", "other"]
               },
               "access": { "enum": ["read-only-analysis", "read-write"] },
-              "change_expected": { "enum": ["true", "false", "unknown", true, false] }
+              "change_expected": { "enum": ["true", "false", "unknown", true, false] },
+              "reason": { "type": "string", "description": "Evidence-backed reason this repository is involved; refined by Analysis and Plan." },
+              "expected_areas": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^(?!/)(?![A-Za-z]:[/\\\\])(?!.*(?:^|[/\\\\])\\.\\.(?:[/\\\\]|$)).+" }, "description": "Plan-approved repository-relative areas; never machine-local paths." },
+              "validation_expected": { "type": "boolean", "description": "Repository requires task validation even when no code change is planned." }
             }
           }
         }
@@ -87,13 +119,26 @@
       "required": ["classification", "reasons"],
       "properties": {
         "classification": { "enum": ["", "low", "medium", "high", "critical"] },
-        "reasons": { "type": "array", "items": { "type": "string" } }
+        "reasons": { "type": "array", "items": { "type": "string" } },
+        "blast_radius": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Optional structured input into classification, per governance/blast-radius.md. Not a separate risk score.",
+          "properties": {
+            "dimensions": { "type": "array", "items": { "type": "string" } },
+            "reasons": { "type": "array", "items": { "type": "string" } },
+            "material_unknowns": { "type": "array", "items": { "type": "string" } },
+            "assessed_at_phase": {
+              "enum": ["", "requirements", "analysis", "clarification", "plan", "implementation", "testing", "review"]
+            }
+          }
+        }
       }
     },
     "lifecycle": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["current_phase"],
+      "required": ["current_phase", "execution_mode", "auto_run"],
       "properties": {
         "current_phase": {
           "enum": [
@@ -102,14 +147,146 @@
             "analysis",
             "clarification",
             "plan",
+            "tasks",
             "implementation",
             "testing",
             "review",
             "human-review",
             "done"
           ]
+        },
+        "execution_mode": { "enum": ["manual", "auto"] },
+        "workflow_selection": {
+          "type": "object",
+          "description": "Optional for pre-selection manifests. The selection is confirmed before task creation; amendments require human decision records.",
+          "additionalProperties": false,
+          "required": ["kind", "mode", "selected", "status", "amendments"],
+          "properties": {
+            "kind": { "enum": ["full", "custom"] },
+            "mode": { "enum": ["manual", "auto"] },
+            "selected": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/deliveryPhase" } },
+            "status": {
+              "type": "object", "additionalProperties": false,
+              "required": ["requirements", "analysis", "clarification", "plan", "tasks", "implementation", "testing", "ai_review", "human_review"],
+              "properties": {
+                "requirements": { "$ref": "#/$defs/selectionStatus" },
+                "analysis": { "$ref": "#/$defs/selectionStatus" },
+                "clarification": { "$ref": "#/$defs/selectionStatus" },
+                "plan": { "$ref": "#/$defs/selectionStatus" },
+                "tasks": { "$ref": "#/$defs/selectionStatus" },
+                "implementation": { "$ref": "#/$defs/selectionStatus" },
+                "testing": { "$ref": "#/$defs/selectionStatus" },
+                "ai_review": { "$ref": "#/$defs/selectionStatus" },
+                "human_review": { "$ref": "#/$defs/selectionStatus" }
+              }
+            },
+            "amendments": { "type": "array", "items": {
+              "type": "object", "additionalProperties": false,
+              "required": ["previous", "selected", "reopened", "reason", "evidence", "decided_by", "decided_at", "source_reference"],
+              "properties": {
+                "previous": { "type": "array", "items": { "$ref": "#/$defs/deliveryPhase" } },
+                "selected": { "type": "array", "items": { "$ref": "#/$defs/deliveryPhase" } },
+                "reopened": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/deliveryPhase" } },
+                "reason": { "type": "string", "minLength": 1 },
+                "evidence": { "type": "string", "minLength": 1 },
+                "decided_by": { "type": "string", "minLength": 1 },
+                "decided_at": { "$ref": "#/$defs/iso8601Timestamp" },
+                "source_reference": { "type": "string", "minLength": 1 }
+              }
+            } }
+          }
+        },
+        "auto_run": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "authorized_by", "authorized_at", "source_reference", "paused_at_phase", "pause_reason", "resumed_by", "resumed_at"],
+          "properties": {
+            "status": { "enum": ["not-requested", "running", "paused", "completed", "cancelled"] },
+            "authorized_by": { "type": ["string", "null"] },
+            "authorized_at": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/iso8601Timestamp" }] },
+            "source_reference": { "type": ["string", "null"] },
+            "paused_at_phase": { "type": ["string", "null"], "enum": [null, "requirements", "analysis", "clarification", "plan", "tasks", "implementation", "testing", "review"] },
+            "pause_reason": { "type": ["string", "null"] },
+            "resumed_by": { "type": ["string", "null"] },
+            "resumed_at": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/iso8601Timestamp" }] },
+            "resume_channel": { "enum": [null, "terminal", "agent-session"], "description": "OPTIONAL: where the human answered the blocker. agent-session means the coding agent recorded a reply from its chat." },
+            "resume_source_reference": { "type": ["string", "null"], "description": "OPTIONAL: the human's reply that authorized the resume, quoted, including any label such as synthetic or test." }
+          },
+          "if": { "properties": { "resume_channel": { "type": "string" } }, "required": ["resume_channel"] },
+          "then": { "required": ["resume_source_reference"], "properties": { "resumed_by": { "type": "string", "minLength": 1 }, "resume_source_reference": { "type": "string", "minLength": 1 } } }
+        },
+        "disposition": {
+          "type": "object",
+          "description": "OPTIONAL terminal-closure record (see governance/lifecycle.md \"Human approval records\" and D-0xx in the decision log). Distinct from approvals.human_review, which only records the human-review gate outcome. Absent on manifests created before this field; absence means 'no disposition yet', never an error. state: none (default, not yet closed) | approved | abandoned. decided_by is the closing human — never an AI identity. history is append-only, most recent first, never deleted.",
+          "additionalProperties": false,
+          "required": ["state", "decided_by", "decided_at", "source_reference", "reason", "history"],
+          "properties": {
+            "state": { "enum": ["none", "approved", "abandoned"] },
+            "decided_by": { "type": ["string", "null"] },
+            "decided_at": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/iso8601Timestamp" }] },
+            "source_reference": { "type": ["string", "null"] },
+            "reason": { "type": "string" },
+            "history": { "type": "array" },
+            "channel": { "enum": ["terminal", "agent-session"], "description": "Where the human recorded the closure: typed in a terminal, or chosen in the coding agent's choice menu and recorded by the agent (D-093). Absent on older, terminal-only records." }
+          },
+          "allOf": [
+            {
+              "if": { "properties": { "state": { "const": "none" } }, "required": ["state"] },
+              "then": { "properties": { "decided_by": { "type": "null" }, "decided_at": { "type": "null" }, "source_reference": { "type": "null" } } }
+            },
+            {
+              "if": { "properties": { "state": { "enum": ["approved", "abandoned"] } }, "required": ["state"] },
+              "then": {
+                "properties": {
+                  "decided_by": { "type": "string", "minLength": 1 },
+                  "decided_at": { "$ref": "#/$defs/iso8601Timestamp" },
+                  "source_reference": { "type": "string", "minLength": 1 }
+                }
+              }
+            }
+          ]
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "execution_mode": { "const": "manual" } }, "required": ["execution_mode"] },
+          "then": {
+            "properties": { "auto_run": { "properties": {
+              "status": { "const": "not-requested" },
+              "authorized_by": { "type": "null" }, "authorized_at": { "type": "null" }, "source_reference": { "type": "null" },
+              "paused_at_phase": { "type": "null" }, "pause_reason": { "type": "null" },
+              "resumed_by": { "type": "null" }, "resumed_at": { "type": "null" }
+            } } }
+          }
+        },
+        {
+          "if": { "properties": { "execution_mode": { "const": "auto" } }, "required": ["execution_mode"] },
+          "then": {
+            "properties": { "auto_run": {
+              "properties": {
+                "status": { "enum": ["running", "paused", "completed", "cancelled"] },
+                "authorized_by": { "type": "string", "minLength": 1 },
+                "authorized_at": { "$ref": "#/$defs/iso8601Timestamp" },
+                "source_reference": { "type": "string", "minLength": 1 }
+              }
+            } }
+          }
+        },
+        {
+          "if": { "properties": { "auto_run": { "properties": { "status": { "const": "paused" } }, "required": ["status"] } } },
+          "then": { "properties": { "auto_run": { "properties": {
+            "paused_at_phase": { "type": "string" }, "pause_reason": { "type": "string", "minLength": 1 }
+          } } } },
+          "else": { "properties": { "auto_run": { "properties": {
+            "paused_at_phase": { "type": "null" }, "pause_reason": { "type": "null" }
+          } } } }
+        },
+        {
+          "if": { "properties": { "auto_run": { "properties": { "resumed_by": { "type": "string" } } } } },
+          "then": { "properties": { "auto_run": { "properties": { "resumed_by": { "minLength": 1 }, "resumed_at": { "$ref": "#/$defs/iso8601Timestamp" } } } } },
+          "else": { "properties": { "auto_run": { "properties": { "resumed_at": { "type": "null" } } } } }
+        }
+      ]
     },
     "phases": {
       "type": "object",
@@ -131,6 +308,7 @@
         "clarification": { "$ref": "#/$defs/phaseStatus" },
         "plan": { "$ref": "#/$defs/phaseStatus" },
         "readiness_validation": { "$ref": "#/$defs/phaseStatus" },
+        "tasks": { "enum": ["pending", "passed", "failed", "conditionally-passed", "waived-by-human", "skipped"] },
         "implementation": { "$ref": "#/$defs/phaseStatus" },
         "testing": { "$ref": "#/$defs/phaseStatus" },
         "ai_review": { "$ref": "#/$defs/phaseStatus" },
@@ -150,18 +328,30 @@
     "context": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["strategy", "loaded_documents"],
+      "required": ["strategy"],
+      "anyOf": [{ "required": ["selected_context"] }, { "required": ["loaded_documents"] }],
       "properties": {
         "strategy": { "enum": ["", "continue", "compact", "fresh-session"] },
-        "loaded_documents": { "type": "array", "items": { "type": "string" } },
+        "loaded_documents": { "type": "array", "items": { "type": "string" }, "deprecated": true, "description": "Read-only compatibility input. Runtime reconciliation migrates these paths and newly written manifests omit this field." },
+        "legacy_loaded_documents": { "type": "array", "items": { "type": "string" } },
+        "selected_context": { "type": "array", "items": { "$ref": "#/$defs/selectedContextEntry" } },
         "mode_at_phase_start": {
           "enum": ["", "knowledge-aware", "cost-optimized"],
-          "description": "Optional audit snapshot: the context mode (project.yaml context.mode) in force when the current phase was explicitly invoked. A mode switch never mutates a running phase — it applies at the next explicit lifecycle execution, and this field records which mode actually governed."
+          "description": "Optional audit snapshot: the context strategy (project.yaml context.mode) in force when the current phase was explicitly invoked. A strategy switch never mutates a running phase — it applies at the next explicit lifecycle execution, and this field records which strategy actually governed."
+        },
+        "resolved_at": { "anyOf": [{ "const": "" }, { "$ref": "#/$defs/iso8601Timestamp" }] },
+        "resolver_status": { "enum": ["resolved", "blocked"] },
+        "diagnostics": { "type": "array", "items": { "$ref": "#/$defs/contextDiagnostic" } },
+        "agent_reported_context": {
+          "type": "array",
+          "description": "Additional indexed knowledge the active coding agent independently loaded beyond index-first resolution, recorded honestly for audit/telemetry. Never validated, ranked, or budgeted by Poimen.",
+          "items": { "$ref": "#/$defs/agentReportedContextEntry" }
         }
       }
     },
     "capabilities": {
       "type": "object",
+      "deprecated": true,
       "additionalProperties": false,
       "required": ["required", "used"],
       "properties": {
@@ -169,14 +359,127 @@
         "used": { "type": "array", "items": { "type": "string" } }
       }
     },
+    "capability_context": {
+      "type": "object",
+      "description": "Frozen capability discovery, logical resolution, and evidence-backed usage for the current phase execution.",
+      "additionalProperties": false,
+      "required": ["phase", "agent", "frozen_at", "requests", "resolution", "usage"],
+      "properties": {
+        "phase": { "type": "string" },
+        "agent": { "anyOf": [{ "const": "" }, { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" }] },
+        "frozen_at": { "anyOf": [{ "const": "" }, { "$ref": "#/$defs/iso8601Timestamp" }] },
+        "requests": { "type": "array", "items": { "$ref": "#/$defs/capabilityRequest" } },
+        "resolution": { "type": "object", "additionalProperties": false, "patternProperties": { "^[a-z][a-z0-9-]*$": { "$ref": "#/$defs/capabilityResolution" } } },
+        "usage": { "type": "array", "items": { "$ref": "#/$defs/capabilityUsage" } }
+      }
+    },
     "repository_knowledge_impact": {
       "type": "object",
+      "description": "Plan's structured decision on whether this task changes a stable project fact (architecture/component responsibilities, contracts, data models, integration behavior, business rules, operational behavior, or repo structure/ownership future tasks depend on). Never omitted. In workspace mode, use `repos[]` to record the decision per affected registered repo instead of the flat fields.",
       "additionalProperties": false,
       "required": ["required", "affected_documents", "reason"],
       "properties": {
         "required": { "type": "boolean" },
         "affected_documents": { "type": "array", "items": { "type": "string" } },
-        "reason": { "type": "string" }
+        "reason": { "type": "string" },
+        "repos": {
+          "type": "array",
+          "description": "Workspace mode only: one decision per affected registered repo. When present and non-empty, this is authoritative over the flat required/affected_documents/reason fields above.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["repo_id", "required", "affected_documents", "reason"],
+            "properties": {
+              "repo_id": { "type": "string", "minLength": 1 },
+              "required": { "type": "boolean" },
+              "affected_documents": { "type": "array", "items": { "type": "string" } },
+              "reason": { "type": "string" },
+              "status": { "enum": ["pending", "reconciled", "failed", "unavailable"] }
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "required": { "const": true } } },
+          "then": { "properties": { "affected_documents": { "minItems": 1 } } }
+        },
+        {
+          "if": { "properties": { "required": { "const": false } } },
+          "then": { "properties": { "affected_documents": { "maxItems": 0 } } }
+        }
+      ]
+    },
+    "knowledge_reconciliation": {
+      "type": "object",
+      "description": "Implementation's structured record of incremental project-knowledge reconciliation against the Plan's repository_knowledge_impact decision. Scoped to the current change; never a full repository scan. In workspace mode, use `repos[]` to reconcile each affected repo independently instead of the flat fields.",
+      "additionalProperties": false,
+      "required": ["required", "planned_documents", "updated_documents", "unchanged_documents", "deviations", "validation"],
+      "properties": {
+        "required": { "type": "boolean" },
+        "planned_documents": { "type": "array", "items": { "type": "string" } },
+        "updated_documents": { "type": "array", "items": { "type": "string" } },
+        "unchanged_documents": { "type": "array", "items": { "type": "string" } },
+        "deviations": { "type": "array", "items": { "type": "string" } },
+        "validation": { "enum": ["passed", "failed", "not-required"] },
+        "repos": {
+          "type": "array",
+          "description": "Workspace mode only: one reconciliation record per affected registered repo named in repository_knowledge_impact.repos. Only required repos need an entry; unaffected repos must not be scanned.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["repo_id", "required", "planned_documents", "updated_documents", "unchanged_documents", "deviations", "validation"],
+            "properties": {
+              "repo_id": { "type": "string", "minLength": 1 },
+              "required": { "type": "boolean" },
+              "planned_documents": { "type": "array", "items": { "type": "string" } },
+              "updated_documents": { "type": "array", "items": { "type": "string" } },
+              "unchanged_documents": { "type": "array", "items": { "type": "string" } },
+              "deviations": { "type": "array", "items": { "type": "string" } },
+              "validation": { "enum": ["passed", "failed", "not-required", "unavailable"] }
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "required": { "const": true } } },
+          "then": { "properties": { "validation": { "enum": ["passed", "failed"] } } }
+        },
+        {
+          "if": { "properties": { "required": { "const": false } } },
+          "then": {
+            "properties": {
+              "planned_documents": { "maxItems": 0 },
+              "updated_documents": { "maxItems": 0 },
+              "validation": { "const": "not-required" }
+            }
+          }
+        }
+      ]
+    },
+    "implementation_selection": {
+      "type": "object",
+      "description": "Implementation's persisted effective selection. complete-plan is used when the optional tasks artifact is absent; all-pending and explicit resolve against tasks.md before implementation writes.",
+      "additionalProperties": false,
+      "required": ["mode", "requested_task_ids", "effective_task_ids", "dependency_resolution", "complete_plan"],
+      "properties": {
+        "mode": { "enum": ["complete-plan", "all-pending", "explicit"] },
+        "requested_task_ids": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^T-[0-9]{3,}$" } },
+        "effective_task_ids": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^T-[0-9]{3,}$" } },
+        "dependency_resolution": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["task_id", "included_for"],
+            "properties": {
+              "task_id": { "type": "string", "pattern": "^T-[0-9]{3,}$" },
+              "included_for": { "type": "string", "pattern": "^T-[0-9]{3,}$" }
+            }
+          }
+        },
+        "complete_plan": { "type": ["boolean", "null"] }
       }
     },
     "approvals": {
@@ -188,7 +491,25 @@
         "requirements": { "$ref": "#/$defs/approvalRecord" },
         "scope": { "$ref": "#/$defs/approvalRecord" },
         "plan": { "$ref": "#/$defs/approvalRecord" },
-        "human_review": { "$ref": "#/$defs/approvalRecord" }
+        "human_review": {
+          "allOf": [
+            { "$ref": "#/$defs/approvalRecord" },
+            { "properties": { "status": { "enum": ["pending", "approved", "rejected", "superseded"] } } }
+          ]
+        }
+      }
+    },
+    "review_findings": {
+      "type": "array",
+      "description": "Optional concise reviewer findings already considered by human-only closure; sourced from Review artifacts, never an approval.",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["status"],
+        "properties": {
+          "id": { "type": "string" },
+          "reviewer": { "type": "string" },
+          "status": { "type": "string" }
+        }
       }
     },
     "guardrails": {
@@ -259,11 +580,153 @@
           }
         }
       }
+    },
+    "session_naming": {
+      "type": "object",
+      "description": "OPTIONAL, presentation-only record of a Requirements-time attempt to give the active AI coding-agent session a task-oriented name (resolved branch + a short deterministic summary; see src/lifecycle/session-naming.ts). Never consumed by scope/requirements/branch-provisioning logic. Absent on manifests created before this field, or when Requirements has not yet run; absence means 'not attempted yet', never an error. Applied exactly once per task — later phases and workspace repo-switching must never re-invoke the rename (see shouldApplySessionNaming).",
+      "additionalProperties": false,
+      "required": ["status", "applied_at_phase"],
+      "properties": {
+        "status": { "enum": ["applied", "unavailable", "failed"] },
+        "title": { "type": "string", "minLength": 1, "description": "The full generated session title (resolved branch + summary). Present only when status is 'applied'." },
+        "reason": { "type": "string", "description": "Human-readable explanation. Required when status is 'unavailable' or 'failed'." },
+        "applied_at_phase": { "type": "string", "minLength": 1, "description": "The lifecycle phase that attempted the rename (always 'requirements' today)." }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "applied" } }, "required": ["status"] },
+          "then": { "required": ["title"] }
+        },
+        {
+          "if": { "properties": { "status": { "enum": ["unavailable", "failed"] } }, "required": ["status"] },
+          "then": { "required": ["reason"] }
+        }
+      ]
+    },
+    "roles": {
+      "type": "object",
+      "description": "Recorded role selection (optional block; see framework/roles/catalog.yaml, framework/context/trigger-matcher.js). Core roles are always selected for their bound phase; specialist roles are recorded only when an activation condition matched or the human explicitly selected them — never every role for every phase.",
+      "additionalProperties": false,
+      "required": ["selected"],
+      "properties": {
+        "selected": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["role_id", "binding", "phase", "selection_reasons", "resolved_at"],
+            "properties": {
+              "role_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+              "binding": { "enum": ["required", "additive"] },
+              "phase": { "type": "string", "minLength": 1 },
+              "selection_reasons": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+              "resolved_at": { "$ref": "#/$defs/iso8601Timestamp" }
+            }
+          }
+        }
+      }
     }
   },
+  "allOf": [
+    {
+      "if": { "properties": { "lifecycle": { "properties": { "execution_mode": { "const": "manual" } } } } },
+      "then": { "properties": { "approvals": { "properties": {
+        "requirements": { "properties": { "status": { "enum": ["pending", "approved", "rejected", "superseded"] } } },
+        "scope": { "properties": { "status": { "enum": ["pending", "approved", "rejected", "superseded"] } } },
+        "plan": { "properties": { "status": { "enum": ["pending", "approved", "rejected", "superseded"] } } }
+      } } } }
+    },
+    {
+      "if": { "properties": { "lifecycle": { "properties": {
+        "auto_run": { "properties": { "status": { "const": "completed" } } },
+        "current_phase": { "not": { "const": "done" } }
+      } } } },
+      "then": { "properties": {
+        "lifecycle": { "properties": { "current_phase": { "const": "human-review" } } },
+        "phases": { "properties": { "ai_review": { "enum": ["passed", "conditionally-passed"] } } },
+        "approvals": { "properties": {
+          "requirements": { "properties": { "status": { "enum": ["approved", "not-required"] } } },
+          "scope": { "properties": { "status": { "enum": ["approved", "not-required"] } } },
+          "plan": { "properties": { "status": { "enum": ["approved", "not-required"] } } },
+          "human_review": { "properties": { "status": { "const": "pending" } } }
+        } }
+      } }
+    }
+  ],
   "$defs": {
+    "deliveryPhase": { "enum": ["requirements", "analysis", "clarification", "plan", "tasks", "implementation", "testing", "ai_review", "human_review"] },
+    "selectionStatus": { "enum": ["pending", "in-progress", "completed", "skipped", "blocked"] },
+    "capabilityRequest": {
+      "type": "object", "additionalProperties": false,
+      "required": ["capability", "operations", "reason"],
+      "properties": {
+        "capability": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "operations": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" } },
+        "reason": { "type": "string", "minLength": 1 },
+        "explicit_connection": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" }
+      }
+    },
+    "capabilityResolution": {
+      "type": "object", "additionalProperties": false,
+      "required": ["connection", "provider", "agent"],
+      "properties": {
+        "connection": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "provider": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "agent": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" }
+      }
+    },
+    "capabilityUsage": {
+      "type": "object", "additionalProperties": false,
+      "required": ["capability", "connection", "phase", "executed", "evidence_ref"],
+      "properties": {
+        "capability": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "connection": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "phase": { "type": "string", "minLength": 1 },
+        "executed": { "const": true },
+        "evidence_ref": { "type": "string", "minLength": 1 }
+      }
+    },
+    "selectedContextEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repo_id", "knowledge_id", "relative_path", "content_revision", "index_revision", "status", "trust", "phase", "context_mode", "selection_reasons", "freshness", "resolved_at"],
+      "properties": {
+        "repo_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
+        "knowledge_id": { "type": "string", "minLength": 1 },
+        "relative_path": { "type": "string", "minLength": 1 },
+        "content_revision": { "type": "string", "minLength": 1 },
+        "index_revision": { "type": "string", "minLength": 1 },
+        "status": { "enum": ["draft", "approved", "stale", "conflicted"] },
+        "trust": { "enum": ["verified", "approved", "draft", "stale", "conflicted", "external-untrusted"] },
+        "phase": { "type": "string", "minLength": 1 },
+        "context_mode": { "enum": ["knowledge-aware", "cost-optimized"] },
+        "selection_reasons": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "freshness": { "type": "object", "additionalProperties": false, "required": ["state", "checked_at"], "properties": { "state": { "enum": ["current", "stale", "conflicted", "unavailable"] }, "checked_at": { "$ref": "#/$defs/iso8601Timestamp" } } },
+        "resolved_at": { "$ref": "#/$defs/iso8601Timestamp" }
+      }
+    },
+    "contextDiagnostic": {
+      "type": "object", "additionalProperties": false, "required": ["state", "repo_id", "reasons"],
+      "properties": {
+        "state": { "enum": ["selected", "rejected", "blocked", "stale", "conflicted", "unavailable", "proposed"] },
+        "repo_id": { "type": "string", "minLength": 1 },
+        "knowledge_id": { "type": "string" },
+        "relative_path": { "type": "string" },
+        "reasons": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "agentReportedContextEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repo_id", "relative_path", "reason"],
+      "properties": {
+        "repo_id": { "type": "string", "minLength": 1 },
+        "relative_path": { "type": "string", "minLength": 1 },
+        "reason": { "type": "string", "minLength": 1 }
+      }
+    },
     "phaseStatus": {
-      "enum": ["pending", "passed", "failed", "conditionally-passed", "waived-by-human"]
+      "enum": ["pending", "passed", "failed", "conditionally-passed", "waived-by-human", "skipped"]
     },
     "capabilityProfile": {
       "description": "Poimen capability profile; empty only in the unfilled template.",

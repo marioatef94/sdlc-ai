@@ -1,58 +1,376 @@
-# Poimen integration catalog — the available reusable integration capability
-# and provider definitions. A catalog entry means a framework definition
+# Built-in Integration Definitions — reusable capability and provider metadata.
+# A catalog entry means a trusted classification/default-policy enhancement
 # exists; it never implies the capability is enabled, connected,
-# authenticated, available, or verified in any repository — the future
+# authenticated, available, or verified in any repo — the future
 # configuration workflow records enablement (project.yaml) and machine state
 # lives in .poimen-local/config.yaml (see .poimen/onboarding/verification.md).
+# The catalog is a trusted classification/default-policy enhancement layer, not an
+# allowlist. Unknown integrations remain usable after conservative human-confirmed
+# capability classification.
 #
 # No credentials and no machine-local connection state, ever (PG-007).
-# Transports name HOW a provider may be reached; the project/agent
-# configuration selects one — the catalog never records which is connected.
+# Compatibility hints may describe mechanisms an agent could support, but Poimen lifecycle
+# and project configuration never select, install, or configure a transport.
 
 catalog_version: 1
 
 capabilities:
   issue-tracker:
     id: issue-tracker
+    display_name: Issue tracker
+    purpose: Read and manage project work items and linked documentation.
+    capabilities: [work-items, project-planning, linked-documents]
     status: draft
+    phase_affinity: { requirements: high, clarification: contextual }
     capability_contract: .poimen/integrations/issue-tracker/capability.md
+    default_permissions:
+      read-work-item: allowed
+      read-linked-document: allowed
+      write-comment: prohibited
+      update-work-item: allowed
+      transition-work-item: prohibited
+    default_fallback:
+      type: pasted-content
+      description: Use ticket content supplied directly by a human.
     providers:
       - id: atlassian
+        display_name: Atlassian
+        capabilities: [issue-tracker]
         provider_contract: .poimen/integrations/issue-tracker/providers/atlassian.md
         supported_transports: [native-integration, cli, mcp, api]
+        supported_bindings:
+          claude-code: [mcp]
+          codex: [mcp]
+          gemini-cli: [mcp]
+      - id: github
+        display_name: GitHub Issues
+        capabilities: [source-control, issue-tracker]
+        provider_contract: .poimen/integrations/issue-tracker/providers/github.md
+        supported_transports: [native-integration, cli, mcp, api]
+        supported_bindings:
+          claude-code: [mcp]
+          codex: [mcp]
+          gemini-cli: [mcp]
+      - id: gitlab
+        display_name: GitLab Issues
+        capabilities: [source-control, issue-tracker]
+        provider_contract: .poimen/integrations/issue-tracker/providers/gitlab.md
+        supported_transports: [cli, mcp, api]
+        supported_bindings:
+          claude-code: [mcp]
+          codex: [mcp]
+          gemini-cli: [mcp]
+        provenance:
+          publisher: GitLab
+          type: first-party
+          official_source: https://docs.gitlab.com/user/model_context_protocol/mcp_server/
+          last_verified_at: "2026-08-26"
+        maturity: Beta
+      - id: azure-devops
+        display_name: Azure Boards
+        capabilities: [issue-tracker]
+        provider_contract: .poimen/integrations/issue-tracker/providers/azure-devops.md
+        supported_transports: [cli, mcp, api]
+        supported_bindings:
+          claude-code: [mcp]
+          codex: [mcp]
+        provenance:
+          publisher: Microsoft
+          type: first-party
+          official_source: https://learn.microsoft.com/en-us/azure/devops/mcp-server/mcp-server-overview
+          last_verified_at: "2026-08-26"
+        maturity: GA
 
   source-control:
     id: source-control
+    display_name: Source control
+    purpose: Read repositories, pull requests, checks, and governed collaboration metadata.
+    capabilities: [repositories, pull-requests, checks]
     status: draft
+    phase_affinity: { requirements: contextual, review: contextual }
     capability_contract: .poimen/integrations/source-control/capability.md
+    default_permissions:
+      read-repository: allowed
+      read-pull-request: allowed
+      read-checks: allowed
+      create-pull-request: prohibited
+      write-issue: prohibited
+      push: prohibited
+      merge: prohibited
+      delete-branch: prohibited
+    default_fallback:
+      type: local-clone
+      description: Use the local Git checkout when remote access is unavailable.
     providers:
       - id: github
+        display_name: GitHub
+        capabilities: [source-control, issue-tracker]
         provider_contract: .poimen/integrations/source-control/providers/github.md
         supported_transports: [native-integration, cli, mcp, api]
+        supported_bindings:
+          claude-code: [mcp]
+          codex: [mcp]
+          gemini-cli: [mcp]
+      - id: bitbucket
+        display_name: Bitbucket
+        capabilities: [source-control]
+        provider_contract: .poimen/integrations/source-control/providers/bitbucket.md
+        supported_transports: [cli, mcp, api]
+      - id: gitlab
+        display_name: GitLab
+        capabilities: [source-control, issue-tracker]
+        provider_contract: .poimen/integrations/source-control/providers/gitlab.md
+        supported_transports: [cli, mcp, api]
+        supported_bindings:
+          claude-code: [mcp]
+          codex: [mcp]
+          gemini-cli: [mcp]
+        provenance:
+          publisher: GitLab
+          type: first-party
+          official_source: https://docs.gitlab.com/user/model_context_protocol/mcp_server/
+          last_verified_at: "2026-08-26"
+        maturity: Beta
 
   cloud:
     id: cloud
+    display_name: Cloud
+    purpose: Read governed cloud evidence without deployment or secret access.
+    capabilities: [cloud-evidence, infrastructure]
     status: draft
+    phase_affinity: { analysis: contextual, testing: contextual }
     capability_contract: .poimen/integrations/cloud/capability.md
+    default_permissions:
+      read-evidence: allowed
+      write-evidence: prohibited
+      mutate-resource: prohibited
+      deploy: prohibited
+      invoke: prohibited
+      retrieve-secret: prohibited
+    default_fallback:
+      type: human-only
+      description: Classify cloud evidence as setup-required or human-only.
     providers:
       - id: aws
+        display_name: AWS
+        capabilities: [cloud]
         provider_contract: .poimen/integrations/cloud/providers/aws.md
         supported_transports: [cli, mcp, api]
+        supported_bindings:
+          claude-code: [mcp]
+          codex: [mcp]
+          gemini-cli: [mcp]
 
   design:
     id: design
+    display_name: Design
+    purpose: Read design context and perform explicitly approved design updates.
+    capabilities: [design-context, design-assets]
     status: draft
+    phase_affinity: { requirements: contextual, analysis: contextual, implementation: contextual, testing: contextual }
     capability_contract: .poimen/integrations/design/capability.md
+    default_permissions:
+      read-design: allowed
+      write-design: prohibited
+      publish-design: prohibited
+    default_fallback:
+      type: human-verification
+      description: Record human-verified frame references when native design access is unavailable.
     providers:
       - id: figma
+        display_name: Figma
+        capabilities: [design]
         provider_contract: .poimen/integrations/design/providers/figma.md
         supported_transports: [mcp, api]
+        supported_bindings:
+          claude-code: [mcp]
+          codex: [mcp]
+          gemini-cli: [mcp]
+
+  database-backend:
+    id: database-backend
+    display_name: Database & Backend
+    purpose: Read database schema and query evidence, and read backend configuration.
+    capabilities: [database-schema, database-query, backend-configuration]
+    status: draft
+    capability_contract: .poimen/integrations/database-backend/capability.md
+    default_permissions:
+      read-schema: allowed
+      read-query: allowed
+      read-backend-configuration: allowed
+      mutate-database: prohibited
+    default_fallback:
+      type: human-only
+      description: Classify database and backend evidence as setup-required or human-only.
+    providers:
+      - id: supabase
+        display_name: Supabase
+        capabilities: [database-backend]
+        provider_contract: .poimen/integrations/database-backend/providers/supabase.md
+        supported_transports: [mcp, api]
+        supported_bindings:
+          claude-code: [mcp]
+          codex: [mcp]
+          gemini-cli: [mcp]
+        provenance:
+          publisher: Supabase
+          type: first-party
+          official_source: https://github.com/supabase/mcp
+          last_verified_at: "2026-08-10"
+        maturity: unverified
+      - id: neon
+        display_name: Neon
+        capabilities: [database-backend]
+        provider_contract: .poimen/integrations/database-backend/providers/neon.md
+        supported_transports: [mcp]
+        supported_bindings:
+          claude-code: [mcp]
+          codex: [mcp]
+          gemini-cli: [mcp]
+        provenance:
+          publisher: Neon (a Databricks company)
+          type: first-party
+          official_source: https://github.com/neondatabase/mcp-server-neon
+          last_verified_at: "2026-08-10"
+        maturity: unverified
+
+  observability:
+    id: observability
+    display_name: Observability
+    purpose: Read logs, metrics, traces, and incidents without mutating monitored systems.
+    capabilities: [logs, metrics, traces, incidents]
+    status: draft
+    phase_affinity: { analysis: contextual, testing: contextual, review: contextual }
+    capability_contract: .poimen/integrations/observability/capability.md
+    default_permissions:
+      read-logs: allowed
+      read-metrics: allowed
+      read-traces: allowed
+      read-incidents: allowed
+    default_fallback:
+      type: human-only
+      description: Classify observability evidence as setup-required or human-only.
+    providers:
+      - id: grafana
+        display_name: Grafana
+        capabilities: [observability]
+        provider_contract: .poimen/integrations/observability/providers/grafana.md
+        supported_transports: [mcp, api]
+        supported_bindings:
+          claude-code: [mcp]
+          codex: [mcp]
+          gemini-cli: [mcp]
+        provenance:
+          publisher: Grafana Labs
+          type: first-party
+          official_source: https://github.com/grafana/mcp-grafana
+          last_verified_at: "2026-08-10"
+        maturity: unverified
+      - id: datadog
+        display_name: Datadog
+        capabilities: [observability]
+        provider_contract: .poimen/integrations/observability/providers/datadog.md
+        supported_transports: [mcp, api]
+        supported_bindings:
+          claude-code: [mcp]
+          codex: [mcp]
+          gemini-cli: [mcp]
+        provenance:
+          publisher: Datadog
+          type: first-party
+          official_source: https://github.com/datadog-labs/mcp-server
+          last_verified_at: "2026-08-10"
+        maturity: unverified
+
+  documentation-knowledge:
+    id: documentation-knowledge
+    display_name: Documentation & Knowledge
+    purpose: Read and search externally hosted documentation and knowledge bases.
+    capabilities: [documentation-read, documentation-search]
+    status: draft
+    phase_affinity: { requirements: contextual, analysis: contextual, clarification: contextual, plan: contextual }
+    capability_contract: .poimen/integrations/documentation-knowledge/capability.md
+    default_permissions:
+      read-documentation: allowed
+      search-documentation: allowed
+    default_fallback:
+      type: pasted-content
+      description: Use documentation content supplied directly by a human.
+    providers:
+      - id: atlassian
+        display_name: Atlassian Confluence
+        capabilities: [issue-tracker, documentation-knowledge]
+        provider_contract: .poimen/integrations/documentation-knowledge/providers/atlassian.md
+        supported_transports: [native-integration, cli, mcp, api]
+        supported_bindings:
+          claude-code: [mcp]
+          codex: [mcp]
+          gemini-cli: [mcp]
+      - id: notion
+        display_name: Notion
+        capabilities: [documentation-knowledge]
+        provider_contract: .poimen/integrations/documentation-knowledge/providers/notion.md
+        supported_transports: [mcp]
+        supported_bindings:
+          claude-code: [mcp]
+          codex: [mcp]
+          gemini-cli: [mcp]
+        provenance:
+          publisher: Notion Labs
+          type: first-party
+          official_source: https://github.com/makenotion/notion-mcp-server
+          last_verified_at: "2026-08-10"
+        maturity: unverified
+      - id: context7
+        display_name: Context7
+        capabilities: [documentation-knowledge]
+        provider_contract: .poimen/integrations/documentation-knowledge/providers/context7.md
+        supported_transports: [mcp]
+        supported_bindings:
+          claude-code: [mcp]
+          codex: [mcp]
+          gemini-cli: [mcp]
+        provenance:
+          publisher: Upstash
+          type: first-party
+          official_source: https://github.com/upstash/context7
+          last_verified_at: "2026-08-10"
+        maturity: unverified
+
+  local-files-documents:
+    id: local-files-documents
+    display_name: Local Files / Documents
+    purpose: Read locally supplied files and documents as a native, non-MCP requirement source.
+    capabilities: [document-read, document-extract]
+    status: draft
+    capability_contract: .poimen/integrations/local-files-documents/capability.md
+    default_permissions:
+      read-document: allowed
+      extract-document: allowed
+    providers: []
 
   browser-testing:
     id: browser-testing
+    display_name: Browser testing
+    purpose: Inspect pages and run governed browser tests.
+    capabilities: [browser, testing, page-inspection]
     status: draft
+    phase_affinity: { testing: high }
     capability_contract: .poimen/integrations/browser-testing/capability.md
+    default_permissions:
+      read-page: allowed
+      run-test: approval-required
+      mutate-external-state: prohibited
+    default_fallback:
+      type: human-only
+      description: Classify browser testing as setup-required or human-only.
     providers:
       - id: playwright
+        display_name: Playwright
+        capabilities: [browser-testing]
         provider_contract: .poimen/integrations/browser-testing/providers/playwright.md
         supported_transports: [cli, mcp]
+        supported_bindings:
+          claude-code: [mcp]
+          codex: [mcp]
+          gemini-cli: [mcp]

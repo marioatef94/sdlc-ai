@@ -1,0 +1,3 @@
+# Framework sources are rendered into adopting repositories; keep them LF on
+# every checkout so generated output never depends on core.autocrlf (D-089).
+framework/** text eol=lf

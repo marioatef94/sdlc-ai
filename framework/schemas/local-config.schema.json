@@ -2,10 +2,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://poimen.dev/schemas/local-config.schema.json",
   "title": "Poimen local configuration ({{paths.local}}/config.yaml)",
-  "description": "Schema for the future generated machine-local, gitignored configuration. Template: .poimen/templates/local-config.yaml. Machine state only — never framework definitions, never credentials, tokens, private keys, passwords, or secret values. connection_reference must be a non-secret name/identifier. Unknown fields are rejected at every level this schema defines. This schema validates SHAPE AND SYNTAX ONLY (layer 2 of {{paths.runtime}}/validation/README.md): key patterns do NOT prove catalog membership — agent and integration keys and model-mapping keys are enforced by cross-document semantic validation ({{paths.runtime}}/validation/catalog-membership.yaml). This schema is a specification; no runtime validator ships yet.",
+  "description": "Schema for the future generated machine-local, gitignored configuration. Template: .poimen/templates/local-config.yaml. Machine state only — never framework definitions, never credentials, tokens, private keys, passwords, or secret values. connection_reference must be a non-secret name/identifier. Unknown fields are rejected at every level this schema defines. This schema validates SHAPE AND SYNTAX ONLY (layer 2 of {{paths.runtime}}/validation/README.md): key patterns do NOT prove catalog membership — agent and integration keys and model-mapping keys are enforced by cross-document semantic validation ({{paths.runtime}}/validation/catalog-membership.yaml). The framework source ships this schema as a validation contract; the Poimen CLI validates instances (syntax, JSON Schema, and semantic/reference) during config/init. The generated project runtime ships no validator.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "namespace_id", "agents", "integrations", "runtime"],
+  "required": ["schema_version", "namespace_id", "agents", "runtime"],
   "properties": {
     "schema_version": {
       "type": "integer",
@@ -31,6 +31,11 @@
             "verification_status": {
               "enum": ["pending", "passed", "failed"]
             },
+            "version": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Detected runtime version captured from a successful adapter-defined version command. Machine-local only."
+            },
             "verified_at": { "$ref": "#/$defs/nullableTimestamp" },
             "model_mapping": {
               "type": "object",
@@ -39,12 +44,90 @@
               "patternProperties": {
                 "^[a-z][a-z0-9-]*$": { "type": "string" }
               }
+            },
+            "model_mapping_verification": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^[a-z][a-z0-9-]*$": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["status", "verified_at"],
+                  "properties": {
+                    "status": { "enum": ["pending", "passed", "failed"] },
+                    "verified_at": { "$ref": "#/$defs/nullableTimestamp" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "mcp_discovery": {
+      "deprecated": true,
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agents"],
+      "properties": {
+        "reports": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z][a-z0-9-]*$": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["status", "discovered_at", "evidence"],
+              "properties": {
+                "status": { "enum": ["completed", "unsupported-by-agent", "discovery-failed"] },
+                "discovered_at": { "$ref": "#/$defs/nullableTimestamp" },
+                "evidence": { "type": "string", "maxLength": 240 }
+              }
+            }
+          }
+        },
+        "agents": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z][a-z0-9-]*$": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^[a-zA-Z0-9._-]+$": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["agent_id", "native_id", "display_name", "status", "managed_by", "discovered_at", "discovery_source", "evidence"],
+                  "properties": {
+                    "agent_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+                    "native_id": { "type": "string", "minLength": 1 },
+                    "display_name": { "type": "string", "minLength": 1 },
+                    "status": { "enum": ["available", "pending-authentication", "unavailable", "unsupported-by-agent", "discovery-failed"] },
+                    "managed_by": { "enum": ["user", "organization", "unknown"] },
+                    "discovered_at": { "$ref": "#/$defs/nullableTimestamp" },
+                    "discovery_source": { "const": "native-agent" },
+                    "evidence": { "type": "string", "maxLength": 240 },
+                    "logical_connection_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+                    "verification": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["result", "verified_at", "evidence"],
+                      "properties": {
+                        "result": { "enum": ["available", "pending-authentication", "unavailable", "not-proven"] },
+                        "verified_at": { "$ref": "#/$defs/nullableTimestamp" },
+                        "evidence": { "type": "string", "maxLength": 240 }
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
         }
       }
     },
     "integrations": {
+      "deprecated": true,
       "type": "object",
       "description": "Keys are integration capability ids from .poimen/integrations/catalog.yaml — pattern checks shape only; membership enforced by semantic validation (check: local-integration-membership).",
       "additionalProperties": false,
@@ -52,8 +135,38 @@
         "^[a-z][a-z0-9-]*$": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["connected", "authenticated", "available", "verified"],
           "properties": {
+            "bindings": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^[a-z][a-z0-9-]*$": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["provider", "transport", "connection_reference", "connected", "authenticated", "available", "verification_status", "verified_at", "verification_source", "verification_evidence"],
+                  "properties": {
+                    "provider": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+                    "transport": { "enum": ["native-integration", "cli", "mcp", "api"] },
+                    "connection_reference": { "type": ["string", "null"] },
+                    "connected": { "type": "boolean" },
+                    "authenticated": { "type": "boolean" },
+                    "available": { "type": "boolean" },
+                    "verification_status": { "enum": ["pending", "configured", "verified", "passed", "failed", "unavailable", "unsupported", "manual-review-required"] },
+                    "verified_at": { "$ref": "#/$defs/nullableTimestamp" },
+                    "verification_source": { "enum": ["none", "automated", "user-reported", "legacy-reconciled"] },
+                    "verification_evidence": { "type": ["string", "null"] },
+                    "tool_mapping": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "patternProperties": {
+                        "^[a-z][a-z0-9-]*$": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } }
+                      }
+                    },
+                    "binding_fingerprint": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+                  }
+                }
+              }
+            },
             "connected": { "type": "boolean" },
             "authenticated": {
               "type": "boolean",
@@ -66,10 +179,63 @@
               "type": ["string", "null"],
               "description": "Non-secret reference only (e.g. a named MCP server or CLI profile name). Never credential material."
             }
+          },
+          "anyOf": [
+            { "required": ["bindings"] },
+            { "required": ["connected", "authenticated", "available", "verified"] }
+          ]
+        }
+      }
+    },
+    "integration_readiness": {
+      "type": "object",
+      "description": "Agent-written, non-secret readiness keyed by logical connection id and then AI coding agent.",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^[a-z][a-z0-9-]*$": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["agents"],
+          "properties": {
+            "agents": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^[a-z][a-z0-9-]*$": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["status", "verified_at", "evidence"],
+                  "properties": {
+                    "status": { "enum": ["pending", "configured", "verified", "unavailable", "unsupported"] },
+                    "verified_at": { "$ref": "#/$defs/nullableTimestamp" },
+                    "evidence": { "type": ["string", "null"], "maxLength": 240 },
+                    "capabilities": {
+                      "type": "object",
+                      "description": "Optional per-capability readiness for a connection that advertises several capabilities whose native access differs (D-078). A listed capability's status replaces the connection-level status for that capability only.",
+                      "additionalProperties": false,
+                      "patternProperties": {
+                        "^[a-z][a-z0-9-]*$": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": ["status", "verified_at", "evidence"],
+                          "properties": {
+                            "status": { "enum": ["pending", "configured", "verified", "unavailable", "unsupported"] },
+                            "verified_at": { "$ref": "#/$defs/nullableTimestamp" },
+                            "evidence": { "type": ["string", "null"], "maxLength": 240 }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
     },
+    "workspace_connections": { "$ref": "#/$defs/connections" },
+    "repo_connections": { "$ref": "#/$defs/connections" },
     "runtime": {
       "type": "object",
       "additionalProperties": false,
@@ -80,6 +246,7 @@
     }
   },
   "$defs": {
+    "connections": { "type": "object", "additionalProperties": false, "patternProperties": { "^[a-z][a-z0-9-]{1,31}$": { "type": "object", "additionalProperties": false, "required": ["path"], "properties": { "path": { "type": "string", "minLength": 1 } } } } },
     "nullableTimestamp": {
       "type": ["string", "null"],
       "description": "ISO-8601 timestamp or null when the event has not occurred.",

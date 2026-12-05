@@ -10,8 +10,9 @@ load: skill
 # Profile: aws-typescript-cdk — Verification Guidance
 
 Reusable verification ladder for CDK/TypeScript services. Project-specific commands and
-current coverage reality live in the project's testing knowledge (feature-oriented
-layout: `knowledge/services/<service>/testing/**`; legacy flat layout:
+current coverage reality live in the project's testing knowledge (canonical
+repo-local layout: `knowledge/testing/<feature-id>.md`; legacy service-oriented layout:
+`knowledge/services/<service>/testing/**`; legacy flat layout:
 `knowledge/testing.md`).
 
 | Check | When | Notes |

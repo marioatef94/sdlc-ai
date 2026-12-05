@@ -13,17 +13,26 @@ export function renderGeminiCommand(ctx: FrameworkContext, ns: NamespaceContext,
   const description = `${ns.displayName} ${workflowId}: ${firstSentence(getSection(contract, "Purpose"))}`;
   const prompt = [
     `Run the ${ns.displayName} ${workflowId} workflow only because the human invoked /${commandName}.`,
-    `Load ${skillPath} and ${runtimePath(ns, sourceContract.replace(/^\.poimen\//, ""))}.`,
-    "Follow the loaded workflow exactly.",
+    ...(workflowId === "workspace-knowledge" ? ["The scan mode defaults to full when --scan is omitted. A missing target, invalid --scan value, or missing required mode option still blocks before analysis. Show the effective full scope for human approval."] : []),
+    ...(workflowId === "requirements" ? ["Accept --phase full (default) or --phase custom with either --mode manual or --mode auto. Custom selection is interactive and must be confirmed before task creation."] : []),
+    ...(workflowId === "workspace-knowledge" || workflowId === "knowledge-approve" || workflowId === "refresh-knowledge" || catalogEntry.kind === "delivery" || catalogEntry.kind === "outcome" || catalogEntry.kind === "maintenance" || catalogEntry.kind === "utility" || catalogEntry.kind === "router" ? [
+      "Treat {{args}} as the human-supplied arguments. If they are missing or invalid, show the skill usage and stop before analysis.",
+    ] : []),
+    `Load ${skillPath}, then load ${runtimePath(ns, sourceContract.replace(/^\.poimen\//, ""))} as the authoritative workflow contract.`,
+    "Use the skill as a launcher and follow the loaded workflow exactly, including its context, guardrail, mandatory-check, artifact, and failure requirements.",
     "Do not execute shell commands merely to load Poimen context.",
-    "Stop after this one workflow and do not invoke the next phase.",
+    ...(catalogEntry.kind === "router"
+      ? ["The selected workflow owns all phase transitions. This router creates no separate authorization; preserve the selected workflow's manual or authorized-auto stop behavior."]
+      : catalogEntry.kind === "delivery"
+      ? ["For manual mode, stop after this workflow. For persisted auto mode, let neutral lifecycle orchestration evaluate and perform only an authorized transition; never invoke another native command implicitly."]
+      : ["Stop after this one workflow and do not invoke another workflow."]),
   ].join(" ");
 
   return [
     `# poimen:generated source=${sourceContract} renderer=gemini-cli/command-rendering`,
     `name = ${JSON.stringify(commandName)}`,
-    `description = ${JSON.stringify(description)}`,
-    `prompt = ${tomlMultiline(renderTokens(prompt, ns, sourceContract))}`,
+    `description = ${JSON.stringify(renderTokens(description, ns, sourceContract))}`,
+    `prompt = ${tomlMultiline(renderTokens(prompt.replaceAll("{{args}}", "__POIMEN_NATIVE_ARGS__"), ns, sourceContract).replaceAll("__POIMEN_NATIVE_ARGS__", "{{args}}"))}`,
     "",
   ].join("\n");
 }

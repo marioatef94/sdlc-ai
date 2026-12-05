@@ -1,26 +1,26 @@
 # Domain knowledge: <project-name>
 
 <!-- Reusable framework template — LEGACY FLAT LAYOUT (Layout: flat); new
-     initializations default to feature-oriented knowledge (business/ category
-     under knowledge/services/<service>/) — migration:
+     initializations default to repo-feature-oriented knowledge at
+     knowledge/business/<feature-id>.md — migration:
      {{paths.runtime}}/onboarding/existing-project-migration.md.
      Defines the future generated file
      {{paths.project}}/knowledge/domain.md. Generated (draft) by init from
-     repository evidence; approved by a human — domain claims especially need
+     repo evidence; approved by a human — domain claims especially need
      human confirmation before approval. Stable business facts only; task
      details never belong here (PG-010). Load category is path/topic-scoped:
-     more than 2 domain docs needed at once is a scope smell
+     prefer the smallest relevant set; record why broader context is needed
      (context-policy). -->
 
 Status: draft <!-- draft | approved | stale | contradicted — mirror in index.md -->
 
 ## Domain purpose
 
-<!-- What business capability this repository implements, in domain language. -->
+<!-- What business capability this repo implements, in domain language. -->
 
 ## Core concepts
 
-<!-- Domain entities/terms and their meaning IN THIS REPOSITORY, with code
+<!-- Domain entities/terms and their meaning IN THIS REPO, with code
      evidence. -->
 
 | Concept | Meaning here | Code location (evidence) |

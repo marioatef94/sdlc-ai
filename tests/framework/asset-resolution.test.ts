@@ -1,4 +1,4 @@
-import { describe, expect, it, afterEach } from "vitest";
+import { describe, expect, it, afterEach } from "../test-api.js";
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -33,6 +33,8 @@ describe("package asset resolver", () => {
     expect(fs.existsSync(assets.frameworkRoot)).toBe(true);
     expect(fs.existsSync(path.join(assets.frameworkRoot, "poimen.yaml"))).toBe(true);
     expect(assets.frameworkVersion).not.toBe("0.0.0");
+    expect(fs.existsSync(path.join(assets.frameworkRoot, "workflows", "knowledge-approve.md"))).toBe(true);
+    expect(fs.existsSync(path.join(assets.frameworkRoot, "templates", "knowledge", "index.md"))).toBe(true);
   });
 
   it("resolves identically regardless of the module's starting depth (npm link / npx / dist/** all walk up the same way)", () => {
@@ -45,7 +47,7 @@ describe("package asset resolver", () => {
   });
 
   it("never uses the current working directory to locate framework assets", () => {
-    // A target application repository that happens to contain its own
+    // A target application repo that happens to contain its own
     // package.json (and even a same-named, but incomplete, framework/
     // directory) must never be mistaken for the reusable framework source.
     // If cwd were consulted, resolution would pick up this decoy directory
@@ -58,7 +60,7 @@ describe("package asset resolver", () => {
 
     const res = runCli(["config", "--agent", "claude-code", "--dry-run"], target);
     expect(res.status).toBe(0);
-    expect(res.stdout).toContain("Poimen configuration plan for agent");
+    expect(res.stdout).toContain("Poimen configuration plan for");
     // The decoy directory was never touched or extended.
     expect(fs.readdirSync(path.join(target, "framework"))).toEqual(["decoy.yaml"]);
   });

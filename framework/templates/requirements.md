@@ -19,7 +19,7 @@
 
 | # | Requirement | Acceptance criterion (testable) | Source |
 |---|---|---|---|
-| R1 | | | |
+| R-001 | | | |
 
 ## No-regression requirements (M)
 
@@ -27,7 +27,7 @@
 
 ## Dependencies (M)
 
-<!-- Known dependencies: other tasks, services, repositories, data, decisions. -->
+<!-- Known dependencies: other tasks, services, repos, data, decisions. -->
 
 ## Implementation ideas (explicitly NOT requirements)
 
@@ -36,18 +36,19 @@
 ## Initial risk assessment (M)
 
 - Classification: low | medium | high | critical — reason:
-- Likely affected domains / services / repositories:
+- Likely affected domains / services / repos:
 - Money/balance path touched? yes | no | unknown
 
 ## Open questions (M — may be empty)
 
 <!-- BLOCKING / IMPORTANT / OPTIONAL — carried into clarification. -->
 
-## Human requirements confirmation (M)
+## Requirements gate (M)
 
-<!-- Structured human approval record — must agree with the manifest
+<!-- Manual: structured human approval. Eligible auto: auditable not-required with null
+     approver fields and authorization reference. Must agree with the manifest
      approvals.requirements record ({{paths.runtime}}/governance/lifecycle.md
-     "Human approval records"). Required before analysis. -->
+     "Human approval records") and automatic-execution.md before analysis. -->
 
 - Reviewer/approver:
 - Date:

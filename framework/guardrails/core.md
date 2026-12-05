@@ -92,5 +92,8 @@ agent-adapter layer where it actually exists.
 
 ## Human authority
 
-Humans hold final approval at requirements, scope, plan, and review gates. AI approval —
-including a clean independent review — never substitutes for human approval.
+Manual mode keeps human approval at requirements, scope, plan, and review gates. Eligible
+auto mode may record requirements, scope, and plan as auditable `not-required` decisions
+under `governance/automatic-execution.md`; every pause-required decision and final human
+review remain human-only. AI approval — including a clean independent review — never
+substitutes for human approval.

@@ -25,26 +25,64 @@
 - Migration/backfill:
 - **Rollback path** (mandatory for high-risk; name the kill-switch or revert strategy):
 
-## Repository knowledge impact (M)
+## Risk and blast radius (M)
+
+<!-- Confirms or revises Analysis's recommended assessment (analysis.md). Written to
+     manifest risk.classification / risk.blast_radius. Per
+     {{paths.runtime}}/governance/blast-radius.md — an impact/exposure assessment, never a
+     regression-probability estimate, and never a second risk taxonomy. -->
+
+- Classification: low | medium | high | critical
+- Reasons:
+- Blast-radius dimensions:
+- Material unknowns (must be resolved, not "none" by default — empty only if Analysis and
+  Clarification found none):
+- Required reviewers for this classification (`governance/reviewer-routing.md`):
+
+## Repo knowledge impact (M)
+
+<!-- Standalone / single-repo: fill the flat fields. Workspace, multi-repo task: use
+     `repos[]` instead — one decision per affected registered repo; the flat fields
+     become placeholders (required: false, affected_documents: [], reason: "see repos[]").
+     Only name repos this task actually changes — never every registered repo. -->
 
 ```yaml
 repository_knowledge_impact:
   required: true | false
   affected_documents: []
   reason: ""
+  repos:                     # workspace mode only, omit for a single-repo task
+    - repo_id: ""
+      required: true | false
+      affected_documents: []
+      reason: ""
+      status: pending
 ```
 
-## Task breakdown (M)
+## Implementation sequence / workstreams (M)
 
-<!-- Small, ordered, independently reviewable. Every task traces to a requirement (Rn)
-     or a recorded technical justification, and states its validation. -->
+<!-- High-level sequence only. Use stable PLAN-WORKSTREAM IDs and preserve complete
+     requirement coverage. Detailed executable units belong only in tasks.md when the
+     optional Tasks phase is used. The plan must still support direct implementation for
+     a small straightforward change. -->
 
-| # | Task | Traces to | Validation (how we prove it) | Capability profile |
+| ID | Workstream / sequence | Traces to | Affected components | Validation strategy |
 |---|---|---|---|---|
 
-## Cross-repository coordination (if applicable)
+## Durable automated-test decisions (M)
 
-<!-- From cross-repository impact analysis: change order, separate PRs, cross-service
+<!-- Per governance/automated-test-lifecycle.md. One row for every materially changed
+     behavior. `none` requires a reason. `add | update | remove` requires an approved
+     requirement, bug-regression requirement, contract change, blast-radius requirement,
+     or evidence-backed defective-test correction. Current implementation behavior alone
+     is never authorization to change an expectation. -->
+
+| Behavior / scenario | Action (add/update/remove/none) | Test artifact | Requirement / Plan trace | Reason |
+|---|---|---|---|---|
+
+## Cross-repo coordination (if applicable)
+
+<!-- From cross-repo impact analysis: change order, separate PRs, cross-service
      testing, coordinated rollback, ownership risks. -->
 
 ## Readiness validation (M — performed by an independent validator, NOT the plan author)
@@ -55,16 +93,18 @@ SUMMARY: …
 DETAILS: …
 ```
 
-Checklist verified: requirement coverage · task justification · architectural
-consistency · cross-repository impact recorded · no unapproved assumptions · rollback
-for high-risk · test/evidence expectations per task · knowledge impact recorded ·
+Checklist verified: requirement coverage · durable-test decision coverage and authorization · workstream justification · architectural
+consistency · cross-repo impact recorded · no unapproved assumptions · rollback
+for high-risk · validation strategy · direct-implementation sufficiency · knowledge impact recorded ·
 no scope expansion.
 
-## Human plan approval (M)
+## Plan gate (M)
 
-<!-- Structured human approval record — must agree with the manifest
+<!-- Readiness validation always passes first. Manual: structured human approval.
+     Eligible low-risk auto: auditable not-required only when no pause condition applies.
+     Must agree with the manifest
      approvals.plan record ({{paths.runtime}}/governance/lifecycle.md
-     "Human approval records"). Required before implementation. -->
+     "Human approval records") and automatic-execution.md before implementation. -->
 
 - Reviewer/approver:
 - Date:

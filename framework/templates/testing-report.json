@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "task": { "id": "<task-id>", "title": "<task-title>" },
+  "generated_at": "<ISO-8601 timestamp>",
+  "blast_radius": { "classification": "low", "reasons": [] },
+  "impacted_repos": [],
+  "acceptance_criteria": { "total": 0, "evidenced": 0, "gaps": 0 },
+  "execution_sources": { "native_runners": [], "integrations": [] },
+  "test_cases": [],
+  "issues": [],
+  "limitations": [],
+  "human_only_validation": []
+}

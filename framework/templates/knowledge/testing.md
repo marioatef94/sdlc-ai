@@ -1,13 +1,13 @@
 # Testing knowledge: <project-name>
 
 <!-- Reusable framework template — LEGACY FLAT LAYOUT (Layout: flat); new
-     initializations default to feature-oriented knowledge (testing/ category
-     under knowledge/services/<service>/) — migration:
+     initializations default to repo-feature-oriented knowledge at
+     knowledge/testing/<feature-id>.md — migration:
      {{paths.runtime}}/onboarding/existing-project-migration.md.
      Defines the future generated file
      {{paths.project}}/knowledge/testing.md. Generated (draft) by init; approved
      by a human. Stable testing facts only — per-task test results live in
-     {{paths.project}}/tasks/<task-id>/testing.md, never here (PG-010). -->
+     {{paths.tasks}}/<task-id>/testing.md, never here (PG-010). -->
 
 Status: draft <!-- draft | approved | stale | contradicted — mirror in index.md -->
 
@@ -29,7 +29,7 @@ Status: draft <!-- draft | approved | stale | contradicted — mirror in index.m
 
 ## Coverage expectations
 
-<!-- Repository conventions for what new work must cover; existing gaps stated
+<!-- Repo conventions for what new work must cover; existing gaps stated
      honestly. -->
 
 ## Known constraints

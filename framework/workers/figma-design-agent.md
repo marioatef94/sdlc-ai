@@ -4,7 +4,8 @@ worker: figma-design-agent
 group: integrations
 capability: design
 provider: figma
-status: draft
+status: deprecated
+replaced_by: integration-agent
 owner_role: engineering-governance-owner
 version: 0.1.0
 load: skill
@@ -80,7 +81,7 @@ not decisions.
 Distilled design record in the invoking phase's artifact (requirements source section,
 plan impact, or testing evidence).
 
-## Return contract (exactly three lines)
+## Return contract (three concise fields; values may wrap)
 
 ```text
 STATUS: PASS | WARN | BLOCKED

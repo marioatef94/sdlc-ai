@@ -1,10 +1,10 @@
 # Architecture: <project-name>
 
 <!-- Reusable framework template — LEGACY FLAT LAYOUT (Layout: flat).
-     New initializations default to the feature-oriented layout
-     (knowledge/system/** + knowledge/services/**, see
+     New initializations default to the repo-feature-oriented layout
+     (knowledge/system/** + knowledge/<category>/<feature-id>.md, see
      {{paths.runtime}}/governance/context-discovery.md); this flat template
-     remains fully supported for repositories initialized with it — migration
+     remains fully supported for repos initialized with it — migration
      path: {{paths.runtime}}/onboarding/existing-project-migration.md.
 
      Defines the future generated file
@@ -18,7 +18,7 @@ Status: draft <!-- draft | approved | stale | contradicted — mirror in index.m
 
 ## System purpose
 
-<!-- 2–4 sentences: what this repository is and what it serves. -->
+<!-- 2–4 sentences: what this repo is and what it serves. -->
 
 ## Component map
 
@@ -29,7 +29,7 @@ Status: draft <!-- draft | approved | stale | contradicted — mirror in index.m
 
 ## External contracts
 
-<!-- APIs/events/queues/tables this repository exposes or consumes.
+<!-- APIs/events/queues/tables this repo exposes or consumes.
      Keep aligned with task-manifest contracts[] vocabulary
      (http | database | event | queue | file | other). -->
 

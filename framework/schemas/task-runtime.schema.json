@@ -2,18 +2,176 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://poimen.dev/schemas/task-runtime.schema.json",
   "title": "Poimen task runtime record ({{paths.local}}/tasks/<task-id>/runtime.yaml)",
-  "description": "Schema for the future generated machine-local task runtime record. Template: {{paths.runtime}}/templates/task-runtime.yaml. Concrete provider/model execution history lives ONLY here — committed task artifacts stay capability-based and provider-neutral. This record is never lifecycle approval evidence and never contains credentials. Unknown fields are rejected at every level this schema defines. This schema validates SHAPE AND SYNTAX ONLY (layer 2 of {{paths.runtime}}/validation/README.md): agent_id catalog membership is enforced by semantic validation ({{paths.runtime}}/validation/catalog-membership.yaml, check: runtime-agent-membership). This schema is a specification; no runtime validator ships yet.",
+  "description": "Schema for the future generated machine-local task runtime record. Template: {{paths.runtime}}/templates/task-runtime.yaml. Concrete provider/model execution history lives ONLY here — task artifacts stay capability-based and provider-neutral regardless of storage tier. This record is never lifecycle approval evidence and never contains credentials. Unknown fields are rejected at every level this schema defines. This schema validates SHAPE AND SYNTAX ONLY (layer 2 of {{paths.runtime}}/validation/README.md): agent_id catalog membership is enforced by semantic validation ({{paths.runtime}}/validation/catalog-membership.yaml, check: runtime-agent-membership). The framework source ships this schema as a validation contract; the Poimen CLI validates instances (syntax, JSON Schema, and semantic/reference) during config/init. The generated project runtime ships no validator.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "task_id", "phase_executions"],
   "properties": {
+    "requirements_input": { "type": "string", "enum": ["file", "pasted", "external"], "description": "Resolved administrative source kind; no source content or machine path." },
+    "routing_decisions": {
+      "type": "array",
+      "description": "Ignored local routing intent and honest nullable observations, never lifecycle approval evidence.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "invocation_id",
+          "agent",
+          "phase",
+          "worker",
+          "capability",
+          "reason",
+          "mapping_source",
+          "status",
+          "requested_model",
+          "verification",
+          "escalation_recommendation",
+          "diagnostics"
+        ],
+        "properties": {
+          "invocation_id": {
+            "type": "string",
+            "minLength": 8
+          },
+          "agent": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "worker": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "capability": {
+            "enum": [
+              "frontier-long-horizon",
+              "deep-reasoning",
+              "balanced-engineering",
+              "fast-bounded-worker"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "mapping_source": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "configured",
+              "compatibility",
+              "blocked"
+            ]
+          },
+          "requested_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verification": {
+            "enum": [
+              "attested",
+              "pending",
+              "failed",
+              "unmapped"
+            ]
+          },
+          "escalation_recommendation": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "frontier-long-horizon",
+              "deep-reasoning",
+              "balanced-engineering",
+              "fast-bounded-worker",
+              null
+            ]
+          },
+          "diagnostics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "observed_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "observed_provider": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "completion_status": {
+            "enum": [
+              "pending",
+              "verified",
+              "unverified",
+              "mismatch",
+              "failed",
+              "blocked",
+              "inherited"
+            ]
+          },
+          "evidence_reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "may_finalize": {
+            "type": "boolean"
+          },
+          "recovery": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "native_failure": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
     "schema_version": {
       "type": "integer",
       "const": 1
     },
     "task_id": {
       "type": "string",
-      "description": "Matches {{paths.project}}/tasks/<task-id>/. Empty only in the template."
+      "description": "Matches {{paths.tasks}}/<task-id>/. Empty only in the template."
+    },
+    "worktrees": {
+      "type": "array",
+      "description": "Optional for records created before isolated-worktree routing. Machine-local namespace-relative execution paths only.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["repo_id", "branch", "path"],
+        "properties": {
+          "repo_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
+          "branch": { "type": "string", "minLength": 1, "maxLength": 48 },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^(?![A-Za-z]:)(?![/\\\\])(?!.*(?:^|[/\\\\])\\.\\.(?:[/\\\\]|$)).+",
+            "description": "Namespace-relative path such as .poimen-local/worktrees/TASK-42/web-app; absolute and traversal paths are forbidden."
+          }
+        }
+      }
     },
     "phase_executions": {
       "type": "array",
@@ -30,6 +188,7 @@
               "clarification",
               "plan",
               "readiness-validation",
+              "tasks",
               "implementation",
               "testing",
               "review"
@@ -65,6 +224,15 @@
           }
         }
       }
+    },
+    "active_phase_change": {
+      "description": "Optional machine-local pre-write baseline for an unfinished phase execution. Removed atomically when its review is appended. Its file identities contain hashes and sizes only, never file contents or absolute paths.",
+      "$ref": "#/$defs/phaseChangeBaseline"
+    },
+    "phase_change_reviews": {
+      "type": "array",
+      "description": "Completed phase-scoped file-change attribution. Optional for runtime records created before Phase Change Review.",
+      "items": { "$ref": "#/$defs/phaseChangeReview" }
     }
   },
   "$defs": {
@@ -75,6 +243,103 @@
         { "type": "null" },
         { "type": "string", "format": "date-time" }
       ]
+    },
+    "fileIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sha256", "size", "kind"],
+      "properties": {
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "size": { "type": "integer", "minimum": 0 },
+        "kind": { "enum": ["file", "symlink"] },
+        "executable": { "type": "boolean" }
+      }
+    },
+    "snapshotFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "identity", "dirty_at_start"],
+      "properties": {
+        "path": { "$ref": "#/$defs/relativePath" },
+        "identity": { "anyOf": [{ "$ref": "#/$defs/fileIdentity" }, { "type": "null" }] },
+        "dirty_at_start": { "type": "boolean" }
+      }
+    },
+    "repositorySnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repo_id", "files"],
+      "properties": {
+        "repo_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
+        "files": { "type": "array", "items": { "$ref": "#/$defs/snapshotFile" } }
+      }
+    },
+    "authorizedWrite": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repo_id", "pattern"],
+      "properties": {
+        "repo_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
+        "pattern": { "$ref": "#/$defs/relativePath" },
+        "responsibility": { "enum": ["repository", "lifecycle-artifact", "project-knowledge", "local-runtime"] },
+        "why": { "type": "string" },
+        "review_focus": { "type": "string" }
+      }
+    },
+    "phaseChangeBaseline": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["execution_id", "phase", "started_at", "repositories", "authorized_writes"],
+      "properties": {
+        "execution_id": { "type": "string", "minLength": 1 },
+        "phase": { "$ref": "#/$defs/deliveryPhase" },
+        "started_at": { "type": "string", "format": "date-time" },
+        "repositories": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/repositorySnapshot" } },
+        "authorized_writes": { "type": "array", "items": { "$ref": "#/$defs/authorizedWrite" } }
+      }
+    },
+    "phaseFileChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repo_id", "change", "path", "authorization", "responsibility", "why", "review_focus", "before", "after"],
+      "properties": {
+        "repo_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
+        "change": { "enum": ["ADDED", "MODIFIED", "DELETED", "RENAMED"] },
+        "path": { "$ref": "#/$defs/relativePath" },
+        "previous_path": { "$ref": "#/$defs/relativePath" },
+        "authorization": { "enum": ["expected", "unexpected"] },
+        "responsibility": { "enum": ["repository", "lifecycle-artifact", "project-knowledge", "local-runtime"] },
+        "why": { "type": "string", "minLength": 1 },
+        "review_focus": { "type": "string", "minLength": 1 },
+        "before": { "anyOf": [{ "$ref": "#/$defs/fileIdentity" }, { "type": "null" }] },
+        "after": { "anyOf": [{ "$ref": "#/$defs/fileIdentity" }, { "type": "null" }] }
+      },
+      "allOf": [{
+        "if": { "properties": { "change": { "const": "RENAMED" } }, "required": ["change"] },
+        "then": { "required": ["previous_path"] }
+      }]
+    },
+    "phaseChangeReview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["execution_id", "phase", "status", "started_at", "completed_at", "changes", "excluded_preexisting_changes"],
+      "properties": {
+        "execution_id": { "type": "string", "minLength": 1 },
+        "phase": { "$ref": "#/$defs/deliveryPhase" },
+        "status": { "enum": ["pending", "passed", "failed", "conditionally-passed", "waived-by-human", "skipped"] },
+        "started_at": { "type": "string", "format": "date-time" },
+        "completed_at": { "type": "string", "format": "date-time" },
+        "changes": { "type": "array", "items": { "$ref": "#/$defs/phaseFileChange" } },
+        "excluded_preexisting_changes": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "deliveryPhase": {
+      "enum": ["requirements", "analysis", "clarification", "plan", "tasks", "implementation", "testing", "review"]
+    },
+    "relativePath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?![A-Za-z]:)(?![/\\\\])(?!.*(?:^|[/\\\\])\\.\\.(?:[/\\\\]|$))(?!\\.git(?:[/\\\\]|$)).+"
     }
   }
 }

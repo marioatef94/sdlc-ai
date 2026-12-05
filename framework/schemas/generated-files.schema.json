@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://poimen.dev/schemas/generated-files.schema.json",
+  "title": "Poimen generated-file ledger",
+  "description": "Committed record of what Poimen last delivered to each wholly generated file (D-088, v2 per D-089). baseline_sha256 is the pure render last delivered (the verified merge base); written_sha256 is the content written. Hashes are line-ending-normalized. Upgrade provenance only; it never proves a file without an entry is Poimen output. v1 ledgers (single sha256) are read for compatibility and rewritten as v2.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "files"],
+  "properties": {
+    "schema_version": { "const": 2 },
+    "files": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["owner", "renderer", "source_contract", "baseline_sha256", "written_sha256", "provenance", "cli_version"],
+        "properties": {
+          "owner": { "type": "string", "minLength": 1 },
+          "renderer": { "type": "string", "minLength": 1 },
+          "source_contract": { "type": "string", "minLength": 1 },
+          "baseline_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "written_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "provenance": { "enum": ["render", "merge", "adopted"] },
+          "cli_version": { "type": "string" }
+        }
+      }
+    }
+  }
+}

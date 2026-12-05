@@ -4,7 +4,8 @@
 # The generated instance does not exist at the framework-source stage.
 #
 # Schema: {{paths.runtime}}/schemas/local-config.schema.json (JSON Schema Draft 2020-12).
-# Schema validation is a specification: no runtime validator ships yet.
+# The Poimen CLI validates this file (syntax, JSON Schema, semantic) during
+# config/init; the generated project runtime does not itself run a validator.
 #
 # Tier: LOCAL (gitignored, machine-specific). This file records what is true
 # on ONE machine right now — installation, availability, verification, and
@@ -33,23 +34,36 @@ namespace_id: poimen
 #     installed: false
 #     available: false
 #     verification_status: pending   # pending | passed | failed
+#     version: 2.1.205                # only after successful adapter-defined version verification
 #     verified_at: null              # ISO-8601 timestamp
 #     model_mapping: {}              # capability profile -> concrete model id.
 #                                    # Concrete provider/model mappings live ONLY
 #                                    # here, never in committed Poimen files.
 agents: {}
 
-# Per-integration local connection state. Keys are capability ids from
-# .poimen/integrations/catalog.yaml.
+# Legacy `mcp_discovery` and capability-keyed `integrations` blocks are accepted only as
+# explicit migration inputs and receive no new writes.
 #
-#   issue-tracker:
-#     connected: false
-#     authenticated: false           # fact that native auth works — never the credential
-#     available: false
-#     verified: false
-#     verified_at: null              # ISO-8601 timestamp
-#     connection_reference: null     # non-secret reference only
-integrations: {}
+# Canonical per-connection, per-agent readiness. No transport, credentials, raw native
+# configuration, or provider-specific diagnostics are stored here.
+#
+#   corporate-jira:
+#     agents:
+#       claude-code:
+#         status: verified          # pending | configured | verified | unavailable | unsupported
+#         verified_at: 2026-01-01T00:00:00Z
+#         evidence: Agent-native read-work-item check succeeded.
+#       codex:
+#         status: unavailable
+#         verified_at: 2026-01-01T00:00:00Z
+#         evidence: Selected logical connection could not be accessed by Codex.
+# Agent-written readiness keyed by logical connection identity. Evidence is concise and
+# non-secret; raw native output and credentials are prohibited.
+integration_readiness: {}
+
+# Local-only federation references. Paths never belong in tracked project.yaml.
+workspace_connections: {}
+repo_connections: {}
 
 runtime:
   # Machine-specific: when the last full verification pass ran on this machine.

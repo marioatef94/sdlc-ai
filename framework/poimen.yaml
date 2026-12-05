@@ -2,12 +2,12 @@ poimen:
   name: Poimen Engineering Framework
   version: 0.1.0
   # Maturity is stated per dimension; no dimension may claim more than the
-  # repository evidences.
+  # repo evidences.
   # Evidence for the pilot levels (2026-07-09): local TypeScript CLI
   # (poimen-cli-local, unpublished) implementing
   # `poimen config --agent <claude-code|codex|gemini-cli|antigravity-cli|github-copilot> [--dry-run]` and
-  # `poimen init --here [--dry-run|--refresh]`; local Vitest coverage and
-  # disposable-repository pilots executed. Integrations and delivery lifecycle
+  # the adapter-native workspace-knowledge skill; local Vitest coverage and
+  # disposable-repo pilots executed. Integrations and delivery lifecycle
   # execution remain not implemented.
   maturity:
     framework_specification: draft
@@ -34,11 +34,12 @@ governance:
   context_policy: "{{paths.runtime}}/governance/context-policy.md"
   model_routing: "{{paths.runtime}}/governance/model-routing.md"
   evidence_policy: "{{paths.runtime}}/governance/evidence-policy.md"
+  automated_test_lifecycle: "{{paths.runtime}}/governance/automated-test-lifecycle.md"
 
 onboarding:
   terminology: "{{paths.runtime}}/onboarding/terminology.md"
   config_command: "{{paths.runtime}}/onboarding/config-command.md"
-  init_command: "{{paths.runtime}}/onboarding/init-command.md"
+  workspace_knowledge_command: "{{paths.runtime}}/onboarding/workspace-knowledge-command.md"
   verification: "{{paths.runtime}}/onboarding/verification.md"
   migration: "{{paths.runtime}}/onboarding/existing-project-migration.md"
 
@@ -74,11 +75,22 @@ validation:
 
 schemas:
   # JSON Schema Draft 2020-12 specifications for generated YAML contracts.
-  # Specifications only — no runtime validator ships with the framework yet.
+  # The framework source ships these as validation contracts; the Poimen CLI
+  # validates instances (syntax + JSON Schema + semantic/reference) during
+  # config/init. The public CLI provides read-only deterministic knowledge validation;
+  # generated runtimes include the canonical knowledge templates used by agent-native workspace knowledge.
   project: "{{paths.runtime}}/schemas/project.schema.json"
   local_config: "{{paths.runtime}}/schemas/local-config.schema.json"
   task_manifest: "{{paths.runtime}}/schemas/task-manifest.schema.json"
+  tasks: "{{paths.runtime}}/schemas/tasks.schema.json"
+  goal: "{{paths.runtime}}/schemas/goal.schema.json"
+  goal_result: "{{paths.runtime}}/schemas/goal-result.schema.json"
   task_runtime: "{{paths.runtime}}/schemas/task-runtime.schema.json"
+  context_envelope: "{{paths.runtime}}/schemas/context-envelope.schema.json"
+  worker_result: "{{paths.runtime}}/schemas/worker-result.schema.json"
+  guardrail_category: "{{paths.runtime}}/schemas/guardrail-category.schema.json"
+  testing_report: "{{paths.runtime}}/schemas/testing-report.schema.json"
+  standalone_testing_report: "{{paths.runtime}}/schemas/standalone-testing-report.schema.json"
 
 paths:
   # framework tier (.poimen/) — committed, reusable
@@ -87,7 +99,8 @@ paths:
   # project tier ({{paths.project}}/) — committed, project-specific
   project_root: "{{paths.project}}"
   project_knowledge: "{{paths.project}}/knowledge"
-  tasks: "{{paths.project}}/tasks"
+  tasks: "{{paths.tasks}}"
+  goals: "{{paths.project}}/goals"
   # local tier ({{paths.local}}/) — gitignored, machine-local
   local_root: "{{paths.local}}"
   local_config: "{{paths.local}}/config.yaml"

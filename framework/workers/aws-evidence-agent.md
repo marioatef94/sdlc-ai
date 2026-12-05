@@ -4,7 +4,8 @@ worker: aws-evidence-agent
 group: integrations
 capability: cloud
 provider: aws
-status: draft
+status: deprecated
+replaced_by: integration-agent
 owner_role: engineering-governance-owner
 version: 0.1.0
 load: skill
@@ -79,7 +80,7 @@ referenced by name/ARN, never copied into artifacts.
 
 Curated cloud-evidence rows in `testing.md` (or `review.md`), with raw-log references.
 
-## Return contract (exactly three lines)
+## Return contract (three concise fields; values may wrap)
 
 ```text
 STATUS: PASS | WARN | BLOCKED

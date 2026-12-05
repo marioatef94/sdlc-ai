@@ -1,4 +1,4 @@
-import { describe, expect, it, afterEach } from "vitest";
+import { describe, expect, it, afterEach } from "../test-api.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse as parseYaml } from "yaml";
@@ -9,13 +9,26 @@ import {
   validateAdapterReferences,
   validateProjectMembership,
   validateTaskGuardrailReferences,
+  validateTaskRepoReferences,
 } from "../../src/validation/semantic-validator.js";
 import { runConfigCommand } from "../../src/commands/config-command.js";
 import { ValidationFailure } from "../../src/types/index.js";
+import { parseTasksArtifact } from "../../src/lifecycle/tasks.js";
+import { applyAbandon, applyApprove } from "../../src/lifecycle/task-closure.js";
 
 const dirs: string[] = [];
 afterEach(() => {
   while (dirs.length) cleanup(dirs.pop()!);
+});
+
+describe("workspace task repo scope", () => {
+  const project = { mode: "workspace", workspace: { role: "root", repos: [{ id: "service-a" }, { id: "service-b" }] } };
+  it("accepts explicit registered scope and rejects missing, unknown, or duplicate IDs", () => {
+    expect(() => validateTaskRepoReferences(project, { repos: { primary: "service-a", affected: [{ name: "service-b" }] } })).not.toThrow();
+    expect(() => validateTaskRepoReferences(project, { repos: { primary: "", affected: [] } })).toThrow("explicit primary");
+    expect(() => validateTaskRepoReferences(project, { repos: { primary: "unknown", affected: [] } })).toThrow("unknown primary");
+    expect(() => validateTaskRepoReferences(project, { repos: { primary: "service-a", affected: [{ name: "service-b" }, { name: "service-b" }] } })).toThrow("unique");
+  });
 });
 
 function repo(): string {
@@ -25,7 +38,7 @@ function repo(): string {
 }
 
 describe("schema validation (layer 2)", () => {
-  it("all four reusable templates validate against their schemas", () => {
+  it("all reusable YAML templates validate against their schemas", () => {
     const ctx = loadFramework();
     const schemas = new SchemaValidator(ctx);
     const pairs: Array<[string, string]> = [
@@ -38,6 +51,8 @@ describe("schema validation (layer 2)", () => {
       const doc = parseYaml(ctx.readText(tpl));
       expect(schemas.isValid(schema, doc), `${tpl} vs ${schema}`).toBe(true);
     }
+    const tasks = parseTasksArtifact(ctx.readText("templates/tasks.md"));
+    expect(schemas.isValid("tasks.schema.json", tasks), "templates/tasks.md vs tasks.schema.json").toBe(true);
   });
 
   it("an invalid pre-existing project config fails before any write", async () => {
@@ -58,7 +73,7 @@ describe("schema validation (layer 2)", () => {
     );
     const before = snapshot(r);
     const { deps } = makeDeps();
-    await expect(runConfigCommand(r, { agent: "claude-code", dryRun: false, yes: true }, deps)).rejects.toThrow(
+    await expect(runConfigCommand(r, { agent: ["claude-code"], dryRun: false, yes: true }, deps)).rejects.toThrow(
       ValidationFailure,
     );
     expect(snapshotsEqual(before, snapshot(r))).toBe(true);
@@ -82,7 +97,7 @@ describe("semantic validation (layer 3)", () => {
   it("unknown agent, capability, provider, and profile all fail membership", () => {
     const ctx = loadFramework();
     expect(() => validateProjectMembership(ctx, { ai_agents: { cursor: { enabled: true } } })).toThrow(/unknown agent/);
-    expect(() => validateProjectMembership(ctx, { capabilities: { observability: { enabled: false } } })).toThrow(/unknown capability/);
+    expect(() => validateProjectMembership(ctx, { capabilities: { "not-a-real-capability": { enabled: false } } })).toThrow(/unknown capability/);
     expect(() =>
       validateProjectMembership(ctx, { capabilities: { "issue-tracker": { enabled: true, provider: "linear" } } }),
     ).toThrow(/unknown provider/);
@@ -97,7 +112,11 @@ describe("semantic validation (layer 3)", () => {
           "antigravity-cli": { enabled: true },
           "github-copilot": { enabled: true },
         },
-        capabilities: { "issue-tracker": { enabled: false, provider: "atlassian" } },
+        capabilities: { "issue-tracker": {
+          enabled: false,
+          provider: "atlassian",
+          permissions: ctx.integrationCatalog["issue-tracker"]!.default_permissions,
+        } },
         profiles: { enabled: ["aws-typescript-cdk"] },
       }),
     ).not.toThrow();
@@ -111,7 +130,7 @@ describe("semantic validation (layer 3)", () => {
     dirs.push(packageRoot);
     const before = snapshot(r);
     const { deps } = makeDeps();
-    await expect(runConfigCommand(r, { agent: "claude-code", dryRun: false, yes: true }, deps, ctx)).rejects.toThrow(
+    await expect(runConfigCommand(r, { agent: ["claude-code"], dryRun: false, yes: true }, deps, ctx)).rejects.toThrow(
       /adapter-renderer-resolution: missing/,
     );
     expect(snapshotsEqual(before, snapshot(r))).toBe(true);
@@ -125,7 +144,7 @@ describe("semantic validation (layer 3)", () => {
     dirs.push(packageRoot);
     const before = snapshot(r);
     const { deps } = makeDeps();
-    await expect(runConfigCommand(r, { agent: "claude-code", dryRun: false, yes: true }, deps, ctx)).rejects.toThrow(
+    await expect(runConfigCommand(r, { agent: ["claude-code"], dryRun: false, yes: true }, deps, ctx)).rejects.toThrow(
       /adapter-source-contract-resolution: missing/,
     );
     expect(snapshotsEqual(before, snapshot(r))).toBe(true);
@@ -198,6 +217,235 @@ describe("task guardrail references", () => {
   });
 });
 
+describe("task lifecycle execution state", () => {
+  const manifest = () => parseYaml(loadFramework().readText("templates/task-manifest.yaml")) as any;
+  const validAuto = () => {
+    const value = manifest();
+    value.lifecycle.execution_mode = "auto";
+    value.lifecycle.workflow_selection.mode = "auto";
+    value.lifecycle.auto_run = {
+      status: "running", authorized_by: "human:alex",
+      authorized_at: "2026-08-01T10:00:00+02:00", source_reference: "conversation:7177",
+      paused_at_phase: null, pause_reason: null, resumed_by: null, resumed_at: null,
+    };
+    return value;
+  };
+
+  it("accepts auditable auto state and rejects impossible mode/status combinations", () => {
+    const schemas = new SchemaValidator(loadFramework());
+    expect(schemas.isValid("task-manifest.schema.json", validAuto())).toBe(true);
+    const manualRunning = manifest();
+    manualRunning.lifecycle.auto_run.status = "running";
+    expect(schemas.isValid("task-manifest.schema.json", manualRunning)).toBe(false);
+    const autoMissingActor = validAuto();
+    autoMissingActor.lifecycle.auto_run.authorized_by = null;
+    expect(schemas.isValid("task-manifest.schema.json", autoMissingActor)).toBe(false);
+    const pausedWithoutReason = validAuto();
+    pausedWithoutReason.lifecycle.auto_run.status = "paused";
+    expect(schemas.isValid("task-manifest.schema.json", pausedWithoutReason)).toBe(false);
+    const manualSkippedGate = manifest();
+    manualSkippedGate.approvals.requirements.status = "not-required";
+    manualSkippedGate.approvals.requirements.reason = "skip";
+    expect(schemas.isValid("task-manifest.schema.json", manualSkippedGate)).toBe(false);
+    const completedTooEarly = validAuto();
+    completedTooEarly.lifecycle.auto_run.status = "completed";
+    expect(schemas.isValid("task-manifest.schema.json", completedTooEarly)).toBe(false);
+  });
+
+  it("records how an agent-written resume was answered, quoting the reply", () => {
+    const schemas = new SchemaValidator(loadFramework());
+    const resumed = validAuto();
+    Object.assign(resumed.lifecycle.auto_run, {
+      resumed_by: "human:alex", resumed_at: "2026-08-01T11:00:00+02:00",
+      resume_channel: "agent-session", resume_source_reference: "SYNTHETIC test answer: option 1",
+    });
+    expect(schemas.isValid("task-manifest.schema.json", resumed)).toBe(true);
+    resumed.lifecycle.auto_run.resume_source_reference = null;
+    expect(schemas.isValid("task-manifest.schema.json", resumed)).toBe(false);
+    expect(manifest().lifecycle.auto_run).toHaveProperty("resume_channel", null);
+    expect(loadFramework().readText("governance/automatic-execution.md")).toContain("resume_source_reference");
+  });
+
+  it("keeps a completed auto task schema-valid after human approve or abandon closes it", () => {
+    const schemas = new SchemaValidator(loadFramework());
+    const awaitingReview = () => {
+      const value = validAuto();
+      value.lifecycle.auto_run.status = "completed";
+      value.lifecycle.current_phase = "human-review";
+      for (const gate of ["requirements", "scope", "plan"]) {
+        value.approvals[gate].status = "not-required";
+        value.approvals[gate].reason = "auto authorization; no pause condition applied";
+      }
+      for (const phase of Object.keys(value.phases)) value.phases[phase] = "passed";
+      value.phases.human_review = "pending";
+      return value;
+    };
+    expect(schemas.isValid("task-manifest.schema.json", awaitingReview())).toBe(true);
+
+    const decision = { decidedBy: "human:alex", decidedAt: "2026-08-02T10:00:00Z", sourceReference: "conversation:7177" };
+    const approved = applyApprove(awaitingReview(), decision) as any;
+    expect(approved.lifecycle.current_phase).toBe("done");
+    expect(schemas.isValid("task-manifest.schema.json", approved)).toBe(true);
+
+    const abandoned = applyAbandon(awaitingReview(), decision);
+    expect(schemas.isValid("task-manifest.schema.json", abandoned)).toBe(true);
+
+    const approvedButNotClosed = awaitingReview();
+    approvedButNotClosed.approvals.human_review = { ...approved.approvals.human_review };
+    expect(schemas.isValid("task-manifest.schema.json", approvedButNotClosed)).toBe(false);
+  });
+
+  it("keeps pre-Tasks manifests schema-valid for normal upgrade reconciliation", () => {
+    const schemas = new SchemaValidator(loadFramework());
+    const legacy = manifest();
+    delete legacy.phases.tasks;
+    delete legacy.implementation_selection;
+    expect(schemas.isValid("task-manifest.schema.json", legacy)).toBe(true);
+  });
+
+  it("accepts recorded task branches while keeping legacy manifests compatible", () => {
+    const schemas = new SchemaValidator(loadFramework());
+    const current = manifest();
+    current.source_control = {
+      branch: "EXAMPLE-123",
+      repositories: [{
+        repo_id: "api-service",
+        branch: "EXAMPLE-123",
+        base_branch: "master",
+        base_revision: "a".repeat(40),
+        outcome: "created",
+        dirty_resolution: "isolated-worktree",
+      }],
+    };
+    expect(schemas.isValid("task-manifest.schema.json", current)).toBe(true);
+
+    const preDirtyResolution = structuredClone(current);
+    delete preDirtyResolution.source_control.repositories[0].dirty_resolution;
+    expect(schemas.isValid("task-manifest.schema.json", preDirtyResolution)).toBe(true);
+
+    current.source_control.repositories[0].dirty_resolution = "auto-stashed";
+    expect(schemas.isValid("task-manifest.schema.json", current)).toBe(false);
+    current.source_control.repositories[0].dirty_resolution = "isolated-worktree";
+
+    const legacy = manifest();
+    delete legacy.source_control;
+    expect(schemas.isValid("task-manifest.schema.json", legacy)).toBe(true);
+
+    current.source_control.repositories[0].outcome = "switched";
+    expect(schemas.isValid("task-manifest.schema.json", current)).toBe(false);
+  });
+
+  it("accepts only machine-local relative isolated-worktree runtime mappings", () => {
+    const schemas = new SchemaValidator(loadFramework());
+    const runtime = {
+      schema_version: 1,
+      task_id: "TASK-42",
+      worktrees: [{ repo_id: "web-app", branch: "TASK-42", path: ".poimen-local/worktrees/TASK-42/web-app" }],
+      phase_executions: [],
+    };
+    expect(schemas.isValid("task-runtime.schema.json", runtime)).toBe(true);
+    expect(schemas.isValid("task-runtime.schema.json", { ...runtime, worktrees: undefined })).toBe(true);
+    for (const invalidPath of ["C:\\private\\repo", "/private/repo", "../repo", ".poimen-local/../repo"]) {
+      expect(schemas.isValid("task-runtime.schema.json", { ...runtime, worktrees: [{ ...runtime.worktrees[0], path: invalidPath }] })).toBe(false);
+    }
+  });
+
+  it("accepts optional phase baselines/reviews while rejecting paths, contents, and status synonyms", () => {
+    const schemas = new SchemaValidator(loadFramework());
+    const identity = { sha256: "a".repeat(64), size: 4, kind: "file" };
+    const baseline = {
+      execution_id: "run-1", phase: "tasks", started_at: "2026-08-26T10:00:00Z",
+      repositories: [{ repo_id: "web-app", files: [{ path: "src/a.ts", identity, dirty_at_start: true }] }],
+      authorized_writes: [{ repo_id: "web-app", pattern: "src/**", responsibility: "repository", why: "scope", review_focus: "behavior" }],
+    };
+    const review = {
+      execution_id: "run-0", phase: "analysis", status: "passed",
+      started_at: "2026-08-26T09:00:00Z", completed_at: "2026-08-26T09:01:00Z",
+      changes: [{ repo_id: "web-app", change: "MODIFIED", path: "src/a.ts", authorization: "expected", responsibility: "repository", why: "scope", review_focus: "behavior", before: identity, after: { ...identity, sha256: "b".repeat(64) } }],
+      excluded_preexisting_changes: 2,
+    };
+    const runtime = { schema_version: 1, task_id: "TASK-42", worktrees: [], phase_executions: [], active_phase_change: baseline, phase_change_reviews: [review] };
+    expect(schemas.isValid("task-runtime.schema.json", runtime)).toBe(true);
+    expect(schemas.isValid("task-runtime.schema.json", { ...runtime, active_phase_change: { ...baseline, repositories: [{ repo_id: "web-app", files: [{ path: "C:\\secret.txt", identity, dirty_at_start: false }] }] } })).toBe(false);
+    expect(schemas.isValid("task-runtime.schema.json", { ...runtime, phase_change_reviews: [{ ...review, status: "cancelled" }] })).toBe(false);
+    expect(schemas.isValid("task-runtime.schema.json", { ...runtime, phase_change_reviews: [{ ...review, changes: [{ ...review.changes[0], content: "secret" }] }] })).toBe(false);
+  });
+
+  it("never permits final human review to become not-required automatically", () => {
+    const schemas = new SchemaValidator(loadFramework());
+    const value = validAuto();
+    value.approvals.human_review.status = "not-required";
+    value.approvals.human_review.reason = "automatic";
+    expect(schemas.isValid("task-manifest.schema.json", value)).toBe(false);
+  });
+
+  describe("repository_knowledge_impact and knowledge_reconciliation", () => {
+    const schemas = new SchemaValidator(loadFramework());
+
+    it("defaults to not-required and is internally consistent when required is false", () => {
+      const value = manifest();
+      expect(value.repository_knowledge_impact).toEqual({ required: false, affected_documents: [], reason: "" });
+      expect(value.knowledge_reconciliation).toEqual({
+        required: false, planned_documents: [], updated_documents: [], unchanged_documents: [], deviations: [], validation: "not-required",
+      });
+      expect(schemas.isValid("task-manifest.schema.json", value)).toBe(true);
+    });
+
+    it("a stable-fact change requires at least one affected/planned document", () => {
+      const requiredNoDocs = manifest();
+      requiredNoDocs.repository_knowledge_impact = { required: true, affected_documents: [], reason: "architecture change" };
+      expect(schemas.isValid("task-manifest.schema.json", requiredNoDocs)).toBe(false);
+
+      const requiredWithDocs = manifest();
+      requiredWithDocs.repository_knowledge_impact = {
+        required: true, affected_documents: ["knowledge/architecture/refunds.md"], reason: "refund service ownership changed",
+      };
+      requiredWithDocs.knowledge_reconciliation = {
+        required: true, planned_documents: ["knowledge/architecture/refunds.md"],
+        updated_documents: ["knowledge/architecture/refunds.md"], unchanged_documents: [], deviations: [], validation: "passed",
+      };
+      expect(schemas.isValid("task-manifest.schema.json", requiredWithDocs)).toBe(true);
+    });
+
+    it("a code-only task records required false with no documents on either side", () => {
+      const value = manifest();
+      value.repository_knowledge_impact = { required: false, affected_documents: [], reason: "no stable project fact changed" };
+      value.knowledge_reconciliation = {
+        required: false, planned_documents: [], updated_documents: [], unchanged_documents: [], deviations: [], validation: "not-required",
+      };
+      expect(schemas.isValid("task-manifest.schema.json", value)).toBe(true);
+
+      const inconsistent = manifest();
+      inconsistent.repository_knowledge_impact = { required: false, affected_documents: ["knowledge/architecture/refunds.md"], reason: "n/a" };
+      expect(schemas.isValid("task-manifest.schema.json", inconsistent)).toBe(false);
+    });
+
+    it("required reconciliation must record a passed or failed validation, never not-required", () => {
+      const value = manifest();
+      value.repository_knowledge_impact = { required: true, affected_documents: ["knowledge/data/refunds.md"], reason: "data model changed" };
+      value.knowledge_reconciliation = {
+        required: true, planned_documents: ["knowledge/data/refunds.md"], updated_documents: [],
+        unchanged_documents: [], deviations: ["planned update not yet applied"], validation: "not-required",
+      };
+      expect(schemas.isValid("task-manifest.schema.json", value)).toBe(false);
+      value.knowledge_reconciliation.validation = "failed";
+      expect(schemas.isValid("task-manifest.schema.json", value)).toBe(true);
+    });
+
+    it("records an unplanned stable-fact deviation without silently dropping it", () => {
+      const value = manifest();
+      value.repository_knowledge_impact = { required: false, affected_documents: [], reason: "expected code-only change" };
+      value.knowledge_reconciliation = {
+        required: true, planned_documents: [], updated_documents: ["knowledge/architecture/refunds.md"],
+        unchanged_documents: [], deviations: ["implementation changed refund ownership; Plan did not identify this stable fact"],
+        validation: "passed",
+      };
+      expect(schemas.isValid("task-manifest.schema.json", value)).toBe(true);
+      expect(value.knowledge_reconciliation.deviations).toHaveLength(1);
+    });
+  });
+});
+
 describe("worker context envelope", () => {
   const ctx = loadFramework();
   const validEnvelope = () => ({
@@ -230,9 +478,37 @@ describe("worker context envelope", () => {
     const withBody = validEnvelope();
     (withBody.selected_knowledge[0] as any).content = "full document body";
     expect(schemas.isValid("context-envelope.schema.json", withBody)).toBe(false);
-    // Return contract is fixed at three lines (PG-015).
+    // Return contract keeps three labeled fields (PG-015); values may wrap.
     const wrongReturn = validEnvelope();
     wrongReturn.output_contract.return_lines = 5 as any;
     expect(schemas.isValid("context-envelope.schema.json", wrongReturn)).toBe(false);
+  });
+});
+
+describe("task capability-context semantic invariants", () => {
+  const schemas = new SchemaValidator(loadFramework());
+  const manifest = () => parseYaml(loadFramework().readText("templates/task-manifest.yaml")) as any;
+  const used = () => {
+    const value = manifest();
+    value.capability_context = {
+      phase: "analysis", agent: "codex", frozen_at: "2026-09-01T00:00:00Z",
+      requests: [{ capability: "issue-tracker", operations: ["read-work-item"], reason: "task source" }],
+      resolution: { "issue-tracker": { connection: "corporate-jira", provider: "atlassian", agent: "codex" } },
+      usage: [{ capability: "issue-tracker", connection: "corporate-jira", phase: "analysis", executed: true, evidence_ref: "artifact:ticket" }],
+    };
+    return value;
+  };
+
+  it("accepts evidence-backed usage matching the frozen resolution", () => {
+    expect(schemas.isValid("task-manifest.schema.json", used())).toBe(true);
+  });
+
+  it("rejects usage with an empty resolution, mismatched connection, or empty agent", () => {
+    const noResolution = used(); noResolution.capability_context.resolution = {};
+    expect(schemas.isValid("task-manifest.schema.json", noResolution)).toBe(false);
+    const mismatch = used(); mismatch.capability_context.usage[0].connection = "client-jira";
+    expect(schemas.isValid("task-manifest.schema.json", mismatch)).toBe(false);
+    const noAgent = used(); noAgent.capability_context.agent = "";
+    expect(schemas.isValid("task-manifest.schema.json", noAgent)).toBe(false);
   });
 });

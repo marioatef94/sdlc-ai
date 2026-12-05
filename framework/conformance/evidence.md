@@ -13,7 +13,7 @@ Required future conformance tests for the evidence system
 (authority: `.poimen/governance/evidence-policy.md`). **Specifications only — none of
 these tests exist or run today.**
 
-Common preconditions unless stated otherwise: a configured, initialized repository with
+Common preconditions unless stated otherwise: a configured, initialized repo with
 a task in or past the testing phase.
 
 ---
@@ -51,7 +51,7 @@ a task in or past the testing phase.
 
 - Purpose: prove the committed record is decision-sufficient.
 - Preconditions: completed testing run.
-- Inputs: inspection of `.poimen-project/tasks/<task-id>/testing.md`.
+- Inputs: inspection of the resolved `{{paths.tasks}}/<task-id>/testing.md`.
 - Execution expectation: curated results (scenario outcomes, decisive output lines,
   failure summaries, raw-log references) are present in the committed artifact.
 - Expected result: a reviewer can trace every result to its raw reference without

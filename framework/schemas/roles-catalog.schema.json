@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://poimen.dev/schemas/roles-catalog.schema.json",
+  "title": "Poimen role catalog (global framework or project-scoped)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["catalog_version", "roles"],
+  "properties": {
+    "catalog_version": { "type": "integer", "minimum": 1 },
+    "roles": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "patternProperties": {
+        "^[a-z][a-z0-9-]*$": { "$ref": "#/$defs/role" }
+      }
+    }
+  },
+  "$defs": {
+    "role": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type",
+        "contract_path",
+        "applicable_workflows",
+        "binding",
+        "activation_conditions",
+        "incompatibilities",
+        "maintainer"
+      ],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "type": { "enum": ["core", "specialist", "governance-owner"] },
+        "contract_path": { "type": "string", "pattern": "\\.md$" },
+        "applicable_workflows": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" }
+        },
+        "binding": { "enum": ["required", "additive"] },
+        "activation_conditions": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "value"],
+            "properties": {
+              "kind": { "enum": ["topic-trigger", "path-trigger", "explicit-selection"] },
+              "value": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "incompatibilities": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" }
+        },
+        "maintainer": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

@@ -1,6 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { buildNamespaceContext, NamespaceContext } from "./namespace.js";
+import { buildNamespaceContext, NamespaceContext, TaskHistoryStorage, withTaskStorage } from "./namespace.js";
 import { parseRuntimeManifest, RuntimeManifest } from "../config/manifest.js";
 
 export interface NamespaceDiscoveryConfigured {
@@ -23,7 +23,7 @@ export type NamespaceDiscoveryResult =
   | NamespaceDiscoveryConflict;
 
 interface ManifestCandidate {
-  candidateDir: string; // e.g. ".konovo"
+  candidateDir: string; // e.g. ".acme"
   manifestPath: string;
   manifest: RuntimeManifest;
 }
@@ -66,6 +66,31 @@ function scanDirectoryForManifests(dir: string): ManifestCandidate[] {
   return found;
 }
 
+/**
+ * Resolve the effective namespace context for an already-configured manifest.
+ * `paths.tasks` is a one-time choice locked at first configuration (local or
+ * tracked for standalone; always local for workspace) — it is trusted from
+ * the manifest rather than recomputed against a single current default, so a
+ * repo configured under an earlier default keeps working after the default
+ * changes. Only the two values that were ever legitimate to write are
+ * accepted; anything else is a mismatch.
+ */
+function resolveNamespaceFromManifest(manifest: RuntimeManifest): { ns: NamespaceContext; tasksDirValid: boolean } {
+  const baseNs = buildNamespaceContext(manifest.namespace.id);
+  // A manifest with paths.tasks absent entirely predates task-storage resolution and the
+  // local-by-default change; it reconciles to the original tracked default, not the new one.
+  const taskHistoryStorage: TaskHistoryStorage =
+    manifest.paths.tasks === undefined || manifest.paths.tasks === `${baseNs.projectDir}/tasks` ? "tracked" : "local";
+  const ns = manifest.identity ? withTaskStorage(baseNs, {
+    mode: manifest.identity.mode,
+    workspaceRole: manifest.identity.workspace?.role,
+    taskHistoryStorage,
+  }) : baseNs;
+  const validTasksDirs = new Set([`${baseNs.projectDir}/tasks`, `${baseNs.localDir}/tasks`]);
+  const tasksDirValid = manifest.paths.tasks === undefined || validTasksDirs.has(manifest.paths.tasks);
+  return { ns, tasksDirValid };
+}
+
 /** A manifest whose declared identity/paths do not match its own on-disk location. */
 function findManifestMismatch(root: string, candidate: ManifestCandidate): string | undefined {
   const { candidateDir, manifest } = candidate;
@@ -73,8 +98,8 @@ function findManifestMismatch(root: string, candidate: ManifestCandidate): strin
   if (candidateDir !== expectedDir) {
     return `Runtime manifest at ${candidateDir}/manifest.yaml declares namespace "${manifest.namespace.id}" but lives in "${candidateDir}" (expected "${expectedDir}").`;
   }
-  const ns = buildNamespaceContext(manifest.namespace.id);
-  if (manifest.paths.runtime !== ns.runtimeDir || manifest.paths.project !== ns.projectDir || manifest.paths.local !== ns.localDir) {
+  const { ns, tasksDirValid } = resolveNamespaceFromManifest(manifest);
+  if (manifest.paths.runtime !== ns.runtimeDir || manifest.paths.project !== ns.projectDir || manifest.paths.local !== ns.localDir || !tasksDirValid) {
     return `Runtime manifest paths do not match the declared namespace "${manifest.namespace.id}".`;
   }
   if (!fs.existsSync(path.join(root, ns.projectDir))) {
@@ -84,7 +109,7 @@ function findManifestMismatch(root: string, candidate: ManifestCandidate): strin
 }
 
 /**
- * Discover the locked namespace for a target repository: inspects the
+ * Discover the locked namespace for a target repo: inspects the
  * immediate hidden-directory candidates of `targetRoot` for a valid runtime
  * manifest (engine.id === "poimen"). Exactly one valid manifest is required;
  * zero is "not-configured"; more than one, or one whose declared identity
@@ -108,7 +133,7 @@ export function discoverNamespace(targetRoot: string): NamespaceDiscoveryResult 
 
   return {
     status: "configured",
-    ns: buildNamespaceContext(candidate.manifest.namespace.id),
+    ns: resolveNamespaceFromManifest(candidate.manifest).ns,
     manifest: candidate.manifest,
     manifestPath: candidate.manifestPath,
   };

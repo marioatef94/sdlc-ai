@@ -11,7 +11,7 @@ load: skill
 Every explicit lifecycle execution produces an **Effective Guardrail Set**: the resolved
 set of guardrail rules in force for that execution. Selection is computed at explicit
 phase invocation and is never recomputed inside a running phase — a change to the
-catalog, project rules, profiles, or context mode affects the **next** explicit
+catalog, project rules, profiles, or context strategy affects the **next** explicit
 lifecycle execution, never one already running.
 
 ## Selection inputs
@@ -21,7 +21,7 @@ Selection considers all of the following — never phase alone:
 | Input | Source |
 |---|---|
 | phase | the invoked workflow contract |
-| task state | `{{paths.project}}/tasks/<id>/manifest.yaml` (lifecycle, phases, approvals) |
+| task state | `{{paths.tasks}}/<id>/manifest.yaml` (lifecycle, phases, approvals) |
 | risk | `manifest.yaml → risk.classification` and per-rule `risk` |
 | operation | the operations the phase will actually perform (reads, writes, external calls, evidence runs) |
 | profile | `project.yaml → profiles.enabled[]` → each profile's `guardrails.md` |
@@ -32,7 +32,7 @@ Selection considers all of the following — never phase alone:
 ## Selection procedure
 
 1. **Start from the Core Guardrail Kernel** (`guardrails/core.yaml`). The kernel is
-   included in every Effective Guardrail Set, unconditionally. No context mode
+   included in every Effective Guardrail Set, unconditionally. No context strategy
    (including cost-optimized), no phase, no risk level, and no selection decision may
    exclude a kernel rule.
 2. **Select applicable categories** from the catalog index (`guardrails/catalog.yaml`)
@@ -60,7 +60,8 @@ and the project guardrails file. The task records **references**:
 
 - `guardrails.catalog_version` and `guardrails.catalog_hash` — the exact catalog the
   selection was made from (the hash is computed by tooling over the catalog index plus
-  every category file, in index order).
+  every category file, in index order). `poimen context resolve` prints both values;
+  copy them, never compute or invent them.
 - `guardrails.selected_categories[]` — selected category ids.
 - `guardrails.selected_rules[]` — selected rule ids (canonical, profile, and project).
 - `guardrails.selection_reasons[]` — why each non-obvious selection or filter decision
@@ -77,7 +78,7 @@ into project or task artifacts.
 
 ## Context-mode interaction
 
-Under `cost-optimized` context mode, optional context may be reduced — but guardrail
+Under the `cost-optimized` context strategy, optional context may be reduced — but guardrail
 selection is **not optional context**. Both modes produce a complete Effective
 Guardrail Set; the kernel guarantees that human authority, safety, scope, evidence,
 and mandatory governance survive every mode and every selection.

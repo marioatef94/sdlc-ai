@@ -1,51 +1,61 @@
 ---
-# Feature Metadata — the third hop of hierarchical discovery
-# ({{paths.runtime}}/governance/context-discovery.md). Discovery reads THIS
-# frontmatter (never the body) to decide candidacy; the body loads only after
-# selection. Keep frontmatter in sync with the service index entry.
-feature: ""                    # feature id, e.g. authentication
-service: ""                    # service id — matches services/<service-id>/
-category: ""                   # architecture | business | contracts | testing | operations
-status: draft                  # draft | approved | stale | contradicted
-trust: draft                   # verified | approved | draft | stale | contradicted
-                               # (see governance/context-policy.md "Trust";
-                               # external-untrusted never applies to project knowledge)
-owner: ""                      # team/human owner
-topic_triggers: []             # terms that make this document a candidate
-path_triggers: []              # path globs that make this document a candidate
-last_validated: null           # date + by whom/what
-evidence: []                   # paths/commands that ground the claims
+# Feature Metadata is the second hop of canonical discovery. Discovery reads
+# frontmatter before selecting a body. Legacy service-oriented documents also
+# retain a `service` field for compatibility.
+feature: ""
+category: ""                   # architecture | business | contracts | data | testing | operations
+status: draft                  # draft | approved | stale | conflicted
+trust: draft                   # verified | approved | draft | stale | conflicted
+owner: unassigned
+topic_triggers: []
+path_triggers: []
+last_validated: null
+evidence: []
 ---
 
 # <Feature>: <one-line purpose>
 
-<!-- Reusable framework template — defines a future generated feature
-     knowledge document:
-     {{paths.project}}/knowledge/services/<service-id>/<category>/<feature>.md
-     Generated (draft) by init where discovery finds evidence, or authored
-     during delivery when PG-018 knowledge reconciliation requires it.
-     Approved by a human.
+<!-- Canonical destination:
+     <resolved-knowledge-root>/<category>/<feature-id>.md
 
-     ONE feature × ONE knowledge category per document. The SAME document
-     serves every lifecycle phase that needs this feature's knowledge —
-     knowledge is never duplicated per phase (a phase needing a different
-     ASPECT of the feature uses the sibling category document).
+     Resolve the root using workflows/workspace-knowledge.md before confirmation:
+     standalone/control: <target-repo>/{{paths.project}}/knowledge;
+     registered target-repo member: <bound-member>/knowledge;
+     reference-only member: no permanent knowledge writes.
+     <resolved-knowledge-root> is descriptive, not a namespace token or literal folder.
 
-     Contains STABLE feature facts only — never task details (PG-010).
-     Structure below is guidance per category; keep what applies:
-       architecture/ — components, flow, design decisions, dependencies
-       business/     — rules, invariants, edge cases, money paths
-       contracts/    — endpoints/events/queues, schemas, compatibility notes
-       testing/      — test locations, commands, fixtures, coverage focus
-       operations/   — configuration, alarms, dashboards, runbooks -->
+     The configured repository is already the service/project boundary. New
+     initialization never adds services/<service-id> below knowledge. Create
+     this document only when inspected evidence supports it; empty placeholders
+     and generic api-contract.md, data-model.md, or business-knowledge.md files
+     are prohibited.
+
+     One feature x one category per document:
+       architecture — internal components, flows, persistence models, relationships, migrations
+       business     — rules, calculations, eligibility, invariants, edge cases
+       contracts    — APIs, events, queues, payloads, external schemas, compatibility
+       data         — supported data-oriented knowledge in the existing data category
+       testing      — tests, fixtures, commands, coverage focus
+       operations   — runtime config, deployment, alarms, dashboards, runbooks
+
+     The service-index template remains only for reading or explicitly migrating
+     legacy service-oriented repositories. Generated documents are draft until
+     human approval. They contain stable facts only, never task details (PG-010),
+     and the same category document is reused across lifecycle phases. -->
+
+## Coverage boundary
+
+<!-- State the exact feature and inspected path/evidence boundary. -->
 
 ## Facts
 
-<!-- The feature knowledge itself. Every claim grounded in evidence
-     (frontmatter evidence list); UNKNOWN facts are questions for a human,
-     never guesses. -->
+<!-- Every claim is grounded in frontmatter evidence. For the architecture category only,
+     include a focused Mermaid component or flow diagram when evidence-backed
+     relationships are materially clearer visually. Do not force Mermaid where prose
+     or a table is clearer. Keep CONFIRMED, INFERRED, and UNKNOWN qualifications outside
+     diagrams; UNKNOWN items are questions, never guesses. -->
 
 ## Known gaps
 
-<!-- What this document deliberately does not cover, and where that knowledge
-     lives instead. -->
+<!-- Report omitted or unknown aspects honestly. Use `No evidence found` when
+     inspection found none; do not claim the category was generated. -->

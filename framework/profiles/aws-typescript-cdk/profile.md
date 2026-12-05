@@ -9,19 +9,19 @@ load: skill
 
 # Profile: aws-typescript-cdk — Engineering Standards
 
-Reusable standards for AWS TypeScript CDK service repositories. Repository-specific facts
+Reusable standards for AWS TypeScript CDK service repos. Repo-specific facts
 and existing debt live in each project's knowledge base, **not** here.
 
 ## TypeScript
 
-- Respect the repository's `tsconfig` strictness; never loosen compiler options to make
+- Respect the repo's `tsconfig` strictness; never loosen compiler options to make
   code compile. `tsc` must pass before any phase exit that includes code.
 - No `any` escapes or `@ts-ignore`/`@ts-expect-error` in new code without a recorded
   justification.
 
 ## Construct discipline (infrastructure as code)
 
-- Reuse the repository's standard constructs and factories for common resources
+- Reuse the repo's standard constructs and factories for common resources
   (functions, queues, rules) instead of raw constructs; follow existing
   naming/prefixing and tagging conventions.
 - Configuration is code: per-environment values belong in the environment configuration

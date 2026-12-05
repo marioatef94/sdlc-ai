@@ -1,6 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { describe, it, expect, afterAll } from "vitest";
+import { describe, it, expect, afterAll } from "../test-api.js";
 import { parse as parseYaml } from "yaml";
 import { makeFrameworkFixture, cleanup, FRAMEWORK_SRC } from "../helpers.js";
 import { createFrameworkAssetContext } from "../../src/framework/asset-context.js";
@@ -58,7 +58,7 @@ describe("categorized guardrail catalog", () => {
     }
     // Verbatim spot checks against the original monolithic registry wording.
     expect(catalog.rules.get("PG-005")!.rule.trim()).toBe(
-      "A human reviewer holds final approval authority at requirements, scope, plan, and review gates. AI approval never substitutes.",
+      "Manual mode keeps human approval at requirements, scope, plan, and review gates. Eligible Auto Mode may record requirements, scope, and plan as auditable not-required decisions under governance/automatic-execution.md, because the human's explicit Auto Mode authorization satisfies those routine intermediate gates; every mandatory-pause condition and final human review remain human-only in both modes. AI approval, including a clean independent review, never substitutes for human approval.",
     );
     expect(catalog.rules.get("PG-013")!.rule.trim()).toBe(
       "Agents never merge. Pull-request creation is approval-gated; merging is a human action.",

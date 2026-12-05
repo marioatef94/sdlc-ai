@@ -1,5 +1,7 @@
 # Poimen task manifest
-# Copy to: {{paths.project}}/tasks/<task-id>/manifest.yaml
+# Copy to: {{paths.tasks}}/<task-id>/manifest.yaml
+# Storage: wherever the runtime manifest paths.tasks points (machine-local and gitignored by default;
+# tracked only for a standalone repo configured with tracked task history).
 #
 # Task ID rules:
 # - When an external work item exists, use its identifier.
@@ -22,14 +24,31 @@ source:
   traceability_status: ""           # complete | partial | missing
   traceability_warning_raised: false
 
-repositories:
-  primary: ""
+# Required for newly created tasks; optional only for manifests created before automatic
+# task-branch provisioning. Branches are local and never imply push or publication.
+source_control:
+  branch: ""
+  repositories: []
+  # - repo_id: ""
+  #   branch: ""
+  #   base_branch: master
+  #   base_revision: ""              # full commit SHA
+  #   outcome: created                # created | reused
+  #   dirty_resolution: none          # none | carried-to-task-branch | isolated-worktree
+  #                                    # optional only for manifests created before this field;
+  #                                    # machine-specific worktree paths never belong here
+
+repos:
+  primary: ""                       # stable repo ID; explicit in workspace mode
   affected: []
   # Each affected entry:
-  # - name: ""
+  # - name: ""                      # stable repo ID (legacy field name retained)
   #   role: ""                      # current-owner | consumer | provider | schema-owner | integration | other
   #   access: ""                    # read-only-analysis | read-write
   #   change_expected: ""           # true | false | unknown
+  #   reason: ""                    # evidence-backed involvement, refined by Analysis/Plan
+  #   expected_areas: []             # Plan-approved repo-relative paths/globs only
+  #   validation_expected: false     # regression validation without code changes
 
 contracts: []
 # Each contract entry:
@@ -42,18 +61,68 @@ contracts: []
 risk:
   classification: ""                # low | medium | high | critical
   reasons: []
+  # blast_radius is optional structured input into classification (governance/blast-radius.md);
+  # it never replaces classification above.
+  # blast_radius:
+  #   dimensions: []                  # e.g. ["shared-component", "data-migration"]
+  #   reasons: []
+  #   material_unknowns: []           # must never silently resolve to low
+  #   assessed_at_phase: ""           # requirements | analysis | clarification | plan |
+  #                                   # implementation | testing | review
 
 lifecycle:
   current_phase: ""                 # requirements | analysis | clarification | plan |
-                                    # implementation | testing | review | human-review | done
+                                    # tasks | implementation | testing | review | human-review | done
+  execution_mode: manual            # manual | auto
+  workflow_selection:               # confirmed at Requirements; optional on older manifests
+    kind: full                       # full | custom
+    mode: manual                     # must equal execution_mode
+    selected: [requirements, analysis, clarification, plan, tasks, implementation, testing, ai_review, human_review]
+    status:                          # pending | in-progress | completed | skipped | blocked
+      requirements: pending
+      analysis: pending
+      clarification: pending
+      plan: pending
+      tasks: pending
+      implementation: pending
+      testing: pending
+      ai_review: pending
+      human_review: pending
+    amendments: []                   # append-only human decisions; never erase completed work
+  auto_run:
+    status: not-requested            # not-requested | running | paused | completed | cancelled
+    authorized_by: null              # initiating human; never an AI identity
+    authorized_at: null              # ISO-8601 timestamp with timezone
+    source_reference: null           # conversation/request reference
+    paused_at_phase: null
+    pause_reason: null
+    resumed_by: null                 # resuming human; never an AI identity
+    resumed_at: null                 # ISO-8601 timestamp with timezone
+    resume_channel: null             # terminal | agent-session (agent recorded a chat reply)
+    resume_source_reference: null    # that reply, quoted, with any synthetic/test label
+
+# disposition: (OPTIONAL block — terminal task closure; see workflows/approve.md
+# and governance/lifecycle.md "Human approval records". Absent on manifests
+# created before this field; absence means "no disposition yet", never an
+# error. Distinct from approvals.human_review below, which only records the
+# human-review gate outcome — NOT final task closure.)
+#
+# disposition:
+#   state: none                     # none | approved | abandoned
+#   decided_by: null                # closing human; never an AI identity
+#   decided_at: null                # ISO-8601 timestamp with timezone
+#   source_reference: null          # conversation/PR/ticket reference
+#   reason: ""
+#   history: []                     # append-only, most recent first, never deleted
 
 phases:
-  # Phase status: pending | passed | failed | conditionally-passed | waived-by-human
+  # Phase status: pending | passed | failed | conditionally-passed | waived-by-human | skipped
   requirements: pending
   analysis: pending
   clarification: pending
   plan: pending
   readiness_validation: pending
+  tasks: pending                     # optional phase; set skipped with a recorded reason when omitted
   implementation: pending
   testing: pending
   ai_review: pending
@@ -69,20 +138,72 @@ model:
 
 context:
   strategy: ""                      # continue | compact | fresh-session
-  loaded_documents: []
+  selected_context: []              # deterministic structured entries from `poimen context resolve`
+  # Entries record repository/knowledge IDs, relative path, content/index revisions,
+  # status, trust, phase, mode, selection reasons, freshness, and resolution time.
+  # Legacy loaded_documents lists are read and migrated without discarding history.
   # mode_at_phase_start: ""         # OPTIONAL audit snapshot — knowledge-aware | cost-optimized;
-  #                                 # the context mode in force when the current phase was
+  #                                 # the context strategy in force when the current phase was
   #                                 # explicitly invoked (a mode switch applies at the NEXT
   #                                 # explicit execution, never to a running phase)
 
-capabilities:
-  required: []
-  used: []
+capability_context:
+  phase: ""
+  agent: ""
+  frozen_at: ""
+  requests: []
+  resolution: {}
+  usage: []
+  # Discovered relevance, selected logical connection, and executed use are distinct.
+  # Usage entries require an evidence reference. Project changes affect only the next
+  # explicitly invoked phase; this snapshot never switches mid-execution.
 
 repository_knowledge_impact:
   required: false
   affected_documents: []
   reason: ""
+  # Workspace mode only: replace the flat fields above with one decision per affected
+  # registered repo. When repos[] is present and non-empty, it is authoritative over
+  # required/affected_documents/reason. Each entry:
+  # repos:
+  #   - repo_id: ""                    # stable registered repo ID; must be unique within repos[]
+  #     required: false
+  #     affected_documents: []
+  #     reason: ""
+  #     status: pending                # pending | reconciled | failed | unavailable
+
+# Populated by Implementation after source changes, compared against the Plan decision
+# above. Incremental and scoped to the current change — never a full repository scan.
+knowledge_reconciliation:
+  required: false
+  planned_documents: []
+  updated_documents: []
+  unchanged_documents: []
+  deviations: []
+  validation: not-required            # passed | failed | not-required
+  # Workspace mode only: one reconciliation record per affected repo named in
+  # repository_knowledge_impact.repos. Only required repos need an entry; unaffected
+  # repos must not be scanned. Each repo_id must be unique within repos[]. Each entry:
+  # repos:
+  #   - repo_id: ""                    # must match a repo_id in repository_knowledge_impact.repos
+  #     required: false
+  #     planned_documents: []
+  #     updated_documents: []
+  #     unchanged_documents: []
+  #     deviations: []
+  #     validation: not-required        # passed | failed | not-required | unavailable
+
+# Populated by Implementation before code writes. When tasks.md is absent, mode is
+# complete-plan and task IDs remain empty; plan.md remains sufficient for direct execution.
+implementation_selection:
+  mode: complete-plan                # complete-plan | all-pending | explicit
+  requested_task_ids: []
+  effective_task_ids: []
+  dependency_resolution: []
+  # Each dependency resolution entry:
+  # - task_id: T-001
+  #   included_for: T-002
+  complete_plan: null                # true | false | null until implementation selection
 
 approvals:
   # Structured HUMAN approval records (see {{paths.runtime}}/governance/lifecycle.md).
@@ -134,6 +255,11 @@ approvals:
     source_reference: null
     reason: ""
     history: []
+
+# Optional concise review findings already described in review.md and reviewer
+# artifacts. Used by human-only closure and the read-only dashboard. Never an
+# approval record. Each entry: id, reviewer, status.
+# review_findings: []
 
 # guardrails: (OPTIONAL block — Task Guardrail References)
 # Written when the first lifecycle execution computes its Effective Guardrail

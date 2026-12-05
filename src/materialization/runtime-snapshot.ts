@@ -1,10 +1,11 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse as parseYaml } from "yaml";
-import { FrameworkContext, PlanEntry, TargetRepositoryContext } from "../types/index.js";
+import { FrameworkContext, PlanEntry, TargetRepoContext } from "../types/index.js";
 import { NamespaceContext } from "../framework/namespace.js";
 import { renderTokens, runtimePath } from "../framework/paths.js";
 import { readTextIfExists } from "../utils/filesystem.js";
+import { sameText } from "../utils/eol.js";
 
 interface RuntimeInventory {
   runtime_inventory_version: number;
@@ -43,29 +44,30 @@ function resolveIncludedFiles(ctx: FrameworkContext, inventory: RuntimeInventory
   return files;
 }
 
-function planFrameworkFile(ctx: FrameworkContext, target: TargetRepositoryContext, ns: NamespaceContext, relFile: string, reason: string): PlanEntry {
+function planFrameworkFile(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext, relFile: string, reason: string): PlanEntry {
   const raw = ctx.readText(relFile);
   const ext = path.extname(relFile);
   const rendered = RENDERED_EXTENSIONS.has(ext) ? renderTokens(raw, ns, relFile) : raw;
   const outRel = runtimePath(ns, relFile);
   const existing = readTextIfExists(path.join(target.root, outRel));
-  if (existing === rendered) return { path: outRel, owner: "core", action: "NO_CHANGE", reason: "runtime snapshot file already matches" };
+  if (sameText(existing, rendered)) return { path: outRel, owner: "core", action: "NO_CHANGE", reason: "runtime snapshot file already matches" };
   return { path: outRel, owner: "core", action: existing === undefined ? "CREATE" : "UPDATE", reason, desiredContent: rendered };
 }
 
 /**
  * Plan the compact runtime snapshot under `.<namespace>/`: the runtime
  * manifest plus every file declared in the runtime-inventory contract, plus
- * (dynamically) every enabled technology profile's runtime files. Content is
+ * (dynamically) every enabled technology profile and selected adapter's runtime files. Content is
  * rendered through the namespace token resolver before comparison/write.
  */
 export function planRuntimeSnapshot(
   ctx: FrameworkContext,
-  target: TargetRepositoryContext,
+  target: TargetRepoContext,
   ns: NamespaceContext,
   manifestRelPath: string,
   manifestContent: string,
   enabledProfiles: string[],
+  enabledAdapters: string[] = [],
 ): PlanEntry[] {
   const entries: PlanEntry[] = [];
 
@@ -90,6 +92,21 @@ export function planRuntimeSnapshot(
     for (const relFile of listFrameworkFiles(ctx, `profiles/${profileId}`)) {
       entries.push(planFrameworkFile(ctx, target, ns, relFile, `runtime snapshot (enabled profile ${profileId}): ${relFile}`));
     }
+  }
+  for (const adapterId of enabledAdapters) {
+    for (const relFile of listFrameworkFiles(ctx, `adapters/${adapterId}`)) {
+      entries.push(planFrameworkFile(ctx, target, ns, relFile, `runtime snapshot (enabled adapter ${adapterId}): ${relFile}`));
+    }
+  }
+  for (const retired of ["workflows/init.md", "workflows/review.md"]) {
+    const retiredPath = runtimePath(ns, retired);
+    const existing = readTextIfExists(path.join(target.root, retiredPath));
+    if (existing === undefined) continue;
+    const retiredId = path.basename(retired, ".md");
+    const managedFrontmatter = new RegExp(`^---\\r?\\n[\\s\\S]*?^workflow:\\s*${retiredId}\\s*$[\\s\\S]*?^---$`, "m");
+    entries.push(managedFrontmatter.test(existing)
+      ? { path: retiredPath, owner: "core", action: "DELETE", reason: `remove retired Poimen-managed ${retiredId} workflow contract` }
+      : { path: retiredPath, owner: "core", action: "CONFLICT", reason: `retired ${retiredId} workflow path is not a recognizable Poimen-managed contract; refusing to delete` });
   }
   return entries;
 }

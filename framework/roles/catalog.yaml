@@ -1,0 +1,149 @@
+# Poimen role catalog — the canonical registry of responsibility/behavior
+# contracts (roles). A role defines HOW the active agent reasons and behaves;
+# it is distinct from a worker (bounded execution contract, see
+# {{paths.runtime}}/workers/catalog.yaml) and from a skill (workflow
+# coordination contract, see {{paths.runtime}}/workflows/catalog.yaml).
+#
+# `maintainer` names who owns/governs the role's content (a documentation and
+# review responsibility, e.g. "engineering-governance-owner"). It is NEVER an
+# executable lifecycle role and is never selected, bound to a workflow, or
+# activated — only the roles listed under `roles:` below are. Existing
+# `owner_role:` frontmatter in framework/roles/*.md files carries this same
+# maintainer meaning; this catalog is the authoritative, structured source for
+# it going forward.
+#
+# `type: core` roles are `binding: required` and mandatory for their declared
+# workflows — a project role catalog may never redefine one of these ids
+# (enforced by validation/catalog-membership.yaml + semantic-validator.ts).
+# `type: specialist` roles are always `binding: additive`: they never replace
+# a core role, and are selected only by explicit human/task request
+# (`activation_conditions: [{ kind: explicit-selection, ... }]`). Poimen does
+# not run a generic topic/path role-routing engine — normal specialist-need
+# reasoning ("does this task need UI/UX or security judgment?") is delegated
+# to the active coding agent's own contextual reasoning and native skill
+# discovery. Deterministic security governance is unaffected by this: it
+# remains covered by the guardrail kernel and the built-in `security-reviewer`
+# worker (framework/workers/catalog.yaml), independent of this role's
+# activation.
+#
+# `type: governance-owner` is reserved for a future non-lifecycle maintainer
+# entry; no such entry exists yet — do not confuse it with the `maintainer`
+# field above, which is prose metadata on every role, not a catalog type.
+
+catalog_version: 1
+
+roles:
+  requirements-analyst:
+    id: requirements-analyst
+    type: core
+    contract_path: requirements-analyst.md
+    applicable_workflows: [requirements, clarification]
+    binding: required
+    activation_conditions: []
+    incompatibilities: []
+    maintainer: engineering-governance-owner
+
+  repo-analyst:
+    id: repo-analyst
+    type: core
+    contract_path: repo-analyst.md
+    applicable_workflows: [analysis]
+    binding: required
+    activation_conditions: []
+    incompatibilities: []
+    maintainer: engineering-governance-owner
+
+  solution-architect:
+    id: solution-architect
+    type: core
+    contract_path: solution-architect.md
+    applicable_workflows: [plan]
+    binding: required
+    activation_conditions: []
+    incompatibilities: []
+    maintainer: engineering-governance-owner
+
+  senior-engineer:
+    id: senior-engineer
+    type: core
+    contract_path: senior-engineer.md
+    applicable_workflows: [implementation]
+    binding: required
+    activation_conditions: []
+    incompatibilities: []
+    maintainer: engineering-governance-owner
+
+  test-engineer:
+    id: test-engineer
+    type: core
+    contract_path: test-engineer.md
+    applicable_workflows: [testing]
+    binding: required
+    activation_conditions: []
+    incompatibilities: []
+    maintainer: engineering-governance-owner
+
+  independent-reviewer:
+    id: independent-reviewer
+    type: core
+    contract_path: independent-reviewer.md
+    applicable_workflows: [reviewer]
+    binding: required
+    activation_conditions: []
+    incompatibilities: []
+    maintainer: engineering-governance-owner
+
+  ui-ux-designer:
+    id: ui-ux-designer
+    type: specialist
+    contract_path: ui-ux-designer.md
+    applicable_workflows: [requirements, clarification, plan, reviewer]
+    binding: additive
+    activation_conditions:
+      - { kind: explicit-selection, value: ui-ux-designer }
+    incompatibilities: []
+    maintainer: engineering-governance-owner
+
+  security-reviewer:
+    id: security-reviewer
+    type: specialist
+    contract_path: security-reviewer.md
+    applicable_workflows: [analysis, plan, testing, reviewer]
+    binding: additive
+    activation_conditions:
+      - { kind: explicit-selection, value: security-reviewer }
+    incompatibilities: []
+    maintainer: engineering-governance-owner
+
+  code-reviewer:
+    id: code-reviewer
+    type: specialist
+    contract_path: code-reviewer.md
+    applicable_workflows: [reviewer]
+    binding: additive
+    activation_conditions:
+      - { kind: explicit-selection, value: code-reviewer }
+    incompatibilities: []
+    maintainer: engineering-governance-owner
+
+  architecture-reviewer:
+    id: architecture-reviewer
+    type: specialist
+    contract_path: architecture-reviewer.md
+    applicable_workflows: [reviewer]
+    binding: additive
+    activation_conditions:
+      - { kind: explicit-selection, value: architecture-reviewer }
+    incompatibilities: []
+    maintainer: engineering-governance-owner
+
+  test-reviewer:
+    id: test-reviewer
+    type: specialist
+    contract_path: test-reviewer.md
+    applicable_workflows: [reviewer]
+    binding: additive
+    activation_conditions:
+      - { kind: explicit-selection, value: test-reviewer }
+    incompatibilities: []
+    maintainer: engineering-governance-owner

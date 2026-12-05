@@ -1,7 +1,14 @@
 import { FrameworkContext } from "../types/index.js";
 import { NamespaceContext } from "../framework/namespace.js";
 import { renderTokens, runtimePath } from "../framework/paths.js";
-import { firstSentence, getSection, parseContract } from "./contract-sections.js";
+import {
+  firstSentence,
+  getSection,
+  parseContract,
+  renderThinWorkflowSkillBody,
+} from "./contract-sections.js";
+import { MAINTENANCE_ARGUMENT_HINT } from "../workflows/maintenance-scope.js";
+import { routingStartup } from "../models/native-dispatch.js";
 
 export function renderPortableSkill(ctx: FrameworkContext, ns: NamespaceContext, sourceContract: string): string {
   const contract = parseContract(ctx.readText(sourceContract));
@@ -13,11 +20,45 @@ export function renderPortableSkill(ctx: FrameworkContext, ns: NamespaceContext,
   const label =
     catalogEntry.kind === "delivery"
       ? `${ns.displayName} phase ${catalogEntry.phase} (${workflowId})`
+      : catalogEntry.kind === "outcome"
+        ? `${ns.displayName} bounded outcome (${workflowId})`
       : catalogEntry.kind === "maintenance"
         ? `${ns.displayName} project maintenance (${workflowId})`
+        : catalogEntry.kind === "utility"
+          ? `${ns.displayName} standalone utility (${workflowId})`
+        : catalogEntry.kind === "router"
+          ? `${ns.displayName} lifecycle command family`
         : `${ns.displayName} adoption (${workflowId})`;
-  const description = `${label}: ${firstSentence(purpose)} Use only when the human explicitly invokes or explicitly requests this workflow. Do not infer or begin another workflow automatically.`;
-  const phaseTransitionBlock = extractPhaseResultBlock(ctx);
+  const invocationRule = catalogEntry.kind === "delivery"
+    ? "Use only when the human explicitly invokes this entry point, or when neutral orchestration continues a task already authorized with --mode auto. Never infer automatic authorization."
+    : "Use only when the human explicitly invokes or explicitly requests this workflow. Do not infer or begin another workflow automatically.";
+  const description = `${label}: ${firstSentence(purpose)} ${invocationRule}`;
+  const authoritativeContractPath = runtimePath(ns, sourceContract.replace(/^\.poimen\//, ""));
+  const invocation = workflowId === "requirements"
+    ? [
+        `Codex: $${skillName} [--mode <manual|auto>] [--phase <full|custom>] [--repo <repo-id> ...] ["<request>" | --file <path>]`,
+        `Slash-command agents: /${skillName} [--mode <manual|auto>] [--phase <full|custom>] [--repo <repo-id> ...] ["<request>" | --file <path>]`,
+      ]
+    : ["add-guardrail", "add-role", "add-profile"].includes(workflowId)
+      ? [
+          `Codex: $${skillName} ${MAINTENANCE_ARGUMENT_HINT}`,
+          `Slash-command agents: /${skillName} ${MAINTENANCE_ARGUMENT_HINT}`,
+        ]
+    : workflowId === "workspace-lifecycle"
+      ? [`Codex: $${skillName} <command> [command arguments]`, `Slash-command agents: /${skillName} <command> [command arguments]`]
+    : workflowId === "standalone-test"
+      ? [`Codex: $${skillName} <type> [--scope <area>] [--repo <id> ...]`, `Slash-command agents: /${skillName} <type> [--scope <area>] [--repo <id> ...]`]
+    : workflowId === "reviewer"
+      ? [
+          `Codex: $${skillName} [--reviewers full|auto|<id[,id...]>] [--resume | --cancel]`,
+          `Slash-command agents: /${skillName} [--reviewers full|auto|<id[,id...]>] [--resume | --cancel]`,
+        ]
+      : workflowId === "workspace-knowledge"
+        ? [
+            `Codex: $${skillName} [repo --id <repo-id> | --here] [--scan <mode>] [mode options]`,
+            `Slash-command agents: /${skillName} [repo --id <repo-id> | --here] [--scan <mode>] [mode options]`,
+          ]
+        : [`Codex: $${skillName}`, `Slash-command agents: /${skillName}`];
 
   const lines = [
     "---",
@@ -26,86 +67,15 @@ export function renderPortableSkill(ctx: FrameworkContext, ns: NamespaceContext,
     "---",
     `<!-- poimen:generated source=${sourceContract} renderer=core/portable-skill-rendering -->`,
     "",
-    `# ${skillName} - ${workflowId}`,
-    "",
-    "## Invocation",
-    "",
-    `Codex: $${skillName}`,
-    `Slash-command agents: /${skillName}`,
-    "",
-    `Use this workflow only when a human explicitly invokes or explicitly requests ${skillName}.`,
-    "Do not auto-start this workflow from another workflow.",
-    "",
-    "## Purpose",
-    "",
-    purpose,
-    "",
-    "## Preconditions",
-    "",
-    getSection(contract, "Preconditions"),
-    "",
-    "## Required context",
-    "",
-    "Load these framework files on invocation (paths only - never inline copies):",
-    "",
-    getSection(contract, "Required context"),
-    "",
-    "## Allowed actions",
-    "",
-    "### Reads",
-    "",
-    getSection(contract, "Allowed reads"),
-    "",
-    "### Writes",
-    "",
-    getSection(contract, "Allowed writes"),
-    "",
-    "## Prohibited actions",
-    "",
-    getSection(contract, "Prohibited actions"),
-    "",
-    "## Guardrail selection",
-    "",
-    getSection(contract, "Guardrail selection"),
-    "",
-    "## Procedure",
-    "",
-    "1. Verify every precondition above; if any fails, stop and report BLOCKED.",
-    `2. ${firstSentence(purpose)}`,
-    "3. Satisfy every exit criterion:",
-    "",
-    indent(getSection(contract, "Exit criteria"), "   "),
-    "",
-    "4. Record the approval gate outcome before finishing.",
-    "",
-    "## Output artifact",
-    "",
-    getSection(contract, "Artifact ownership"),
-    "",
-    "## Approval gate",
-    "",
-    getSection(contract, "Approval gate"),
-    "",
-    "## Phase transition",
-    "",
-    `End with this structured block (${runtimePath(ns, "governance/lifecycle.md")}):`,
-    "",
-    "```yaml",
-    phaseTransitionBlock,
-    "```",
-    "",
-    "## Stop condition",
-    "",
-    getSection(contract, "Stop condition"),
-    "",
-    "Stop here. Do not begin the next phase and do not invoke any other workflow.",
-    "",
-    "## Failure behavior",
-    "",
-    getSection(contract, "Failure behavior"),
-    "",
+    ...renderThinWorkflowSkillBody(contract, {
+      heading: `${skillName} - ${workflowId}`,
+      invocation,
+      authoritativeContractPath,
+      automaticEligible: catalogEntry.kind === "delivery",
+      lifecycleRouter: catalogEntry.kind === "router",
+    }),
   ];
-  return renderTokens(lines.join("\n"), ns, sourceContract);
+  return renderTokens(lines.join("\n") + (catalogEntry.kind === "delivery" ? "\n" + routingStartup : ""), ns, sourceContract);
 }
 
 export function portableSkillPath(ctx: FrameworkContext, ns: NamespaceContext, sourceContract: string): string {
@@ -118,22 +88,4 @@ export function portableSkillPath(ctx: FrameworkContext, ns: NamespaceContext, s
 
 export function portableWorkflowContracts(ctx: FrameworkContext): string[] {
   return Object.values(ctx.workflowCatalog).map((entry) => entry.contract);
-}
-
-function extractPhaseResultBlock(ctx: FrameworkContext): string {
-  const lifecycle = ctx.readText("governance/lifecycle.md");
-  const heading = "## Phase-transition recommendation";
-  const idx = lifecycle.indexOf(heading);
-  if (idx === -1) throw new Error("lifecycle.md: phase-transition section not found");
-  const rest = lifecycle.slice(idx);
-  const m = rest.match(/```yaml\n([\s\S]*?)```/);
-  if (!m) throw new Error("lifecycle.md: phase_result yaml block not found");
-  return m[1]!.trimEnd();
-}
-
-function indent(text: string, pad: string): string {
-  return text
-    .split("\n")
-    .map((l) => (l.length ? pad + l : l))
-    .join("\n");
 }

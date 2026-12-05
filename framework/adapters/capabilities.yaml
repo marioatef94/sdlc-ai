@@ -1,8 +1,24 @@
 capability_matrix_version: 1
-reviewed_at: "2026-07-09"
+reviewed_at: "2026-08-10"
+# Skills capability re-verified 2026-08-10 against current official adapter docs.
+# All five adapters now document
+# contextual/implicit skill discovery as their default. codex's
+# implicit_invocation_can_be_disabled is downgraded to false: no documented native
+# field was found that forces explicit-only invocation for a Codex skill, so
+# Poimen's generated `agents/openai.yaml` policy for its own maintenance workflows
+# is an unverified, best-effort advisory, not a confirmed enforcement mechanism.
 
 adapters:
   claude-code:
+    session:
+      rename_current_session: unsupported
+      mechanism: null
+      note: >-
+        claude --name/-n sets the session name only at CLI launch time; /rename is a
+        user-typed slash command. Neither is a documented API a running skill/workflow
+        can invoke on its own running session. No documented mechanism exists to read
+        whether the current session already carries a human-chosen name, so Poimen never
+        attempts to detect or preserve one — it only records that renaming is unsupported.
     skills:
       supported: true
       path: ".claude/skills"
@@ -11,6 +27,10 @@ adapters:
     workers:
       native_custom_agents: true
       isolation: native
+      declared: true
+      materialized: true
+      runtime_verified: false
+      scoped_integration_binding: generated-profile-required
     instructions:
       root_files: ["CLAUDE.md", "AGENTS.md"]
     settings:
@@ -18,6 +38,13 @@ adapters:
     mcp:
       project_file: ".mcp.json"
       user_file: "~/.claude.json"
+      discovery: supported-by-adapter-parser
+      connection_verification: supported
+      per_session_activation: supported
+      persistent_enable_disable: supported
+      tool_allowlists: supported
+      deferred_tool_loading: supported
+      measurable_context_overhead: not-exposed
     runtime:
       command: "claude"
       verification: pending
@@ -28,14 +55,30 @@ adapters:
       lifecycle_parity: complete
 
   codex:
+    session:
+      rename_current_session: unsupported
+      mechanism: null
+      note: >-
+        No documented API lets a running Codex CLI skill/workflow rename its own active
+        session. Undocumented internal state (e.g. ~/.codex/session_index.jsonl or local
+        sqlite files) is explicitly out of bounds as a workaround. No documented mechanism
+        exists to read an existing human-chosen session name, so none is fabricated.
     skills:
       supported: true
       path: ".agents/skills"
       explicit_invocation: "$<namespace>-<workflow>"
-      implicit_invocation_can_be_disabled: true
+      implicit_invocation_can_be_disabled: false
+      implicit_invocation_can_be_disabled_note: >-
+        unverified — no documented native field found; Poimen's generated
+        agents/openai.yaml allow_implicit_invocation policy for its own maintenance
+        workflows is advisory only
     workers:
       native_custom_agents: true
       isolation: native
+      declared: true
+      materialized: true
+      runtime_verified: false
+      scoped_integration_binding: generated-profile-required
     instructions:
       root_files: ["AGENTS.md"]
     settings:
@@ -43,6 +86,13 @@ adapters:
     mcp:
       project_file: ".codex/config.toml"
       user_file: null
+      discovery: supported-by-adapter-parser
+      connection_verification: supported
+      per_session_activation: supported
+      persistent_enable_disable: supported
+      tool_allowlists: supported
+      deferred_tool_loading: supported
+      measurable_context_overhead: not-exposed
     runtime:
       command: "codex"
       verification: pending
@@ -53,6 +103,14 @@ adapters:
       lifecycle_parity: complete
 
   gemini-cli:
+    session:
+      rename_current_session: not-verified
+      mechanism: null
+      note: >-
+        No official documentation reviewed describes a programmatic, skill-invocation-
+        time mechanism for renaming the active Gemini CLI session. Treated as unverified
+        rather than a fabricated "supported" claim; runtime confirmation is required
+        before this could be upgraded.
     skills:
       supported: true
       path: ".agents/skills"
@@ -61,6 +119,10 @@ adapters:
     workers:
       native_custom_agents: true
       isolation: native
+      declared: true
+      materialized: true
+      runtime_verified: false
+      scoped_integration_binding: inline-profile-declared-not-runtime-verified
     instructions:
       root_files: ["GEMINI.md", "AGENTS.md"]
     settings:
@@ -68,6 +130,13 @@ adapters:
     mcp:
       project_file: ".gemini/settings.json"
       user_file: "~/.gemini/settings.json"
+      discovery: unsupported-no-reliable-parser
+      connection_verification: supported
+      per_session_activation: not-verified
+      persistent_enable_disable: supported
+      tool_allowlists: not-verified
+      deferred_tool_loading: not-verified
+      measurable_context_overhead: not-exposed
     runtime:
       command: "gemini"
       verification: pending
@@ -78,6 +147,13 @@ adapters:
       lifecycle_parity: partial
 
   antigravity-cli:
+    session:
+      rename_current_session: not-verified
+      mechanism: null
+      note: >-
+        No official documentation reviewed describes a programmatic session-rename
+        mechanism reachable from a running Antigravity CLI skill. Treated as unverified;
+        no support is fabricated.
     skills:
       supported: true
       path: ".agents/skills"
@@ -86,6 +162,10 @@ adapters:
     workers:
       native_custom_agents: false
       isolation: fallback
+      declared: true
+      materialized: false
+      runtime_verified: false
+      scoped_integration_binding: unsupported
     instructions:
       root_files: ["AGENTS.md"]
     settings:
@@ -93,6 +173,13 @@ adapters:
     mcp:
       project_file: ".agents/mcp_config.json"
       user_file: "~/.gemini/antigravity-cli"
+      discovery: not-verified
+      connection_verification: not-verified
+      per_session_activation: not-verified
+      persistent_enable_disable: supported
+      tool_allowlists: not-verified
+      deferred_tool_loading: not-verified
+      measurable_context_overhead: not-exposed
     runtime:
       command: "agy"
       verification: pending
@@ -103,6 +190,13 @@ adapters:
       lifecycle_parity: partial
 
   github-copilot:
+    session:
+      rename_current_session: not-verified
+      mechanism: null
+      note: >-
+        No official documentation reviewed describes a programmatic session-rename
+        mechanism reachable from a running GitHub Copilot CLI/agent skill invocation.
+        Treated as unverified; no support is fabricated.
     skills:
       supported: true
       path: ".agents/skills"
@@ -111,6 +205,10 @@ adapters:
     workers:
       native_custom_agents: true
       isolation: native
+      declared: true
+      materialized: true
+      runtime_verified: false
+      scoped_integration_binding: environment-dependent-not-runtime-verified
     instructions:
       root_files: ["AGENTS.md", ".github/copilot-instructions.md"]
     settings:
@@ -118,6 +216,13 @@ adapters:
     mcp:
       project_file: null
       user_file: null
+      discovery: not-verified
+      connection_verification: not-verified
+      per_session_activation: not-verified
+      persistent_enable_disable: not-supported-by-adapter
+      tool_allowlists: not-verified
+      deferred_tool_loading: not-verified
+      measurable_context_overhead: not-exposed
     runtime:
       command: "copilot"
       verification: pending

@@ -1,34 +1,49 @@
+---
+status: draft
+trust: draft
+owner: unassigned
+topic_triggers: [system, services, domains, overview]
+path_triggers: []
+last_validated: null
+evidence: []
+---
+
 # System overview: <project-name>
 
 <!-- Reusable framework template — defines the future generated file
-     {{paths.project}}/knowledge/system/overview.md (feature-oriented layout,
-     SYSTEM level). Generated (draft) by the init workflow; approved by a
-     human. The generated instance does not exist at the framework-source
+     <resolved-knowledge-root>/system/overview.md (repo-feature-oriented layout,
+     SYSTEM level). Generated (draft) by the workspace-knowledge workflow; approved by a
+     human. Resolve the root using workflows/workspace-knowledge.md:
+     standalone/control: <target-repo>/{{paths.project}}/knowledge;
+     registered target-repo member: <bound-member>/knowledge;
+     reference-only member: no permanent knowledge writes.
+     The generated instance does not exist at the framework-source
      stage.
 
      Contains STABLE system facts only — never task details (PG-010).
-     Status: draft | approved | stale | contradicted (tracked in the root
+     Status: draft | approved | stale | conflicted (tracked in the root
      index entry and mirrored in the Status line below). -->
-
-Status: draft
 
 ## What this system is
 
 <!-- One or two paragraphs: the system's purpose, its users, and the business
      capability it provides. Facts only, each grounded in evidence. -->
 
-## Services and domains
+## Domains and project boundary
 
-<!-- One row per service/domain — must agree with the root index "Services"
-     section. -->
+<!-- List only evidenced domains/components. The repo is already the knowledge
+     boundary, so no nested service index is required. -->
 
-| Service | Responsibility | Source location | Service index |
-|---|---|---|---|
+| Domain/component | Responsibility | Source location |
+|---|---|---|
 
 ## How services relate
 
 <!-- The system's macro-structure: which services call, own, or subscribe to
-     which; shared data stores; shared infrastructure. -->
+     which; shared data stores; shared infrastructure. When multiple meaningful,
+     evidence-backed macro relationships exist, a concise Mermaid diagram may be used
+     here. Omit it for a single service or a structurally simple repository. Never add
+     speculative relationships or fake example components. -->
 
 ## System-wide conventions
 

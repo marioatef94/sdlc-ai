@@ -1,5 +1,5 @@
 <!-- Reusable adapter template — defines the future generated Claude-native
-     root file CLAUDE.md (repository root). Owner: claude-code adapter.
+     root file CLAUDE.md (repo root). Owner: claude-code adapter.
      Claude Code does not read AGENTS.md natively; this thin file imports the
      neutral shared root. Keep it minimal — both roots are startup context.
      Only the managed section below is Poimen-owned; user content outside the

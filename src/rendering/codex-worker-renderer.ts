@@ -2,6 +2,7 @@ import { FrameworkContext } from "../types/index.js";
 import { firstSentence, getSection, parseContract } from "./contract-sections.js";
 import { NamespaceContext } from "../framework/namespace.js";
 import { localPath, renderTokens } from "../framework/paths.js";
+import type { WorkerMaterializationDocuments } from "./claude-worker-renderer.js";
 
 const READ_ONLY_WORKERS = new Set([
   "context-validator",
@@ -9,16 +10,17 @@ const READ_ONLY_WORKERS = new Set([
   "independent-reviewer",
   "external-repo-explorer",
   "cross-repo-impact-analyst",
+  "task-structure-validator",
+  "test-failure-triager",
+  "security-reviewer",
+  "code-reviewer",
+  "architecture-reviewer",
+  "test-reviewer",
+  "integration-agent",
 ]);
 
-const EFFORT_BY_CAPABILITY: Record<string, string> = {
-  "frontier-long-horizon": "high",
-  "deep-reasoning": "high",
-  "balanced-engineering": "medium",
-  "fast-bounded-worker": "low",
-};
 
-export function renderCodexWorker(ctx: FrameworkContext, ns: NamespaceContext, sourceContract: string): string {
+export function renderCodexWorker(ctx: FrameworkContext, ns: NamespaceContext, sourceContract: string, documents: WorkerMaterializationDocuments = {}): string {
   const contract = parseContract(ctx.readText(sourceContract));
   const workerId = sourceContract.split("/").pop()!.replace(/\.md$/, "");
   const catalogEntry = ctx.workerCatalog[workerId];
@@ -28,11 +30,10 @@ export function renderCodexWorker(ctx: FrameworkContext, ns: NamespaceContext, s
   const permitted = getSection(contract, "Permitted workflows or phases");
   const name = workerId.replace(/-/g, "_");
   const sandbox = READ_ONLY_WORKERS.has(workerId) ? "read-only" : "workspace-write";
-  const effort = EFFORT_BY_CAPABILITY[catalogEntry.default_capability] ?? "medium";
   const instructions = [
     `Capability profile: ${catalogEntry.default_capability}. Concrete model mapping is machine-local (${localPath(ns, "config.yaml")}) and never rendered here.`,
     "",
-    "Your reply to the parent is EXACTLY the three-line return contract below; detailed findings go to the designated artifact.",
+    "Reply to the parent with concise STATUS / SUMMARY / DETAILS fields; values may wrap and detailed findings go to the designated artifact.",
     "",
     "Read your CONTEXT ENVELOPE first (provided by the invoking phase — see Inputs) and operate strictly within it: never load the framework tree, bulk knowledge, or the guardrail catalog; request missing context via the escalation protocol instead of self-serving it.",
     "",
@@ -53,9 +54,15 @@ export function renderCodexWorker(ctx: FrameworkContext, ns: NamespaceContext, s
   const lines = [
     `# poimen:generated source=${sourceContract} renderer=codex/worker-rendering`,
     `name = ${JSON.stringify(name)}`,
-    `description = ${JSON.stringify(`${firstSentence(purpose)} Use only in: ${firstSentence(permitted).replace(/\.$/, "")}.`)}`,
+    `description = ${JSON.stringify(renderTokens(
+      `${firstSentence(purpose)} Use only in: ${firstSentence(permitted).replace(/\.$/, "")}.`,
+      ns,
+      sourceContract,
+    ))}`,
     `sandbox_mode = ${JSON.stringify(sandbox)}`,
-    `model_reasoning_effort = ${JSON.stringify(effort)}`,
+    // Tracked renders are a pure function of tracked inputs: no reasoning-effort pin is rendered
+    // (it would depend on machine-local model mappings and shadow invocation parameters).
+    ...(workerId === "integration-agent" ? ["mcp_servers = {}", "# Static parent MCP inheritance is disabled; use only a validated invocation-local scoped profile."] : []),
     `developer_instructions = ${tomlMultiline(renderTokens(instructions, ns, sourceContract))}`,
     "",
   ];

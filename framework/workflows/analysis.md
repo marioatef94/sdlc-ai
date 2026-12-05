@@ -11,24 +11,45 @@ load: skill
 
 # Workflow contract: analysis (phase 2)
 
-Neutral source contract for the future analysis skill (Claude Code `/{{commands.skill_prefix}}-analyze`,
-Codex `${{commands.skill_prefix}}-analyze`). Lifecycle authority: `{{paths.runtime}}/governance/lifecycle.md`.
+Neutral source contract for the future analysis skill (Claude Code `/{{commands.skill_prefix}}-analysis`,
+Codex `${{commands.skill_prefix}}-analysis`). Lifecycle authority: `{{paths.runtime}}/governance/lifecycle.md`.
 
 ## Purpose
 
 Understand existing behavior and the affected surface (code, infra, contracts, tests,
-other repositories) with evidence; validate loaded knowledge; surface unresolved
+other repos) with evidence; validate loaded knowledge; surface unresolved
 questions. Findings only — no scope lock, no design.
+For testing, discover the project's actual native test infrastructure and commands,
+relevant durable coverage/configuration/fixtures, and evidence-backed gaps. Do not assume
+that a configured browser provider is the project's durable test runner
+(`governance/automated-test-lifecycle.md`).
+
+Analysis is where blast radius is first properly assessed (`governance/blast-radius.md`):
+discover the affected surface across its dimensions, record a recommended risk
+classification with reasons, and record any material unknown explicitly — a material
+unknown must never silently read as low impact. The assessment is recorded in `analysis.md`
+(this phase's owned artifact); Plan remains the manifest `risk` writer.
+
+## End of phase (required)
+
+After persisting the phase result and transition, finalize the phase with
+`poimen context phase-end --task <task-id> --phase analysis --status <manifest-phase-status>`.
+Follow `SHOW`: paste the Markdown summary unchanged in visible assistant text before
+another tool call (between automatic phases `SHOW` may say the Poimen hook already showed it). At a stop, begin your final reply with that summary. Recover it with
+`poimen task summary --last` if needed. Obey the final `NEXT` line. On `NEXT (auto)`,
+load and execute the next phase contract in this same active task. Use structured
+choices when the directive calls for an engineer decision.
 
 ## Invocation ownership
 
-Human-invoked only; one workflow per human invocation. Never started by another
-workflow; never starts one.
+Manual mode is human-invoked and stops after this phase. Auto mode may enter only from
+persisted task-local authorization under `governance/automatic-execution.md`; native
+entry points remain explicit-only.
 
 ## Preconditions
 
-Lifecycle preflight passed · human-confirmed requirements exist
-(`approvals.requirements` approved). Works only on the current task.
+Lifecycle preflight passed · requirements exist and `approvals.requirements` is either
+human-approved or eligible `not-required` in auto mode. Works only on the current task.
 
 ## Inputs
 
@@ -36,29 +57,33 @@ Lifecycle preflight passed · human-confirmed requirements exist
 
 ## Required context
 
-Role `repository-analyst` · `lifecycle.md` · `templates/analysis.md` · context
-discovery per `governance/context-discovery.md` under the active context mode
+Derive external capability requests from requirements and analysis signals under
+`governance/capability-resolution.md`; reuse normalized requirements evidence and fetch
+again only for freshness, clarification, or missing exact evidence.
+
+Role `repo-analyst` · `lifecycle.md` · `templates/analysis.md` · context
+discovery per `governance/context-discovery.md` under the active context strategy
 (`project.yaml → context.mode`): mandatory set always; knowledge candidates via the
-hierarchical index chain (root index → service index → feature metadata), loaded only
+canonical index chain (root index → feature metadata), loaded only
 after selection.
 
 ## Guardrail selection
 
 Compute the Effective Guardrail Set at invocation per `guardrails/selection.md`
 (kernel always; expect `architecture-and-planning` for structural findings and
-`integrations-and-security` when external repositories or trackers are consulted).
+`integrations-and-security` when external repos or trackers are consulted).
 Record references in the task manifest `guardrails` block; runtime expansion is
 machine-local per `guardrails/injection.md`.
 
 ## Allowed reads
 
-Repository code/infra/tests · knowledge documents via index triggers · external
-repositories read-only via workers · source-control history on demand.
+Repo code/infra/tests · knowledge documents via index triggers · external
+repos read-only via workers · source-control history on demand.
 
 ## Allowed writes
 
-`{{paths.project}}/tasks/<task-id>/analysis.md`; manifest updates (`contracts[]`,
-`repositories.affected[]`, context fields) only.
+`{{paths.tasks}}/<task-id>/analysis.md`; manifest updates (`contracts[]`,
+`repos.affected[]`, context fields) only.
 
 ## Prohibited actions
 
@@ -66,14 +91,23 @@ Answer business questions · lock scope · design solutions · modify code · mo
 permanent knowledge (staleness is *reported*, PG-010) · update the tracker · start
 clarification · deploy · merge.
 
+In Auto Mode, do not interview the human during routine analysis. Classify unresolved
+items and carry them to Clarification. Pause here only when an answer is required to
+complete Analysis safely and honestly or another mandatory pause condition already
+applies.
+
 ## Required role
 
-`repository-analyst` (`{{paths.runtime}}/roles/repository-analyst.md`).
+`repo-analyst` (`{{paths.runtime}}/roles/repo-analyst.md`).
 
 ## Required workers
 
-`context-validator` (knowledge claims vs reality). Optional: `external-repo-explorer`,
-`cross-repo-impact-analyst`, `github-repository-agent` for multi-repository impact.
+Conditional: `context-validator` when context is stale, contradicted, conflicting, or
+explicitly needs validation; `external-repo-explorer` for unfamiliar/external repos;
+`cross-repo-impact-analyst` when multiple repositories may change; `integration-agent`
+when configured source-control or another external context is required. Each integration
+invocation names one integration ID, capability, purpose, allowed neutral operations,
+output artifact, and expected wait behavior.
 
 ## Required integrations
 
@@ -89,18 +123,24 @@ None — analysis feeds clarification. (No human approval record is created.)
 
 ## Exit criteria
 
-Affected surface documented with evidence paths · knowledge validated with staleness
+Affected surface documented with evidence paths · native test infrastructure, commands,
+existing durable coverage, and gaps documented · knowledge validated with staleness
 reported · behavior classified CONFIRMED/INFERRED/UNKNOWN · reuse opportunities listed ·
-unresolved questions listed for clarification.
+unresolved questions listed for clarification · blast-radius assessment recorded with a
+recommended classification, reasons, and material unknowns (`governance/blast-radius.md`).
 
 ## Phase-transition output
 
 Structured `phase_result` block recommending `clarification` with a capability profile.
-Recommendation only.
+Manual: recommendation and `stop`. Eligible auto: persist the transition and `continue`.
+Auto then loads and executes Clarification in the same active task without asking the
+human to invoke its native command.
 
 ## Stop condition
 
-Stops after writing `analysis.md` and the recommendation. Never begins clarification.
+Finalize with `poimen context phase-end` as described in **End of phase (required)**.
+Show the Markdown phase summary verbatim in your next assistant message to the
+engineer, then follow the final `NEXT` line.
 
 ## Failure behavior
 

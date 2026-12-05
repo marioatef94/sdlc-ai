@@ -3,7 +3,7 @@ import { CliError } from "../types/index.js";
 /**
  * A first-configuration project namespace: controls the Poimen-owned
  * directories, generated instructions, managed markers, and coding-agent
- * skill prefixes materialized into a target repository. The engine identity
+ * skill prefixes materialized into a target repo. The engine identity
  * ("poimen") never changes; the namespace is the project-facing brand.
  */
 export interface NamespaceContext {
@@ -12,8 +12,24 @@ export interface NamespaceContext {
   runtimeDir: string;
   projectDir: string;
   localDir: string;
+  tasksDir: string;
   skillPrefix: string;
   managedMarkerPrefix: string;
+}
+
+export type TaskHistoryStorage = "local" | "tracked";
+
+export interface TaskStorageIdentity {
+  mode: "standalone" | "workspace";
+  workspaceRole?: "root" | "member";
+  /**
+   * Standalone mode only; ignored for workspace mode, which is always local.
+   * Defaults to "local". Locked at first configuration alongside the
+   * namespace itself — changing it later requires a dedicated migration
+   * workflow, since paths.tasks is baked into every already-written task
+   * directory path.
+   */
+  taskHistoryStorage?: TaskHistoryStorage;
 }
 
 export const DEFAULT_NAMESPACE_ID = "poimen";
@@ -24,7 +40,7 @@ const NAMESPACE_SHAPE = /^[a-z][a-z0-9-]{1,31}$/;
 /**
  * Reserved identifiers: engine identity, native agent/tool directory names,
  * and generic filesystem names that would collide with well-known
- * repository conventions if used as a namespace.
+ * repo conventions if used as a namespace.
  */
 export const RESERVED_NAMESPACES: ReadonlySet<string> = new Set([
   "claude",
@@ -64,7 +80,7 @@ export const RESERVED_NAMESPACES: ReadonlySet<string> = new Set([
 
 /**
  * Validate a candidate namespace id (shape + reserved names only — this
- * check is pure and does not depend on any target repository). Throws
+ * check is pure and does not depend on any target repo). Throws
  * CliError with an actionable message on the first violation found.
  */
 export function validateNamespaceId(id: string): void {
@@ -96,7 +112,7 @@ export function validateNamespaceId(id: string): void {
 /**
  * Deterministic display-name derivation for this phase (no separate
  * display-name option yet): each hyphen-separated segment is capitalized
- * and joined with spaces — "konovo" -> "Konovo", "acme-corp" -> "Acme Corp".
+ * and joined with spaces — "acme" -> "Acme", "acme-corp" -> "Acme Corp".
  */
 export function deriveDisplayName(id: string): string {
   return id
@@ -106,15 +122,30 @@ export function deriveDisplayName(id: string): string {
 }
 
 /** Build the immutable NamespaceContext for a validated namespace id. */
-export function buildNamespaceContext(id: string): NamespaceContext {
+export function buildNamespaceContext(id: string, taskTier: "project" | "local" = "project"): NamespaceContext {
   validateNamespaceId(id);
+  const projectDir = `.${id}-project`;
+  const localDir = `.${id}-local`;
   return {
     id,
     displayName: deriveDisplayName(id),
     runtimeDir: `.${id}`,
-    projectDir: `.${id}-project`,
-    localDir: `.${id}-local`,
+    projectDir,
+    localDir,
+    tasksDir: `${taskTier === "local" ? localDir : projectDir}/tasks`,
     skillPrefix: id,
     managedMarkerPrefix: id,
   };
+}
+
+/**
+ * Task history storage: local by default in every mode. Workspace mode is
+ * always machine-local (never shared across machines via Git). Standalone
+ * mode is local by default too, unless "tracked" is explicitly chosen at
+ * first configuration, in which case curated task artifacts are committed
+ * under the tracked project directory instead.
+ */
+export function withTaskStorage(ns: NamespaceContext, identity: TaskStorageIdentity): NamespaceContext {
+  const tracked = identity.mode === "standalone" && identity.taskHistoryStorage === "tracked";
+  return { ...ns, tasksDir: `${tracked ? ns.projectDir : ns.localDir}/tasks` };
 }

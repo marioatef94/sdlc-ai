@@ -4,116 +4,189 @@ workflow: add-guardrail
 kind: maintenance
 status: draft
 owner_role: engineering-governance-owner
-version: 0.1.0
+version: 0.2.0
 load: skill
 ---
 
 # Workflow contract: add-guardrail
 
-Neutral source contract for the project-maintenance skill that adds or revises a
-{{namespace.display_name}} guardrail. The generated skill is project-related but
-general: it guides framework contributors through safe guardrail evolution.
+Neutral source contract for human-reviewed, scope-aware guardrail authoring without
+starting delivery lifecycle work.
+
+## Usage
+
+`/<namespace>-add-guardrail [--scope global|project] <request>`
+
+- Accepted scope values are exactly `global` and `project`.
+- Omitted `--scope` resolves to `global`; explicit `--scope global` is equivalent.
+- `--scope project` selects only the active configured repository.
+- Reject an unknown value, a missing value, or multiple conflicting scope values before
+  any write. Show this usage and the two valid values.
+- Never infer project scope from wording and never fall back between scopes.
+- Global means reusable Poimen universal guardrail source (`scope: universal`); it never
+  means a machine-wide or user-home installation.
+
+Examples:
+
+`/poimen-add-guardrail "require evidence for generated migrations"`
+
+`/poimen-add-guardrail --scope project "prohibit direct production database access"`
 
 ## Purpose
 
-Add or revise a {{namespace.display_name}} guardrail while preserving guardrail
-precedence, enforcement honesty, tests, and durable project context.
+Create or revise a guardrail with deterministic global-versus-project ownership while
+preserving restrictive precedence, ID integrity, enforcement honesty, validation, and
+durable context.
 
 ## Invocation ownership
 
-Human-invoked only; one workflow per human invocation. Never started by another
-workflow; never starts one.
+Explicitly human-invoked only; one maintenance workflow per invocation. It is not eligible
+for implicit invocation, cannot be started by another workflow, and never starts another workflow.
 
 ## Preconditions
 
-The human explicitly requested a new or changed guardrail and identified the risk,
-behavior, or policy gap it should address. The request is framework/project-maintenance
-work, not approval to bypass an existing guardrail.
+After parsing scope, resolve the active namespace and repository identity. Global scope
+is available only in a real Poimen framework source checkout verified by
+`framework/poimen.yaml`, `framework/workflows/catalog.yaml`,
+`framework/guardrails/catalog.yaml`, and `package.json`. Generated runtime snapshots,
+installed packages, dependency caches, local state, and user-home configuration do not
+qualify. When unavailable, stop without writes, explain global's meaning, and mention
+`--scope project` without choosing it.
+
+Project scope requires a configured active repository and locked namespace. In workspace
+mode it applies only where explicitly invoked; registered source repositories remain
+read-only. Missing or ambiguous project identity stops without writes.
 
 ## Inputs
 
-Human request; `guardrails/catalog.yaml` (index) and the affected category file(s);
-`guardrails/core.md`; related workflows, adapter descriptors, tests, and project
-documentation.
+Human request and arguments; active namespace and repository identity; universal
+guardrail catalog and category rules; project guardrail document; related contracts,
+tests, public docs, and evidence records.
 
 ## Required context
 
-`guardrails/catalog.yaml` (index) · the category file the rule belongs in (kernel
-rules: `guardrails/core.yaml`) · `guardrails/core.md` · `guardrails/selection.md`
-when selection behavior is affected · relevant workflow contracts · adapter
-descriptors when enforcement or generated skills are affected · project knowledge via
-index triggers when the guardrail records a durable project fact.
+Global: `guardrails/catalog.yaml`, all category IDs and rule IDs, the matching category
+file, `guardrails/core.yaml`, `guardrails/core.md`, and selection/injection contracts
+only when materially affected. Project: the active `.<namespace>-project/guardrails.md`,
+canonical category IDs, applicable universal/profile rules, project manifest, and the
+evidence model. Load project knowledge only through matching index triggers.
 
 ## Guardrail selection
 
-None — maintenance workflows operate on no delivery task, so no task guardrail
-selection is produced. The Core Guardrail Kernel (`guardrails/core.yaml`) still binds
-every agent action.
+No delivery-task guardrail selection is produced. The Core Guardrail Kernel
+(`guardrails/core.yaml`) still binds every action.
 
 ## Allowed reads
 
-Guardrail catalog and core rules · workflow contracts · adapter descriptors · tests ·
-project documentation and knowledge required to understand the requested guardrail.
+Global may inspect authoritative framework identity, universal catalog/category files,
+core/selection/injection guidance, affected neutral workflows/adapters, focused tests,
+public docs, and append-only decision/audit records.
+
+Project may inspect the active project manifest and guardrail document, canonical
+categories, applicable global/profile rules, enforcement evidence, and registered
+external repositories only as read-only references.
 
 ## Allowed writes
 
-Guardrail rule entries in the appropriate category file (and the catalog index when a
-category is added) · supporting guardrail documentation · focused tests · affected
-workflow or adapter guidance · durable project documentation or knowledge needed to
-keep approved context synchronized.
+Global may update `framework/guardrails/catalog.yaml`, the appropriate
+`framework/guardrails/<category>.yaml`, supporting `framework/guardrails/*.md`, and
+focused related tests/docs/decision/audit content only when materially required.
+
+Project may update only the relevant sections of
+`.<namespace>-project/guardrails.md`, preserving all existing project content and the
+existing evidence model.
+
+## ID, precedence, and routing rules
+
+Global rules use the next non-colliding `PG-###` ID and retain `scope: universal`.
+Record rule, canonical category, risk, minimum enforcement, recommended enforcement,
+status, and owner. Reuse an existing category unless a new one is separately justified
+and approved. Kernel placement is allowed only for human authority, safety, scope,
+evidence integrity, or mandatory governance. A catalog declaration never proves actual
+enforcement.
+
+Project rules use the next non-colliding `PRJ-###` ID and reference an existing canonical
+category. They may tighten global or profile guardrails but never weaken, replace, bypass,
+or create an exception to a stricter rule. A weakening/bypass request stops for explicit
+human review and is not reframed as a guardrail. Unimplemented enforcement is honestly
+`ADVISORY` or `DEFERRED`.
+
+Project scope never edits `framework/guardrails/**`, adds rules to the universal
+catalog, writes `.<namespace>-local/`, modifies a registered external repository, or
+writes user-home configuration. Global scope never writes project, local, generated
+runtime, dependency-cache, or user-home state.
+
+## Required execution sequence
+
+1. Parse the human request.
+2. Parse and validate `--scope`.
+3. Resolve an omitted scope to `global`.
+4. Resolve the active namespace and repository identity.
+5. Validate that the requested scope is available in the current repository.
+6. Inspect existing assets, IDs, categories, precedence, and enforcement evidence.
+7. Detect naming, ID, path, precedence, and content conflicts.
+8. Build an exact bounded mutation plan.
+9. Show the resolved Scope, Files to create, Files to update, Files preserved, Native
+   generated surfaces (normally none), and Validation that will run.
+10. Ask for explicit human approval through selectable `Yes`/`No` options, defaulting to **Yes**.
+11. Apply only the approved mutation plan.
+12. Run focused validation.
+13. Report EXECUTED, INSPECTED, PROPOSED, and UNAVAILABLE evidence separately.
+14. Stop without starting another workflow.
 
 ## Prohibited actions
 
-Silently weaken an existing guardrail · claim ADVISORY or DEFERRED controls are
-enforced · create exceptions without explicit human approval · change unrelated
-delivery scope · write secrets · deploy · merge · start another workflow.
+Weaken or bypass a stricter rule; claim enforcement without verified evidence; create
+an exception implicitly; broaden scope; overwrite unrelated project guardrail content;
+write credentials, local state, user-home state, or registered external repositories;
+change lifecycle behavior; deploy; merge; start another workflow.
 
 ## Required role
 
 `senior-engineer` with engineering-governance-owner review.
 
-## Required workers
+## Validation
 
-Optional `context-validator` for reference checks. Optional `independent-reviewer` for
-critical, security, deployment, merge, or human-approval guardrails.
-
-## Required integrations
-
-None by default.
+Validate unique and correctly scoped IDs, canonical category membership, kernel
+eligibility, restrictive precedence, required metadata, evidence classification,
+preservation of existing project content, namespace paths, focused tests, deterministic
+docs when changed, and absence of out-of-scope writes.
 
 ## Artifact ownership
 
-Owns the changed guardrail catalog entry, supporting documentation, focused tests, and
-any durable documentation updates needed by PG-018.
+Global owns the approved universal catalog/category change and only materially affected
+supporting content required by PG-018. Project owns only the relevant tracked project guardrail sections
+and evidence entries.
 
 ## Approval gate
 
-Human approval of the guardrail wording, risk classification, and enforcement claims is
-required. Evidence must distinguish executed, inspected, proposed, and unavailable
-checks.
+Show the exact mutation plan and require explicit human approval before every write.
+Use the native structured choice UI with Yes first, recommended, and selected by default;
+never require a free-text yes/no response. Approval for one scope does not authorize another.
 
 ## Exit criteria
 
-The guardrail has a stable ID · title, category, scope, risk, rule, minimum
-enforcement, recommended enforcement, status, and owner are recorded · the rule lives
-in exactly one category file, and kernel placement (core.yaml) is justified by human
-authority, safety, scope, evidence, or mandatory governance · enforcement claims
-remain honest · related docs or workflow guidance are synchronized · focused tests or
-validation pass where applicable. (The catalog hash recorded by tasks is computed by
-tooling, never hand-edited.)
+The resolved scope is reported; the next valid ID is used; category and placement are
+valid; project rules only tighten; enforcement claims match evidence; unrelated content
+is preserved; focused validation is honestly reported.
+
+## Completion output
+
+Report resolved scope, repository identity, IDs/categories, files created/updated/
+preserved, validation evidence by status, enforcement limitations, and confirmation that
+no lifecycle phase began.
 
 ## Phase-transition output
 
-Structured `phase_result` block recommending no automatic next workflow.
+Structured `phase_result` recommending no automatic next workflow.
 
 ## Stop condition
 
-Stops after reporting changed files, validation evidence, remaining gaps, and any
-recommended follow-up. Never starts another workflow.
+Stop after the maintenance completion report. Never begin or recommend an automatic
+workflow transition.
 
 ## Failure behavior
 
-If the risk or desired behavior is unclear, stop and ask for clarification. If a
-proposed guardrail conflicts with an existing stricter rule, report the conflict to the
-human. If validation fails, report the failed command and leave the guardrail
-unapproved.
+Invalid or conflicting scope, unavailable repository ownership, unclear risk, ID/path
+collision, weakening/bypass request, rejected approval, or failed validation stops the
+workflow without unapproved writes. Never silently fall back to another scope.

@@ -5,8 +5,9 @@
 # selected agent's supported surfaces.
 #
 # Binding rules for every workflow (details per contract):
-#   - Human-invoked, always. One workflow per human invocation.
-#   - No workflow starts, schedules, or invokes another workflow (PG-001).
+#   - Native entry points are human-invoked and protected from implicit model invocation.
+#   - Manual mode stops after one phase; authorized auto mode uses neutral orchestration
+#     under governance/automatic-execution.md (PG-001).
 #   - No workflow deploys (PG-012). No workflow merges (PG-013).
 #   - Every workflow defines a stop condition and stops there.
 #   - Human review remains final (PG-005).
@@ -14,6 +15,13 @@
 catalog_version: 1
 
 workflows:
+  workspace-lifecycle:
+    kind: router
+    contract: .poimen/workflows/workspace-lifecycle.md
+    neutral_command: "/workspace-lifecycle <command> [command arguments]"
+    claude_invocation: "/workspace-lifecycle"
+    codex_invocation: "$workspace-lifecycle"
+
   config:
     kind: adoption
     contract: .poimen/workflows/config.md
@@ -21,18 +29,46 @@ workflows:
     claude_invocation: "/{{commands.skill_prefix}}-config"
     codex_invocation: "${{commands.skill_prefix}}-config"
 
-  init:
+  workspace-knowledge:
     kind: adoption
-    contract: .poimen/workflows/init.md
-    neutral_command: "poimen init --here"
-    claude_invocation: "/{{commands.skill_prefix}}-init"
-    codex_invocation: "${{commands.skill_prefix}}-init"
+    contract: .poimen/workflows/workspace-knowledge.md
+    neutral_command: "<native-knowledge> --here"
+    claude_invocation: "/{{commands.skill_prefix}}-knowledge"
+    codex_invocation: "${{commands.skill_prefix}}-knowledge"
+
+  knowledge-approve:
+    kind: adoption
+    contract: .poimen/workflows/knowledge-approve.md
+    neutral_command: "<native-knowledge-approve> repo --id <repo-id>"
+    claude_invocation: "/{{commands.skill_prefix}}-knowledge-approve"
+    codex_invocation: "${{commands.skill_prefix}}-knowledge-approve"
+
+  refresh-knowledge:
+    kind: adoption
+    contract: .poimen/workflows/refresh-knowledge.md
+    neutral_command: "<native-refresh-knowledge> [repo --id <repo-id> | --all]"
+    claude_invocation: "/{{commands.skill_prefix}}-refresh-knowledge"
+    codex_invocation: "${{commands.skill_prefix}}-refresh-knowledge"
+
+  goal:
+    kind: outcome
+    contract: .poimen/workflows/goal.md
+    neutral_command: "<native-goal> [<request> | --from-file <path> | --resume <goal-id>] [--dry-run] [--risk <level>]"
+    claude_invocation: "/{{commands.skill_prefix}}-goal"
+    codex_invocation: "${{commands.skill_prefix}}-goal"
+
+  standalone-test:
+    kind: utility
+    contract: .poimen/workflows/standalone-test.md
+    neutral_command: "/test <smoke|sanity|regression|feature|full|custom> [--scope <area>] [--env <environment>] [--repo <id> ...]"
+    claude_invocation: "/test"
+    codex_invocation: "$test"
 
   requirements:
     kind: delivery
     phase: 1
     contract: .poimen/workflows/requirements.md
-    neutral_command: "poimen requirements"
+    neutral_command: "<native-requirements> [[--mode manual|auto] [--phase full|custom] [request | --file <path>] | --resume | --cancel]"
     claude_invocation: "/{{commands.skill_prefix}}-requirements"
     codex_invocation: "${{commands.skill_prefix}}-requirements"
 
@@ -40,15 +76,15 @@ workflows:
     kind: delivery
     phase: 2
     contract: .poimen/workflows/analysis.md
-    neutral_command: "poimen analyze"
-    claude_invocation: "/{{commands.skill_prefix}}-analyze"
-    codex_invocation: "${{commands.skill_prefix}}-analyze"
+    neutral_command: "poimen analysis [--resume | --cancel]"
+    claude_invocation: "/{{commands.skill_prefix}}-analysis"
+    codex_invocation: "${{commands.skill_prefix}}-analysis"
 
   clarification:
     kind: delivery
     phase: 3
     contract: .poimen/workflows/clarification.md
-    neutral_command: "poimen clarify"
+    neutral_command: "poimen clarify [--resume | --cancel]"
     claude_invocation: "/{{commands.skill_prefix}}-clarify"
     codex_invocation: "${{commands.skill_prefix}}-clarify"
 
@@ -56,40 +92,48 @@ workflows:
     kind: delivery
     phase: 4
     contract: .poimen/workflows/plan.md
-    neutral_command: "poimen plan"
+    neutral_command: "poimen plan [--resume | --cancel]"
     claude_invocation: "/{{commands.skill_prefix}}-plan"
     codex_invocation: "${{commands.skill_prefix}}-plan"
 
-  implementation:
+  tasks:
     kind: delivery
     phase: 5
+    contract: .poimen/workflows/tasks.md
+    neutral_command: "poimen tasks [--resume | --cancel]"
+    claude_invocation: "/{{commands.skill_prefix}}-tasks"
+    codex_invocation: "${{commands.skill_prefix}}-tasks"
+
+  implementation:
+    kind: delivery
+    phase: 6
     contract: .poimen/workflows/implementation.md
-    neutral_command: "poimen implement"
+    neutral_command: "poimen implement [--resume | --cancel]"
     claude_invocation: "/{{commands.skill_prefix}}-implement"
     codex_invocation: "${{commands.skill_prefix}}-implement"
 
   testing:
     kind: delivery
-    phase: 6
+    phase: 7
     contract: .poimen/workflows/testing.md
-    neutral_command: "poimen test"
+    neutral_command: "poimen test [--resume | --cancel]"
     claude_invocation: "/{{commands.skill_prefix}}-test"
     codex_invocation: "${{commands.skill_prefix}}-test"
 
-  review:
+  reviewer:
     kind: delivery
-    phase: 7
-    contract: .poimen/workflows/review.md
-    neutral_command: "poimen review"
-    claude_invocation: "/{{commands.skill_prefix}}-review"
-    codex_invocation: "${{commands.skill_prefix}}-review"
+    phase: 8
+    contract: .poimen/workflows/reviewer.md
+    neutral_command: "poimen reviewer [--reviewers full|auto|<id[,id...]>] [--resume | --cancel]"
+    claude_invocation: "/{{commands.skill_prefix}}-reviewer"
+    codex_invocation: "${{commands.skill_prefix}}-reviewer"
 
-  add-skill:
-    kind: maintenance
-    contract: .poimen/workflows/add-skill.md
-    neutral_command: "poimen add-skill"
-    claude_invocation: "/{{commands.skill_prefix}}-add-skill"
-    codex_invocation: "${{commands.skill_prefix}}-add-skill"
+  approve:
+    kind: outcome
+    contract: .poimen/workflows/approve.md
+    neutral_command: "<native-approve> --task <task-id>"
+    claude_invocation: "/{{commands.skill_prefix}}-approve"
+    codex_invocation: "${{commands.skill_prefix}}-approve"
 
   add-guardrail:
     kind: maintenance
@@ -97,3 +141,17 @@ workflows:
     neutral_command: "poimen add-guardrail"
     claude_invocation: "/{{commands.skill_prefix}}-add-guardrail"
     codex_invocation: "${{commands.skill_prefix}}-add-guardrail"
+
+  add-role:
+    kind: maintenance
+    contract: .poimen/workflows/add-role.md
+    neutral_command: "<native-add-role> [--scope global|project] <request>"
+    claude_invocation: "/{{commands.skill_prefix}}-add-role"
+    codex_invocation: "${{commands.skill_prefix}}-add-role"
+
+  add-profile:
+    kind: maintenance
+    contract: .poimen/workflows/add-profile.md
+    neutral_command: "<native-add-profile> [--scope global|project] <request>"
+    claude_invocation: "/{{commands.skill_prefix}}-add-profile"
+    codex_invocation: "${{commands.skill_prefix}}-add-profile"

@@ -9,8 +9,8 @@ load: skill
 
 # Profile: aws-typescript-cdk — Guardrails
 
-Reusable controls for CDK/TypeScript repositories. They tighten `{{paths.runtime}}/guardrails/core.md`;
-projects may tighten further. Existing repository debt (e.g. wildcard IAM, missing DLQs)
+Reusable controls for CDK/TypeScript repos. They tighten `{{paths.runtime}}/guardrails/core.md`;
+projects may tighten further. Existing repo debt (e.g. wildcard IAM, missing DLQs)
 is a project risk record, **never** a precedent these rules inherit.
 
 Each rule states the **minimum** enforcement an adopting project must provide and the

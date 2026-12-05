@@ -4,7 +4,7 @@
 #
 # KERNEL SEMANTICS: every rule in this file is part of the Core Guardrail
 # Kernel. The kernel is included in EVERY Effective Guardrail Set,
-# unconditionally — no context mode (including cost-optimized), no phase,
+# unconditionally — no context strategy (including cost-optimized), no phase,
 # no selection, and no worker envelope may exclude it. Kernel rules protect
 # human authority, safety, scope, evidence, and mandatory governance.
 #
@@ -26,19 +26,22 @@ kernel: true
 description: >
   Non-removable guardrails protecting human authority, safety, scope,
   evidence integrity, and mandatory governance. Always included in every
-  Effective Guardrail Set regardless of context mode, phase, or selection.
+  Effective Guardrail Set regardless of context strategy, phase, or selection.
 
 rules:
   - id: PG-001
-    title: No automatic lifecycle transitions
+    title: No unauthorized lifecycle transitions
     category: lifecycle
     scope: universal
     risk: high
 
     rule: >
-      Lifecycle phases are invoked explicitly by a human. A phase completes its
-      own work, recommends the next phase, and stops. Agent adapters should
-      prevent model-initiated invocation of lifecycle phase entry points.
+      Manual lifecycle phases transition only after explicit human invocation. Auto
+      lifecycle phases transition only inside the task-local chain explicitly authorized
+      by a human requirements invocation with --mode auto. Every transition requires
+      passed exit criteria and pause-policy evaluation; auto mode never overrides another
+      guardrail or external approval policy. Native phase entry points remain protected
+      from spontaneous model invocation.
 
     minimum_enforcement:
       - ADVISORY
@@ -95,8 +98,13 @@ rules:
     risk: critical
 
     rule: >
-      A human reviewer holds final approval authority at requirements, scope,
-      plan, and review gates. AI approval never substitutes.
+      Manual mode keeps human approval at requirements, scope, plan, and review
+      gates. Eligible Auto Mode may record requirements, scope, and plan as
+      auditable not-required decisions under governance/automatic-execution.md,
+      because the human's explicit Auto Mode authorization satisfies those
+      routine intermediate gates; every mandatory-pause condition and final
+      human review remain human-only in both modes. AI approval, including a
+      clean independent review, never substitutes for human approval.
 
     minimum_enforcement:
       - HUMAN_GATED
