@@ -58,3 +58,21 @@ describe("reviewVerdict STATUS heading", () => {
     expect(reviewVerdict("## STATUS\n\nBLOCKED\n\n## SUMMARY\nx\n\n## STATUS\n\nPASS\n\n## SUMMARY\ny\n")).toBe("PASS");
   });
 });
+
+describe("reviewVerdict newest round across layouts (P-01)", () => {
+  it("lets a later heading-style block override an earlier Verdict pass", () => {
+    expect(reviewVerdict("## Verdict\nSTATUS: PASS\n\n## STATUS\n\nBLOCKED\n")).toBe("BLOCKED");
+    expect(reviewVerdict("## Verdict\n\nPASS\n\n## STATUS\n\nUNAVAILABLE\n\n## SUMMARY\nx\n")).toBe("UNAVAILABLE");
+  });
+  it("lets a later Verdict section override an earlier heading-style block", () => {
+    expect(reviewVerdict("## STATUS\n\nBLOCKED\n\n## Verdict (rerun)\nSTATUS: PASS\n")).toBe("PASS");
+    expect(reviewVerdict("## STATUS\n\nPASS\n\n## Verdict (rerun)\nSTATUS: BLOCKED\n")).toBe("BLOCKED");
+  });
+  it("treats an unreadable newest round as unresolved, not as the older verdict", () => {
+    expect(reviewVerdict("## Verdict\nSTATUS: PASS\n\n## Verdict (rerun)\nSTATUS: PASS | WARN | BLOCKED\n")).toBe(undefined);
+    expect(reviewVerdict("## Verdict\nSTATUS: PASS\n\n## STATUS\n\nAll good\n")).toBe(undefined);
+  });
+  it("does not treat unrelated headings that start with Status as verdicts", () => {
+    expect(reviewVerdict("## Verdict\nSTATUS: PASS\n\n## Status of tests\nall green\n")).toBe("PASS");
+  });
+});

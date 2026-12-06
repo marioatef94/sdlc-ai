@@ -28,35 +28,38 @@ function section(report: string, heading: string): string | undefined {
   return parts.length > 1 ? parts.at(-1)!.split(/^## /m)[0] : undefined;
 }
 
-/** STATUS lines in order, tolerating Markdown emphasis such as **STATUS:** **PASS**. */
-function statuses(text: string): string[] {
-  return [...text.matchAll(/^[ \t]*[*_]*STATUS:?[*_]*:?[ \t]*[*_]*(PASS|WARN|BLOCKED|UNAVAILABLE)[*_]*[ \t\r]*$/gm)].map((match) => match[1]!);
-}
-
 const WORD = /^[*_`\s]*(PASS|WARN|BLOCKED|UNAVAILABLE)[*_`\s.]*$/i;
+const STATUS_LINE = /^[ \t]*[*_]*STATUS:?[*_]*:?[ \t]*[*_]*(PASS|WARN|BLOCKED|UNAVAILABLE)[*_]*[ \t\r]*$/gm;
 
-/** Verdicts from `## STATUS` / `## Status` / `## Verdict` headings: the first non-empty line below each. */
-function headingStatuses(report: string): Array<{ at: number; word: string }> {
-  const found: Array<{ at: number; word: string }> = [];
-  for (const match of report.matchAll(/^##[ \t]+(?:STATUS|VERDICT)[ \t]*$\r?\n([\s\S]*?)(?=^## |(?![\s\S]))/gim)) {
-    const first = match[1]!.split(/\r?\n/).find((line) => line.trim());
-    const word = first && WORD.exec(first)?.[1];
-    if (word) found.push({ at: match.index!, word: word.toUpperCase() });
-  }
+/**
+ * Every verdict-bearing section (`## Verdict ...`, `## STATUS`) in source order. `word` is undefined when the section
+ * holds nothing readable, so a malformed newest round is visible instead of silently falling back to an older one.
+ */
+function verdictSections(report: string): Array<{ at: number; word: string | undefined }> {
+  const heads = [...report.matchAll(/^##[ \t]+(.*?)[ \t\r]*$/gm)];
+  const found: Array<{ at: number; word: string | undefined }> = [];
+  heads.forEach((head, index) => {
+    const title = head[1]!;
+    if (!/^(?:verdict\b.*|status)$/i.test(title)) return;
+    const body = report.slice(head.index! + head[0].length, heads[index + 1]?.index ?? report.length);
+    const lines = [...body.matchAll(STATUS_LINE)].map((match) => match[1]!.toUpperCase());
+    const first = body.split(/\r?\n/).find((line) => line.trim());
+    const word = lines.at(-1) ?? (first ? WORD.exec(first)?.[1]?.toUpperCase() : undefined);
+    found.push({ at: head.index!, word });
+  });
   return found;
 }
 
 /**
  * The AI reviewer's own verdict. The manifest phase result can read "passed" while this says WARN.
- * Reads the last Verdict section; otherwise the last STATUS line in the report (the latest round).
+ * The newest verdict section in the report wins, whatever its layout; a newest section that cannot be read yields
+ * undefined (never an older round's verdict). Without any verdict section, the last STATUS line is used.
  */
 export function reviewVerdict(report: string | undefined): string | undefined {
   if (!report) return undefined;
-  const found = statuses(section(report, "Verdict") ?? "");
-  if (found.length) return found.at(-1);
-  // Latest wins across `STATUS:` lines and `## STATUS` headings.
-  const lines = [...report.matchAll(/^[ \t]*[*_]*STATUS:?[*_]*:?[ \t]*[*_]*(PASS|WARN|BLOCKED|UNAVAILABLE)[*_]*[ \t\r]*$/gm)].map((m) => ({ at: m.index!, word: m[1]! }));
-  return [...lines, ...headingStatuses(report)].sort((a, b) => a.at - b.at).at(-1)?.word;
+  const sections = verdictSections(report);
+  if (sections.length) return sections.at(-1)!.word;
+  return [...report.matchAll(STATUS_LINE)].at(-1)?.[1]?.toUpperCase();
 }
 
 /** Severity counts of unresolved rows in the Findings table, e.g. "1 Medium, 5 Low". */

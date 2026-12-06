@@ -397,3 +397,32 @@ describe("approve command: normal manual task (N-03)", () => {
     }
   });
 });
+
+describe("approve command: newest review round is authoritative (P-01)", () => {
+  it("rejects a later blocking or unreadable round after an earlier pass, in either layout", async () => {
+    const root = makeRepo();
+    try {
+      const configured = await runConfigCommand(root, { agent: ["claude-code"], dryRun: false, yes: false }, makeDeps().deps);
+      expect(configured).toBe(0);
+      const discovery = discoverNamespace(root);
+      if (discovery.status !== "configured") throw new Error("fixture namespace is not configured");
+      const manifestFile = path.join(root, discovery.ns.tasksDir, "T-P01", "manifest.yaml");
+      fs.mkdirSync(path.dirname(manifestFile), { recursive: true });
+      const attempt = async (review: string) => {
+        const manifest = parseYaml(loadFramework().readText("templates/task-manifest.yaml")) as any;
+        manifest.task = { id: "T-P01", title: "Review order" };
+        manifest.lifecycle.current_phase = "human-review";
+        manifest.lifecycle.execution_mode = "manual";
+        manifest.lifecycle.workflow_selection.mode = "manual";
+        for (const phase of ["requirements", "analysis", "clarification", "plan", "tasks", "implementation", "testing", "ai_review", "readiness_validation"]) manifest.phases[phase] = "passed";
+        fs.writeFileSync(manifestFile, stringifyYaml(manifest));
+        fs.writeFileSync(path.join(path.dirname(manifestFile), "review.md"), review);
+        return runApproveCommand(root, { taskId: "T-P01", disposition: "approve", decidedBy: "a.human", sourceReference: "ref-1", json: true }, makeDeps().deps);
+      };
+      expect(await attempt("## Verdict\nSTATUS: PASS\n\n## STATUS\n\nBLOCKED\n")).toBe(1);
+      expect(await attempt("## Verdict\nSTATUS: PASS\n\n## STATUS\n\nAll good\n")).toBe(1);
+      expect(await attempt("## Verdict\nSTATUS: PASS\n\n## Verdict (rerun)\nSTATUS: PASS | WARN | BLOCKED\n")).toBe(1);
+      expect(await attempt("## STATUS\n\nBLOCKED\n\n## Verdict (rerun)\nSTATUS: PASS\n")).toBe(0);
+    } finally { cleanup(root); }
+  });
+});
