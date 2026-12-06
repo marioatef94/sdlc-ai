@@ -53,13 +53,16 @@ function verdictSections(report: string): Array<{ at: number; word: string | und
 /**
  * The AI reviewer's own verdict. The manifest phase result can read "passed" while this says WARN.
  * The newest verdict section in the report wins, whatever its layout; a newest section that cannot be read yields
- * undefined (never an older round's verdict). Without any verdict section, the last STATUS line is used.
+ * undefined unless a STATUS line follows it (never an older round's verdict). Without any verdict section, the last
+ * STATUS line is used.
  */
 export function reviewVerdict(report: string | undefined): string | undefined {
   if (!report) return undefined;
   const sections = verdictSections(report);
-  if (sections.length) return sections.at(-1)!.word;
-  return [...report.matchAll(STATUS_LINE)].at(-1)?.[1]?.toUpperCase();
+  const newest = sections.at(-1);
+  if (newest?.word) return newest.word;
+  // An unfilled newest section falls back only to STATUS lines written after it, never to an older round.
+  return [...report.matchAll(STATUS_LINE)].filter((match) => match.index! > (newest?.at ?? -1)).at(-1)?.[1]?.toUpperCase();
 }
 
 /** Severity counts of unresolved rows in the Findings table, e.g. "1 Medium, 5 Low". */
