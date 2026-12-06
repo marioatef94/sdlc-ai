@@ -1,9 +1,12 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
+import { buildNamespaceContext, type NamespaceContext } from "../framework/namespace.js";
+import { knowledgeRoleOf, knowledgeRootRelative } from "../knowledge/placement.js";
+import { POIMEN_SUMMARY_HOOK_ENTRY } from "../rendering/claude-settings-renderer.js";
 import { hashManagedMarkers, localPath, managedMarkers, projectPath, runtimePath } from "../framework/paths.js";
 import { findSection } from "../materialization/managed-sections.js";
-import { BASELINE_DIR, LEDGER_FILE, contentHash, readLedger } from "../materialization/generation-ledger.js";
+import { BASELINE_DIR, LEDGER_FILE, contentHash, readLedger, type LedgerState } from "../materialization/generation-ledger.js";
 import { prepareConfigurationCommand } from "./config-command.js";
 import { CliError, type Deps } from "../types/index.js";
 import { applyStaged, assertNoSymlinkEscape, readTextIfExists } from "../utils/filesystem.js";
@@ -23,8 +26,12 @@ import { readBoundedYaml } from "../utils/yaml-files.js";
 export const DATA_CATEGORIES = ["knowledge", "tasks", "configuration", "local-state"] as const;
 export type DataCategory = typeof DATA_CATEGORIES[number];
 
-export interface UninstallOptions { dryRun: boolean; yes: boolean; includeData: string[]; json: boolean; }
-interface Action { path: string; type: "delete" | "section"; reason: string; }
+export interface UninstallOptions {
+  dryRun: boolean; yes: boolean; includeData: string[]; json: boolean;
+  /** Internal: the interactive menu was already answered; do not show it again. */
+  menuAnswered?: boolean;
+}
+interface Action { path: string; type: "delete" | "section" | "hook"; reason: string; }
 interface Kept { path: string; reason: string; }
 
 const MD_ROOTS = ["AGENTS.md", "CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md"];
@@ -46,25 +53,66 @@ function walkFiles(root: string, rel: string, out: string[] = []): string[] {
   return out;
 }
 
-export async function runUninstallCommand(cwd: string, options: UninstallOptions, deps: Pick<Deps, "out" | "err" | "isInteractive" | "confirm" | "now" | "probeVersion">): Promise<number> {
+/**
+ * After a framework-only uninstall the runtime manifest is gone, but project data may remain.
+ * Find that data's namespace from its hidden directories so it can still be removed through the tool.
+ * Returns undefined when nothing identifies exactly one namespace.
+ */
+function discoverRetainedNamespace(root: string): NamespaceContext | undefined {
+  const ids = new Set<string>();
+  for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+    const match = entry.isDirectory() && !entry.isSymbolicLink() ? /^\.([a-z][a-z0-9-]{1,31})-(project|local)$/.exec(entry.name) : null;
+    if (match) ids.add(match[1]!);
+  }
+  if (ids.size > 1) throw new CliError(`More than one Poimen data directory was found (${[...ids].sort().join(", ")}); remove the data you do not need by hand or use the right namespace.`);
+  return ids.size === 1 ? buildNamespaceContext([...ids][0]!) : undefined;
+}
+
+/** Remove only the Poimen-owned hook (and an untouched empty Poimen permissions key) from `.claude/settings.json`; undefined when nothing changes. */
+function withoutPoimenHook(text: string): { remaining: string | null } | undefined {
+  let parsed: any;
+  try { parsed = JSON.parse(text); } catch { return undefined; }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
+  const list = parsed.hooks?.PostToolUse;
+  if (!Array.isArray(list)) return undefined;
+  const entry = JSON.stringify(POIMEN_SUMMARY_HOOK_ENTRY);
+  const next = list.filter((item: unknown) => JSON.stringify(item) !== entry);
+  if (next.length === list.length) return undefined;
+  if (next.length) parsed.hooks.PostToolUse = next; else delete parsed.hooks.PostToolUse;
+  if (!Object.keys(parsed.hooks).length) delete parsed.hooks;
+  if (Array.isArray(parsed.permissions?.deny) && !parsed.permissions.deny.length && Object.keys(parsed.permissions).length === 1) delete parsed.permissions;
+  return { remaining: Object.keys(parsed).length ? `${JSON.stringify(parsed, null, 2)}\n` : null };
+}
+
+/** The two menu prompts, injectable so the interactive flow can be tested without a terminal. */
+export interface UninstallPrompts {
+  select(config: { message: string; choices: Array<{ name: string; value: string }> }): Promise<string>;
+  checkbox(config: { message: string; choices: Array<{ name: string; value: string }> }): Promise<string[]>;
+}
+
+export async function runUninstallCommand(cwd: string, options: UninstallOptions, deps: Pick<Deps, "out" | "err" | "isInteractive" | "confirm" | "now" | "probeVersion"> & { prompts?: UninstallPrompts }): Promise<number> {
   const root = path.resolve(cwd);
   const discovery = discoverNamespace(root);
   if (discovery.status === "conflict") throw new CliError(discovery.reason);
-  if (discovery.status !== "configured") {
+  const categories = options.includeData.map((value) => value.trim()).filter(Boolean);
+  for (const category of categories) if (!(DATA_CATEGORIES as readonly string[]).includes(category)) throw new CliError(`Unknown --include-data "${category}". Choose from: ${DATA_CATEGORIES.join(", ")}.`);
+  // Data-only mode: the framework was already removed (no runtime manifest) but project data was kept.
+  const retained = discovery.status !== "configured" && categories.length ? discoverRetainedNamespace(root) : undefined;
+  if (discovery.status !== "configured" && !retained) {
     deps.out(options.json ? JSON.stringify({ uninstalled: false, reason: "not-configured" }) : "Poimen is not installed in this repository. Nothing to uninstall.");
     return 0;
   }
-  const ns = discovery.ns;
+  const dataOnly = discovery.status !== "configured";
+  const ns = discovery.status === "configured" ? discovery.ns : retained!;
+  const role = discovery.status === "configured" ? knowledgeRoleOf(discovery.manifest.identity) : "standalone";
   const rootReal = fs.realpathSync(root);
-  const categories = options.includeData.map((value) => value.trim()).filter(Boolean);
-  for (const category of categories) if (!(DATA_CATEGORIES as readonly string[]).includes(category)) throw new CliError(`Unknown --include-data "${category}". Choose from: ${DATA_CATEGORIES.join(", ")}.`);
 
   const actions: Action[] = []; const kept: Kept[] = [];
   const consider = (rel: string, type: Action["type"], reason: string) => actions.push({ path: rel, type, reason });
   const safe = (rel: string): boolean => { try { assertNoSymlinkEscape(rootReal, path.join(rootReal, rel), rel); return true; } catch { return false; } };
 
   // 1. Generated files that still match the ledger.
-  const ledger = readLedger(root, ns);
+  const ledger: LedgerState = dataOnly ? { status: "absent", files: {} } : readLedger(root, ns);
   if (ledger.status === "invalid") throw new CliError(`The generation ledger is unreadable (${ledger.reason}). Nothing was removed; repair it with "poimen upgrade" first.`);
   for (const [rel, entry] of Object.entries(ledger.files)) {
     if (!isRegularFile(root, rel) || !safe(rel)) { if (fs.existsSync(path.join(root, rel))) kept.push({ path: rel, reason: "not a regular in-repo file" }); continue; }
@@ -75,7 +123,7 @@ export async function runUninstallCommand(cwd: string, options: UninstallOptions
 
   // 2. Runtime snapshot files that still match a fresh render.
   const quiet = { out: () => {}, err: () => {}, isInteractive: () => false, confirm: async () => false, now: deps.now, probeVersion: deps.probeVersion } as unknown as Deps;
-  const agents = Object.entries<any>(readBoundedYaml(path.join(root, projectPath(ns, "project.yaml")))?.ai_agents ?? {}).filter(([, v]) => v?.enabled).map(([id]) => id);
+  const agents = dataOnly ? [] : Object.entries<any>(readBoundedYaml(path.join(root, projectPath(ns, "project.yaml")))?.ai_agents ?? {}).filter(([, v]) => v?.enabled).map(([id]) => id);
   const runtimeDir = runtimePath(ns);
   const manifestRel = runtimePath(ns, "manifest.yaml");
   if (agents.length) {
@@ -87,28 +135,16 @@ export async function runUninstallCommand(cwd: string, options: UninstallOptions
       if (entry.action === "NO_CHANGE" && isRegularFile(root, entry.path) && safe(entry.path)) consider(entry.path, "delete", "runtime file, unmodified");
       else kept.push({ path: entry.path, reason: "modified or not verifiably Poimen-owned" });
     }
-  } else kept.push({ path: runtimeDir, reason: "no enabled agents recorded, so runtime files cannot be verified; left in place" });
-  for (const rel of walkFiles(root, runtimePath(ns, BASELINE_DIR))) {
+  } else if (!dataOnly) kept.push({ path: runtimeDir, reason: "no enabled agents recorded, so runtime files cannot be verified; left in place" });
+  for (const rel of dataOnly ? [] : walkFiles(root, runtimePath(ns, BASELINE_DIR))) {
     const text = readTextIfExists(path.join(root, rel));
     if (/\/[0-9a-f]{64}\.baseline$/.test(rel) && text !== undefined && contentHash(text) === path.basename(rel, ".baseline")) consider(rel, "delete", "stored baseline for the generation ledger");
     else kept.push({ path: rel, reason: "not a verified Poimen baseline" });
   }
 
-  // 3. Managed sections inside shared files.
-  const sectionFiles: Array<[string, { start: string; end: string }]> = [...MD_ROOTS.map((f) => [f, managedMarkers(ns)] as [string, { start: string; end: string }]), [".gitignore", hashManagedMarkers(ns)]];
-  for (const [rel, markers] of sectionFiles) {
-    const text = readTextIfExists(path.join(root, rel));
-    if (text === undefined) continue;
-    const state = findSection(text, markers);
-    if (rel === ".gitignore" && !categories.includes("local-state") && fs.existsSync(path.join(root, localPath(ns)))) kept.push({ path: rel, reason: "keeps ignoring retained machine-local state" });
-    else if (state.kind === "malformed") kept.push({ path: rel, reason: `managed markers are malformed (${state.reason}); left untouched` });
-    else if (state.kind === "present") consider(rel, "section", "remove only the Poimen-managed section; your content is kept");
-  }
-  for (const rel of [".claude/settings.json", ".gemini/settings.json", ".agents/mcp_config.json"]) if (fs.existsSync(path.join(root, rel))) kept.push({ path: rel, reason: "shared agent settings; may contain your own configuration" });
-
   // 4. Explicitly selected project data (individual regular files only).
   const dataRoots: Record<DataCategory, string[]> = {
-    knowledge: [projectPath(ns, "knowledge"), projectPath(ns, "knowledge-adoption")],
+    knowledge: [knowledgeRootRelative(role, ns.projectDir) ?? projectPath(ns, "knowledge"), projectPath(ns, "knowledge-adoption")],
     tasks: [projectPath(ns, "tasks"), localPath(ns, "tasks")],
     configuration: [],
     "local-state": [localPath(ns)],
@@ -124,6 +160,29 @@ export async function runUninstallCommand(cwd: string, options: UninstallOptions
     for (const base of dataRoots[category]) for (const rel of walkFiles(root, base)) if (category !== "local-state" || !rel.startsWith(`${localPath(ns, "tasks")}/`)) addData(rel);
   }
   const unselected = DATA_CATEGORIES.filter((c) => !categories.includes(c) && dataRoots[c].concat(c === "configuration" ? [projectPath(ns, "project.yaml")] : []).some((rel) => fs.existsSync(path.join(root, rel))));
+
+  // 3. Managed sections inside shared files, and Poimen's own hook in Claude's settings.
+  //    Decided after the data selection so the machine-local ignore rules stay while anything local remains.
+  const deletedPaths = new Set(dataActions.map((a) => a.path));
+  const localRemaining = (() => {
+    const list = (dir: string): string[] => { const abs = path.join(root, dir); const stat = fs.lstatSync(abs, { throwIfNoEntry: false }); if (!stat) return []; if (!stat.isDirectory() || stat.isSymbolicLink()) return [dir]; return fs.readdirSync(abs).flatMap((name) => list(`${dir}/${name}`)); };
+    return list(localPath(ns)).filter((rel) => !deletedPaths.has(rel));
+  })();
+  const sectionFiles: Array<[string, { start: string; end: string }]> = dataOnly ? [[".gitignore", hashManagedMarkers(ns)]] : [...MD_ROOTS.map((f) => [f, managedMarkers(ns)] as [string, { start: string; end: string }]), [".gitignore", hashManagedMarkers(ns)]];
+  for (const [rel, markers] of sectionFiles) {
+    const text = readTextIfExists(path.join(root, rel));
+    if (text === undefined) continue;
+    const state = findSection(text, markers);
+    if (rel === ".gitignore" && state.kind === "present" && localRemaining.length) kept.push({ path: rel, reason: "keeps ignoring machine-local state that remains" });
+    else if (state.kind === "malformed") kept.push({ path: rel, reason: `managed markers are malformed (${state.reason}); left untouched` });
+    else if (state.kind === "present") consider(rel, "section", "remove only the Poimen-managed section; your content is kept");
+  }
+  for (const rel of dataOnly ? [] : [".claude/settings.json", ".gemini/settings.json", ".agents/mcp_config.json"]) {
+    const text = readTextIfExists(path.join(root, rel));
+    if (text === undefined) continue;
+    if (rel === ".claude/settings.json" && isRegularFile(root, rel) && safe(rel) && withoutPoimenHook(text)) consider(rel, "hook", "remove only Poimen's own hook; your settings are kept");
+    else kept.push({ path: rel, reason: "shared agent settings; may contain your own configuration" });
+  }
 
   const selectedAll = [...actions, ...dataActions];
   const summary = { removals: selectedAll.filter((a) => a.type === "delete").map((a) => a.path), sections: selectedAll.filter((a) => a.type === "section").map((a) => a.path), preserved: kept, preserved_project_data: unselected, dry_run: options.dryRun };
@@ -143,17 +202,23 @@ export async function runUninstallCommand(cwd: string, options: UninstallOptions
   if (!go) {
     if (!deps.isInteractive()) throw new CliError("Uninstall changes files. Re-run with --yes to confirm (add --include-data <category> to remove project data), or --dry-run to preview.");
     deps.out(describe().join("\n"));
-    deps.out("\n1) Uninstall framework only (recommended)\n2) Uninstall framework and selected Poimen project data\n3) Cancel");
-    const { select, checkbox } = await import("@inquirer/prompts");
-    const choice = await select({ message: "What should be removed?", choices: [{ name: "Framework only (recommended)", value: "framework" }, { name: "Framework and selected project data", value: "data" }, { name: "Cancel", value: "cancel" }] });
-    if (choice === "cancel") { deps.out("Cancelled. Nothing was changed."); return 0; }
-    if (choice === "data") {
-      const picked = await checkbox({ message: "Select project data to remove permanently", choices: DATA_CATEGORIES.map((c) => ({ name: c, value: c })) });
-      if (!picked.length) { deps.out("No project data selected. Cancelled; nothing was changed."); return 0; }
-      return runUninstallCommand(cwd, { ...options, includeData: picked }, deps);
+    if (options.menuAnswered) {
+      // The choice was already made: show the combined plan above and confirm it once.
+      go = await deps.confirm(`${dataActions.length ? "Remove the framework files and the selected project data listed above? [y/N]" : "Remove the framework files listed above? [y/N]"}`);
+      if (!go) { deps.out("Cancelled. Nothing was changed."); return 0; }
+    } else {
+      deps.out("\n1) Uninstall framework only (recommended)\n2) Uninstall framework and selected Poimen project data\n3) Cancel");
+      const { select, checkbox } = deps.prompts ?? await import("@inquirer/prompts") as unknown as UninstallPrompts;
+      const choice = await select({ message: "What should be removed?", choices: [{ name: "Framework only (recommended)", value: "framework" }, { name: "Framework and selected project data", value: "data" }, { name: "Cancel", value: "cancel" }] });
+      if (choice === "cancel") { deps.out("Cancelled. Nothing was changed."); return 0; }
+      if (choice === "data") {
+        const picked = await checkbox({ message: "Select project data to remove permanently", choices: DATA_CATEGORIES.map((c) => ({ name: c, value: c })) });
+        if (!picked.length) { deps.out("No project data selected. Cancelled; nothing was changed."); return 0; }
+        return runUninstallCommand(cwd, { ...options, includeData: picked, menuAnswered: true }, deps);
+      }
+      // "Framework only" must never remove project data, even if --include-data was also given.
+      return runUninstallCommand(cwd, { ...options, includeData: [], menuAnswered: true }, deps);
     }
-    go = await deps.confirm("Remove the framework files listed above? [y/N]");
-    if (!go) { deps.out("Cancelled. Nothing was changed."); return 0; }
   } else if (dataActions.length) {
     deps.out(`Removing selected project data (${categories.join(", ")}) as requested with --include-data.`);
   }
@@ -162,6 +227,12 @@ export async function runUninstallCommand(cwd: string, options: UninstallOptions
   const removeFile = (rel: string) => { try { fs.unlinkSync(path.join(root, rel)); removed += 1; } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; } };
   for (const action of selectedAll) {
     if (action.type === "delete") { if (isRegularFile(root, action.path)) removeFile(action.path); continue; }
+    if (action.type === "hook") {
+      const current = readTextIfExists(path.join(root, action.path)); const change = current === undefined ? undefined : withoutPoimenHook(current);
+      if (!change) continue;
+      if (change.remaining === null) removeFile(action.path); else { applyStaged(root, [{ relPath: action.path, content: change.remaining }]); removed += 1; }
+      continue;
+    }
     const rel = action.path; const text = readTextIfExists(path.join(root, rel)); if (text === undefined) continue;
     const markers = rel === ".gitignore" ? hashManagedMarkers(ns) : managedMarkers(ns);
     const state = findSection(text, markers); if (state.kind !== "present") continue;
@@ -169,9 +240,9 @@ export async function runUninstallCommand(cwd: string, options: UninstallOptions
     if (remaining.trim() === "") removeFile(rel); else { applyStaged(root, [{ relPath: rel, content: remaining }]); removed += 1; }
   }
   // Ledger and manifest go last so an interrupted run can be repeated safely.
-  if (agents.length || ledger.status === "valid") { const rel = runtimePath(ns, LEDGER_FILE); if (isRegularFile(root, rel)) removeFile(rel); }
+  if (!dataOnly && (agents.length || ledger.status === "valid")) { const rel = runtimePath(ns, LEDGER_FILE); if (isRegularFile(root, rel)) removeFile(rel); }
   const nothingKeptInRuntime = !kept.some((k) => k.path.startsWith(`${runtimeDir}/`) || k.path === runtimeDir);
-  if (nothingKeptInRuntime && isRegularFile(root, manifestRel)) removeFile(manifestRel);
+  if (!dataOnly && nothingKeptInRuntime && isRegularFile(root, manifestRel)) removeFile(manifestRel);
   // Remove only directories this run emptied.
   const dirs = new Set<string>();
   for (const a of selectedAll) { let d = path.posix.dirname(a.path); while (d && d !== "." && d !== "/") { dirs.add(d); d = path.posix.dirname(d); } }

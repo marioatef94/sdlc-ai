@@ -29,3 +29,9 @@ export function knowledgeRootFor(repoRoot: string, role: KnowledgeRole, projectD
   const rel = knowledgeRootRelative(role, projectDir, policy);
   return rel ? path.join(repoRoot, ...rel.split("/")) : null;
 }
+
+/** Knowledge role of a repository from its runtime-manifest identity (standalone when absent). */
+export function knowledgeRoleOf(identity?: { mode: "standalone" | "workspace"; workspace?: { role: "root" | "member" } }): KnowledgeRole {
+  if (identity?.mode !== "workspace") return "standalone";
+  return identity.workspace?.role === "member" ? "member" : "control";
+}

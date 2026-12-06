@@ -24,3 +24,6 @@ export function ownedSettingsKeys(ctx: FrameworkContext, sourceContract: string)
   delete parsed["$comment"];
   return parsed;
 }
+
+/** The one Poimen-owned PostToolUse hook entry in `.claude/settings.json` (kept in step with the adapter template by a test). */
+export const POIMEN_SUMMARY_HOOK_ENTRY = { matcher: "Bash", hooks: [{ type: "command", command: "poimen context summary-hook || true" }] } as const;

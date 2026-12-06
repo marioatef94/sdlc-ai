@@ -33,6 +33,7 @@ import { renderModelsTable } from "../ui/views/models.js";
 import { renderRepoTable } from "../ui/views/repos.js";
 import { AgentDetection } from "../config/local-config.js";
 import { DEFAULT_NAMESPACE_ID, NamespaceContext, TaskHistoryStorage, buildNamespaceContext, validateNamespaceId, withTaskStorage } from "../framework/namespace.js";
+import { knowledgeRootRelative, knowledgeRoleOf } from "../knowledge/placement.js";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
 import { localPath, projectPath, runtimePath } from "../framework/paths.js";
 import { buildRuntimeManifest, serializeRuntimeManifest } from "../config/manifest.js";
@@ -609,7 +610,7 @@ function showConfiguration(cwd: string, deps: Deps, ctxOverride?: FrameworkConte
     } : undefined,
     project,
     local,
-    knowledgeInitialized: fs.existsSync(path.join(cwd, projectPath(discovery.ns, "knowledge"))),
+    knowledgeInitialized: fs.existsSync(path.join(cwd, knowledgeRootRelative(knowledgeRoleOf(discovery.manifest.identity), discovery.ns.projectDir) ?? projectPath(discovery.ns, "knowledge"))),
     readiness: resolvePoimenReadiness(cwd),
   }, deps.out);
   return 0;
