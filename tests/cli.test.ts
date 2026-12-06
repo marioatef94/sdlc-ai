@@ -36,12 +36,19 @@ describe("cli surface", () => {
     expect(res.stdout).toContain("config");
     expect(res.stdout).toContain("setup");
     expect(res.stdout).toMatch(/^\s+status\b/m);
-    expect(res.stdout).toContain("poimen status            Readiness and recommended next action");
+    expect(res.stdout).toContain("poimen status     Inspect readiness and health");
+    for (const group of ["Getting started:", "Daily operations:", "Resource management:", "Maintenance:"]) expect(res.stdout).toContain(group);
     expect(res.stdout).not.toMatch(/^\s+init\b/m);
     expect(res.stdout).toMatch(/^\s+repo\b/m);
     expect(res.stdout).toMatch(/^\s+integration\b/m);
-    expect(res.stdout).toMatch(/^\s+workspace\b/m);
     expect(res.stdout).toMatch(/^\s+task\b/m);
+    // Internal agent-plumbing is hidden by default but stays functional and discoverable.
+    for (const internal of ["workspace", "lifecycle", "context"]) expect(res.stdout).not.toMatch(new RegExp(`^\\s+${internal}\\b`, "m"));
+    const all = runCli(["--help-all"], os.tmpdir());
+    expect(all.status).toBe(0);
+    expect(all.stdout).toContain("Advanced / internal:");
+    for (const internal of ["workspace", "lifecycle", "context"]) expect(all.stdout).toMatch(new RegExp(`^\\s+${internal}\\b`, "m"));
+    expect(runCli(["workspace", "--help"], os.tmpdir()).status).toBe(0);
   });
 
   it("aligns every option description, including built-in --help and --version, in one column", () => {

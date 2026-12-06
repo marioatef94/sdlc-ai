@@ -111,27 +111,27 @@ program
   .showHelpAfterError();
 
 program.addHelpText("after", `
-Command model:
-  poimen setup             First-time configuration
-  poimen status            Readiness and recommended next action\n  poimen upgrade           Discover and safely upgrade configured workspaces
-  poimen workspace readiness  Operational task/workspace preflight
-  poimen task dashboard    Full read-only task view
-  poimen lifecycle select  Interactive custom phase selector (returns confirmed JSON)
-  poimen config            Complete read-only configuration dashboard
-  poimen config validate   Deterministic persisted-state validation
-  poimen <resource> ...    Focused repo, agent, integration, model, profile, skill, or knowledge management
+Responsibilities:
+  poimen setup      Initial setup: interactive, or non-interactive with the flags in "setup --help"
+  poimen config     View and manage existing configuration (read-only dashboard; "config validate")
+  poimen status     Inspect readiness and health, and the next recommended action
+
+More:
+  poimen --help-all           Also list advanced and internal agent commands
+  poimen <command> --help     Options and examples for one command
 
 Examples:
   poimen setup
   poimen status
-  poimen config
-  poimen config validate
   poimen agent add claude-code
+  poimen repo add --path ../service-a --dry-run
+  poimen knowledge adopt --dry-run
+  poimen upgrade --dry-run
 `);
 
 program
   .command("setup")
-  .description("First-time Poimen configuration for the current repository")
+  .description("Initial setup for the current repository (interactive); use config for existing configuration")
   .option("--dry-run", "preview the complete setup without writing", false)
   .action(async (opts: { dryRun: boolean }) => {
     process.exitCode = await runSetupCommand(
@@ -171,7 +171,7 @@ program.command("upgrade")
   });
 
 program.command("status")
-  .description("Show readiness, blockers, optional items, current task, and the next action without writing")
+  .description("Inspect readiness and health: blockers, current task and the next action (read-only)")
   .addHelpText("after", "\nA successful inspection exits 0 even when the rendered state contains blockers or is not ready.\nUse poimen config validate for deterministic persisted-configuration validation.\n")
   .action(() => { process.exitCode = runStatusCommand(process.cwd(), deps); });
 
@@ -649,6 +649,20 @@ function renderFirstRun(): void {
     deps.out("  3. In your agent: /poimen-requirements \"<request>\"   Start a task");
   }
   deps.out("");
+}
+
+const COMMAND_GROUPS: Record<string, string> = {
+  setup: "Getting started", status: "Getting started", config: "Getting started",
+  task: "Daily operations", knowledge: "Daily operations", approve: "Daily operations",
+  repo: "Resource management", agent: "Resource management", integration: "Resource management",
+  model: "Resource management", profile: "Resource management", skill: "Resource management",
+  upgrade: "Maintenance",
+  lifecycle: "Advanced / internal", workspace: "Advanced / internal", context: "Advanced / internal",
+};
+for (const [name, group] of Object.entries(COMMAND_GROUPS)) {
+  const command = program.commandNamed(name);
+  command.group(group);
+  if (group === "Advanced / internal") command.hide();
 }
 
 if (process.argv.length === 2) {
