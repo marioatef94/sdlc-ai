@@ -29,4 +29,23 @@ describe("Claude Code routing on a materialized repository", () => {
       assert.ok(nativeWorkerDefinitionCandidates("claude-code", worker).some((candidate) => fs.existsSync(path.join(root, candidate))), worker);
     }
   });
+  it("blocks dispatch only when the model is actually forced (MODEL only, FORCE only, both)", async () => {
+    const { root } = await fixture("auto", true, "claude-code");
+    const saved = { m: process.env.CLAUDE_CODE_SUBAGENT_MODEL, f: process.env.CLAUDE_CODE_SUBAGENT_MODEL_FORCE };
+    const status = (model?: string, force?: string) => {
+      for (const [key, value] of [["CLAUDE_CODE_SUBAGENT_MODEL", model], ["CLAUDE_CODE_SUBAGENT_MODEL_FORCE", force]] as const) {
+        if (value === undefined) delete process.env[key]; else process.env[key] = value;
+      }
+      return (resolveTaskRouting(root, "ROUTE-1", "implementation", undefined, "claude-code") as any).status;
+    };
+    try {
+      assert.equal(status("sonnet"), "configured");
+      assert.equal(status(undefined, "1"), "blocked");
+      assert.equal(status("sonnet", "1"), "blocked");
+    } finally {
+      for (const [key, value] of [["CLAUDE_CODE_SUBAGENT_MODEL", saved.m], ["CLAUDE_CODE_SUBAGENT_MODEL_FORCE", saved.f]] as const) {
+        if (value === undefined) delete process.env[key]; else process.env[key] = value;
+      }
+    }
+  });
 });

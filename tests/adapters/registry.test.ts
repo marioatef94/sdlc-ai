@@ -20,8 +20,12 @@ test("adapter registry", async (t) => {
     assert.deepEqual(nativeWorkerDefinitionCandidates("claude-code", "w"), [".claude/agents/core/w.md", ".claude/agents/integrations/w.md"]);
   });
   await t.test("forced model env is claude-only", () => {
-    assert.equal(forcedModelPresent("claude-code", { CLAUDE_CODE_SUBAGENT_MODEL: "x" }), true);
-    assert.equal(forcedModelPresent("codex", { CLAUDE_CODE_SUBAGENT_MODEL: "x" }), false);
+    // The per-invocation model parameter wins over CLAUDE_CODE_SUBAGENT_MODEL unless the FORCE variable is also set.
+    assert.equal(forcedModelPresent("claude-code", { CLAUDE_CODE_SUBAGENT_MODEL: "x" }), false);
+    assert.equal(forcedModelPresent("claude-code", { CLAUDE_CODE_SUBAGENT_MODEL: "x", CLAUDE_CODE_SUBAGENT_MODEL_FORCE: "1" }), true);
+    assert.equal(forcedModelPresent("claude-code", { CLAUDE_CODE_SUBAGENT_MODEL_FORCE: "1" }), true);
+    assert.equal(forcedModelPresent("claude-code", { CLAUDE_CODE_SUBAGENT_MODEL: "x", CLAUDE_CODE_SUBAGENT_MODEL_FORCE: "0" }), false);
+    assert.equal(forcedModelPresent("codex", { CLAUDE_CODE_SUBAGENT_MODEL_FORCE: "1" }), false);
   });
   await t.test("native dispatch is adapter-specific and unsupported adapters block", () => {
     const codex = prepareNativeDispatch(decision("codex", "fast-bounded-worker"), "p", { ...ready, effortParameterSupported: true });
@@ -35,7 +39,10 @@ test("adapter registry", async (t) => {
     assert.equal(without.parameters.model, "m-1");
     assert.ok(codex.parameters.agent_type);
     assert.ok(codex.notes.some((note: string) => /agent_type/.test(note)));
-    assert.equal("notes" in prepareNativeDispatch(decision("claude-code"), "p", ready), false);
+    assert.equal("notes" in prepareNativeDispatch({ ...decision("claude-code"), requested_model: "sonnet" }, "p", ready), false);
+    const fullId = prepareNativeDispatch({ ...decision("claude-code"), requested_model: "claude-sonnet-4-5-20250929" }, "p", ready);
+    assert.equal(fullId.status, "ready");
+    assert.ok(fullId.notes.some((note: string) => /aliases only/.test(note)));
     assert.equal(prepareNativeDispatch(decision("gemini-cli"), "p", ready).status, "blocked");
     assert.equal(prepareNativeDispatch(decision("codex"), "p", { ...ready, definitionEffort: "high" }).status, "blocked");
     assert.equal(prepareNativeDispatch(decision("claude-code"), "p", { ...ready, definitionEffort: "high" }).status, "ready");

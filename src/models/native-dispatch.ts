@@ -19,7 +19,8 @@ export function prepareNativeDispatch(decision: RoutingDecision, prompt: string,
   }
   const worker = decision.worker ?? "lifecycle-phase-executor";
   const parameters = binding.buildParameters(decision, worker, prompt, prerequisites);
-  return { status: "ready", tool: binding.tool, parameters, ...(binding.notes?.length ? { notes: binding.notes } : {}) };
+  const notes = [...(binding.notes ?? []), ...(binding.decisionNotes?.(decision) ?? [])];
+  return { status: "ready", tool: binding.tool, parameters, ...(notes.length ? { notes } : {}) };
 }
 
 export const routingStartup = `## Runtime model routing

@@ -29,6 +29,8 @@ export interface NativeDispatchBinding {
   definitionEffortShadows: boolean;
   /** Host-schema caveats the parent must check before invoking; reported with the prepared dispatch. */
   notes?: string[];
+  /** Caveats that depend on the resolved decision. */
+  decisionNotes?(decision: RoutingDecision): string[];
   buildParameters(decision: RoutingDecision, worker: string, prompt: string, prerequisites: NativeDispatchPrerequisitesView): Record<string, unknown>;
 }
 
@@ -46,12 +48,17 @@ export interface AdapterModule {
   catalogWorkflowCommands?: boolean;
   /** Skill invocation policy sidecar file generated next to native SKILL.md, when the agent has one. */
   skillPolicyFile?: string;
-  /** Environment variable that can force every subagent onto one model. */
+  /**
+   * Environment variable that forces every subagent onto one model, overriding the per-invocation model parameter.
+   * Claude Code: the per-invocation `model` parameter wins over CLAUDE_CODE_SUBAGENT_MODEL unless
+   * CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1 is also set (https://code.claude.com/docs/en/sub-agents, checked 2026-12-06).
+   */
   forcedModelEnv?: string;
   /** Native dispatch support. Absent means configured native dispatch is unsupported. */
   nativeDispatch?: NativeDispatchBinding;
 }
 
+const isAliasLike = (model: string | null | undefined) => typeof model === "string" && /^[a-z]+(\[[a-z0-9]+\])?$/i.test(model);
 const effortFor = (capability: string) => capability === "fast-bounded-worker" ? "low" : capability === "balanced-engineering" ? "medium" : "high";
 
 const ADAPTERS: readonly AdapterModule[] = [
@@ -62,10 +69,12 @@ const ADAPTERS: readonly AdapterModule[] = [
     workerDefinition: { directory: ".claude/agents/core", extension: ".md" },
     additionalWorkerDirectories: [".claude/agents/integrations"],
     legacyWorkerDefinition: { directory: ".claude/agents/integrations", extension: ".md" },
-    forcedModelEnv: "CLAUDE_CODE_SUBAGENT_MODEL",
+    forcedModelEnv: "CLAUDE_CODE_SUBAGENT_MODEL_FORCE",
     nativeDispatch: {
       tool: "Agent",
       definitionEffortShadows: false,
+      // The Agent tool's per-invocation model parameter documents aliases only, not full model IDs (checked 2026-12-06).
+      decisionNotes: (decision) => isAliasLike(decision.requested_model) ? [] : [`Mapped model "${decision.requested_model}" does not look like a Claude Code model alias. The Agent tool's model parameter accepts aliases only; map an alias for dispatch, or treat this worker as definition-only and verify the model it actually ran with.`],
       buildParameters: (decision, worker, prompt) => ({ subagent_type: worker, model: decision.requested_model, prompt }),
     },
   },
@@ -143,5 +152,6 @@ export function resolveHostCapabilities(adapterId: string, declared: HostCapabil
 }
 export function forcedModelPresent(adapterId: string, env: NodeJS.ProcessEnv = process.env): boolean {
   const name = getAdapter(adapterId)?.forcedModelEnv;
-  return Boolean(name && env[name]);
+  const value = name ? env[name]?.trim().toLowerCase() : undefined;
+  return Boolean(value && !["0", "false", "no", "off"].includes(value));
 }
