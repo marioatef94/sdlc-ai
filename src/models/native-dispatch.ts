@@ -5,7 +5,7 @@ import { getAdapter } from "../adapters/registry.js";
 export interface NativePrerequisites {
   toolAvailable: boolean; modelParameterSupported: boolean; canNest: boolean;
   definitionModel?: string; definitionEffort?: string; forcedModelPresent?: boolean;
-  versionSupported: boolean; effortParameterSupported?: boolean;
+  versionSupported: boolean; effortParameterSupported?: boolean; agentTypeParameterSupported?: boolean;
 }
 export function prepareNativeDispatch(decision: RoutingDecision, prompt: string, prerequisites: NativePrerequisites): any {
   if (decision.status !== "configured") return null;
@@ -19,7 +19,7 @@ export function prepareNativeDispatch(decision: RoutingDecision, prompt: string,
   }
   const worker = decision.worker ?? "lifecycle-phase-executor";
   const parameters = binding.buildParameters(decision, worker, prompt, prerequisites);
-  return { status: "ready", tool: binding.tool, parameters };
+  return { status: "ready", tool: binding.tool, parameters, ...(binding.notes?.length ? { notes: binding.notes } : {}) };
 }
 
 export const routingStartup = `## Runtime model routing

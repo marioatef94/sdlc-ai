@@ -29,6 +29,12 @@ test("adapter registry", async (t) => {
     const claude = prepareNativeDispatch(decision("claude-code"), "p", ready);
     assert.equal(claude.tool, "Agent");
     assert.equal(claude.parameters.subagent_type, "lifecycle-phase-executor");
+    const without = prepareNativeDispatch(decision("codex", "fast-bounded-worker"), "p", { ...ready, agentTypeParameterSupported: false });
+    assert.equal("agent_type" in without.parameters, false);
+    assert.equal(without.parameters.model, "m-1");
+    assert.ok(codex.parameters.agent_type);
+    assert.ok(codex.notes.some((note: string) => /agent_type/.test(note)));
+    assert.equal("notes" in prepareNativeDispatch(decision("claude-code"), "p", ready), false);
     assert.equal(prepareNativeDispatch(decision("gemini-cli"), "p", ready).status, "blocked");
     assert.equal(prepareNativeDispatch(decision("codex"), "p", { ...ready, definitionEffort: "high" }).status, "blocked");
     assert.equal(prepareNativeDispatch(decision("claude-code"), "p", { ...ready, definitionEffort: "high" }).status, "ready");

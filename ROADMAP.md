@@ -24,10 +24,8 @@ Delivered for review (human review and CI remain the final gate):
 These are known gaps, recorded so they are not lost. They are candidates for maintainer
 approval, not commitments:
 
-- Verify native model dispatch against each agent's real runtime (current routing evidence
-  is from automated tests, not from live agent runs).
-- A non-interactive `--quick` setup flag and tests for the interactive Quick Setup flow.
-- Audit every remaining filesystem preview path for bounded, contained reads.
+- Verify native model dispatch for the remaining adapters against their real runtimes (two have
+  been checked live; see `docs/adapter-architecture.md`).
 - Introduce coverage thresholds once a baseline is agreed (current baseline is reported by
   `npm run test:coverage`).
 - Migrate the remaining `--repository-id` references in workflow documentation to `--repo`.

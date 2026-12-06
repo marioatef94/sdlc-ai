@@ -7,6 +7,8 @@ import type { RoutingDecision } from "../models/routing.js";
 export interface NativeDispatchPrerequisitesView {
   effortParameterSupported?: boolean;
   definitionEffort?: string;
+  /** Set to false when the host's spawn tool schema does not expose a worker-type parameter. Unset keeps the documented default. */
+  agentTypeParameterSupported?: boolean;
 }
 
 export interface NativeDispatchBinding {
@@ -14,6 +16,8 @@ export interface NativeDispatchBinding {
   tool: string;
   /** True when a pinned reasoning effort in the worker definition can shadow invocation parameters. */
   definitionEffortShadows: boolean;
+  /** Host-schema caveats the parent must check before invoking; reported with the prepared dispatch. */
+  notes?: string[];
   buildParameters(decision: RoutingDecision, worker: string, prompt: string, prerequisites: NativeDispatchPrerequisitesView): Record<string, unknown>;
 }
 
@@ -59,9 +63,10 @@ const ADAPTERS: readonly AdapterModule[] = [
     nativeDispatch: {
       tool: "spawn_agent",
       definitionEffortShadows: true,
+      notes: ["Codex spawn_agent schemas differ by version: some expose no agent_type parameter (additionalProperties is false). Inspect the live tool schema and pass agentTypeParameterSupported=false (omit agent_type) when it is absent; the model override still applies."],
       buildParameters(decision, worker, prompt, prerequisites) {
         const name = worker.replace(/-/g, "_");
-        const parameters: Record<string, unknown> = { task_name: name, agent_type: name, model: decision.requested_model, fork_turns: "none", message: prompt };
+        const parameters: Record<string, unknown> = { task_name: name, ...(prerequisites.agentTypeParameterSupported === false ? {} : { agent_type: name }), model: decision.requested_model, fork_turns: "none", message: prompt };
         if (prerequisites.effortParameterSupported) parameters.reasoning_effort = effortFor(decision.capability);
         return parameters;
       },
