@@ -16,6 +16,8 @@ export function prepareNativeDispatch(decision: RoutingDecision, prompt: string,
   if (!prerequisites.toolAvailable || !prerequisites.modelParameterSupported || !prerequisites.canNest || !prerequisites.versionSupported || prerequisites.forcedModelPresent) {
     return { status: "blocked", recovery: "Use a supported fresh native session/tool with explicit model support and no conflicting forced-model setting. Do not change organization policy." };
   }
+  const unsupportedModel = binding.unsupportedModel?.(decision);
+  if (unsupportedModel) return { status: "blocked", recovery: unsupportedModel };
   // Without an agent_type parameter the generated definition is never selected, so its pins cannot shadow anything.
   const definitionApplied = prerequisites.agentTypeParameterSupported !== false;
   if (definitionApplied && (prerequisites.definitionModel || (binding.definitionEffortShadows && prerequisites.definitionEffort))) {

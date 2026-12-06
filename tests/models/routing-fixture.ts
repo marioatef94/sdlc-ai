@@ -13,6 +13,8 @@ import { makeDeps, makeRepo } from "../helpers.js";
 export const ctx = loadFramework();
 export const project = { ai_agents: { codex: { enabled: true }, "claude-code": { enabled: true } } };
 export const state = () => ({ installed: true, available: true, verification_status: "passed", model_mapping: Object.fromEntries(capabilityProfiles.map(c => [c, `local-${c}`])), model_mapping_verification: Object.fromEntries(capabilityProfiles.map(c => [c, { status: "passed", verified_at: "2026-10-04T00:00:00Z" }])) });
+/** Claude Code's Agent tool takes model aliases per invocation, so its fixture maps capabilities to aliases. */
+export const claudeState = () => ({ ...state(), model_mapping: Object.fromEntries(capabilityProfiles.map(c => [c, c === "fast-bounded-worker" ? "haiku" : c === "balanced-engineering" ? "sonnet" : "opus"])) });
 export const local = () => ({ agents: { codex: state(), "claude-code": state() } });
 /** Temporary repositories created by `fixture`; each test file cleans them up in its own afterEach. */
 export const dirs: string[] = [];
@@ -24,7 +26,7 @@ export async function fixture(mode: "auto" | "manual" = "auto", createTask = tru
   assert.equal(await runConfigCommand(root, { agent: [agent], taskHistory: "tracked", dryRun: false, yes: true }, t.deps), 0, JSON.stringify({ errors: t.errors, conflicts: t.output.filter(line => /CONFLICT/.test(line)) }));
   const write = (rel: string, value: any) => { const file = path.join(root, rel); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, stringify(value)); };
   const lp = ".poimen-local/config.yaml";
-  const l = parse(fs.readFileSync(path.join(root, lp), "utf8")); l.agents[agent] = state(); write(lp, l);
+  const l = parse(fs.readFileSync(path.join(root, lp), "utf8")); l.agents[agent] = agent === "claude-code" ? claudeState() : state(); write(lp, l);
   const manifest = parse(ctx.readText(".poimen/templates/task-manifest.yaml"));
   const configuredProject = parse(fs.readFileSync(path.join(root, ".poimen-project/project.yaml"), "utf8"));
   manifest.repos.primary = configuredProject.repo.id;

@@ -31,6 +31,8 @@ export interface NativeDispatchBinding {
   notes?: string[];
   /** Caveats that depend on the resolved decision. */
   decisionNotes?(decision: RoutingDecision): string[];
+  /** Recovery text when the resolved model cannot be passed through the host's per-invocation model parameter; dispatch is then blocked. */
+  unsupportedModel?(decision: RoutingDecision): string | undefined;
   buildParameters(decision: RoutingDecision, worker: string, prompt: string, prerequisites: NativeDispatchPrerequisitesView): Record<string, unknown>;
 }
 
@@ -82,8 +84,9 @@ const ADAPTERS: readonly AdapterModule[] = [
     nativeDispatch: {
       tool: "Agent",
       definitionEffortShadows: false,
-      // The Agent tool's per-invocation model parameter documents aliases only, not full model IDs (checked 2026-12-06).
-      decisionNotes: (decision) => isAliasLike(decision.requested_model) ? [] : [`Mapped model "${decision.requested_model}" does not look like a Claude Code model alias. The Agent tool's model parameter accepts aliases only; map an alias for dispatch, or treat this worker as definition-only and verify the model it actually ran with.`],
+      // Per https://code.claude.com/docs/en/sub-agents (checked 2026-12-06): on an Agent tool call the model
+      // parameter takes an alias, not a full model ID or `inherit`. Full IDs belong in the worker definition's frontmatter.
+      unsupportedModel: (decision) => isAliasLike(decision.requested_model) && decision.requested_model?.toLowerCase() !== "inherit" ? undefined : `Mapped model "${decision.requested_model}" cannot be passed to the Agent tool's per-invocation model parameter, which accepts a model alias (sonnet, opus, haiku, fable), not a full model ID or "inherit". Map this capability to an alias in the model configuration, or pin the full model ID in the generated worker definition instead and verify the model the worker actually ran with. Dispatch was not prepared.`,
       buildParameters: (decision, worker, prompt) => ({ subagent_type: worker, model: decision.requested_model, prompt }),
     },
   },

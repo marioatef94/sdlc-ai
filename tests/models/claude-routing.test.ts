@@ -5,7 +5,7 @@ import * as path from "node:path";
 import { resolveTaskRouting } from "../../src/models/runtime.js";
 import { nativeWorkerDefinitionCandidates } from "../../src/adapters/registry.js";
 import { cleanup } from "../helpers.js";
-import { dirs, fixture } from "./routing-fixture.js";
+import { dirs, fixture, localRel, read } from "./routing-fixture.js";
 
 afterEach(() => { while (dirs.length) cleanup(dirs.pop()!); });
 
@@ -17,6 +17,16 @@ describe("Claude Code routing on a materialized repository", () => {
     assert.equal(result.status, "configured", JSON.stringify(result.diagnostics));
     assert.equal(result.native_dispatch.status, "ready");
     assert.equal(result.native_dispatch.tool, "Agent");
+  });
+  it("blocks a configured full model ID instead of reporting it ready for the alias-only parameter (P-04)", async () => {
+    const { root, write } = await fixture("auto", true, "claude-code");
+    const local = read(root, localRel);
+    for (const capability of Object.keys(local.agents["claude-code"].model_mapping)) local.agents["claude-code"].model_mapping[capability] = "claude-haiku-4-5";
+    write(localRel, local);
+    const result = resolveTaskRouting(root, "ROUTE-1", "implementation", undefined, "claude-code") as any;
+    assert.equal(result.native_dispatch.status, "blocked");
+    assert.equal("parameters" in result.native_dispatch, false);
+    assert.match(result.native_dispatch.recovery, /alias/);
   });
   it("every Claude worker definition written by setup is found through the registry", async () => {
     const { root } = await fixture("auto", true, "claude-code");

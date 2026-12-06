@@ -31,7 +31,7 @@ test("adapter registry", async (t) => {
     const codex = prepareNativeDispatch(decision("codex", "fast-bounded-worker"), "p", { ...ready, effortParameterSupported: true });
     assert.equal(codex.tool, "spawn_agent");
     assert.equal(codex.parameters.reasoning_effort, "low");
-    const claude = prepareNativeDispatch(decision("claude-code"), "p", ready);
+    const claude = prepareNativeDispatch({ ...decision("claude-code"), requested_model: "sonnet" }, "p", ready);
     assert.equal(claude.tool, "Agent");
     assert.equal(claude.parameters.subagent_type, "lifecycle-phase-executor");
     const without = prepareNativeDispatch(decision("codex", "fast-bounded-worker"), "p", { ...ready, agentTypeParameterSupported: false });
@@ -40,12 +40,25 @@ test("adapter registry", async (t) => {
     assert.ok(codex.parameters.agent_type);
     assert.ok(codex.notes.some((note: string) => /agent_type/.test(note)));
     assert.equal("notes" in prepareNativeDispatch({ ...decision("claude-code"), requested_model: "sonnet" }, "p", ready), false);
-    const fullId = prepareNativeDispatch({ ...decision("claude-code"), requested_model: "claude-sonnet-4-5-20250929" }, "p", ready);
-    assert.equal(fullId.status, "ready");
-    assert.ok(fullId.notes.some((note: string) => /aliases only/.test(note)));
+    // P-04: the Agent tool's per-invocation model parameter takes aliases, never full IDs or "inherit".
+    for (const model of ["sonnet", "opus", "haiku", "fable", "default", "sonnet[1m]", "Sonnet"]) {
+      const alias = prepareNativeDispatch({ ...decision("claude-code"), requested_model: model }, "p", ready);
+      assert.equal(alias.status, "ready", model);
+      assert.equal(alias.parameters.model, model);
+    }
+    for (const model of ["claude-sonnet-4-5-20250929", "claude-haiku-4-5", "inherit", "INHERIT", "m-1", "vendor/model", ""]) {
+      const blocked = prepareNativeDispatch({ ...decision("claude-code"), requested_model: model }, "p", ready);
+      assert.equal(blocked.status, "blocked", model);
+      assert.equal("parameters" in blocked, false, model);
+      assert.match(blocked.recovery, /alias/);
+    }
+    // Forced-override and definition-shadow states stay blocked for aliases too.
+    for (const override of [{ forcedModelPresent: true }, { definitionModel: "pinned" }]) assert.equal(prepareNativeDispatch({ ...decision("claude-code"), requested_model: "sonnet" }, "p", { ...ready, ...override }).status, "blocked");
+    // Codex accepts full model identifiers per invocation and is unaffected.
+    assert.equal(prepareNativeDispatch({ ...decision("codex"), requested_model: "gpt-5-codex" }, "p", ready).status, "ready");
     assert.equal(prepareNativeDispatch(decision("gemini-cli"), "p", ready).status, "blocked");
     assert.equal(prepareNativeDispatch(decision("codex"), "p", { ...ready, definitionEffort: "high" }).status, "blocked");
-    assert.equal(prepareNativeDispatch(decision("claude-code"), "p", { ...ready, definitionEffort: "high" }).status, "ready");
+    assert.equal(prepareNativeDispatch({ ...decision("claude-code"), requested_model: "sonnet" }, "p", { ...ready, definitionEffort: "high" }).status, "ready");
   });
 });
 
