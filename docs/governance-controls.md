@@ -16,7 +16,7 @@ The agent-session channel is **attestation, not authentication**. Poimen cannot 
 | Control | Class | Notes |
 |---|---|---|
 | Approval requires exactly one explicit `--approve` or `--abandon` | Technically enforced | CLI rejects anything else. |
-| Approval eligibility (selected phases passed, no blocking findings, valid review verdict) | Technically enforced | Evaluated from the confirmed lifecycle selection at approval time. |
+| Approval eligibility (selected phases passed, no blocking findings, valid review verdict) | Partially enforced | The CLI checks the recorded task manifest at approval time; the manifest is written by the coding agent and is not authenticated, so Poimen cannot prove the selection was confirmed by a human. See the list below for exactly what is checked. |
 | AI identity rejected as `decided_by` | Technically enforced | Known sentinel names only. A different non-human name is not detected. |
 | Terminal approval inside a detected coding-agent session | Partially enforced | Blocked when the agent's environment markers are present; a user-supplied environment can hide them. |
 | `agent-session` channel records a human choice | Advisory (attestation) | Relies on the agent asking first and reporting honestly. |
@@ -24,3 +24,15 @@ The agent-session channel is **attestation, not authentication**. Poimen cannot 
 | Independent AI review by a separate worker | Advisory | Required by the workflow contracts; isolation depends on the agent runtime. |
 | Model routing evidence | Partially enforced | Selection and request are recorded by Poimen; the model actually used is only recorded when the host exposes it. |
 | No push, merge or publish by Poimen | Technically enforced for the CLI | Agents running with their own permissions can still do these; use the agent's permission controls. |
+
+## What approval eligibility checks
+
+`poimen approve --approve` reads the recorded task manifest and refuses when any of these fail:
+
+- The task is in the human-review phase and `human_review.status` is `pending`; no earlier disposition exists.
+- A recorded `workflow_selection` must satisfy the same rules as `poimen lifecycle select`: Requirements first, phases in lifecycle order, Tasks, Implementation and Testing only with their prerequisites, and a code change only with independent AI review and final human review. A hand-edited selection that narrows the lifecycle past those rules is refused.
+- The selection `mode` matches `lifecycle.execution_mode`, and every selected phase except human review is recorded as `completed` and reads `passed`, `conditionally-passed` or `waived-by-human`. Plan also needs passed readiness validation. Omitted phases must read `skipped`.
+- When independent AI review was selected, `review.md` must have a readable verdict that is not `BLOCKED` or `UNAVAILABLE`, and no review finding may be `BLOCKED`.
+- Manifests without a recorded selection keep the original rule: Testing and AI review must have passed.
+
+Not checked: who wrote the manifest, or whether the selection was confirmed by a human. Treat those as agent-workflow expectations.

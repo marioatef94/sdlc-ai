@@ -304,6 +304,30 @@ describe("approve command: manifest permissions", () => {
   });
 });
 
+describe("approve command: forbidden hand-written selection", () => {
+  it("refuses approval for a code change selected without independent AI review", async () => {
+    const root = makeRepo();
+    try {
+      expect(await runConfigCommand(root, { agent: ["claude-code"], dryRun: false, yes: false }, makeDeps().deps)).toBe(0);
+      const discovery = discoverNamespace(root);
+      if (discovery.status !== "configured") throw new Error("fixture namespace is not configured");
+      const manifestFile = path.join(root, discovery.ns.tasksDir, "T-1", "manifest.yaml");
+      fs.mkdirSync(path.dirname(manifestFile), { recursive: true });
+      const selected = ["requirements", "implementation", "human_review"];
+      const manifest = baseManifest();
+      manifest.lifecycle.workflow_selection = { kind: "custom", mode: "manual", selected, amendments: [],
+        status: { requirements: "completed", analysis: "skipped", clarification: "skipped", plan: "skipped", tasks: "skipped", implementation: "completed", testing: "skipped", ai_review: "skipped", human_review: "pending" } };
+      manifest.phases = { requirements: "passed", implementation: "passed", analysis: "skipped", clarification: "skipped", plan: "skipped", tasks: "skipped", testing: "skipped", ai_review: "skipped", readiness_validation: "skipped", human_review: "pending" };
+      fs.writeFileSync(manifestFile, stringifyYaml(manifest));
+      const code = await runApproveCommand(root, { taskId: "T-1", disposition: "approve", decidedBy: "a.human", sourceReference: "ref-1", json: true }, makeDeps().deps);
+      expect(code).toBe(1);
+      expect(parseYaml(fs.readFileSync(manifestFile, "utf8")).approvals.human_review.status).toBe("pending");
+    } finally {
+      cleanup(root);
+    }
+  });
+});
+
 // D-093: the closure record says where the human decided.
 describe("approve command: closure channel", () => {
   for (const [agentSession, expected] of [[true, "agent-session"], [false, "terminal"]] as const) {

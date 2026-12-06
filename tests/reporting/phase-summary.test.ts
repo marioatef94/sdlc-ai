@@ -6,12 +6,14 @@ import { buildPhaseEndDirective, buildPhaseSummary, renderPhaseSummaryMarkdown, 
 // D-093: the end-of-phase summary engineers see after every phase.
 const change = (path: string, extra: Record<string, unknown> = {}) => ({ repo_id: "web-app", change: "MODIFIED", path, authorization: "expected", responsibility: "repository", ...extra });
 
+const SELECTED = ["requirements", "plan", "implementation", "testing", "ai_review", "human_review"];
 function fixture(overrides: { phases?: Record<string, string>; review?: any[]; findings?: any[]; auto?: any; current?: string } = {}) {
   const manifest = {
     task: { id: "T-7", title: "Add reset button" },
     risk: { classification: "high", reasons: ["Touches checkout totals"], blast_radius: { material_unknowns: ["Legacy coupon path"] } },
     lifecycle: { current_phase: overrides.current ?? "implementation", execution_mode: "manual", auto_run: overrides.auto,
-      workflow_selection: { kind: "custom", selected: ["requirements", "plan", "implementation", "testing", "ai_review", "human_review"] } },
+      workflow_selection: { kind: "custom", mode: "manual", selected: SELECTED,
+        status: Object.fromEntries(SELECTED.map((phase) => [phase, phase === "human_review" ? "pending" : overrides.current === "human-review" ? "completed" : "pending"])) } },
     phases: { requirements: "passed", plan: "passed", implementation: "passed", testing: "pending", ai_review: "pending", ...(overrides.phases ?? {}) },
     approvals: { requirements: { status: "approved", decided_by: "Dana Engineer", conditions: ["Only the counter page"] }, scope: { status: "pending" }, human_review: { status: "pending" } },
     source_control: { branch: "poimen-reset", repositories: [{ repo_id: "web-app", branch: "poimen-reset" }, { repo_id: "api", branch: "poimen-reset" }] },

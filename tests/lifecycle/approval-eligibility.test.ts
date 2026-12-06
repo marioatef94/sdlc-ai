@@ -11,6 +11,8 @@ function manifest(selected?: string[], overrides: Record<string, string> = {}) {
     phases[phase] = phase === "human_review" ? "pending" : (selection.selected as string[]).includes(phase) || (phase === "readiness_validation" && (selection.selected as string[]).includes("plan")) ? "passed" : "skipped";
   }
   Object.assign(phases, overrides);
+  // A task reaching human review has completed every selected phase except human_review itself.
+  for (const phase of selection.selected) if (phase !== "human_review") selection.status[phase] = "completed";
   return { lifecycle: { current_phase: "human-review", execution_mode: "manual", workflow_selection: selection }, phases, approvals: { human_review: { ...approval } } } as any;
 }
 const ok = { verdict: "PASS" };
@@ -47,5 +49,38 @@ test("lifecycle-aware approval eligibility", async (t) => {
     assert.match(checkApproveEligibility(bad, ok).reasons.join(), /malformed/);
     const narrowed = manifest(); narrowed.lifecycle.workflow_selection.selected = ["requirements", "implementation", "human_review"];
     assert.match(checkApproveEligibility(narrowed, ok).reasons.join(), /"full"/);
+  });
+  await t.test("rejects selections the selection rules forbid (hand-written manifests)", () => {
+    const hand = (selected: string[]) => {
+      const m = manifest(); const all = [...DELIVERY_PHASES] as string[];
+      const sel = { kind: "custom", mode: "manual", selected, status: Object.fromEntries(all.map((p) => [p, selected.includes(p) ? "completed" : "skipped"])), amendments: [] };
+      m.lifecycle.workflow_selection = sel;
+      for (const phase of all) m.phases[phase] = phase === "human_review" ? "pending" : selected.includes(phase) ? "passed" : "skipped";
+      m.phases.readiness_validation = selected.includes("plan") ? "passed" : "skipped";
+      return m;
+    };
+    for (const selected of [
+      ["requirements", "human_review"],
+      ["requirements", "implementation", "human_review"],
+      ["human_review", "requirements", "plan", "implementation", "ai_review"],
+      ["requirements", "analysis", "human_review"],
+    ]) {
+      const r = checkApproveEligibility(hand(selected), ok);
+      assert.equal(r.eligible, false, selected.join());
+      assert.match(r.reasons.join(), /selection rules/);
+    }
+    assert.equal(checkApproveEligibility(hand(["requirements", "plan", "implementation", "ai_review", "human_review"]), ok).eligible, true);
+  });
+  await t.test("requires completed selection status and a matching execution mode", () => {
+    const pending = manifest(); for (const p of DELIVERY_PHASES) pending.lifecycle.workflow_selection.status[p] = "pending";
+    assert.match(checkApproveEligibility(pending, ok).reasons.join(), /workflow_selection\.status\.requirements/);
+    const mismatch = manifest(); mismatch.lifecycle.workflow_selection.mode = "auto";
+    assert.match(checkApproveEligibility(mismatch, ok).reasons.join(), /does not match lifecycle\.execution_mode/);
+  });
+  await t.test("selection-less legacy manifests keep the original Testing + AI review contract", () => {
+    const legacy = manifest(); delete legacy.lifecycle.workflow_selection;
+    assert.equal(checkApproveEligibility(legacy, ok).eligible, true);
+    legacy.phases.testing = "pending";
+    assert.equal(checkApproveEligibility(legacy, ok).eligible, false);
   });
 });

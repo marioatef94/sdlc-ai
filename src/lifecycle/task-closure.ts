@@ -1,5 +1,5 @@
 import { CliError } from "../types/index.js";
-import { DELIVERY_PHASES } from "./selection.js";
+import { DELIVERY_PHASES, validateSelection } from "./selection.js";
 
 /**
  * Single source of truth for human-only terminal task closure (approve /
@@ -105,7 +105,7 @@ const hasPassed = (value: unknown) => typeof value === "string" && PASSING_PHASE
  */
 function lifecycleEvidenceReasons(manifest: TaskClosureManifest, review: { verdict?: string; unreadable?: boolean }): string[] {
   const reasons: string[] = [];
-  const selection = manifest.lifecycle.workflow_selection as { kind?: unknown; selected?: unknown; status?: unknown } | undefined;
+  const selection = manifest.lifecycle.workflow_selection as { kind?: unknown; mode?: unknown; selected?: unknown; status?: unknown } | undefined;
   const all = DELIVERY_PHASES as readonly string[];
   let selected: string[] = [...all];
   if (selection === undefined) {
@@ -121,6 +121,17 @@ function lifecycleEvidenceReasons(manifest: TaskClosureManifest, review: { verdi
       && selection.selected.includes("requirements") && selection.selected.includes("human_review");
     if (!valid) return ["lifecycle.workflow_selection is malformed; cannot determine which phases were required"];
     selected = selection.selected as string[];
+    // Reuse the selection rules so a hand-written manifest cannot narrow the lifecycle past what `lifecycle select` allows.
+    try { validateSelection(selected); } catch (error) {
+      reasons.push(`lifecycle.workflow_selection violates the selection rules: ${error instanceof CliError ? error.message : "invalid selection"}`);
+    }
+    if (selection.mode !== manifest.lifecycle.execution_mode) {
+      reasons.push(`workflow_selection.mode "${String(selection.mode)}" does not match lifecycle.execution_mode "${String(manifest.lifecycle.execution_mode)}"`);
+    }
+    const recorded = selection.status && typeof selection.status === "object" ? selection.status as Record<string, unknown> : {};
+    for (const phase of selected) {
+      if (phase !== "human_review" && recorded[phase] !== "completed") reasons.push(`workflow_selection.status.${phase} is "${String(recorded[phase])}", expected "completed"`);
+    }
     if (selection.kind === "full" && selected.length !== all.length) reasons.push("workflow_selection.kind is \"full\" but not every lifecycle phase is selected");
     if (selection.kind !== "full" && selection.kind !== "custom") reasons.push("workflow_selection.kind must be \"full\" or \"custom\"");
   }

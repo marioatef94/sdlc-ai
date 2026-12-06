@@ -418,6 +418,19 @@ describe("cli surface", () => {
     const approve = runCli(["approve", "--help"], os.tmpdir()).stdout;
     expect(approve).toContain("approve a task awaiting human review");
     expect(approve).toContain("abandon any task that has no closure decision yet");
+    const flat = approve.replace(/\s+/g, " ");
+    expect(flat).toContain("recorded lifecycle selection that satisfies the selection rules");
+    expect(flat).toContain("every selected phase completed and passed");
+    expect(flat).not.toContain("requires human_review.status: pending and passed testing/ai_review");
+  });
+
+  it("governance docs classify approval eligibility as partially enforced and list the checks", () => {
+    const doc = fs.readFileSync(path.join(process.cwd(), "docs", "governance-controls.md"), "utf8");
+    const row = doc.split("\n").find((line) => line.startsWith("| Approval eligibility"))!;
+    expect(row).toContain("Partially enforced");
+    expect(row).not.toContain("Technically enforced");
+    expect(doc).toContain("## What approval eligibility checks");
+    expect(doc).toContain("poimen lifecycle select");
   });
 
   it("unknown agent fails catalog membership with a clear error and zero writes", async () => {

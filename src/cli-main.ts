@@ -628,7 +628,7 @@ program
   .command("approve")
   .description("Record your closure decision: approve a task awaiting human review, or abandon any task that has no closure decision yet")
   .requiredOption("--task <task-id>", "task ID to close")
-  .option("--approve", "record disposition.state: approved (requires human_review.status: pending and passed testing/ai_review, no BLOCKED findings)", false)
+  .option("--approve", "record disposition.state: approved (requires human_review.status: pending, a recorded lifecycle selection that satisfies the selection rules, every selected phase completed and passed, no BLOCKED findings; manifests without a recorded selection still need passed testing and ai_review)", false)
   .option("--abandon", "record disposition.state: abandoned (never deletes artifacts, branches, or worktrees)", false)
   .requiredOption("--decided-by <name>", "the human identity making the decision; never an AI identity")
   .requiredOption("--source-reference <ref>", "where the decision was recorded (conversation, PR, ticket)")
