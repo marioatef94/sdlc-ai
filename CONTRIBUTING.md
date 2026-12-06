@@ -83,9 +83,11 @@ identifiers are never required.
 
 ```sh
 npm ci
-npm run build
-npm test
+npm run typecheck   # type-checks sources and tests
+npm run lint        # dependency-free hygiene checks
+npm test            # builds, then runs the full suite
 npm run test:package
+npm run test:coverage   # optional: coverage report (informational)
 ```
 
 Testing changes must preserve the durable-test boundary: native project runners are the
@@ -93,10 +95,12 @@ authority for repository tests, while browser/MCP observations are separately la
 supplemental evidence. Never replace a native runner with a replay, weaken expectations for
 a green result, or commit machine-local raw evidence and generated testing dashboards.
 
-`npm run build` runs the TypeScript compiler (`tsc`); there is no separate lint step in
-this repository today. CI (`.github/workflows/ci.yml`) runs `npm ci`, `build`, `test`,
-and `test:package` on Ubuntu, macOS, and Windows, plus a whitespace diff
-check — that is the actual current CI enforcement, no more.
+`npm run build` runs the TypeScript compiler (`tsc`). Tests are type-checked too: a type
+error in `tests/` fails `npm test`. `npm run lint` runs a small dependency-free hygiene
+check (merge markers, focused `.only` tests, `debugger`, trailing whitespace, tabs, final
+newline). CI (`.github/workflows/ci.yml`) runs `npm ci`, `lint`, `build`, `test`, and
+`test:package` on Ubuntu, macOS, and Windows, plus a whitespace diff check and an
+informational coverage report on one leg. There is no coverage threshold today.
 
 ## Testing CLI Changes
 
@@ -118,6 +122,24 @@ footprint, Node compatibility, package size, and whether Node core already solve
 problem. Consider transitive dependency count and security posture as part of every
 direct-dependency decision. Dependency overrides are an exceptional containment tool,
 not the default way to hide a vulnerable dependency chain.
+
+## Adding or Changing an Adapter
+
+Follow [`docs/adapter-development.md`](docs/adapter-development.md). Adapter-specific
+behaviour lives in the registry (`src/adapters/registry.ts`), never in shared lifecycle code.
+
+## Contributing to the Documentation
+
+User-facing documentation lives in the separate `poimen-docs` repository (static site;
+`npm test` there validates anchors, navigation, search targets and CLI synchronization).
+For a change to CLI commands or flags, update the command data **and** the rendered
+reference there, and run its CLI-sync check against your build:
+
+```sh
+POIMEN_CLI_ROOT=/path/to/your/poimen/checkout npm test
+```
+
+Markdown under `docs/` and the policy files in this repository are edited here.
 
 ## Testing Adapter Changes
 
@@ -170,7 +192,7 @@ Keep that distinction intact in any documentation or CLI-output change.
 
 Human review is the final authority at every gate — requirements, scope, plan, and
 review. CI enforces build, test, and package-smoke on three operating
-systems; it does not enforce anything beyond that (no coverage gate, no lint gate today).
+systems plus the lint check; it enforces no coverage threshold.
 Reviewers may ask for evidence of manual verification for changes CI cannot exercise
 (e.g. actual agent-native command output).
 
