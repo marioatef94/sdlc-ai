@@ -166,6 +166,24 @@ describe("knowledge refresh — standalone", () => {
     expect(architectureText).toContain("status: approved");
   });
 
+  it("--dry-run reports what would be demoted and writes nothing (F-16)", () => {
+    const root = standaloneFixture();
+    installKnowledge(root, ".acme-project/knowledge", "standalone-api", "approved");
+    run(root, {});
+    const changed = path.join(root, ".acme-project", "knowledge", "business", "main.md");
+    fs.writeFileSync(changed, fs.readFileSync(changed, "utf8").replace("# business", "# business (updated)"));
+    const baseline = path.join(root, ".acme-local", "knowledge-refresh", "standalone-api.json");
+    const beforeBaseline = fs.readFileSync(baseline, "utf8"); const beforeDoc = fs.readFileSync(changed, "utf8");
+    const output: string[] = [];
+    const exitCode = runKnowledgeRefreshCommand(root, { all: false, json: true, dryRun: true }, { out: (line) => output.push(line) });
+    const report = JSON.parse(output.join("\n")).repositories[0];
+    expect(exitCode).toBe(0);
+    expect(report.demoted.map((d: any) => d.relative_path)).toContain("business/main.md");
+    expect(report.wrote_files).toEqual([]);
+    expect(fs.readFileSync(changed, "utf8")).toBe(beforeDoc);
+    expect(fs.readFileSync(baseline, "utf8")).toBe(beforeBaseline);
+  });
+
   it("works under a non-'poimen' namespace ('acme')", () => {
     const root = standaloneFixture("acme");
     const result = run(root, {}).result;

@@ -68,9 +68,9 @@ function validateIdentity(task: string, phase: string): void {
 function parseRepoArgs(values: readonly string[]): Array<{ repo_id: string; root: string }> {
   return values.map((value) => {
     const separator = value.indexOf("=");
-    if (separator < 1 || separator === value.length - 1) throw new CliError(`Invalid --repo value (expected repo-id=path): ${value}`);
+    if (separator < 1 || separator === value.length - 1) throw new CliError(`Invalid --repo-path value (expected repo-id=path): ${value}`);
     const repo_id = value.slice(0, separator);
-    if (!/^[a-z][a-z0-9-]{1,31}$/.test(repo_id)) throw new CliError(`Invalid repository ID in --repo: ${repo_id}`);
+    if (!/^[a-z][a-z0-9-]{1,31}$/.test(repo_id)) throw new CliError(`Invalid repository ID in --repo-path: ${repo_id}`);
     const root = fs.realpathSync.native(path.resolve(value.slice(separator + 1)));
     return { repo_id, root };
   });
@@ -95,7 +95,7 @@ function loadPhaseContext(cwd: string, task: string, phase: string, repoArgs: re
   const supplied = parseRepoArgs(repoArgs);
   let resolved = supplied;
   if (!resolved.length) {
-    if (!manifest) throw new CliError("Requirements phase capture needs at least one --repo repo-id=path before its manifest exists.");
+    if (!manifest) throw new CliError("Requirements phase capture needs at least one --repo-path repo-id=path before its manifest exists.");
     const affected = (manifest.repos?.affected ?? []).filter((entry: any) => entry?.change_expected !== false).map((entry: any) => entry.name);
     const primary = manifest.repos?.primary;
     const supporting = affected.filter((repoId: string) => repoId !== primary);

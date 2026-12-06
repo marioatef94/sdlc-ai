@@ -336,7 +336,7 @@ preflight and write-scope resolution. The neutral deterministic entry points are
 
 ```text
 poimen context phase-start --task <task-id> --phase <phase> \
-  [--repo <repo-id=path> ...] [--authorized-write <repo-id=relative-glob> ...]
+  [--repo-path <repo-id=path> ...] [--authorized-write <repo-id=relative-glob> ...]
 poimen context phase-end --task <task-id> --phase <phase> --status <manifest-phase-status>
 ```
 

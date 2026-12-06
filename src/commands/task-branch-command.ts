@@ -57,7 +57,7 @@ export function runTaskBranchCommand(cwd: string, opts: TaskBranchOptions, deps:
     : {};
 
   const bases = new Map(parsePairs(opts.base, "--base"));
-  const explicit = parsePairs(opts.repo, "--repo");
+  const explicit = parsePairs(opts.repo, "--repo-path");
   const registry: any[] = project.workspace?.repos ?? [];
   const projectBase: string = project.source_control?.default_base_branch ?? detectDefaultBaseBranch(root);
   const targets: BranchTarget[] = explicit.length

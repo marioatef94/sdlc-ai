@@ -1,3 +1,4 @@
+import * as os from "node:os";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse as parseYaml } from "yaml";
@@ -288,4 +289,24 @@ function documentEntry(
     reason,
     ...(action === "NO_CHANGE" ? { desiredContent: undefined } : { desiredContent }),
   };
+}
+
+/** Expand a leading `~` (quoted shell arguments and prompt answers are not expanded by the shell). */
+export function expandHomePath(value: string): string {
+  const trimmed = value.trim();
+  if (trimmed === "~") return os.homedir();
+  if (/^~[\\/]/.test(trimmed)) return path.join(os.homedir(), trimmed.slice(2));
+  return trimmed;
+}
+
+/**
+ * Split a typed list of repository paths. A comma separates paths, except that an answer which is
+ * itself an existing directory (a path that contains a comma) is kept whole.
+ */
+export function splitRepoPathList(raw: string, baseDir: string): string[] {
+  const whole = expandHomePath(raw);
+  if (whole && whole.includes(",")) {
+    try { if (fs.statSync(path.resolve(baseDir, whole)).isDirectory()) return [whole]; } catch { /* not a single path */ }
+  }
+  return raw.split(",").map((value) => expandHomePath(value)).filter(Boolean);
 }

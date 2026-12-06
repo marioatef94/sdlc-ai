@@ -257,14 +257,15 @@ taskView.command("branch")
   .description("Create the local task branch in each repo; dirty repos wait for an explicit human choice (exit 2)")
   .requiredOption("--task <task-id>", "task ID")
   .requiredOption("--branch <name>", "task branch name")
-  .option("--repo <repo-id=path>", "repo to branch (repeatable; default: the current repo)", (value: string, previous: string[] = []) => [...previous, value], [])
+  .option("--repo-path <repo-id=path>", "repo to branch, bound to a local path (repeatable; default: the current repo)", (value: string, previous: string[] = []) => [...previous, value], [])
+  .option("--repo <repo-id=path>", "deprecated alias of --repo-path", (value: string, previous: string[] = []) => [...previous, value], [])
   .option("--base <repo-id=branch>", "override the base branch for one repo (repeatable)", (value: string, previous: string[] = []) => [...previous, value], [])
   .option("--resolve <repo-id=choice>", "dirty-repo choice: carry, stage-and-carry, discard-and-switch, isolated-worktree, manual-clean (repeatable)", (value: string, previous: string[] = []) => [...previous, value], [])
   .option("--confirm-discard <repo-id>", "required with discard-and-switch: the repo whose tracked changes may be discarded (a patch backup is saved first)", (value: string, previous: string[] = []) => [...previous, value], [])
   .option("--dry-run", "plan only", false)
   .option("--json", "machine-readable output", false)
-  .action((opts: { task: string; branch: string; repo: string[]; base: string[]; resolve: string[]; confirmDiscard: string[]; dryRun: boolean; json: boolean }) => {
-    process.exitCode = runTaskBranchCommand(process.cwd(), opts, deps);
+  .action((opts: { task: string; branch: string; repo: string[]; repoPath: string[]; base: string[]; resolve: string[]; confirmDiscard: string[]; dryRun: boolean; json: boolean }) => {
+    process.exitCode = runTaskBranchCommand(process.cwd(), { ...opts, repo: [...opts.repoPath, ...opts.repo] }, deps);
   });
 
 const repo = program.command("repo").description("Manage workspace repository registrations and local bindings");
@@ -536,14 +537,15 @@ knowledge.command("refresh")
   .description("Re-validate persisted repository knowledge, demoting changed approved items back to draft")
   .option("--repo <registered-repository-id>", "select a single registered repository by stable ID")
   .option("--all", "refresh every enabled registered repository (or the single configured repository in standalone mode)", false)
+  .option("--dry-run", "report what would be demoted without writing anything", false)
   .option("--json", "emit a stable machine-readable refresh result", false)
   .addHelpText("after", `
 Refresh never approves knowledge: any previously approved item whose content changed
 is demoted to draft and requires a subsequent knowledge-approve run. Unchanged knowledge
 causes zero writes. Never provide both --repo and --all.`)
-  .action((opts: { repo?: string; all: boolean; json: boolean }) => {
+  .action((opts: { repo?: string; all: boolean; dryRun: boolean; json: boolean }) => {
     if (opts.repo && opts.all) throw new CliError("Provide either --repo <repo-id> or --all, not both.");
-    process.exitCode = runKnowledgeRefreshCommand(process.cwd(), { repositoryId: opts.repo, all: opts.all, json: opts.json }, deps);
+    process.exitCode = runKnowledgeRefreshCommand(process.cwd(), { repositoryId: opts.repo, all: opts.all, dryRun: opts.dryRun, json: opts.json }, deps);
   });
 
 knowledge.command("status")
@@ -610,11 +612,12 @@ context.command("phase-start")
   .description("Capture the machine-local pre-write baseline for one lifecycle phase execution")
   .requiredOption("--task <task-id>", "active task ID")
   .requiredOption("--phase <phase>", "lifecycle phase")
-  .option("--repo <repo-id=path>", "repository root; repeatable and required before Requirements creates a manifest", (value: string, previous: string[]) => [...previous, value], [])
+  .option("--repo-path <repo-id=path>", "repository root; repeatable and required before Requirements creates a manifest", (value: string, previous: string[]) => [...previous, value], [])
+  .option("--repo <repo-id=path>", "deprecated alias of --repo-path", (value: string, previous: string[]) => [...previous, value], [])
   .option("--authorized-write <repo-id=glob>", "approved phase write path/glob; repeatable", (value: string, previous: string[]) => [...previous, value], [])
   .option("--resume", "reuse the unfinished baseline for this phase", false)
   .option("--json", "emit stable machine-readable output", false)
-  .action((opts) => { process.exitCode = runPhaseChangeStartCommand(process.cwd(), opts, deps); });
+  .action((opts) => { process.exitCode = runPhaseChangeStartCommand(process.cwd(), { ...opts, repo: [...(opts.repoPath ?? []), ...(opts.repo ?? [])] }, deps); });
 context.command("summary-hook").hide()
   .description("Claude Code hook: show the ended phase summary to the engineer")
   .action(() => {
@@ -626,9 +629,10 @@ context.command("phase-end")
   .requiredOption("--task <task-id>", "active task ID")
   .requiredOption("--phase <phase>", "lifecycle phase")
   .requiredOption("--status <status>", "persisted phase status")
-  .option("--repo <repo-id=path>", "repository root fallback; repeatable", (value: string, previous: string[]) => [...previous, value], [])
+  .option("--repo-path <repo-id=path>", "repository root fallback; repeatable", (value: string, previous: string[]) => [...previous, value], [])
+  .option("--repo <repo-id=path>", "deprecated alias of --repo-path", (value: string, previous: string[]) => [...previous, value], [])
   .option("--json", "emit stable machine-readable output", false)
-  .action((opts) => { process.exitCode = runPhaseChangeEndCommand(process.cwd(), opts, deps); });
+  .action((opts) => { process.exitCode = runPhaseChangeEndCommand(process.cwd(), { ...opts, repo: [...(opts.repoPath ?? []), ...(opts.repo ?? [])] }, deps); });
 
 program
   .command("approve")

@@ -3,7 +3,7 @@ import * as path from "node:path";
 import { CliError } from "../types/index.js";
 import { readBoundedText } from "../utils/filesystem.js";
 import {
-  canonicalRepoPaths, inferRepoRegistrationDefaults, prepareRepoRegistrations, validateRepoRegistrationPath,
+  canonicalRepoPaths, expandHomePath, inferRepoRegistrationDefaults, prepareRepoRegistrations, validateRepoRegistrationPath,
   type RepoRegistrationInput,
 } from "./repo-registration.js";
 
@@ -60,7 +60,7 @@ function isMonorepo(dir: string): boolean {
  */
 export function discoverRepositories(controlRoot: string, extraRoots: readonly string[] = []): DiscoveredRepo[] {
   const control = fs.realpathSync.native(controlRoot);
-  const roots = [control, ...extraRoots.map((root) => path.resolve(controlRoot, root.trim())).filter((root) => fs.existsSync(root) && fs.statSync(root).isDirectory())];
+  const roots = [control, ...extraRoots.map((root) => path.resolve(controlRoot, expandHomePath(root))).filter((root) => fs.existsSync(root) && fs.statSync(root).isDirectory())];
   const found = new Map<string, DiscoveredRepo>();
   let visited = 0;
   const visit = (dir: string, depth: number) => {
@@ -96,7 +96,7 @@ export function registrationInputsFromPaths(
   const taken = new Set<string>([...(project.workspace?.repos ?? []).map((r: any) => r.id), ...prior.map((r) => r.id)]);
   const seen = new Set<string>(canonicalRepoPaths(controlRoot, local));
   const results: RepoRegistrationInput[] = [];
-  for (const raw of paths.map((value) => value.trim()).filter(Boolean)) {
+  for (const raw of paths.map((value) => expandHomePath(value)).filter(Boolean)) {
     const probe = validateRepoRegistrationPath(controlRoot, raw, [...seen]);
     if (seen.has(probe.canonicalPath)) throw new CliError(`Repo path appears more than once: ${raw}`);
     seen.add(probe.canonicalPath);

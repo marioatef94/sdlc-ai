@@ -53,6 +53,7 @@ interface RefreshBaseline {
 export function refreshRepositoryKnowledge(
   controlRoot: string,
   target: KnowledgeValidationTarget,
+  options: { dryRun?: boolean } = {},
 ): RefreshRepositoryResult {
   const repoId = target.targetRepositoryId;
   const validation = validateKnowledgeRoot(target.targetKnowledgeRoot, repoId, false);
@@ -94,6 +95,20 @@ export function refreshRepositoryKnowledge(
   const workspace = new KnowledgeWorkspace(target.targetRepositoryPath, target.targetKnowledgeRoot);
   const demoted = demoteChangedApprovedFiles(workspace, baseline, validation);
   if (demoted.length) recomputeAggregateStatuses(workspace, validation.layout);
+  if (options.dryRun) {
+    // Preview only: report what would be demoted and written, and change nothing.
+    return {
+      repository_id: repoId,
+      status: "refreshed",
+      reason: baseline ? "dry run: nothing was written" : "dry run: no prior refresh baseline; the current knowledge would be captured as the new baseline",
+      content_revision: validation.content_revision,
+      previous_content_revision: baseline?.content_revision ?? null,
+      demoted: demoted.map((d) => ({ relative_path: d.relativePath, from_status: d.fromStatus, to_status: "draft" })),
+      wrote_files: [],
+      errors: validation.errors,
+      warnings: validation.warnings,
+    };
+  }
   workspace.apply();
   const finalValidation = demoted.length ? recomputeAfterDemotion(target, repoId) : validation;
   writeBaseline(target.controlRoot, baselineFile, {

@@ -4,6 +4,7 @@ import { CliError } from "../types/index.js";
 import { assertRepoId } from "../config/scope.js";
 import {
   canonicalRepoPaths,
+  splitRepoPathList,
   inferRepoRegistrationDefaults,
   knowledgePlacementChoices,
   prepareRepoRegistrations,
@@ -85,21 +86,21 @@ export const interactiveRepoRegistrationPrompts: RepoRegistrationPrompts = {
     theme: poimenPromptTheme,
   }),
   addAnotherRepo: (_initial) => yesNoPrompt("Register another repo"),
-  discoveryRoots: async () => (await input({
-    message: question("Other folders to scan for repos (comma-separated, optional)"),
+  discoveryRoots: async () => splitRepoPathList(await input({
+    message: question("Other folders to scan for repos (comma-separated, optional; ~ is expanded)"),
     default: "",
     theme: poimenPromptTheme,
-  })).split(",").map((value) => value.trim()).filter(Boolean),
+  }), process.cwd()),
   selectDiscovered: (candidates) => checkbox({
     message: selection("Select discovered repos to register (space to toggle; none to skip)"),
     choices: candidates.map((candidate) => ({ value: candidate.value, name: candidate.name })),
     theme: checkboxPromptTheme(),
   }),
-  manualRepoPaths: async () => (await input({
-    message: question("Repo paths to add by hand (comma-separated, optional)"),
+  manualRepoPaths: async () => splitRepoPathList(await input({
+    message: question("Repo paths to add by hand (comma-separated, optional; ~ is expanded)"),
     default: "",
     theme: poimenPromptTheme,
-  })).split(",").map((value) => value.trim()).filter(Boolean),
+  }), process.cwd()),
 };
 
 /** Values for a fully scripted, non-interactive registration of exactly one repo. */
@@ -234,6 +235,17 @@ export async function collectDiscoveredRegistrations(
       name: `${candidate.suggestedId}  ${candidate.path}  [${candidate.kind}${candidate.monorepo ? ", monorepo" : ""}]`,
     })));
   } else deps.out("No unregistered Git repos were found in the scanned folders.");
-  const manual = await prompts.manualRepoPaths();
-  return registrationInputsFromPaths(controlRoot, project, local, prior, [...chosen, ...manual]);
+  // One mistyped path must not abort the wizard: report it and ask again (bounded), keeping the valid choices.
+  const MAX_ATTEMPTS = 5;
+  for (let attempt = 1; ; attempt += 1) {
+    const manual = await prompts.manualRepoPaths();
+    try {
+      return registrationInputsFromPaths(controlRoot, project, local, prior, [...chosen, ...manual]);
+    } catch (error) {
+      if (error instanceof Error && error.name === "ExitPromptError") throw error;
+      if (!(error instanceof CliError) || prompts.scripted || attempt >= MAX_ATTEMPTS) throw error;
+      deps.err(error instanceof Error ? error.message : String(error));
+      deps.err("Enter the corrected repo paths (or leave empty to skip the typed ones).");
+    }
+  }
 }

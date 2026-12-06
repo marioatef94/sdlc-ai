@@ -53,7 +53,7 @@ const isProjectDirectory = (name: string) => /^\.[a-z0-9-]+-(project|local)$/.te
 /** Validate a human-provided directory: repository-relative, no traversal, no escape through symlinks. */
 export function normalizeSourceDirectory(root: string, input: string): string {
   const cleaned = input.trim().replaceAll("\\", "/").replace(/^\.\//, "").replace(/\/+$/, "");
-  if (!cleaned || path.isAbsolute(cleaned) || /^[A-Za-z]:/.test(cleaned) || cleaned.split("/").includes("..")) throw new CliError(`Documentation directory must be a repository-relative path without "..": ${input}`);
+  if (!cleaned || path.isAbsolute(cleaned) || /^[A-Za-z]:/.test(cleaned) || cleaned.split("/").includes("..")) throw new CliError(`Documentation directory must be a repository-relative path (not absolute, and without ".."): ${input}`);
   if (cleaned.split("/").some((segment) => isProjectDirectory(segment) || segment === ".git")) throw new CliError(`Documentation directory must not be Poimen-managed or Git metadata: ${input}`);
   const abs = path.join(root, cleaned);
   const stat = fs.lstatSync(abs, { throwIfNoEntry: false });

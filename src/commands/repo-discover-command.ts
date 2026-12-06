@@ -1,7 +1,7 @@
 import * as path from "node:path";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
 import { localPath } from "../framework/paths.js";
-import { canonicalRepoPaths } from "../workspace/repo-registration.js";
+import { canonicalRepoPaths, expandHomePath } from "../workspace/repo-registration.js";
 import { discoverRepositories } from "../workspace/repo-discovery.js";
 import { CliError, type Deps } from "../types/index.js";
 import { readBoundedYaml } from "../utils/yaml-files.js";
@@ -11,7 +11,7 @@ import * as fs from "node:fs";
 export function runRepoDiscoverCommand(cwd: string, opts: { root: string[]; json: boolean }, deps: Pick<Deps, "out">): number {
   const controlRoot = path.resolve(cwd);
   for (const root of opts.root) {
-    const resolved = path.resolve(controlRoot, root);
+    const resolved = path.resolve(controlRoot, expandHomePath(root));
     if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) throw new CliError(`--root is not an accessible directory: ${root}`);
   }
   const discovery = discoverNamespace(controlRoot);

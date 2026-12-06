@@ -39,7 +39,7 @@ export function openRegularFile(file: string, label: string, options: { noFollow
     fd = fs.openSync(file, flags);
   } catch (e: unknown) {
     const code = (e as NodeJS.ErrnoException).code;
-    if (code === "ELOOP") throw new CliError(`${label} is a symbolic link and was refused. No files were changed.`);
+    if (code === "ELOOP") throw new CliError(`${label} is a symbolic link and was refused. Poimen reads repository files only when they are regular files, so replace the link with a real file (copy its content). No files were changed.`);
     throw e;
   }
   try {

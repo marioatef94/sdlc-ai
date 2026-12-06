@@ -9,6 +9,32 @@ dist-tag until 1.0.
 
 ### Fixed
 
+- `poimen uninstall`: choosing project data in the interactive menu no longer shows the menu a second time (where
+  "Framework only" still deleted the data); the combined plan is confirmed once. Data kept by an earlier framework-only
+  uninstall can now be removed afterwards with `--include-data`. Poimen's own hook is removed from
+  `.claude/settings.json` (your other settings stay), the machine-local ignore rules stay while local files remain, and
+  a workspace member's knowledge is found in `knowledge/`.
+- `knowledge adopt`: Poimen's own member knowledge and earlier migrated copies are no longer treated as user
+  documentation, so repeated `--mode migrate` runs are idempotent. The `--mode` value is validated first, and the help
+  example works without a terminal. Documents that share a title are a warning instead of a conflict, and short names
+  such as "API" are selectable. `poimen status`, `knowledge status` and `knowledge validate` report adopted documents,
+  which remain unverified drafts (there is no approval path for them yet). The unimplemented `enrich` mode is no longer
+  offered and is refused with an explanation.
+- `repo discover` and setup no longer hang or read unbounded data when a repository contains a FIFO, a symlink or a very
+  large `package.json`. A mistyped path in the setup wizard is reported and asked again, `~` is expanded, and a typed
+  path that contains a comma is kept whole.
+- `knowledge status --repo <unknown>` exits 1 like `knowledge validate`. `knowledge refresh` gains `--dry-run`. On
+  `task branch` and `context phase-start/phase-end` the path binding is now `--repo-path <repo-id=path>`; `--repo`
+  keeps working as a deprecated alias. The root help points non-interactive configuration at `poimen config --agent <id>
+  --yes`.
+
+### Changed
+
+- Configuration files (`project.yaml`, `config.yaml`, manifests) must be regular files inside the repository. A symlinked
+  file (for example `.poimen-local/config.yaml` linked into a dotfiles repository) is refused with a message that says to
+  replace the link with a real file. This is intentional: Poimen rewrites these files, and following a link could read or
+  overwrite content outside the repository.
+
 - At every stop the agent pastes the full phase summary, even with the Claude Code hook on; the
   short form is used only between automatic phases. Workflow instructions say the same.
 - The review verdict comes from the latest round and tolerates Markdown emphasis, so an old
