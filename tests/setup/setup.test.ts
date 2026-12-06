@@ -147,7 +147,7 @@ describe("poimen setup", () => {
   it("uses the recommended namespace without asking for custom text and keeps customization available", async () => {
     const defaultRoot = repo();
     expect(await runSetupCommand(defaultRoot, { dryRun: true }, makeDeps().deps, prompts({
-      useDefaultNamespace: async (initial) => { expect(initial).toBe(true); return true; },
+      useDefaultNamespace: async (initial: boolean) => { expect(initial).toBe(true); return true; },
       namespace: async () => { throw new Error("custom namespace must not be requested"); },
     }))).toBe(0);
 

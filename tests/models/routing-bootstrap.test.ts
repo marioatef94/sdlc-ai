@@ -22,14 +22,14 @@ describe("new Requirements administrative bootstrap before routed normalization"
     const readiness=checkWorkspace(root);assert.notEqual(readiness.overall,"BLOCKED",JSON.stringify(readiness.blockers));assert.equal(readiness.task_state.active.length,0);assert.ok(!fs.existsSync(path.join(root,manifestRel)));
     // Explicit title or bounded source-derived title identifies administration only.
     const source="Title: Route requirements\nRepository: "+configuredProject.repo.id+"\nUnnormalized source.";
-    const title=sourceKind==="external"?"Route requirements":source.split("\n")[0].slice(7);
+    const title=sourceKind==="external"?"Route requirements":source.split("\n")[0]!.slice(7);
     const branch=deriveRequirementsBranchName({namespace:"poimen",title});
     const opts={taskId:"ROUTE-1",worktreeRoot:path.join(root,".poimen-local/worktrees"),runtimeWorktreeRoot:".poimen-local/worktrees"};
     assert.throws(()=>planTaskBranchProvisioning(branch,[],opts),/changing repository/);assert.ok(!fs.existsSync(path.join(root,manifestRel)));
     assert.throws(()=>planTaskBranchProvisioning(branch,[{repoId:configuredProject.repo.id,path:root,baseBranch:"missing-base"}],opts));assert.ok(!fs.existsSync(path.join(root,manifestRel)));
     fs.writeFileSync(path.join(root,"dirty.txt"),"preserve");const targets=[{repoId:configuredProject.repo.id,path:root,baseBranch:"master"}];
     const waiting=planTaskBranchProvisioning(branch,targets,opts);assert.equal(waiting.status,"waiting-for-human");assert.throws(()=>applyBranchProvisioningPlan(waiting));assert.ok(!fs.existsSync(path.join(root,manifestRel)));
-    const result=applyBranchProvisioningPlan(planTaskBranchProvisioning(branch,targets,{...opts,resolutions:{[configuredProject.repo.id]:"carry"}}));assert.equal(result[0].dirty_resolution,"carried-to-task-branch");assert.equal(fs.readFileSync(path.join(root,"dirty.txt"),"utf8"),"preserve");
+    const result=applyBranchProvisioningPlan(planTaskBranchProvisioning(branch,targets,{...opts,resolutions:{[configuredProject.repo.id]:"carry"}}));assert.equal(result[0]!.dirty_resolution,"carried-to-task-branch");assert.equal(fs.readFileSync(path.join(root,"dirty.txt"),"utf8"),"preserve");
     manifest.task.title=title;manifest.source.type=sourceKind==="external"?"issue-tracker":"local-request";manifest.lifecycle.current_phase="requirements";manifest.lifecycle.workflow_selection.status.requirements="in-progress";manifest.source_control={branch,repositories:result};write(manifestRel,manifest);
     const l=read(root,localRel);delete l.agents.codex.model_mapping["fast-bounded-worker"];delete l.agents.codex.model_mapping["frontier-long-horizon"];write(localRel,l);
     assert.equal(resolveTaskRouting(root,"ROUTE-1","requirements",undefined,"codex").status,"blocked");

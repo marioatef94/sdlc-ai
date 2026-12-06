@@ -25,7 +25,7 @@ test("existing documentation adoption", async (t) => {
   await t.test("rejects traversal, absolute, Poimen-managed and symlinked directories", { skip: process.platform === "win32" }, () => {
     const root = repo(); const outside = repo(); write(outside, "secret.md", "# s\n");
     fs.symlinkSync(outside, path.join(root, "linked"));
-    for (const bad of ["../x", "/etc", ".poimen-project/knowledge", "linked", "missing"]) assert.throws(() => normalizeSourceDirectory(root, bad), undefined, bad);
+    for (const bad of ["../x", "/etc", ".poimen-project/knowledge", "linked", "missing"]) assert.throws(() => normalizeSourceDirectory(root, bad), Error, bad);
   });
 
   await t.test("indexes without modifying documents or requiring frontmatter; preserves a user-owned index.md", () => {

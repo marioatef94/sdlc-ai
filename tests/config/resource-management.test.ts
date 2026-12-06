@@ -52,7 +52,7 @@ describe("post-setup resource management", () => {
 
     const ctx = loadFramework();
     const normalized = backfillLegacyIntegrationConnections(legacy, ctx);
-    expect(normalized.integrations.connections.atlassian).toMatchObject({
+    expect((normalized.integrations as any).connections.atlassian).toMatchObject({
       provider: "atlassian", capabilities: ["issue-tracker", "documentation-knowledge"],
     });
     expect(backfillLegacyIntegrationConnections(normalized, ctx)).toEqual(normalized);
@@ -79,7 +79,7 @@ describe("post-setup resource management", () => {
     fs.writeFileSync(projectPath, (await import("../../src/config/project-config.js")).serializeProjectConfig(legacy));
     const ctx = loadFramework();
     const normalized = backfillLegacyIntegrationConnections(legacy, ctx);
-    expect(normalized.integrations.connections["private-system"]).toMatchObject({ provider: "private-system", capabilities: [] });
+    expect((normalized.integrations as any).connections["private-system"]).toMatchObject({ provider: "private-system", capabilities: [] });
     expect(new SchemaValidator(ctx).isValid("project.schema.json", normalized)).toBe(true);
     expect(() => validateProjectMembership(ctx, normalized)).not.toThrow();
     expect(validateConfigurationState(root).findings.find((finding) =>

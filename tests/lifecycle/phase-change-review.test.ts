@@ -45,7 +45,7 @@ const rules = (id = "app"): AuthorizedWrite[] => [{
 describe("phase-scoped file-change identity", () => {
   it("classifies add, modify, delete, and reliable exact-content rename", () => {
     const target = repo();
-    const baseline = createPhaseChangeBaseline("implementation", [target], rules(), "2026-08-26T10:00:00Z", "run-1");
+    const baseline = createPhaseChangeBaseline("implementation", [target], rules(), "2026-08-26T10:00:00Z", "run-1" as any);
     fs.writeFileSync(path.join(target.root, "added.txt"), "new\n");
     fs.writeFileSync(path.join(target.root, "modified.txt"), "after\n");
     fs.rmSync(path.join(target.root, "deleted.txt"));
@@ -64,7 +64,7 @@ describe("phase-scoped file-change identity", () => {
     fs.writeFileSync(path.join(target.root, "docs", "report.md"), "real\n");
     fs.writeFileSync(path.join(target.root, "docs\\report.md"), "lookalike\n");
     git(target.root, "add", "."); git(target.root, "commit", "-qm", "both");
-    const baseline = createPhaseChangeBaseline("implementation", [target], rules(), "2026-08-26T10:00:00Z", "run-1");
+    const baseline = createPhaseChangeBaseline("implementation", [target], rules(), "2026-08-26T10:00:00Z", "run-1" as any);
     expect(baseline.repositories[0]!.files.filter((file) => file.path.endsWith("report.md")).map((file) => file.path).sort()).toEqual(["docs/report.md", "docs\\report.md"]);
     fs.writeFileSync(path.join(target.root, "docs\\report.md"), "changed lookalike\n");
     const review = completePhaseChangeReview(baseline, [target], "passed", "2026-08-26T10:01:00Z");
@@ -74,7 +74,7 @@ describe("phase-scoped file-change identity", () => {
   it("reports an executable-bit change as a modification (R08)", () => {
     if (process.platform === "win32") return;
     const target = repo();
-    const baseline = createPhaseChangeBaseline("implementation", [target], rules(), "2026-08-26T10:00:00Z", "run-1");
+    const baseline = createPhaseChangeBaseline("implementation", [target], rules(), "2026-08-26T10:00:00Z", "run-1" as any);
     fs.chmodSync(path.join(target.root, "modified.txt"), 0o755);
     const review = completePhaseChangeReview(baseline, [target], "passed", "2026-08-26T10:01:00Z");
     expect(review.changes.map((change) => [change.change, change.path])).toEqual([["MODIFIED", "modified.txt"]]);
@@ -83,7 +83,7 @@ describe("phase-scoped file-change identity", () => {
   it("marks a rename unexpected when only its destination is authorized (SEC-10)", () => {
     const target = repo();
     const destinationOnly: AuthorizedWrite[] = [{ repo_id: "app", pattern: "src/**", responsibility: "repository", why: "Approved", review_focus: "Behavior" }];
-    const baseline = createPhaseChangeBaseline("implementation", [target], destinationOnly, "2026-08-26T10:00:00Z", "run-1");
+    const baseline = createPhaseChangeBaseline("implementation", [target], destinationOnly, "2026-08-26T10:00:00Z", "run-1" as any);
     fs.mkdirSync(path.join(target.root, "src"));
     fs.renameSync(path.join(target.root, "renamed.txt"), path.join(target.root, "src/moved.txt"));
     const review = completePhaseChangeReview(baseline, [target], "passed", "2026-08-26T10:01:00Z");
@@ -177,7 +177,7 @@ describe("governance, workspace, and presentation", () => {
       ["src/foo.ts", "code"], [".poimen-project/tasks/T-1/implementation.md", "record"],
       [".poimen-project/knowledge/api.md", "knowledge"], [".poimen-local/tasks/T-1/evidence/test.log", "raw"],
       ["package.json", "unexpected"],
-    ]) { fs.mkdirSync(path.dirname(path.join(target.root, file)), { recursive: true }); fs.writeFileSync(path.join(target.root, file), content); }
+    ] as [string, string][]) { fs.mkdirSync(path.dirname(path.join(target.root, file)), { recursive: true }); fs.writeFileSync(path.join(target.root, file), content); }
     const review = completePhaseChangeReview(baseline, [target], "conditionally-passed", "2026-08-26T10:01:00Z");
     expect(review.changes.map((change) => change.responsibility).sort()).toEqual(["lifecycle-artifact", "local-runtime", "project-knowledge", "repository", "repository"]);
     expect(review.changes.find((change) => change.path === "package.json")?.authorization).toBe("unexpected");
@@ -224,10 +224,10 @@ describe("governance, workspace, and presentation", () => {
 
   it("retains phase attribution on rerun/retry and derives cumulative Human Review", () => {
     const target = repo();
-    const firstBase = createPhaseChangeBaseline("implementation", [target], rules(), "2026-08-26T10:00:00Z", "attempt-1");
+    const firstBase = createPhaseChangeBaseline("implementation", [target], rules(), "2026-08-26T10:00:00Z", "attempt-1" as any);
     fs.writeFileSync(path.join(target.root, "modified.txt"), "failed attempt\n");
     const first = completePhaseChangeReview(firstBase, [target], "failed", "2026-08-26T10:01:00Z");
-    const retryBase = createPhaseChangeBaseline("implementation", [target], rules(), "2026-08-26T10:02:00Z", "attempt-2");
+    const retryBase = createPhaseChangeBaseline("implementation", [target], rules(), "2026-08-26T10:02:00Z", "attempt-2" as any);
     fs.writeFileSync(path.join(target.root, "modified.txt"), "successful retry\n");
     const retry = completePhaseChangeReview(retryBase, [target], "passed", "2026-08-26T10:03:00Z");
     expect(first.execution_id).not.toBe(retry.execution_id);

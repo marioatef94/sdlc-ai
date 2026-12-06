@@ -163,7 +163,7 @@ describe("deterministic federated context resolution", () => {
     const refundsSelected = (project: any) => resolveTaskContext(input(fixture, { project, contextMode: "cost-optimized" }))
       .selected_context.some((entry) => entry.knowledge_id === "refunds");
     const withApproval = (revision: string) => {
-      const project = structuredClone(fixture.project);
+      const project: any = structuredClone(fixture.project);
       project.workspace.repos[0].knowledge.approval = { repo_id: "managed-service", approved_at: "2026-08-01T00:00:00Z", actor_type: "human", content_revision: revision, artifact_hashes: {}, approved_coverage: "fixture" };
       return project;
     };
@@ -309,7 +309,7 @@ describe("structured persistence and bounded worker generation", () => {
     const deps = { out: (line: string) => output.push(line), now: () => "2026-08-04T12:00:00.000Z" };
     const options = { task: "TASK-42", phase: "analysis", topic: ["refunds"], changedPath: ["src/payments/RefundService.ts"], worker: "context-validator", objective: "Validate refund context", artifact: "artifacts/context.md", read: ["src/payments/**"], write: ["artifacts/context.md"], json: true };
     expect(runContextResolveCommand(fixture.control, options, deps)).toBe(0);
-    expect(JSON.parse(output[0]!).skill_suggestions).toMatchObject([{ skill_id: "refund-skill", status: "suggested; invocation unverified" }]);
+    expect(JSON.parse(output[0]!).skill_suggestions).toMatchObject([{ skill_id: "refund-skill", status: "suggested; invocation unverified" }] as any);
     const routing = JSON.parse(fs.readFileSync(path.join(fixture.control, ns.localDir, "tasks", "TASK-42", "skill-routing.jsonl"), "utf8").trim());
     expect(routing).toMatchObject({ phase: "analysis", selection: "suggested", invocation: "unverified", outcome: "candidate" });
     const persisted = parseYaml(fs.readFileSync(path.join(taskDir, "manifest.yaml"), "utf8")) as any;

@@ -32,11 +32,11 @@ describe("standalone testing", () => {
   it("keeps lifecycle and utility catalog identities separate in native renderers", () => {
     const ctx = loadFramework();
     const ns = buildNamespaceContext("poimen");
-    expect(ctx.workflowCatalog.testing.kind).toBe("delivery");
-    expect(ctx.workflowCatalog["standalone-test"].kind).toBe("utility");
-    expect(ctx.workflowCatalog["workspace-lifecycle"].kind).toBe("router");
-    expect(ctx.workflowCatalog.testing.claude_invocation).toBe("/{{commands.skill_prefix}}-test");
-    expect(ctx.workflowCatalog["standalone-test"].claude_invocation).toBe("/test");
+    expect(ctx.workflowCatalog.testing!.kind).toBe("delivery");
+    expect(ctx.workflowCatalog["standalone-test"]!.kind).toBe("utility");
+    expect(ctx.workflowCatalog["workspace-lifecycle"]!.kind).toBe("router");
+    expect(ctx.workflowCatalog.testing!.claude_invocation).toBe("/{{commands.skill_prefix}}-test");
+    expect(ctx.workflowCatalog["standalone-test"]!.claude_invocation).toBe("/test");
     const contract = ".poimen/workflows/standalone-test.md";
     expect(renderClaudeSkill(ctx, ns, contract)).toContain("name: test");
     expect(renderPortableSkill(ctx, ns, contract)).toContain("name: test");

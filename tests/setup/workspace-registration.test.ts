@@ -284,7 +284,7 @@ describe("workspace-aware setup registration", () => {
       knowledgePlacementPolicy: "reference-only",
       enabled: false,
       base_branch: "master",
-    };
+    } as RepoRegistrationInput;
     expect(await runConfigCommand(
       root,
       { agent: [], manageRepos: true, dryRun: false, yes: false },
@@ -342,7 +342,7 @@ describe("workspace-aware setup registration", () => {
       knowledgePlacementPolicy: "target-repo",
       enabled: true,
       base_branch: "master",
-    };
+    } as RepoRegistrationInput;
 
     expect(await runConfigCommand(
       root,

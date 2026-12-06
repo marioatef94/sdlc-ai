@@ -20,7 +20,7 @@ describe("interactive journey navigation", () => {
       pass += 1;
       try {
         const namespace = await journey.ask("namespace", async (previous) => {
-          restored = previous;
+          restored = previous as string | undefined;
           return pass === 1 ? "poimen" : "acme";
         }, false);
         await journey.ask("mode", async () => {
@@ -50,7 +50,7 @@ describe("interactive journey navigation", () => {
         await journey.ask("role", async (previous) => {
           if (pass === 1) return "root";
           if (pass === 2) requestBack();
-          downstreamDefault = previous;
+          downstreamDefault = previous as string | undefined;
           return "root";
         }, false);
         await journey.ask("repo", async () => {
@@ -85,7 +85,7 @@ describe("interactive journey navigation", () => {
           reject(Object.assign(new Error("Aborted"), { name: "AbortPromptError" }));
         }, { once: true });
       });
-    }, { allowBack: true, interactiveKeypress: true, keypressInput: input });
+    }, { allowBack: true, interactiveKeypress: true, keypressInput: input as any });
     expect(input.listenerCount("keypress")).toBe(1);
     input.emit("keypress", "", { name: "escape", ctrl: false });
     expect(await pending).toEqual({ type: "back" });
@@ -98,7 +98,7 @@ describe("interactive journey navigation", () => {
     let resolve!: (value: string) => void;
     const active = new Promise<string>((done) => { resolve = done; });
     const pending = promptWithNavigation(() => active, {
-      allowBack: true, interactiveKeypress: true, keypressInput: input,
+      allowBack: true, interactiveKeypress: true, keypressInput: input as any,
     });
     input.emit("keypress", "x", { name: "x", ctrl: false });
     input.emit("keypress", "", { name: "escape", ctrl: true });

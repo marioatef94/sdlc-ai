@@ -91,7 +91,7 @@ describe("semantic validation (layer 3)", () => {
       risk: "high",
       status: "active",
     });
-    expect(guardrail.rule).toContain("documentation and knowledge are reviewed and updated");
+    expect(guardrail!.rule).toContain("documentation and knowledge are reviewed and updated");
   });
 
   it("unknown agent, capability, provider, and profile all fail membership", () => {

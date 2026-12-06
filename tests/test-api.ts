@@ -22,7 +22,7 @@ const it = Object.assign(nodeIt, {
     return (name: string, callback: EachCallback): void => {
       for (const row of rows) {
         const values = Array.isArray(row) ? row : [row];
-        nodeIt(renderName(name, values), () => callback(...values));
+        nodeIt(renderName(name, values), async () => { await callback(...values); });
       }
     };
   },

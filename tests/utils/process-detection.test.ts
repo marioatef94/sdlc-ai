@@ -63,15 +63,15 @@ describe("runtime process detection", () => {
       "where.exe",
       "C:\\Windows\\System32\\cmd.exe",
     ]);
-    expect(f.calls[1].args).toEqual([
+    expect(f.calls[1]!.args).toEqual([
       "/d",
       "/v:off",
       "/s",
       "/c",
       '""C:\\Program Files\\nodejs\\claude.cmd" --version"',
     ]);
-    expect(f.calls[1].options).not.toHaveProperty("shell", true);
-    expect(f.calls[1].options).toHaveProperty("windowsVerbatimArguments", true);
+    expect(f.calls[1]!.options).not.toHaveProperty("shell", true);
+    expect(f.calls[1]!.options).toHaveProperty("windowsVerbatimArguments", true);
   });
 
   it("detects Codex when Windows exposes only an extensionless native launcher", () => {
@@ -88,7 +88,7 @@ describe("runtime process detection", () => {
       output: "codex-cli 0.146.0",
     });
     expect(f.calls.map((call) => call.command)).toEqual(["where.exe", launcher]);
-    expect(f.calls[1].options).not.toHaveProperty("shell", true);
+    expect(f.calls[1]!.options).not.toHaveProperty("shell", true);
   });
 
   it("tries the next compatible Windows candidate after an earlier failure", () => {
@@ -132,8 +132,8 @@ describe("runtime process detection", () => {
     });
 
     expect(probe("agent").ok).toBe(true);
-    expect(f.calls[1].command).toBe(throughCmd ? "cmd.exe" : launcher);
-    if (throughCmd) expect(f.calls[1].args[4]).toBe(`""${launcher}" --version"`);
+    expect(f.calls[1]!.command).toBe(throughCmd ? "cmd.exe" : launcher);
+    if (throughCmd) expect(f.calls[1]!.args[4]).toBe(`""${launcher}" --version"`);
   });
 
   it("does not execute PowerShell shims when discovery succeeds", () => {
@@ -182,8 +182,8 @@ describe("runtime process detection", () => {
       output: "agent 4.5.6",
     });
     expect(f.calls).toHaveLength(1);
-    expect(f.calls[0].command).toBe("agent");
-    expect(f.calls[0].args).toEqual(["--version"]);
+    expect(f.calls[0]!.command).toBe("agent");
+    expect(f.calls[0]!.args).toEqual(["--version"]);
   });
 
   it("rejects unsafe command names and arguments before process execution", () => {

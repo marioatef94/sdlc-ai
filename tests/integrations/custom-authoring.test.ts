@@ -47,7 +47,7 @@ describe("custom integration authoring", () => {
     });
     applyPlan({ root }, plan);
     const ctx = withProjectIntegrationCatalog(loadFramework(), root, buildNamespaceContext("poimen"));
-    expect(ctx.integrationCatalog["source-control"].providers.find((provider) => provider.id === "gitea"))
+    expect(ctx.integrationCatalog["source-control"]!.providers.find((provider) => provider.id === "gitea")!)
       .toMatchObject({ display_name: "Gitea", verification_policy: "manual-review-required" });
     expect(fs.readFileSync(path.join(root, ".poimen-project/integrations/source-control/providers/gitea.md"), "utf8"))
       .toContain("supplies no executable verifier");
