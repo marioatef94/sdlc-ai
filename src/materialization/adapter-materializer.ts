@@ -17,15 +17,25 @@ import { sameText } from "../utils/eol.js";
 
 import { getAdapter, isPortableSkillAdapter } from "../adapters/registry.js";
 
+interface FilePlanInput {
+  ctx: FrameworkContext; target: TargetRepoContext; ns: NamespaceContext; generatedFiles: GeneratedFileDecl[];
+  documents: WorkerMaterializationDocuments; ledger: LedgerState; shared: PlanEntry[]; legacy: PlanEntry[]; descriptor: AdapterDescriptor;
+}
+// Per-adapter planning table: adding an adapter adds one entry here (plus its registry module).
+const FILE_PLANNERS: Record<string, (i: FilePlanInput) => PlanEntry[]> = {
+  "claude-code": (i) => [...planClaudeFiles(i.ctx, i.target, i.ns, i.descriptor, i.documents, i.ledger), ...i.legacy],
+  codex: (i) => [...i.shared, ...i.generatedFiles.map((d) => planCodexFile(i.ctx, i.target, i.ns, d, i.documents, i.ledger)), ...i.legacy],
+  "gemini-cli": (i) => [...i.shared, ...withGeminiCatalogWorkflows(i.ctx, i.generatedFiles).map((d) => planGeminiFile(i.ctx, i.target, i.ns, d, i.ledger)), ...i.legacy],
+  "antigravity-cli": (i) => [...i.shared, ...i.generatedFiles.map((d) => planAntigravityFile(i.ctx, i.target, i.ns, d))],
+  "github-copilot": (i) => [...i.shared, ...i.generatedFiles.map((d) => planCopilotFile(i.ctx, i.target, i.ns, d, i.ledger)), ...i.legacy],
+};
+
 export function planAdapterFiles(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext, descriptor: AdapterDescriptor, documents: WorkerMaterializationDocuments = {}, ledger: LedgerState = readLedger(target.root, ns)): PlanEntry[] {
   const generatedFiles = withCatalogWorkers(ctx, descriptor.adapter.id, descriptor.generated_files);
   const shared = isPortableSkillAdapter(String(descriptor.adapter.id)) ? planSharedPortableSkills(ctx, target, ns, ledger) : [];
   const legacy = planLegacyWorkerCleanup(ctx, target, String(descriptor.adapter.id));
-  if (descriptor.adapter.id === "claude-code") return [...planClaudeFiles(ctx, target, ns, descriptor, documents, ledger), ...legacy];
-  if (descriptor.adapter.id === "codex") return [...shared, ...generatedFiles.map((decl) => planCodexFile(ctx, target, ns, decl, documents, ledger)), ...legacy];
-  if (descriptor.adapter.id === "gemini-cli") return [...shared, ...withGeminiCatalogWorkflows(ctx, generatedFiles).map((decl) => planGeminiFile(ctx, target, ns, decl, ledger)), ...legacy];
-  if (descriptor.adapter.id === "antigravity-cli") return [...shared, ...generatedFiles.map((decl) => planAntigravityFile(ctx, target, ns, decl))];
-  if (descriptor.adapter.id === "github-copilot") return [...shared, ...generatedFiles.map((decl) => planCopilotFile(ctx, target, ns, decl, ledger)), ...legacy];
+  const planner = FILE_PLANNERS[String(descriptor.adapter.id)];
+  if (planner) return planner({ ctx, target, ns, generatedFiles, documents, ledger, shared, legacy, descriptor });
   return [...shared, ...generatedFiles.map((decl) => ({
     path: renderTokens(decl.path, ns, `adapter descriptor entry ${decl.path}`),
     owner: String(descriptor.adapter.id),

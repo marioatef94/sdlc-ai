@@ -24,4 +24,4 @@ flowchart TD
 | Registry (`AdapterModule`) | Small behaviours a descriptor cannot express: native worker definition location, portable-skill sharing, skill policy sidecar, forced-model environment variable, native dispatch tool and parameters. |
 | Renderers/materializers | File content and merge rules per agent. |
 
-An adapter with no `nativeDispatch` binding is reported as unsupported for configured native dispatch (blocked, never assumed). Adding an adapter means a descriptor, a registry entry, and a materializer entry in `planAdapterFiles`.
+An adapter with no `nativeDispatch` binding is reported as unsupported for configured native dispatch (blocked, never assumed). Adding an adapter means a descriptor, a registry entry, and one entry in the `FILE_PLANNERS` table in `adapter-materializer.ts`.
