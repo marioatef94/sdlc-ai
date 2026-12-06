@@ -43,6 +43,7 @@ import {
 import { runKnowledgeValidateCommand } from "./commands/knowledge-command.js";
 import { runKnowledgeRefreshCommand } from "./commands/knowledge-refresh-command.js";
 import { runKnowledgeStatusCommand } from "./commands/knowledge-status-command.js";
+import { runUninstallCommand } from "./commands/uninstall-command.js";
 import { runRepoDiscoverCommand } from "./commands/repo-discover-command.js";
 import { runKnowledgeAdoptCommand } from "./commands/knowledge-adopt-command.js";
 import { runKnowledgeSourcesCommand } from "./commands/knowledge-sources-command.js";
@@ -138,6 +139,25 @@ program
     process.exitCode = await runSetupCommand(
       process.cwd(), opts, deps, undefined, undefined, undefined, undefined, interactiveIntegrationPrompts,
     );
+  });
+
+program.command("uninstall")
+  .description("Remove Poimen's framework files from this repository; project data is kept unless you select it")
+  .option("--dry-run", "preview exactly what would be removed and kept", false)
+  .option("--yes", "confirm the removal without prompting", false)
+  .option("--include-data <category>", "also remove selected Poimen project data: knowledge, tasks, configuration, local-state (repeatable)", (value: string, previous: string[] = []) => [...previous, value], [])
+  .option("--json", "emit a stable machine-readable result", false)
+  .addHelpText("after", `
+Only content verified as Poimen-owned is removed; modified or shared files are kept.
+Source code, Git branches and worktrees, custom skills, your documentation and other
+namespaces are never touched. Safe to repeat after an interruption.
+
+Examples:
+  poimen uninstall --dry-run
+  poimen uninstall --yes
+  poimen uninstall --yes --include-data knowledge --include-data tasks`)
+  .action(async (opts: { dryRun: boolean; yes: boolean; includeData: string[]; json: boolean }) => {
+    process.exitCode = await runUninstallCommand(process.cwd(), opts, deps);
   });
 
 program.command("upgrade")
@@ -668,7 +688,7 @@ const COMMAND_GROUPS: Record<string, string> = {
   task: "Daily operations", knowledge: "Daily operations", approve: "Daily operations",
   repo: "Resource management", agent: "Resource management", integration: "Resource management",
   model: "Resource management", profile: "Resource management", skill: "Resource management",
-  upgrade: "Maintenance",
+  upgrade: "Maintenance", uninstall: "Maintenance",
   lifecycle: "Advanced / internal", workspace: "Advanced / internal", context: "Advanced / internal",
 };
 for (const [name, group] of Object.entries(COMMAND_GROUPS)) {
