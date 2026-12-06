@@ -2,7 +2,7 @@
 
 An adapter teaches Poimen how one AI coding agent discovers its instructions, skills and
 worker definitions. Poimen stays agent-, model- and provider-agnostic: shared lifecycle,
-routing and approval code never branches on an agent id. See
+routing and approval code is meant not to branch on an agent id (a few literals remain outside the registry). See
 [`adapter-architecture.md`](adapter-architecture.md) for the layering; this page is the
 step-by-step contributor guide.
 

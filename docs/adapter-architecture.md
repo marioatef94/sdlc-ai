@@ -1,6 +1,6 @@
 # Adapter architecture
 
-Agent-specific behaviour is isolated in three layers. Shared lifecycle code never branches on an agent id.
+Agent-specific behaviour is isolated in three layers. Shared lifecycle code is meant to avoid branching on an agent id; a few agent-specific literals still live outside the registry and are tracked for migration.
 
 ```mermaid
 flowchart TD
@@ -28,4 +28,4 @@ An adapter with no `nativeDispatch` binding is reported as unsupported for confi
 
 ## Native dispatch schema notes
 
-Native dispatch bindings describe host tools that can change between versions, so inspect the live tool schema before dispatching. Some hosts expose a `spawn_agent` tool with `task_name`, `message`, `model`, `reasoning_effort` and `fork_turns` and **no** `agent_type` parameter (`additionalProperties: false`). The Codex binding therefore treats `agent_type` as optional: pass `agentTypeParameterSupported: false` to omit it, and the prepared dispatch carries a `notes` entry reminding the parent to inspect the live schema. Without `agent_type`, the host cannot select the Poimen-generated worker definition by name.
+Native dispatch bindings describe host tools that can change between versions, so inspect the live tool schema before dispatching. Some hosts expose a `spawn_agent` tool with `task_name`, `message`, `model`, `reasoning_effort` and `fork_turns` and **no** `agent_type` parameter (`additionalProperties: false`). The Codex binding therefore treats `agent_type` as optional: `agent-type=false` is the Codex default; declare what your host exposes with `--host-capability agent-type=<true|false>,effort=<true|false>`. Without `agent_type` the host cannot select the Poimen-generated worker definition, so the **worker contract is not applied** (no tool restrictions or role settings). The prepared message then tells the child to read the generated definition and follow it, and the dispatch `notes` say so. That relies on the child complying; it is not enforcement. Definition model and effort pins are not checked in this case because the definition is not selected.

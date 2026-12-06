@@ -40,7 +40,7 @@ describe("Claude Code routing on a materialized repository", () => {
     };
     try {
       assert.equal(status("sonnet"), "configured");
-      assert.equal(status(undefined, "1"), "blocked");
+      assert.equal(status(undefined, "1"), "configured");
       assert.equal(status("sonnet", "1"), "blocked");
     } finally {
       for (const [key, value] of [["CLAUDE_CODE_SUBAGENT_MODEL", saved.m], ["CLAUDE_CODE_SUBAGENT_MODEL_FORCE", saved.f]] as const) {

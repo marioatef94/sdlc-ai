@@ -129,8 +129,11 @@ function lifecycleEvidenceReasons(manifest: TaskClosureManifest, review: { verdi
       reasons.push(`workflow_selection.mode "${String(selection.mode)}" does not match lifecycle.execution_mode "${String(manifest.lifecycle.execution_mode)}"`);
     }
     const recorded = selection.status && typeof selection.status === "object" ? selection.status as Record<string, unknown> : {};
+    // Completion is evidence in `phases` (checked below), which the phase workflows persist via `context phase-end`.
+    // `workflow_selection.status` is advisory bookkeeping that nothing in the manual flow is required to write, so a
+    // stale "pending" or "in-progress" must not block a task whose selected phases all passed. It can only contradict.
     for (const phase of selected) {
-      if (phase !== "human_review" && recorded[phase] !== "completed") reasons.push(`workflow_selection.status.${phase} is "${String(recorded[phase])}", expected "completed"`);
+      if (phase !== "human_review" && (recorded[phase] === "blocked" || recorded[phase] === "skipped")) reasons.push(`workflow_selection.status.${phase} is "${String(recorded[phase])}" although the phase is selected`);
     }
     if (selection.kind === "full" && selected.length !== all.length) reasons.push("workflow_selection.kind is \"full\" but not every lifecycle phase is selected");
     if (selection.kind !== "full" && selection.kind !== "custom") reasons.push("workflow_selection.kind must be \"full\" or \"custom\"");

@@ -39,7 +39,9 @@ workflows and never enter auto mode.
 subset at Requirements, before task creation, in either execution mode. The confirmed
 selection lives in `manifest.lifecycle.workflow_selection`; its status values distinguish
 pending, in-progress, completed, skipped, and blocked. `phases` remains the existing
-result/gate record. Omitted phases never become passed or receive fabricated artifacts.
+result/gate record, and it alone decides final-approval eligibility: a selected phase
+must read passed there, while a stale selection status only blocks approval when it
+contradicts the record (`blocked` or `skipped` on a selected phase). Omitted phases never become passed or receive fabricated artifacts.
 Every manually invoked selected phase stops and names the next selected native command;
 Auto Mode follows the confirmed sequence under `automatic-execution.md`. The workflow
 shape can change only through a human-decided, evidence-backed, append-only amendment.

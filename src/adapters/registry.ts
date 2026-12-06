@@ -54,6 +54,8 @@ export interface AdapterModule {
    * CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1 is also set (https://code.claude.com/docs/en/sub-agents, checked 2026-12-06).
    */
   forcedModelEnv?: string;
+  /** A model override the force variable only takes effect with; without it nothing is forced. */
+  forcedModelValueEnv?: string;
   /** Label and slash/dollar prefix used when naming this agent's workflow commands in summaries. Absent means no command surface is advertised. */
   commandSurface?: { label: string; prefix: string };
   /** Selectable model aliases documented by the agent when it exposes no account-aware model listing. */
@@ -74,6 +76,7 @@ const ADAPTERS: readonly AdapterModule[] = [
     additionalWorkerDirectories: [".claude/agents/integrations"],
     legacyWorkerDefinition: { directory: ".claude/agents/integrations", extension: ".md" },
     forcedModelEnv: "CLAUDE_CODE_SUBAGENT_MODEL_FORCE",
+    forcedModelValueEnv: "CLAUDE_CODE_SUBAGENT_MODEL",
     commandSurface: { label: "Claude Code", prefix: "/" },
     documentedModelAliases: ["default", "sonnet", "opus", "haiku", "fable"],
     nativeDispatch: {
@@ -96,7 +99,7 @@ const ADAPTERS: readonly AdapterModule[] = [
       definitionEffortShadows: true,
       // Current schema: task_name, message, model, reasoning_effort, fork_turns (additionalProperties false).
       defaultHostCapabilities: { agentType: false, effort: true },
-      notes: ["Codex spawn_agent schemas differ by version. Declare what the host exposes with --host-capability agent-type=<true|false>,effort=<true|false>. Without an agent_type parameter the generated worker definition cannot be selected: the child runs as a generic agent bounded only by the prepared prompt, and the model and reasoning-effort overrides still apply."],
+      notes: ["Codex spawn_agent schemas differ by version. Declare what the host exposes with --host-capability agent-type=<true|false>,effort=<true|false>. Without an agent_type parameter the generated worker definition cannot be selected: the child runs as a generic agent, and the worker contract is not applied by the host."],
       buildParameters(decision, worker, prompt, prerequisites) {
         const name = worker.replace(/-/g, "_");
         const parameters: Record<string, unknown> = { task_name: name, ...(prerequisites.agentTypeParameterSupported === false ? {} : { agent_type: name }), model: decision.requested_model, fork_turns: "none", message: prompt };
@@ -159,7 +162,10 @@ export function resolveHostCapabilities(adapterId: string, declared: HostCapabil
   return { ...(getAdapter(adapterId)?.nativeDispatch?.defaultHostCapabilities ?? {}), ...declared };
 }
 export function forcedModelPresent(adapterId: string, env: NodeJS.ProcessEnv = process.env): boolean {
-  const name = getAdapter(adapterId)?.forcedModelEnv;
+  const adapter = getAdapter(adapterId);
+  const name = adapter?.forcedModelEnv;
   const value = name ? env[name]?.trim().toLowerCase() : undefined;
-  return Boolean(value && !["0", "false", "no", "off"].includes(value));
+  if (!value || ["0", "false", "no", "off"].includes(value)) return false;
+  // FORCE alone overrides nothing: there is no model to force.
+  return adapter?.forcedModelValueEnv ? Boolean(env[adapter.forcedModelValueEnv]?.trim()) : true;
 }

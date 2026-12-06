@@ -28,6 +28,23 @@ describe("Codex native dispatch prepared by the CLI path", () => {
     assert.equal(parameters.fork_turns, "none");
     assert.match(result.native_dispatch.notes.join(" "), /cannot be selected/);
   });
+  it("N-05: without agent_type the message carries the worker contract instruction and the notes say it is not applied", async () => {
+    const { root } = await fixture();
+    const result = resolveTaskRouting(root, "ROUTE-1", "implementation", undefined, "codex") as any;
+    const message = result.native_dispatch.parameters.message as string;
+    assert.match(message, /^WORKER CONTRACT NOT APPLIED BY THE HOST/);
+    assert.match(message, /read `\.codex\/agents\/[a-z_-]+\.toml`/);
+    assert.match(message, /Read the invocation-local CONTEXT ENVELOPE/);
+    const notes = result.native_dispatch.notes.join(" ");
+    assert.match(notes, /worker contract is NOT applied/);
+    assert.match(notes, /not enforcement/);
+  });
+  it("N-05: with agent_type the definition is selected, the message stays unchanged and no unapplied-contract note appears", async () => {
+    const { root } = await fixture();
+    const result = resolveTaskRouting(root, "ROUTE-1", "implementation", undefined, "codex", false, undefined, parseHostCapabilities("agent-type=true")) as any;
+    assert.doesNotMatch(result.native_dispatch.parameters.message, /WORKER CONTRACT NOT APPLIED/);
+    assert.doesNotMatch((result.native_dispatch.notes ?? []).join(" "), /NOT applied/);
+  });
   it("includes agent_type only when the host declares it, and can drop effort", async () => {
     const { root } = await fixture();
     const withType = resolveTaskRouting(root, "ROUTE-1", "implementation", undefined, "codex", false, undefined, parseHostCapabilities("agent-type=true,effort=false")) as any;

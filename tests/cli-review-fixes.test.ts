@@ -82,6 +82,7 @@ describe("review fixes: CLI text and options", () => {
     const result = await collectDiscoveredRegistrations(control, project, local, [], prompts, { out: t.deps.out, err: (line: string) => { errors.push(line) } });
     expect(result!.map((entry) => entry.path)).toEqual([fs.realpathSync(good)]);
     expect(errors.length).toBeGreaterThan(0);
+    expect(errors.join("\n")).toContain(path.join(control, "does-not-exist")); // N-09: the message names the bad path
   });
 
   it("F-23: a symlinked configuration file is refused with an actionable message", { skip: process.platform === "win32" }, () => {

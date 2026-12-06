@@ -97,7 +97,11 @@ export function registrationInputsFromPaths(
   const seen = new Set<string>(canonicalRepoPaths(controlRoot, local));
   const results: RepoRegistrationInput[] = [];
   for (const raw of paths.map((value) => expandHomePath(value)).filter(Boolean)) {
-    const probe = validateRepoRegistrationPath(controlRoot, raw, [...seen]);
+    let probe: ReturnType<typeof validateRepoRegistrationPath>;
+    try { probe = validateRepoRegistrationPath(controlRoot, raw, [...seen]); } catch (error) {
+      if (error instanceof CliError && !error.message.includes(raw)) throw new CliError(`${error.message} (path: ${raw})`);
+      throw error;
+    }
     if (seen.has(probe.canonicalPath)) throw new CliError(`Repo path appears more than once: ${raw}`);
     seen.add(probe.canonicalPath);
     const defaults = inferRepoRegistrationDefaults(controlRoot, probe.canonicalPath);

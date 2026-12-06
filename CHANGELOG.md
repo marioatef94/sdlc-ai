@@ -27,14 +27,6 @@ dist-tag until 1.0.
   `task branch` and `context phase-start/phase-end` the path binding is now `--repo-path <repo-id=path>`; `--repo`
   keeps working as a deprecated alias. The root help points non-interactive configuration at `poimen config --agent <id>
   --yes`.
-
-### Changed
-
-- Configuration files (`project.yaml`, `config.yaml`, manifests) must be regular files inside the repository. A symlinked
-  file (for example `.poimen-local/config.yaml` linked into a dotfiles repository) is refused with a message that says to
-  replace the link with a real file. This is intentional: Poimen rewrites these files, and following a link could read or
-  overwrite content outside the repository.
-
 - At every stop the agent pastes the full phase summary, even with the Claude Code hook on; the
   short form is used only between automatic phases. Workflow instructions say the same.
 - The review verdict comes from the latest round and tolerates Markdown emphasis, so an old
@@ -62,6 +54,27 @@ dist-tag until 1.0.
 - The requirements template uses the `R-001` ID format that the tasks schema requires.
 - Readiness describes uncommitted edits on the task branch during delivery as expected work.
 - `poimen context resolve` prints the guardrail catalog version and hash.
+
+### Changed
+
+- Configuration files (`project.yaml`, `config.yaml`, manifests) must be regular files inside the repository. A symlinked
+  file (for example `.poimen-local/config.yaml` linked into a dotfiles repository) is refused with a message that says to
+  replace the link with a real file. This is intentional: Poimen rewrites these files, and following a link could read or
+  overwrite content outside the repository.
+
+- `poimen uninstall --include-data` now acts only on directories Poimen can prove are its own: a project
+  configuration written by Poimen or its managed ignore section. A directory that merely looks like
+  `.<name>-local` or `.<name>-project` is left alone, and a repository where Poimen was never installed is reported as
+  "not installed". In a workspace member, `--include-data knowledge` removes only migrated copies and documents with
+  Poimen's structured knowledge frontmatter; your own files in `knowledge/` are kept and listed with the reason.
+- Final approval is decided from the phase results Poimen's workflows actually record (`phases.*`). The advisory
+  `workflow_selection.status` values no longer block approval when stale (`pending`, `in-progress`); only `blocked` or
+  `skipped` on a selected phase, a mode mismatch or a forbidden selection do.
+- On hosts whose spawn tool has no `agent_type` parameter (the Codex default), the dispatch notes and the prepared
+  message now say plainly that the worker contract is not applied by the host and tell the child to read the generated
+  worker definition. This relies on the child complying and is not enforcement. The definition's model and effort pins
+  are no longer checked in that case because the definition is not selected.
+- `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` without `CLAUDE_CODE_SUBAGENT_MODEL` no longer blocks dispatch.
 
 ### Security
 

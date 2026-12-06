@@ -33,6 +33,17 @@ function check(file) {
   });
 }
 
+// Public text must not say which agents were tested or checked live (N-10); mirrors the docs-repo test.
+const PUBLIC_TEXT_PATTERN = /checked live|live[- ]verified|live (codex|claude)|(was|were|been) (tested|verified) (with|on|against)/i;
+const publicFiles = ["README.md", "ROADMAP.md", "CHANGELOG.md", "CONTRIBUTING.md", ...(fs.existsSync(path.join(root, "docs")) ? fs.readdirSync(path.join(root, "docs")).filter((name) => name.endsWith(".md")).map((name) => `docs/${name}`) : [])];
+for (const relative of publicFiles) {
+  const file = path.join(root, relative);
+  if (!fs.existsSync(file)) continue;
+  fs.readFileSync(file, "utf8").split("\n").forEach((line, index) => {
+    if (PUBLIC_TEXT_PATTERN.test(line)) problems.push(`${relative}:${index + 1}: public text must not state which agents were tested or checked live`);
+  });
+}
+
 for (const directory of roots) walk(path.join(root, directory));
 if (problems.length) {
   console.error(problems.slice(0, 50).join("\n"));

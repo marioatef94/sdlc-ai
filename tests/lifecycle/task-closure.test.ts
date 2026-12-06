@@ -365,3 +365,35 @@ describe("task manifest schema: closure channel", () => {
     expect(schemas.isValid("task-manifest.schema.json", manifest)).toBe(false);
   });
 });
+
+describe("approve command: normal manual task (N-03)", () => {
+  it("approves a task created from the template whose selected phases all passed, with the selection status left at its template default", async () => {
+    const root = makeRepo();
+    try {
+      expect(await runConfigCommand(root, { agent: ["claude-code"], dryRun: false, yes: false }, makeDeps().deps)).toBe(0);
+      const discovery = discoverNamespace(root);
+      if (discovery.status !== "configured") throw new Error("fixture namespace is not configured");
+      const ctx = loadFramework();
+      const manifest = parseYaml(ctx.readText("templates/task-manifest.yaml")) as any;
+      manifest.task = { id: "T-N03", title: "Normal manual task" };
+      manifest.lifecycle.current_phase = "human-review";
+      manifest.lifecycle.execution_mode = "manual";
+      manifest.lifecycle.workflow_selection.mode = "manual";
+      for (const phase of ["requirements", "analysis", "clarification", "plan", "tasks", "implementation", "testing", "ai_review", "readiness_validation"]) manifest.phases[phase] = "passed";
+      const statuses = Object.values(manifest.lifecycle.workflow_selection.status);
+      expect(statuses.every((s) => s === "pending")).toBe(true); // nothing in the manual flow rewrites these
+      const manifestFile = path.join(root, discovery.ns.tasksDir, "T-N03", "manifest.yaml");
+      fs.mkdirSync(path.dirname(manifestFile), { recursive: true });
+      fs.writeFileSync(manifestFile, stringifyYaml(manifest));
+      fs.writeFileSync(path.join(path.dirname(manifestFile), "review.md"), "## Verdict (M)\nSTATUS: PASS\n");
+      expect(await runApproveCommand(root, { taskId: "T-N03", disposition: "approve", decidedBy: "a.human", sourceReference: "ref-1", json: true }, makeDeps().deps)).toBe(0);
+      expect(parseYaml(fs.readFileSync(manifestFile, "utf8")).approvals.human_review.status).toBe("approved");
+      // An unfinished phase still blocks, even though the selection status looks the same.
+      manifest.phases.testing = "pending"; manifest.approvals.human_review.status = "pending"; delete manifest.lifecycle.disposition;
+      fs.writeFileSync(manifestFile, stringifyYaml(manifest));
+      expect(await runApproveCommand(root, { taskId: "T-N03", disposition: "approve", decidedBy: "a.human", sourceReference: "ref-1", json: true }, makeDeps().deps)).toBe(1);
+    } finally {
+      cleanup(root);
+    }
+  });
+});

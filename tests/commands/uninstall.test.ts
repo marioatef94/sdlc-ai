@@ -175,9 +175,48 @@ test("poimen uninstall", async (t) => {
     const root = makeRepo(); roots.push(root); spawnSync("git", ["init", "-q", "-b", "main"], { cwd: root });
     const h = makeDeps();
     assert.equal(await runConfigCommand(root, { agent: ["codex"], mode: "workspace", workspaceRole: "member", repoId: "svc", workspaceId: "ws", taskHistory: "tracked", dryRun: false, yes: true } as any, h.deps), 0);
-    fs.mkdirSync(path.join(root, "knowledge"), { recursive: true }); fs.writeFileSync(path.join(root, "knowledge/index.md"), "# k");
+    fs.mkdirSync(path.join(root, "knowledge"), { recursive: true }); fs.writeFileSync(path.join(root, "knowledge/index.md"), "---\nrepo_id: svc\nlayout: single\n---\n# k");
     assert.equal(await runUninstallCommand(root, { ...opts, yes: true, includeData: ["knowledge"] }, deps(h)), 0);
     assert.equal(fs.existsSync(path.join(root, "knowledge/index.md")), false);
+  });
+
+  await t.test("N-01: a never-configured repository with foreign .x-local / .x-project directories is left untouched", async () => {
+    const root = makeRepo(); roots.push(root); spawnSync("git", ["init", "-q", "-b", "main"], { cwd: root });
+    for (const rel of [".cache-local/notes.md", ".cache-local/sub/data.json", ".docs-project/knowledge/a.md"]) { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.writeFileSync(path.join(root, rel), "precious"); }
+    const before = snapshot(root); const h = makeDeps();
+    for (const includeData of [["local-state"], ["knowledge"], ["knowledge", "tasks", "configuration", "local-state"]]) {
+      assert.equal(await runUninstallCommand(root, { ...opts, yes: true, includeData }, deps(h)), 0);
+      assert.match(h.output.join("\n"), /not installed|not-configured/i);
+      assert.deepEqual(snapshot(root), before);
+    }
+  });
+
+  await t.test("N-01: a foreign directory next to proven Poimen data is not mistaken for it, and an unproven lookalike does not block", async () => {
+    const { root, h } = await configured();
+    fs.mkdirSync(path.join(root, ".poimen-project/knowledge"), { recursive: true }); fs.writeFileSync(path.join(root, ".poimen-project/knowledge/index.md"), "# k");
+    fs.mkdirSync(path.join(root, ".cache-local"), { recursive: true }); fs.writeFileSync(path.join(root, ".cache-local/notes.md"), "mine");
+    assert.equal(await runUninstallCommand(root, { ...opts, yes: true }, deps(h)), 0);
+    assert.equal(await runUninstallCommand(root, { ...opts, yes: true, includeData: ["knowledge", "local-state"] }, deps(h)), 0);
+    assert.equal(fs.existsSync(path.join(root, ".poimen-project/knowledge/index.md")), false);
+    assert.equal(fs.readFileSync(path.join(root, ".cache-local/notes.md"), "utf8"), "mine");
+  });
+
+  await t.test("N-02: in a workspace member, --include-data knowledge keeps the user's own knowledge/ files", async () => {
+    const root = makeRepo(); roots.push(root); spawnSync("git", ["init", "-q", "-b", "main"], { cwd: root });
+    const h = makeDeps();
+    assert.equal(await runConfigCommand(root, { agent: ["codex"], mode: "workspace", workspaceRole: "member", repoId: "svc", workspaceId: "ws", taskHistory: "tracked", dryRun: false, yes: true } as any, h.deps), 0);
+    const files: Record<string, string> = {
+      "knowledge/team-notes.md": "# my team notes\n",
+      "knowledge/index.md": "---\nrepo_id: svc\nlayout: single\nscan_mode: full\n---\n# index\n",
+      "knowledge/adopted/docs/a.md": "# copy\n",
+      "knowledge/plain-index.md": "---\ntitle: mine\n---\n# mine\n",
+    };
+    for (const [rel, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.writeFileSync(path.join(root, rel), text); }
+    assert.equal(await runUninstallCommand(root, { ...opts, yes: true, includeData: ["knowledge"] }, deps(h)), 0);
+    assert.equal(fs.readFileSync(path.join(root, "knowledge/team-notes.md"), "utf8"), files["knowledge/team-notes.md"]);
+    assert.equal(fs.existsSync(path.join(root, "knowledge/plain-index.md")), true);
+    assert.equal(fs.existsSync(path.join(root, "knowledge/index.md")), false);
+    assert.equal(fs.existsSync(path.join(root, "knowledge/adopted/docs/a.md")), false);
   });
 
   await t.test("the Poimen hook entry matches the adapter template", async () => {

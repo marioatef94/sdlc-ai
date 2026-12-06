@@ -10,6 +10,7 @@ import { BASELINE_DIR, LEDGER_FILE, contentHash, readLedger, type LedgerState } 
 import { prepareConfigurationCommand } from "./config-command.js";
 import { CliError, type Deps } from "../types/index.js";
 import { applyStaged, assertNoSymlinkEscape, readTextIfExists } from "../utils/filesystem.js";
+import { parse as parseYaml } from "yaml";
 import { readBoundedYaml } from "../utils/yaml-files.js";
 
 /**
@@ -55,17 +56,50 @@ function walkFiles(root: string, rel: string, out: string[] = []): string[] {
 
 /**
  * After a framework-only uninstall the runtime manifest is gone, but project data may remain.
- * Find that data's namespace from its hidden directories so it can still be removed through the tool.
- * Returns undefined when nothing identifies exactly one namespace.
+ * A directory name alone never proves ownership (`.cache-local` is not Poimen's). A namespace counts
+ * only when a retained file positively identifies it as Poimen's:
+ *  - `.<ns>-project/project.yaml` that is a Poimen project configuration for that same namespace, or
+ *  - a Poimen-managed section for that namespace in `.gitignore`.
+ * Returns undefined when nothing proves exactly one namespace.
  */
+function provesPoimenNamespace(root: string, id: string): boolean {
+  const ns = buildNamespaceContext(id);
+  const configFile = path.join(root, projectPath(ns, "project.yaml"));
+  const stat = fs.lstatSync(configFile, { throwIfNoEntry: false });
+  if (stat?.isFile()) {
+    try {
+      const doc = readBoundedYaml(configFile) as Record<string, any> | undefined;
+      if (doc && doc.schema_version === 1 && doc.poimen && typeof doc.poimen === "object" && doc.namespace?.id === id) return true;
+    } catch { /* unreadable configuration proves nothing */ }
+  }
+  const ignore = readTextIfExists(path.join(root, ".gitignore"));
+  return ignore !== undefined && findSection(ignore, hashManagedMarkers(ns)).kind === "present";
+}
 function discoverRetainedNamespace(root: string): NamespaceContext | undefined {
   const ids = new Set<string>();
   for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
     const match = entry.isDirectory() && !entry.isSymbolicLink() ? /^\.([a-z][a-z0-9-]{1,31})-(project|local)$/.exec(entry.name) : null;
-    if (match) ids.add(match[1]!);
+    if (match && provesPoimenNamespace(root, match[1]!)) ids.add(match[1]!);
   }
   if (ids.size > 1) throw new CliError(`More than one Poimen data directory was found (${[...ids].sort().join(", ")}); remove the data you do not need by hand or use the right namespace.`);
   return ids.size === 1 ? buildNamespaceContext([...ids][0]!) : undefined;
+}
+
+/**
+ * In a workspace member, knowledge lives in the repository's own `knowledge/`, next to the user's documents.
+ * Only files Poimen demonstrably wrote are removable: migrated copies under `adopted/`, and documents with
+ * Poimen's structured knowledge frontmatter (`repo_id` plus `layout` or `scan_mode`).
+ */
+function isPoimenKnowledgeFile(root: string, rel: string, knowledgeRoot: string): boolean {
+  if (rel.startsWith(`${knowledgeRoot}/adopted/`)) return true;
+  const text = readTextIfExists(path.join(root, rel));
+  if (text === undefined || !text.startsWith("---\n")) return false;
+  const end = text.indexOf("\n---\n", 4);
+  if (end === -1) return false;
+  try {
+    const meta = parseYaml(text.slice(4, end)) as Record<string, unknown> | null;
+    return Boolean(meta && typeof meta === "object" && typeof meta.repo_id === "string" && (meta.layout !== undefined || meta.scan_mode !== undefined));
+  } catch { return false; }
 }
 
 /** Remove only the Poimen-owned hook (and an untouched empty Poimen permissions key) from `.claude/settings.json`; undefined when nothing changes. */
@@ -150,14 +184,16 @@ export async function runUninstallCommand(cwd: string, options: UninstallOptions
     "local-state": [localPath(ns)],
   };
   const dataActions: Action[] = [];
-  const addData = (rel: string) => {
+  const memberKnowledgeRoot = role === "member" ? knowledgeRootRelative(role, ns.projectDir) : null;
+  const addData = (rel: string, category?: DataCategory) => {
+    if (category === "knowledge" && memberKnowledgeRoot && rel.startsWith(`${memberKnowledgeRoot}/`) && !isPoimenKnowledgeFile(root, rel, memberKnowledgeRoot)) { kept.push({ path: rel, reason: "not verifiably Poimen-owned; this repository's knowledge/ may hold your own documents" }); return; }
     if (rel.split("/").includes("skills")) { kept.push({ path: rel, reason: "custom skill; always preserved" }); return; }
     if (!DATA_EXTENSIONS.has(path.extname(rel)) || !safe(rel)) { kept.push({ path: rel, reason: "not a recognized Poimen data file" }); return; }
     dataActions.push({ path: rel, type: "delete", reason: "selected project data" });
   };
   for (const category of categories as DataCategory[]) {
     if (category === "configuration") { for (const rel of [projectPath(ns, "project.yaml"), projectPath(ns, "guardrails.md")]) if (isRegularFile(root, rel)) addData(rel); continue; }
-    for (const base of dataRoots[category]) for (const rel of walkFiles(root, base)) if (category !== "local-state" || !rel.startsWith(`${localPath(ns, "tasks")}/`)) addData(rel);
+    for (const base of dataRoots[category]) for (const rel of walkFiles(root, base)) if (category !== "local-state" || !rel.startsWith(`${localPath(ns, "tasks")}/`)) addData(rel, category);
   }
   const unselected = DATA_CATEGORIES.filter((c) => !categories.includes(c) && dataRoots[c].concat(c === "configuration" ? [projectPath(ns, "project.yaml")] : []).some((rel) => fs.existsSync(path.join(root, rel))));
 

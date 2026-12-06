@@ -23,7 +23,7 @@ test("adapter registry", async (t) => {
     // The per-invocation model parameter wins over CLAUDE_CODE_SUBAGENT_MODEL unless the FORCE variable is also set.
     assert.equal(forcedModelPresent("claude-code", { CLAUDE_CODE_SUBAGENT_MODEL: "x" }), false);
     assert.equal(forcedModelPresent("claude-code", { CLAUDE_CODE_SUBAGENT_MODEL: "x", CLAUDE_CODE_SUBAGENT_MODEL_FORCE: "1" }), true);
-    assert.equal(forcedModelPresent("claude-code", { CLAUDE_CODE_SUBAGENT_MODEL_FORCE: "1" }), true);
+    assert.equal(forcedModelPresent("claude-code", { CLAUDE_CODE_SUBAGENT_MODEL_FORCE: "1" }), false, "N-08: FORCE without a model forces nothing");
     assert.equal(forcedModelPresent("claude-code", { CLAUDE_CODE_SUBAGENT_MODEL: "x", CLAUDE_CODE_SUBAGENT_MODEL_FORCE: "0" }), false);
     assert.equal(forcedModelPresent("codex", { CLAUDE_CODE_SUBAGENT_MODEL_FORCE: "1" }), false);
   });

@@ -71,11 +71,27 @@ test("lifecycle-aware approval eligibility", async (t) => {
     }
     assert.equal(checkApproveEligibility(hand(["requirements", "plan", "implementation", "ai_review", "human_review"]), ok).eligible, true);
   });
-  await t.test("requires completed selection status and a matching execution mode", () => {
-    const pending = manifest(); for (const p of DELIVERY_PHASES) pending.lifecycle.workflow_selection.status[p] = "pending";
-    assert.match(checkApproveEligibility(pending, ok).reasons.join(), /workflow_selection\.status\.requirements/);
+  await t.test("N-03: a normal manual task is approvable when every selected phase passed, whatever the advisory selection status says", () => {
+    // The template starts every status at "pending"; the manual flow persists only `phases.*`.
+    for (const stale of ["pending", "in-progress", "completed"]) {
+      const m = manifest(); for (const p of DELIVERY_PHASES) m.lifecycle.workflow_selection.status[p] = stale;
+      assert.equal(checkApproveEligibility(m, ok).eligible, true, stale);
+    }
+    const custom = manifest(["requirements", "plan", "implementation", "ai_review", "human_review"]);
+    for (const p of DELIVERY_PHASES) custom.lifecycle.workflow_selection.status[p] = "pending";
+    assert.equal(checkApproveEligibility(custom, ok).eligible, true);
+  });
+  await t.test("N-03: genuinely incomplete, contradicted or mismatched selections stay blocked", () => {
+    const stale = manifest(undefined, { testing: "pending" }); stale.lifecycle.workflow_selection.status.testing = "completed";
+    assert.match(checkApproveEligibility(stale, ok).reasons.join(), /phases\.testing/);
+    for (const status of ["blocked", "skipped"]) {
+      const m = manifest(); m.lifecycle.workflow_selection.status.analysis = status;
+      assert.match(checkApproveEligibility(m, ok).reasons.join(), /workflow_selection\.status\.analysis/);
+    }
     const mismatch = manifest(); mismatch.lifecycle.workflow_selection.mode = "auto";
     assert.match(checkApproveEligibility(mismatch, ok).reasons.join(), /does not match lifecycle\.execution_mode/);
+    const pendingTests = manifest(undefined, { testing: "pending" }); for (const p of DELIVERY_PHASES) pendingTests.lifecycle.workflow_selection.status[p] = "pending";
+    assert.equal(checkApproveEligibility(pendingTests, ok).eligible, false);
   });
   await t.test("selection-less legacy manifests keep the original Testing + AI review contract", () => {
     const legacy = manifest(); delete legacy.lifecycle.workflow_selection;

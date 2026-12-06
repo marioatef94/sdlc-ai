@@ -21,7 +21,7 @@ The agent-session channel is **attestation, not authentication**. Poimen cannot 
 | Terminal approval inside a detected coding-agent session | Partially enforced | Blocked when the agent's environment markers are present; a user-supplied environment can hide them. |
 | `agent-session` channel records a human choice | Advisory (attestation) | Relies on the agent asking first and reporting honestly. |
 | Auto Mode pause conditions | Partially enforced | State is validated by the CLI; the agent drives the loop. |
-| Independent AI review by a separate worker | Advisory | Required by the workflow contracts; isolation depends on the agent runtime. |
+| Independent AI review by a separate worker | Advisory | Required by the workflow contracts; isolation depends on the agent runtime. Where the host's spawn tool cannot select the generated worker definition (Codex without `agent_type`), the worker contract is not applied and the child follows it only because the prepared message tells it to. |
 | Model routing evidence | Partially enforced | Selection and request are recorded by Poimen; the model actually used is only recorded when the host exposes it. |
 | No push, merge or publish by Poimen | Technically enforced for the CLI | Agents running with their own permissions can still do these; use the agent's permission controls. |
 

@@ -6,6 +6,8 @@ export interface NativePrerequisites {
   toolAvailable: boolean; modelParameterSupported: boolean; canNest: boolean;
   definitionModel?: string; definitionEffort?: string; forcedModelPresent?: boolean;
   versionSupported: boolean; effortParameterSupported?: boolean; agentTypeParameterSupported?: boolean;
+  /** Repository-relative path of the generated worker definition, named in the message when the host cannot select it. */
+  workerDefinitionPath?: string;
 }
 export function prepareNativeDispatch(decision: RoutingDecision, prompt: string, prerequisites: NativePrerequisites): any {
   if (decision.status !== "configured") return null;
@@ -14,12 +16,18 @@ export function prepareNativeDispatch(decision: RoutingDecision, prompt: string,
   if (!prerequisites.toolAvailable || !prerequisites.modelParameterSupported || !prerequisites.canNest || !prerequisites.versionSupported || prerequisites.forcedModelPresent) {
     return { status: "blocked", recovery: "Use a supported fresh native session/tool with explicit model support and no conflicting forced-model setting. Do not change organization policy." };
   }
-  if (prerequisites.definitionModel || (binding.definitionEffortShadows && prerequisites.definitionEffort)) {
+  // Without an agent_type parameter the generated definition is never selected, so its pins cannot shadow anything.
+  const definitionApplied = prerequisites.agentTypeParameterSupported !== false;
+  if (definitionApplied && (prerequisites.definitionModel || (binding.definitionEffortShadows && prerequisites.definitionEffort))) {
     return { status: "blocked", recovery: "Regenerate/reload the selected neutral managed agent definition before dispatch; pinned custom-agent settings can shadow invocation parameters." };
   }
   const worker = decision.worker ?? "lifecycle-phase-executor";
-  const parameters = binding.buildParameters(decision, worker, prompt, prerequisites);
-  const notes = [...(binding.notes ?? []), ...(binding.decisionNotes?.(decision) ?? [])];
+  const where = prerequisites.workerDefinitionPath ? `\`${prerequisites.workerDefinitionPath}\`` : "the generated worker definition";
+  // The host cannot select the worker definition, so the child gets its contract only through this message.
+  const message = definitionApplied ? prompt
+    : `WORKER CONTRACT NOT APPLIED BY THE HOST. Your worker role "${worker}" could not be selected, so no tool restrictions or role settings are enforced for you. Before anything else, read ${where} and follow its role, boundaries and output contract as binding instructions. Do not exceed the paths and actions the context envelope allows.\n\n${prompt}`;
+  const parameters = binding.buildParameters(decision, worker, message, prerequisites);
+  const notes = [...(binding.notes ?? []), ...(definitionApplied ? [] : [`The worker contract is NOT applied: this host's spawn tool has no agent_type parameter, so ${where} is not selected and its tool restrictions are not enforced. The prepared message instructs the child to read that file and follow it; this relies on the child complying and is not enforcement. To include the contract yourself, keep that preamble in the message or paste the file's instructions into it. Model and effort overrides still apply.`]), ...(binding.decisionNotes?.(decision) ?? [])];
   return { status: "ready", tool: binding.tool, parameters, ...(notes.length ? { notes } : {}) };
 }
 
