@@ -1,0 +1,63 @@
+import { describe, expect, it } from "../test-api.js";
+import { spawnSync } from "node:child_process";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { fileURLToPath } from "node:url";
+import { readBoundedInput, SUMMARY_HOOK_INPUT_LIMIT } from "../../src/commands/summary-hook-input.js";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const CLI = path.resolve(HERE, "..", "..", "dist", "cli.js");
+
+function withFile<T>(content: string | Buffer, run: (fd: number) => T): T {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "poimen-hook-input-"));
+  const file = path.join(dir, "input");
+  fs.writeFileSync(file, content);
+  const fd = fs.openSync(file, "r");
+  try { return run(fd); } finally { fs.closeSync(fd); fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+function hook(stdin: string | Buffer) {
+  const { CLAUDECODE: _a, POIMEN_SUMMARY_HOOK: _b, ...env } = process.env;
+  return spawnSync(process.execPath, [CLI, "context", "summary-hook"], { input: stdin, encoding: "utf8", timeout: 30_000, env, maxBuffer: 16 * 1024 * 1024 });
+}
+
+describe("summary hook input budget (P-03)", () => {
+  it("documents a 1 MiB budget", () => {
+    expect(SUMMARY_HOOK_INPUT_LIMIT).toBe(1024 * 1024);
+  });
+
+  it("returns input at the limit and drops input one byte above it", () => {
+    expect(withFile(Buffer.alloc(100, "a"), (fd) => readBoundedInput(fd, 100))?.length).toBe(100);
+    expect(withFile(Buffer.alloc(101, "a"), (fd) => readBoundedInput(fd, 100))).toBe(undefined);
+    expect(withFile("", (fd) => readBoundedInput(fd, 100))).toBe("");
+    expect(withFile(Buffer.alloc(SUMMARY_HOOK_INPUT_LIMIT + 1, "a"), (fd) => readBoundedInput(fd))).toBe(undefined);
+  });
+
+  it("never consumes more than one byte past the limit", () => {
+    withFile(Buffer.alloc(10_000, "a"), (fd) => {
+      expect(readBoundedInput(fd, 100)).toBe(undefined);
+      const rest = Buffer.alloc(20_000);
+      expect(fs.readSync(fd, rest, 0, rest.length, null)).toBe(10_000 - 101);
+    });
+  });
+
+  it("exits quietly for oversize, malformed and empty input through the CLI entry point", () => {
+    const oversize = JSON.stringify({ tool_name: "Bash", tool_input: { command: "poimen context phase-end --task T-1 --phase requirements" }, tool_response: { stdout: `NEXT ${"x".repeat(SUMMARY_HOOK_INPUT_LIMIT)}` } });
+    for (const input of [oversize, "{not json", "", "[]", "null"]) {
+      const result = hook(input);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toBe("");
+    }
+  });
+
+  it("exits quietly for a payload exactly at the limit", () => {
+    const base = JSON.stringify({ tool_name: "Read", pad: "" });
+    const payload = JSON.stringify({ tool_name: "Read", pad: "p".repeat(SUMMARY_HOOK_INPUT_LIMIT - Buffer.byteLength(base)) });
+    expect(Buffer.byteLength(payload)).toBe(SUMMARY_HOOK_INPUT_LIMIT);
+    const result = hook(payload);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe("");
+  });
+});

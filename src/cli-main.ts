@@ -1,5 +1,5 @@
-import * as fs from "node:fs";
 import { phaseSummaryHook } from "./commands/summary-hook.js";
+import { readBoundedInput } from "./commands/summary-hook-input.js";
 import { PoimenCommand } from "./cli-routing.js";
 import { runConfigCommand, runFocusedModelManagement } from "./commands/config-command.js";
 import { runSetupCommand } from "./commands/setup-command.js";
@@ -621,7 +621,8 @@ context.command("phase-start")
 context.command("summary-hook").hide()
   .description("Claude Code hook: show the ended phase summary to the engineer")
   .action(() => {
-    const message = process.stdin.isTTY ? undefined : phaseSummaryHook(fs.readFileSync(0, "utf8"));
+    const input = process.stdin.isTTY ? undefined : readBoundedInput(0);
+    const message = input === undefined ? undefined : phaseSummaryHook(input);
     if (message) deps.out(message);
   });
 context.command("phase-end")
