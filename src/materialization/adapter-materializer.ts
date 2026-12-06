@@ -15,11 +15,11 @@ import type { WorkerMaterializationDocuments } from "../rendering/claude-worker-
 import { LedgerState, planGeneratedFile, readLedger } from "./generation-ledger.js";
 import { sameText } from "../utils/eol.js";
 
-const PORTABLE_SKILL_ADAPTERS = new Set(["codex", "gemini-cli", "antigravity-cli", "github-copilot"]);
+import { getAdapter, isPortableSkillAdapter } from "../adapters/registry.js";
 
 export function planAdapterFiles(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext, descriptor: AdapterDescriptor, documents: WorkerMaterializationDocuments = {}, ledger: LedgerState = readLedger(target.root, ns)): PlanEntry[] {
   const generatedFiles = withCatalogWorkers(ctx, descriptor.adapter.id, descriptor.generated_files);
-  const shared = PORTABLE_SKILL_ADAPTERS.has(descriptor.adapter.id) ? planSharedPortableSkills(ctx, target, ns, ledger) : [];
+  const shared = isPortableSkillAdapter(String(descriptor.adapter.id)) ? planSharedPortableSkills(ctx, target, ns, ledger) : [];
   const legacy = planLegacyWorkerCleanup(ctx, target, String(descriptor.adapter.id));
   if (descriptor.adapter.id === "claude-code") return [...planClaudeFiles(ctx, target, ns, descriptor, documents, ledger), ...legacy];
   if (descriptor.adapter.id === "codex") return [...shared, ...generatedFiles.map((decl) => planCodexFile(ctx, target, ns, decl, documents, ledger)), ...legacy];
@@ -35,16 +35,10 @@ export function planAdapterFiles(ctx: FrameworkContext, target: TargetRepoContex
 }
 
 function planLegacyWorkerCleanup(ctx: FrameworkContext, target: TargetRepoContext, adapterId: string): PlanEntry[] {
-  const locations: Record<string, [string, string]> = {
-    "claude-code": [".claude/agents/integrations", ".md"],
-    codex: [".codex/agents", ".toml"],
-    "gemini-cli": [".gemini/agents", ".md"],
-    "github-copilot": [".github/agents", ".agent.md"],
-  };
-  const location = locations[adapterId];
+  const location = getAdapter(adapterId)?.legacyWorkerDefinition;
   if (!location) return [];
   return Object.keys(ctx.workerLegacyAliases).flatMap((workerId): PlanEntry[] => {
-    const relPath = `${location[0]}/${workerId}${location[1]}`;
+    const relPath = `${location.directory}/${workerId}${location.extension}`;
     const existing = readTextIfExists(path.join(target.root, relPath));
     if (existing === undefined) return [];
     const marker = `poimen:generated source=.poimen/workers/${workerId}.md`;
@@ -64,9 +58,9 @@ function withCatalogWorkers(
   const activeContracts = new Set(Object.values(ctx.workerCatalog).map((worker) => worker.contract));
   const activeDeclared = declared.filter((entry) => !entry.renderer.endsWith("/worker-rendering.md") || activeContracts.has(entry.source_contract));
   const existing = new Set(activeDeclared.map((entry) => entry.source_contract));
-  const extension = adapterId === "codex" ? ".toml" : adapterId === "github-copilot" ? ".agent.md" : ".md";
-  const directory = adapterId === "codex" ? ".codex/agents" :
-    adapterId === "github-copilot" ? ".github/agents" : ".gemini/agents";
+  const location = getAdapter(adapterId)?.workerDefinition;
+  if (!location) return declared;
+  const { directory, extension } = location;
   const generated = Object.entries(ctx.workerCatalog)
     .filter(([, worker]) => !existing.has(worker.contract))
     .map(([id, worker]): GeneratedFileDecl => ({

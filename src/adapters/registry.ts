@@ -1,0 +1,99 @@
+// Central adapter registry: the single place that knows per-agent native differences.
+// Shared lifecycle/materialization code asks this registry instead of branching on agent ids.
+// Descriptor YAML (framework/adapters/<id>/adapter.yaml) stays the source of declarative configuration;
+// this module holds only the small amount of behaviour a descriptor cannot express.
+import type { RoutingDecision } from "../models/routing.js";
+
+export interface NativeDispatchPrerequisitesView {
+  effortParameterSupported?: boolean;
+  definitionEffort?: string;
+}
+
+export interface NativeDispatchBinding {
+  /** Native tool the parent invokes to start a bounded worker. */
+  tool: string;
+  /** True when a pinned reasoning effort in the worker definition can shadow invocation parameters. */
+  definitionEffortShadows: boolean;
+  buildParameters(decision: RoutingDecision, worker: string, prompt: string, prerequisites: NativeDispatchPrerequisitesView): Record<string, unknown>;
+}
+
+export interface AdapterModule {
+  id: string;
+  /** Shares the portable `.agents/skills` surface rendered from neutral workflow contracts. */
+  portableSkills: boolean;
+  /** Where Poimen-generated native worker definitions live: directory and extension. */
+  workerDefinition?: { directory: string; extension: string };
+  /** Native worker-definition location used for pre-integration-agent legacy cleanup. */
+  legacyWorkerDefinition?: { directory: string; extension: string };
+  /** Workflow command surface that also needs generated catalog entries (Gemini commands). */
+  catalogWorkflowCommands?: boolean;
+  /** Skill invocation policy sidecar file generated next to native SKILL.md, when the agent has one. */
+  skillPolicyFile?: string;
+  /** Environment variable that can force every subagent onto one model. */
+  forcedModelEnv?: string;
+  /** Native dispatch support. Absent means configured native dispatch is unsupported. */
+  nativeDispatch?: NativeDispatchBinding;
+}
+
+const effortFor = (capability: string) => capability === "fast-bounded-worker" ? "low" : capability === "balanced-engineering" ? "medium" : "high";
+
+const ADAPTERS: readonly AdapterModule[] = [
+  {
+    id: "claude-code",
+    portableSkills: false,
+    workerDefinition: { directory: ".claude/agents", extension: ".md" },
+    legacyWorkerDefinition: { directory: ".claude/agents/integrations", extension: ".md" },
+    forcedModelEnv: "CLAUDE_CODE_SUBAGENT_MODEL",
+    nativeDispatch: {
+      tool: "Agent",
+      definitionEffortShadows: false,
+      buildParameters: (decision, worker, prompt) => ({ subagent_type: worker, model: decision.requested_model, prompt }),
+    },
+  },
+  {
+    id: "codex",
+    portableSkills: true,
+    workerDefinition: { directory: ".codex/agents", extension: ".toml" },
+    legacyWorkerDefinition: { directory: ".codex/agents", extension: ".toml" },
+    skillPolicyFile: "agents/openai.yaml",
+    nativeDispatch: {
+      tool: "spawn_agent",
+      definitionEffortShadows: true,
+      buildParameters(decision, worker, prompt, prerequisites) {
+        const name = worker.replace(/-/g, "_");
+        const parameters: Record<string, unknown> = { task_name: name, agent_type: name, model: decision.requested_model, fork_turns: "none", message: prompt };
+        if (prerequisites.effortParameterSupported) parameters.reasoning_effort = effortFor(decision.capability);
+        return parameters;
+      },
+    },
+  },
+  {
+    id: "gemini-cli",
+    portableSkills: true,
+    workerDefinition: { directory: ".gemini/agents", extension: ".md" },
+    legacyWorkerDefinition: { directory: ".gemini/agents", extension: ".md" },
+    catalogWorkflowCommands: true,
+  },
+  { id: "antigravity-cli", portableSkills: true },
+  {
+    id: "github-copilot",
+    portableSkills: true,
+    workerDefinition: { directory: ".github/agents", extension: ".agent.md" },
+    legacyWorkerDefinition: { directory: ".github/agents", extension: ".agent.md" },
+  },
+];
+
+const BY_ID = new Map(ADAPTERS.map((adapter) => [adapter.id, adapter] as const));
+
+/** Registered adapter, or undefined for an id this build has no native behaviour for. */
+export function getAdapter(id: string): AdapterModule | undefined { return BY_ID.get(id); }
+export function registeredAdapterIds(): string[] { return ADAPTERS.map((adapter) => adapter.id); }
+export function isPortableSkillAdapter(id: string): boolean { return getAdapter(id)?.portableSkills === true; }
+export function nativeWorkerDefinitionPath(adapterId: string, worker: string): string | undefined {
+  const location = getAdapter(adapterId)?.workerDefinition;
+  return location ? `${location.directory}/${worker}${location.extension}` : undefined;
+}
+export function forcedModelPresent(adapterId: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  const name = getAdapter(adapterId)?.forcedModelEnv;
+  return Boolean(name && env[name]);
+}

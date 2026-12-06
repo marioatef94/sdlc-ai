@@ -8,13 +8,14 @@ import { assertNoSymlinkEscape, readTextIfExists } from "../utils/filesystem.js"
 import { applyPlanWithValidation } from "../materialization/executor.js";
 import { CanonicalSkill, SkillScope } from "./types.js";
 import { listSkillIds, readSkill } from "./store.js";
+import { getAdapter, isPortableSkillAdapter, registeredAdapterIds } from "../adapters/registry.js";
 import { resolveUserHome } from "../framework/global-home.js";
 
 /** The set of adapters this materializer knows how to target. */
-const SUPPORTED_ADAPTERS = ["claude-code", "codex", "gemini-cli", "antigravity-cli", "github-copilot"] as const;
-export type SupportedSkillAdapter = (typeof SUPPORTED_ADAPTERS)[number];
+const SUPPORTED_ADAPTERS = registeredAdapterIds();
+export type SupportedSkillAdapter = string;
 
-const PORTABLE_ADAPTERS = new Set<SupportedSkillAdapter>(["codex", "gemini-cli", "antigravity-cli", "github-copilot"]);
+const PORTABLE_ADAPTERS = { has: (id: string) => isPortableSkillAdapter(id) };
 
 const MARKER_PREFIX = "<!-- poimen:skill";
 
@@ -162,7 +163,7 @@ export function planSkillMaterialization(root: string, ns: NamespaceContext, ski
             ? { path: relPath, owner: adapter, action: "UPDATE", reason: `update Poimen-managed materialization for ${adapter}`, desiredContent: rendered }
             : { path: relPath, owner: adapter, action: "CONFLICT", reason: `existing ${relPath} was not written by Poimen (or drifted); refusing to overwrite` };
       const entries = [main];
-      if (adapter === "codex") {
+      if (getAdapter(adapter)?.skillPolicyFile) {
         const policyPath = path.posix.join(path.posix.dirname(relPath), CODEX_POLICY_FILE);
         const policy = renderCodexPolicy(skill.meta.invocation.explicit_only);
         const unsafePolicy = hasSymlinkComponent(root, policyPath);
@@ -275,7 +276,7 @@ export function planSkillRemovalMaterialization(root: string, skillId: string, a
       // Match the scope too: a global removal must not delete a same-ID project skill's files.
       if (existing.includes(`${MARKER_PREFIX} id=${skillId}${scope ? ` scope=${scope}` : ""}`)) {
         const entries: PlanEntry[] = [{ path: relPath, owner: adapter, action: "DELETE", reason: `remove Poimen-managed materialization for ${adapter}` }];
-        if (adapter === "codex") {
+        if (getAdapter(adapter)?.skillPolicyFile) {
           const policyPath = path.posix.join(path.posix.dirname(relPath), CODEX_POLICY_FILE);
           const unsafe = hasSymlinkComponent(root, policyPath);
           const present = unsafe ? undefined : readTextIfExists(path.join(root, policyPath));

@@ -1,3 +1,4 @@
+import { forcedModelPresent, nativeWorkerDefinitionPath } from "../adapters/registry.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse, stringify } from "yaml";
@@ -75,12 +76,12 @@ export function resolveTaskRouting(root: string, task: string, phaseInput: strin
     decision.status = "blocked"; decision.diagnostics.push("An earlier configured invocation remains unresolved. Preserve work and verify its execution evidence before further dispatch.");
   }
   const executor = workerId ?? "lifecycle-phase-executor";
-  const definition = agent === "codex" ? `.codex/agents/${executor}.toml` : `.claude/agents/${executor}.md`;
-  const content = fs.existsSync(path.join(root, definition)) ? fs.readFileSync(path.join(root, definition), "utf8") : "";
+  const definition = nativeWorkerDefinitionPath(agent, executor) ?? "";
+  const content = definition && fs.existsSync(path.join(root, definition)) ? fs.readFileSync(path.join(root, definition), "utf8") : "";
   if (decision.status === "configured" && !content) { decision.status = "blocked"; decision.diagnostics.push("Selected native worker definition is missing. Materialize and reload the neutral managed definition before dispatch."); }
   const pin = content.match(/^model\s*[:=]\s*(.+)$/m)?.[1];
   const effort = content.match(/^model_reasoning_effort\s*=\s*(.+)$/m)?.[1];
-  const forced = agent === "claude-code" && Boolean(process.env.CLAUDE_CODE_SUBAGENT_MODEL);
+  const forced = forcedModelPresent(agent);
   const prompt = `Read the invocation-local CONTEXT ENVELOPE returned by context resolve for task ${task}, phase ${phase}, worker ${executor}. Execute only its bounded approved work. You do not own approvals, lifecycle transitions, readiness validation of your own plan, or independent review of your own changes. Return STATUS / SUMMARY / DETAILS and designated artifacts.`;
   const dispatch = prepareNativeDispatch(decision, prompt, { toolAvailable: true, modelParameterSupported: true, canNest: true, versionSupported: true, definitionModel: pin, definitionEffort: effort, forcedModelPresent: forced });
   if (dispatch?.status === "blocked") { decision.status = "blocked"; decision.diagnostics.push(dispatch.recovery); }

@@ -1,5 +1,6 @@
 // Adapter-owned native bindings; neutral capability/evidence policy lives in routing.ts.
 import type { RoutingDecision } from "./routing.js";
+import { getAdapter } from "../adapters/registry.js";
 
 export interface NativePrerequisites {
   toolAvailable: boolean; modelParameterSupported: boolean; canNest: boolean;
@@ -8,19 +9,17 @@ export interface NativePrerequisites {
 }
 export function prepareNativeDispatch(decision: RoutingDecision, prompt: string, prerequisites: NativePrerequisites): any {
   if (decision.status !== "configured") return null;
-  if (!["codex", "claude-code"].includes(decision.agent)) return { status: "blocked", recovery: "Configured native dispatch is unsupported for this adapter; use a supported adapter explicitly." };
+  const binding = getAdapter(decision.agent)?.nativeDispatch;
+  if (!binding) return { status: "blocked", recovery: "Configured native dispatch is unsupported for this adapter; use a supported adapter explicitly." };
   if (!prerequisites.toolAvailable || !prerequisites.modelParameterSupported || !prerequisites.canNest || !prerequisites.versionSupported || prerequisites.forcedModelPresent) {
     return { status: "blocked", recovery: "Use a supported fresh native session/tool with explicit model support and no conflicting forced-model setting. Do not change organization policy." };
   }
-  if (prerequisites.definitionModel || (decision.agent === "codex" && prerequisites.definitionEffort)) {
+  if (prerequisites.definitionModel || (binding.definitionEffortShadows && prerequisites.definitionEffort)) {
     return { status: "blocked", recovery: "Regenerate/reload the selected neutral managed agent definition before dispatch; pinned custom-agent settings can shadow invocation parameters." };
   }
   const worker = decision.worker ?? "lifecycle-phase-executor";
-  const parameters = decision.agent === "codex"
-    ? { task_name: worker.replace(/-/g, "_"), agent_type: worker.replace(/-/g, "_"), model: decision.requested_model, fork_turns: "none", message: prompt }
-    : { subagent_type: worker, model: decision.requested_model, prompt };
-  if (decision.agent === "codex" && prerequisites.effortParameterSupported) Object.assign(parameters, { reasoning_effort: decision.capability === "fast-bounded-worker" ? "low" : decision.capability === "balanced-engineering" ? "medium" : "high" });
-  return { status: "ready", tool: decision.agent === "codex" ? "spawn_agent" : "Agent", parameters };
+  const parameters = binding.buildParameters(decision, worker, prompt, prerequisites);
+  return { status: "ready", tool: binding.tool, parameters };
 }
 
 export const routingStartup = `## Runtime model routing
