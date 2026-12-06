@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { FrameworkContext } from "../types/index.js";
+import { knowledgeRootFor } from "../knowledge/placement.js";
 
 /** Validate that every path referenced by a generated knowledge index resolves. */
 export function findBrokenKnowledgeReferences(ctx: FrameworkContext, indexText: string): string[] {
@@ -24,7 +25,7 @@ const REPO_CATEGORIES = ["architecture", "business", "contracts", "data", "testi
  */
 export function findBrokenKnowledgeTree(repoRoot: string, projectDir: string): string[] {
   const problems: string[] = [];
-  const knowledgeDir = path.join(repoRoot, projectDir, "knowledge");
+  const knowledgeDir = knowledgeRootFor(repoRoot, "standalone", projectDir)!;
   const rootIndex = path.join(knowledgeDir, "index.md");
   if (!fs.existsSync(rootIndex)) return problems;
   const rootText = fs.readFileSync(rootIndex, "utf8");

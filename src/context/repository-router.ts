@@ -3,6 +3,7 @@ import * as path from "node:path";
 import { spawnSync } from "node:child_process";
 import { CliError } from "../types/index.js";
 import type { ContextDiagnostic, ResolvedRepositoryRoute, RepositoryPlacement, TaskRepositoryScope } from "./types.js";
+import { knowledgeIndexRelative, projectDirFor } from "../knowledge/placement.js";
 
 export interface RepositoryRouteInput {
   controlRoot: string;
@@ -86,7 +87,7 @@ export function resolveRepositoryTarget(input: RepositoryRouteInput, repoId: str
       repoId,
       root: canonicalDirectory(input.controlRoot, repoId),
       placement: "target-repo",
-      indexRelativePath: `.${input.namespace}-project/knowledge/index.md`,
+      indexRelativePath: knowledgeIndexRelative("control", projectDirFor(input.namespace))!,
       relationships: [],
     };
   }
@@ -106,7 +107,7 @@ export function resolveRepositoryTarget(input: RepositoryRouteInput, repoId: str
     repoId,
     root,
     placement,
-    indexRelativePath: isControlRepo ? `.${input.namespace}-project/knowledge/index.md` : "knowledge/index.md",
+    indexRelativePath: knowledgeIndexRelative(isControlRepo ? "control" : "member", projectDirFor(input.namespace))!,
     relationships,
   };
 }

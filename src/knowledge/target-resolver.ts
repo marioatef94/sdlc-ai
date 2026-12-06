@@ -8,6 +8,7 @@ import { localPath, projectPath } from "../framework/paths.js";
 import { CliError } from "../types/index.js";
 import { resolveManagedPath } from "../utils/filesystem.js";
 import { readBoundedYaml } from "../utils/yaml-files.js";
+import { knowledgeRootRelative } from "./placement.js";
 
 export interface KnowledgeValidationTarget {
   controlRoot: string;
@@ -49,7 +50,7 @@ export function resolveKnowledgeValidationTarget(
   if (!repositoryId) {
     // Anchor the knowledge root to the repository (R05): a namespace or knowledge directory
     // redirected through a symlink outside the repository is refused, never followed.
-    const knowledgeRel = projectPath(discovery.ns, "knowledge");
+    const knowledgeRel = knowledgeRootRelative("control", discovery.ns.projectDir)!;
     resolveManagedPath(controlRoot, knowledgeRel);
     return {
       controlRoot,

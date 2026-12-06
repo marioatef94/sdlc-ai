@@ -37,7 +37,8 @@ category_coverage:
 > `layout: repo-feature-oriented` and does not create a service-index tier.
 
 <!-- Reusable framework template — defines the future generated file
-     {{paths.project}}/knowledge/services/<service-id>/index.md: the SERVICE
+     <knowledge-root>/services/<service-id>/index.md (knowledge-root: {{paths.project}}/knowledge for
+     standalone/control repositories, knowledge/ for a registered target-repo member): the SERVICE
      INDEX, the middle hop of hierarchical discovery
      ({{paths.runtime}}/governance/context-discovery.md):
 
@@ -79,7 +80,7 @@ ownership, persistence rules, lifecycle, and migrations.
 
 ### architecture/<feature>.md
 
-- Path: `{{paths.project}}/knowledge/services/<service-id>/architecture/<feature>.md`
+- Path: `<knowledge-root>/services/<service-id>/architecture/<feature>.md`
 - Feature: <feature-id>
 - Purpose: <one line>
 - Status: draft <!-- draft | approved | stale | conflicted -->

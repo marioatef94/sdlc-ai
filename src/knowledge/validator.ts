@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { createReadBudget, MAX_REPOSITORY_TEXT_BYTES, readBoundedText, type ReadBudget } from "../utils/filesystem.js";
 import { parse as parseYaml } from "yaml";
+import { knowledgeRootFor, knowledgeRootRelative } from "./placement.js";
 
 export const KNOWLEDGE_CATEGORIES = [
   "architecture", "business", "contracts", "data", "testing", "operations",
@@ -59,8 +60,8 @@ export function validateKnowledgeTree(
   approvalReady = false,
 ): KnowledgeValidationResult {
   const root = path.resolve(repoRoot);
-  const knowledgeRoot = path.join(root, projectDir, "knowledge");
-  return validateKnowledgeRoot(knowledgeRoot, repoId, approvalReady, `${projectDir}/knowledge`);
+  const knowledgeRoot = knowledgeRootFor(root, "standalone", projectDir)!;
+  return validateKnowledgeRoot(knowledgeRoot, repoId, approvalReady, knowledgeRootRelative("standalone", projectDir)!);
 }
 
 /** Total bytes one knowledge validation run may read across all documents. */
