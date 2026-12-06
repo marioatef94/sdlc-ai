@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { buildNamespaceContext, NamespaceContext, TaskHistoryStorage, withTaskStorage } from "./namespace.js";
 import { parseRuntimeManifest, RuntimeManifest } from "../config/manifest.js";
+import { MAX_REPOSITORY_TEXT_BYTES, readBoundedText } from "../utils/filesystem.js";
 
 export interface NamespaceDiscoveryConfigured {
   status: "configured";
@@ -57,7 +58,7 @@ function scanDirectoryForManifests(dir: string): ManifestCandidate[] {
     if (!fs.existsSync(manifestPath)) continue;
     let doc: unknown;
     try {
-      doc = parseRuntimeManifest(fs.readFileSync(manifestPath, "utf8"));
+      doc = parseRuntimeManifest(readBoundedText(manifestPath, MAX_REPOSITORY_TEXT_BYTES, "namespace-discovery.ts input"));
     } catch {
       continue; // unparseable manifest is not a valid candidate (not-configured territory, not a conflict)
     }

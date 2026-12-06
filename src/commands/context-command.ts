@@ -20,6 +20,7 @@ import { selectExternalSources } from "../knowledge/external-sources.js";
 import { resolveTaskRouting } from "../models/runtime.js";
 import { canonicalPhase } from "../models/routing.js";
 import { readBoundedYaml } from "../utils/yaml-files.js";
+import { MAX_REPOSITORY_TEXT_BYTES, readBoundedText } from "../utils/filesystem.js";
 
 export interface ContextResolveOptions {
   task: string;
@@ -67,7 +68,7 @@ export function runContextResolveCommand(cwd: string, opts: ContextResolveOption
   const project = readBoundedYaml(path.join(root, projectPath(ns, "project.yaml"))) as any;
   const localFile = path.join(root, localPath(ns, "config.yaml"));
   const local = fs.existsSync(localFile) ? readBoundedYaml(localFile) as any : {};
-  const manifestSource = fs.readFileSync(taskManifestFile, "utf8");
+  const manifestSource = readBoundedText(taskManifestFile, MAX_REPOSITORY_TEXT_BYTES, "context-command.ts input");
   const manifest = parseYaml(manifestSource) as any;
   const runtimeFile = path.join(root, localPath(ns, `tasks/${opts.task}/runtime.yaml`));
   const taskRuntime = fs.existsSync(runtimeFile) ? readBoundedYaml(runtimeFile) as any : undefined;
@@ -120,7 +121,7 @@ export function runContextResolveCommand(cwd: string, opts: ContextResolveOption
   const telemetryFile = path.join(root, telemetryRel);
   const writes = [
     { relPath: taskManifestRel, content: serializeManifestUpdate(manifestSource, persisted) },
-    { relPath: telemetryRel, content: (fs.existsSync(telemetryFile) ? fs.readFileSync(telemetryFile, "utf8") : "") + serializeContextTelemetry(result.telemetry) },
+    { relPath: telemetryRel, content: (fs.existsSync(telemetryFile) ? readBoundedText(telemetryFile, MAX_REPOSITORY_TEXT_BYTES, "context-command.ts input") : "") + serializeContextTelemetry(result.telemetry) },
   ];
   let envelopePath: string | undefined;
   const routedWorker = opts.worker ?? (routing.status === "configured" ? "lifecycle-phase-executor" : undefined);

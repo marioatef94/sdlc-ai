@@ -8,6 +8,7 @@ import { applyStaged, assertNoSymlinkEscape, resolveManagedPath, writeContainedF
 import { currentSourceHead } from "./source-drift.js";
 import { KNOWLEDGE_CATEGORIES, validateKnowledgeRoot, type KnowledgeValidationResult } from "./validator.js";
 import type { KnowledgeValidationTarget } from "./target-resolver.js";
+import { MAX_REPOSITORY_TEXT_BYTES, readBoundedText } from "../utils/filesystem.js";
 
 export type RefreshRepositoryStatus = "refreshed" | "already-current" | "unavailable" | "failed";
 
@@ -165,7 +166,7 @@ class KnowledgeWorkspace {
     const staged = this.pending.get(absolute);
     if (staged !== undefined) return staged;
     this.check(absolute);
-    return fs.readFileSync(absolute, "utf8");
+    return readBoundedText(absolute, MAX_REPOSITORY_TEXT_BYTES, "refresh.ts input");
   }
 
   write(absolute: string, content: string): void {
@@ -232,7 +233,7 @@ function baselinePath(controlRoot: string, target: KnowledgeValidationTarget): s
 function readBaseline(file: string): RefreshBaseline | null {
   if (!fs.existsSync(file)) return null;
   try {
-    return JSON.parse(fs.readFileSync(file, "utf8")) as RefreshBaseline;
+    return JSON.parse(readBoundedText(file, MAX_REPOSITORY_TEXT_BYTES, "refresh.ts input")) as RefreshBaseline;
   } catch {
     return null;
   }

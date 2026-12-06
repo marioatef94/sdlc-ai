@@ -14,7 +14,7 @@ import {
   type PhaseChangeBaseline,
 } from "../lifecycle/phase-change-review.js";
 import { isAiIdentity } from "../lifecycle/task-closure.js";
-import { readBoundedText } from "../utils/filesystem.js";
+import { MAX_REPOSITORY_TEXT_BYTES, readBoundedText } from "../utils/filesystem.js";
 import { renderPhaseChangeReview } from "../rendering/phase-change-review.js";
 import { buildPhaseEndDirective, loadPhaseSummary, phaseSummaryAgents, renderPhaseSummaryMarkdown, type PhaseSummary } from "../reporting/phase-summary.js";
 import type { Deps } from "../types/index.js";
@@ -192,7 +192,7 @@ function persistPause(context: PhaseContext, task: string, phase: string, next: 
   const prefix = "NEXT (auto, paused): stop and ask the engineer: ";
   if (!next.startsWith(prefix) || context.manifest?.lifecycle?.auto_run?.status !== "running") return;
   const relPath = `${context.ns.tasksDir}/${task}/manifest.yaml`;
-  const document = parseDocument(fs.readFileSync(path.join(context.root, relPath), "utf8"));
+  const document = parseDocument(readBoundedText(path.join(context.root, relPath), MAX_REPOSITORY_TEXT_BYTES, "phase-change-command.ts input"));
   const auto = ["lifecycle", "auto_run"];
   document.setIn([...auto, "status"], "paused");
   document.setIn([...auto, "paused_at_phase"], phase);

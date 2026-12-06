@@ -17,6 +17,7 @@ import type { FrameworkContext } from "../types/index.js";
 import { nativeWorkspaceKnowledgeCommand } from "../ui/native-handoff.js";
 import { validateConfigurationState, type ConfigurationFinding } from "../commands/resource-commands.js";
 import { readBoundedYaml } from "../utils/yaml-files.js";
+import { MAX_REPOSITORY_TEXT_BYTES, readBoundedText } from "../utils/filesystem.js";
 
 export type KnowledgeReadinessState = "absent" | "partial" | "draft" | "approved" | "stale" | "conflicted" | "invalid" | "unavailable";
 
@@ -199,7 +200,7 @@ function knowledgeForRoot(id: string, knowledgeRoot: string, binding: Repository
 
 function readKnowledgeMetadata(file: string): any {
   if (!fs.existsSync(file)) return undefined;
-  const text = fs.readFileSync(file, "utf8");
+  const text = readBoundedText(file, MAX_REPOSITORY_TEXT_BYTES, "resolver.ts input");
   const match = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
   if (!match) return undefined;
   try { return parseYaml(match[1]!); } catch { return undefined; }

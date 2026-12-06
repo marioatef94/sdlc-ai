@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { applyStaged } from "../utils/filesystem.js";
 import type { ContextTelemetry } from "./types.js";
+import { MAX_REPOSITORY_TEXT_BYTES, readBoundedText } from "../utils/filesystem.js";
 
 export function serializeContextTelemetry(telemetry: ContextTelemetry): string {
   const safe = structuredClone(telemetry);
@@ -12,7 +13,7 @@ export function serializeContextTelemetry(telemetry: ContextTelemetry): string {
 
 export function appendContextTelemetry(root: string, relativePath: string, telemetry: ContextTelemetry): void {
   const target = path.join(root, relativePath);
-  const existing = fs.existsSync(target) ? fs.readFileSync(target, "utf8") : "";
+  const existing = fs.existsSync(target) ? readBoundedText(target, MAX_REPOSITORY_TEXT_BYTES, "telemetry.ts input") : "";
   applyStaged(root, [{ relPath: relativePath, content: existing + serializeContextTelemetry(telemetry) }]);
 }
 

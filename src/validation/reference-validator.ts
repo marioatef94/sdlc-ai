@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { FrameworkContext } from "../types/index.js";
 import { knowledgeRootFor } from "../knowledge/placement.js";
+import { MAX_REPOSITORY_TEXT_BYTES, readBoundedText } from "../utils/filesystem.js";
 
 /** Validate that every path referenced by a generated knowledge index resolves. */
 export function findBrokenKnowledgeReferences(ctx: FrameworkContext, indexText: string): string[] {
@@ -28,7 +29,7 @@ export function findBrokenKnowledgeTree(repoRoot: string, projectDir: string): s
   const knowledgeDir = knowledgeRootFor(repoRoot, "standalone", projectDir)!;
   const rootIndex = path.join(knowledgeDir, "index.md");
   if (!fs.existsSync(rootIndex)) return problems;
-  const rootText = fs.readFileSync(rootIndex, "utf8");
+  const rootText = readBoundedText(rootIndex, MAX_REPOSITORY_TEXT_BYTES, "reference-validator.ts input");
   const layout = rootText.match(/^layout\s*:\s*([^\s#]+)/m)?.[1];
 
   if (layout === "repo-feature-oriented") {
@@ -57,7 +58,7 @@ export function findBrokenKnowledgeTree(repoRoot: string, projectDir: string): s
       repoRoot,
       projectDir,
       `${serviceRel}/index.md`,
-      fs.readFileSync(indexPath, "utf8"),
+      readBoundedText(indexPath, MAX_REPOSITORY_TEXT_BYTES, "reference-validator.ts input"),
       problems,
     );
     for (const featurePath of walkMarkdown(path.join(servicesDir, service.name))) {
@@ -85,7 +86,7 @@ function validateIndexReferences(
 }
 
 function validateFeatureMetadata(featurePath: string, repoRoot: string, problems: string[], requireService: boolean): void {
-  const text = fs.readFileSync(featurePath, "utf8");
+  const text = readBoundedText(featurePath, MAX_REPOSITORY_TEXT_BYTES, "reference-validator.ts input");
   const relDisplay = path.relative(repoRoot, featurePath).replace(/\\/g, "/");
   if (!text.startsWith("---\n")) {
     problems.push(`${relDisplay}: missing feature-metadata frontmatter`);

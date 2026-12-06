@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { CliError, ValidationFailure } from "../types/index.js";
+import { MAX_REPOSITORY_TEXT_BYTES, readBoundedText } from "../utils/filesystem.js";
 
 export type OperatingMode = "standalone" | "workspace";
 export type WorkspaceRole = "root" | "member";
@@ -50,7 +51,7 @@ export function readCompleteCurrentIdentity(project: any): CompleteOperatingIden
 export const identityFromProject = readCompleteCurrentIdentity;
 export function inferRepoId(root: string, project?: any): InferredIdentity | undefined {
   const existing = readNormalizedOperatingIdentity(project); if (existing?.repoId && normalizeId(existing.repoId)) return { value: existing.repoId, evidence: "existing Poimen repo identity", confidence: "high" };
-  try { const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")); const id = normalizeId(pkg.name ?? ""); if (id) return { value: id, evidence: "package.json name", confidence: "high" }; } catch { /* absent/unusable */ }
+  try { const pkg = JSON.parse(readBoundedText(path.join(root, "package.json"), MAX_REPOSITORY_TEXT_BYTES, "scope.ts input")); const id = normalizeId(pkg.name ?? ""); if (id) return { value: id, evidence: "package.json name", confidence: "high" }; } catch { /* absent/unusable */ }
   const id = normalizeId(path.basename(path.resolve(root))); return id ? { value: id, evidence: "repo directory name", confidence: "medium", fallback: true } : undefined;
 }
 export function workspaceInference(local: any): IdentityInferenceResult {

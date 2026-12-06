@@ -15,6 +15,7 @@ import { readGlobalModels, effectiveModelConfig } from "./global-mappings.js";
 import { containsCredentialMaterial } from "./metadata.js";
 import { assertLocalRoutingStorage } from "./local-storage.js";
 import { readBoundedYaml } from "../utils/yaml-files.js";
+import { MAX_REPOSITORY_TEXT_BYTES, readBoundedText } from "../utils/filesystem.js";
 
 export function resolveTaskRouting(root: string, task: string, phaseInput: string, workerId?: string, activeAgent?: string, acceptEscalation = false, sourceInput?: "file" | "pasted" | "external") {
   if (sourceInput && !["file", "pasted", "external"].includes(sourceInput)) throw new CliError("Source input must be file, pasted or external.");
@@ -78,7 +79,7 @@ export function resolveTaskRouting(root: string, task: string, phaseInput: strin
   }
   const executor = workerId ?? "lifecycle-phase-executor";
   const definition = nativeWorkerDefinitionPath(agent, executor) ?? "";
-  const content = definition && fs.existsSync(path.join(root, definition)) ? fs.readFileSync(path.join(root, definition), "utf8") : "";
+  const content = definition && fs.existsSync(path.join(root, definition)) ? readBoundedText(path.join(root, definition), MAX_REPOSITORY_TEXT_BYTES, "runtime.ts input") : "";
   if (decision.status === "configured" && !content) { decision.status = "blocked"; decision.diagnostics.push("Selected native worker definition is missing. Materialize and reload the neutral managed definition before dispatch."); }
   const pin = content.match(/^model\s*[:=]\s*(.+)$/m)?.[1];
   const effort = content.match(/^model_reasoning_effort\s*=\s*(.+)$/m)?.[1];

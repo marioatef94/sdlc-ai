@@ -29,6 +29,7 @@ import { readTextIfExists } from "../utils/filesystem.js";
 import { deriveIntegrationStatus } from "../integrations/status-view.js";
 import { assertConnectionId } from "../integrations/configuration.js";
 import { readBoundedYaml } from "../utils/yaml-files.js";
+import { MAX_REPOSITORY_TEXT_BYTES, readBoundedText } from "../utils/filesystem.js";
 
 function readState(cwd: string): { ctx: FrameworkContext; project: any; local: any; ns: any } {
   const root = path.resolve(cwd);
@@ -104,7 +105,7 @@ export async function runRepoUpdateCommand(
   new SchemaValidator(ctx).assertValid("project.schema.json", candidate, projectPath(ns, "project.yaml"));
   validateProjectMembership(ctx, candidate);
   const rel = projectPath(ns, "project.yaml");
-  const current = fs.readFileSync(path.join(root, rel), "utf8");
+  const current = readBoundedText(path.join(root, rel), MAX_REPOSITORY_TEXT_BYTES, "resource-commands.ts input");
   const desiredContent = serializeProjectConfig(candidate);
   if (current === desiredContent) {
     deps.out(`Repo "${repoId}" already uses base branch "${normalizedBase}".`);
@@ -344,7 +345,7 @@ export async function runAgentVerifyCommand(cwd: string, agentId: string | undef
   if (!ids.length) { deps.out("No enabled coding agents."); return 0; }
   const candidate = structuredClone(local);
   for (const id of ids) { if (!project.ai_agents?.[id]?.enabled) throw new CliError(`AI coding agent "${id}" is not enabled.`); const detection = detectAdapterRuntime(loadAdapterDescriptor(ctx, id), deps as Deps); candidate.agents[id] = { ...(candidate.agents?.[id] ?? {}), installed: detection.installed, available: detection.available, verification_status: detection.verificationStatus, verified_at: detection.verificationStatus === "passed" ? deps.now() : null, ...(detection.version ? { version: detection.version } : {}), model_mapping: candidate.agents?.[id]?.model_mapping ?? {} }; }
-  validateDocuments(ctx, ns, project, candidate); const rel = localPath(ns, "config.yaml"); const desiredContent = serializeLocalConfig(candidate); const current = fs.readFileSync(path.join(root, rel), "utf8");
+  validateDocuments(ctx, ns, project, candidate); const rel = localPath(ns, "config.yaml"); const desiredContent = serializeLocalConfig(candidate); const current = readBoundedText(path.join(root, rel), MAX_REPOSITORY_TEXT_BYTES, "resource-commands.ts input");
   if (current !== desiredContent) {
     deps.out(`Agent verification will update ${rel} with non-secret runtime evidence.`);
     if (opts.dryRun) { deps.out("Dry run: no files were changed."); return 0; }

@@ -9,6 +9,7 @@ import { knowledgeApprovalState } from "../knowledge/approval-drift.js";
 import { sourceChangesSince } from "../knowledge/source-drift.js";
 import { CliError, type Deps } from "../types/index.js";
 import { readBoundedYaml } from "../utils/yaml-files.js";
+import { MAX_REPOSITORY_TEXT_BYTES, readBoundedText } from "../utils/filesystem.js";
 
 export interface KnowledgeStatusOptions {
   repositoryId?: string;
@@ -136,7 +137,7 @@ function readBaselineSourceHead(controlRoot: string, repositoryId: string): stri
   if (discovery.status !== "configured") return null;
   const file = path.join(controlRoot, localPath(discovery.ns, `knowledge-refresh/${repositoryId}.json`));
   try {
-    const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+    const parsed = JSON.parse(readBoundedText(file, MAX_REPOSITORY_TEXT_BYTES, "knowledge-status-command.ts input"));
     return typeof parsed?.source_head === "string" ? parsed.source_head : null;
   } catch {
     return null;
@@ -149,7 +150,7 @@ function readBaselineRevision(controlRoot: string, repositoryId: string): string
   const file = path.join(controlRoot, localPath(discovery.ns, `knowledge-refresh/${repositoryId}.json`));
   if (!fs.existsSync(file)) return null;
   try {
-    const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+    const parsed = JSON.parse(readBoundedText(file, MAX_REPOSITORY_TEXT_BYTES, "knowledge-status-command.ts input"));
     return typeof parsed?.content_revision === "string" ? parsed.content_revision : null;
   } catch {
     return null;

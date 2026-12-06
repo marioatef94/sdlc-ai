@@ -10,6 +10,7 @@ import { auroraText, type AuroraTone } from "../ui/aurora.js";
 import { checkAbandonEligibility, checkApproveEligibility, isTaskTerminal } from "../lifecycle/task-closure.js";
 import { taskTestingReportPath } from "./task-testing-report.js";
 import { readBoundedYaml } from "../utils/yaml-files.js";
+import { MAX_REPOSITORY_TEXT_BYTES, readBoundedText } from "../utils/filesystem.js";
 
 /**
  * End-of-phase summary (D-093). A deterministic, read-only view built only from the task's own
@@ -392,7 +393,7 @@ export function loadPhaseSummary(cwd: string, taskId: string | undefined, option
   }
   const testingFile = taskTestingReportPath(root, ns, taskId);
   let testing: any;
-  try { testing = fs.existsSync(testingFile) ? JSON.parse(fs.readFileSync(testingFile, "utf8")) : undefined; } catch { testing = undefined; }
+  try { testing = fs.existsSync(testingFile) ? JSON.parse(readBoundedText(testingFile, MAX_REPOSITORY_TEXT_BYTES, "phase-summary.ts input")) : undefined; } catch { testing = undefined; }
   let enabledAgents: string[] = [];
   try {
     const project: any = readYaml(path.join(root, ns.projectDir, "project.yaml"));
