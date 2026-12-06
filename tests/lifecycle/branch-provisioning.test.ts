@@ -663,3 +663,57 @@ describe("file and directory replacements of tracked paths", () => {
     expect(gitFailure({ status: 1, stdout: "", stderr: "fatal: invalid reference" })).not.toMatch(hint);
   });
 });
+
+describe("rollback restores each repository's staging state (P-02)", () => {
+  function dirtyFirst(): string {
+    const first = repo("staging first");
+    fs.writeFileSync(path.join(first, "staged-new.txt"), "staged\n");
+    git(first, "add", "staged-new.txt");
+    fs.writeFileSync(path.join(first, "tracked.txt"), "unstaged edit\n");
+    fs.writeFileSync(path.join(first, "untracked.txt"), "untracked\n");
+    return first;
+  }
+  const real = (cwd: string, args: readonly string[]) => {
+    const result = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", shell: false });
+    return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
+  };
+  const planFor = (first: string, second: string) => planTaskBranchProvisioning("TASK-42", [
+    { repoId: "first", path: first }, { repoId: "second", path: second },
+  ], { ...options(first), resolutions: { first: "stage-and-carry" } });
+
+  it("keeps staged, unstaged and untracked changes in their original state after a later switch failure, and a retry succeeds", () => {
+    const first = dirtyFirst();
+    const second = repo("staging second");
+    const before = state(first);
+    expect(before.status).toBe("A  staged-new.txt\n M tracked.txt\n?? untracked.txt");
+    const plan = planFor(first, second);
+    const failing: GitRunner = (cwd, args) => cwd === second && args[0] === "switch" ? { status: 1, stdout: "", stderr: "injected failure" } : real(cwd, args);
+    expect(() => applyBranchProvisioningPlan(plan, failing)).toThrow(/injected failure/);
+    expect(state(first)).toEqual(before);
+    expect(git(first, "branch", "--list", "TASK-42")).toBe("");
+    expect(fs.readFileSync(path.join(first, "tracked.txt"), "utf8")).toBe("unstaged edit\n");
+    const retry = applyBranchProvisioningPlan(planFor(first, second));
+    expect(retry.map((entry) => entry.outcome)).toEqual(["created", "created"]);
+    expect(git(first, "status", "--porcelain=v1", "--untracked-files=normal")).toBe("A  staged-new.txt\nM  tracked.txt\nA  untracked.txt");
+  });
+
+  it("restores the original staging state when the staging step itself fails", () => {
+    const first = dirtyFirst();
+    const second = repo("staging add failure");
+    const before = state(first);
+    let adds = 0;
+    const runner: GitRunner = (cwd, args) => {
+      if (args[0] === "add") {
+        // Stage for real, then report failure: the worst case for partial staging.
+        adds += 1;
+        real(cwd, args);
+        return { status: 1, stdout: "", stderr: "injected add failure" };
+      }
+      return real(cwd, args);
+    };
+    expect(() => applyBranchProvisioningPlan(planFor(first, second), runner)).toThrow(/injected add failure/);
+    expect(adds).toBe(1);
+    expect(state(first)).toEqual(before);
+    expect(git(first, "branch", "--list", "TASK-42")).toBe("");
+  });
+});

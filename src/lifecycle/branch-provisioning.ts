@@ -393,7 +393,7 @@ export function applyBranchProvisioningPlan(
   if (plan.status !== "ready") throw new DirtyWorktreeResolutionRequired(plan);
   revalidatePlan(plan, runner);
 
-  const changed: Array<{ item: PreparedTarget; kind: "switched" | "worktree"; deleteBranch: boolean }> = [];
+  const changed: Array<{ item: PreparedTarget; kind: "switched" | "worktree"; deleteBranch: boolean; indexTree?: string }> = [];
   try {
     const results: BranchProvisionResult[] = [];
     for (const item of plan.prepared) {
@@ -417,8 +417,13 @@ export function applyBranchProvisioningPlan(
           }
           throw new CliError(`Git switch failed for "${item.target.repoId}": ${gitFailure(result)}`);
         }
-        changed.push({ item, kind: "switched", deleteBranch: item.action !== "reuse-local" });
+        const entry: (typeof changed)[number] = { item, kind: "switched", deleteBranch: item.action !== "reuse-local" };
+        changed.push(entry);
         if (item.dirtyResolution === "staged-and-carried") {
+          // Record the index before `add -A` so rollback can put back the exact staged/unstaged/untracked boundaries.
+          const tree = runner(item.target.path, ["write-tree"]);
+          if (tree.status !== 0 || !tree.stdout.trim()) throw new CliError(`Could not record the staging state for "${item.target.repoId}" before staging: ${gitFailure(tree)}`);
+          entry.indexTree = tree.stdout.trim();
           const staged = runner(item.target.path, ["add", "-A"]);
           if (staged.status !== 0) throw new CliError(`Staging changes failed for "${item.target.repoId}": ${gitFailure(staged)}`);
         }
@@ -680,7 +685,7 @@ function switchObstructions(item: PreparedTarget, start: string, discard: boolea
 }
 
 function rollback(
-  changed: Array<{ item: PreparedTarget; kind: "switched" | "worktree"; deleteBranch: boolean }>,
+  changed: Array<{ item: PreparedTarget; kind: "switched" | "worktree"; deleteBranch: boolean; indexTree?: string }>,
   branch: string,
   runner: GitRunner,
 ): string[] {
@@ -705,6 +710,9 @@ function rollback(
       const restore = runner(item.target.path, restoreArgs);
       if (restore.status !== 0) {
         errors.push(`${item.target.repoId}: restore failed`);
+        restored = false;
+      } else if (change.indexTree && runner(item.target.path, ["read-tree", change.indexTree]).status !== 0) {
+        errors.push(`${item.target.repoId}: original staging state could not be restored; changes are preserved but may be staged (inspect with git status)`);
         restored = false;
       } else {
         const status = runner(item.target.path, ["status", "--porcelain=v1", "--untracked-files=normal"]);
