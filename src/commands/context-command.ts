@@ -18,6 +18,7 @@ import { generateWorkerEnvelope, validateEnvelopePersistence } from "../workers/
 import { matchMappings } from "../skills/mapping.js";
 import { selectExternalSources } from "../knowledge/external-sources.js";
 import { resolveTaskRouting } from "../models/runtime.js";
+import { parseHostCapabilities } from "../adapters/registry.js";
 import { canonicalPhase } from "../models/routing.js";
 import { readBoundedYaml } from "../utils/yaml-files.js";
 import { MAX_REPOSITORY_TEXT_BYTES, readBoundedText } from "../utils/filesystem.js";
@@ -37,6 +38,8 @@ export interface ContextResolveOptions {
   json: boolean;
   activeAgent?: string;
   acceptRoutingEscalation?: boolean;
+  /** Host spawn-tool capabilities, e.g. `agent-type=false,effort=true`. */
+  hostCapability?: string;
   sourceInput?: "file" | "pasted" | "external";
 }
 
@@ -87,7 +90,7 @@ export function runContextResolveCommand(cwd: string, opts: ContextResolveOption
   if (!phase || phase === "done" || phase === "human-review") throw new CliError("Context resolution requires an active semantic lifecycle phase.");
   const supporting = manifest.repos?.supporting ?? (manifest.repos?.affected ?? []).map((repo: any) => repo.name).filter((id: string) => id !== manifest.repos?.primary);
   const now = deps.now();
-  const routing = resolveTaskRouting(root, opts.task, phase, opts.worker, opts.activeAgent, opts.acceptRoutingEscalation, opts.sourceInput);
+  const routing = resolveTaskRouting(root, opts.task, phase, opts.worker, opts.activeAgent, opts.acceptRoutingEscalation, opts.sourceInput, parseHostCapabilities(opts.hostCapability));
   if (routing.status === "blocked") {
     deps.out(JSON.stringify({ status: "blocked", task_id: opts.task, phase, model_routing: routing }, null, 2));
     return 1;

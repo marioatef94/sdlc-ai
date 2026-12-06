@@ -51,6 +51,7 @@ import { runStatusCommand } from "./commands/status-command.js";
 import { runWorkspaceReadinessCommand, runTaskDashboardCommand } from "./commands/task-view-command.js";
 import { runContextResolveCommand } from "./commands/context-command.js";
 import { resolveTaskRouting, recordTaskRouting } from "./models/runtime.js";
+import { parseHostCapabilities } from "./adapters/registry.js";
 import { runPhaseChangeEndCommand, runPhaseChangeStartCommand } from "./commands/phase-change-command.js";
 import { runTaskBranchCommand } from "./commands/task-branch-command.js";
 import { assertHumanClosureContext, runApproveCommand } from "./commands/approve-command.js";
@@ -429,8 +430,9 @@ model.command("resolve").description("Resolve task capability routing; never exe
   .option("--worker <worker-id>", "bounded worker")
   .option("--accept-escalation", "deliberately accept the deterministic task-risk capability recommendation", false)
   .option("--source-input <kind>", "Requirements administrative input: file, pasted or external")
+  .option("--host-capability <list>", "what the host's native spawn tool exposes: agent-type=<true|false>,effort=<true|false> (unset keeps the adapter default)")
   .option("--json", "machine-readable output", false)
-  .action(opts => { const result = resolveTaskRouting(process.cwd(), opts.task, opts.phase, opts.worker, opts.agent, opts.acceptEscalation, opts.sourceInput); deps.out(JSON.stringify(result, null, 2)); process.exitCode = result.status === "blocked" ? 1 : 0; });
+  .action(opts => { const result = resolveTaskRouting(process.cwd(), opts.task, opts.phase, opts.worker, opts.agent, opts.acceptEscalation, opts.sourceInput, parseHostCapabilities(opts.hostCapability)); deps.out(JSON.stringify(result, null, 2)); process.exitCode = result.status === "blocked" ? 1 : 0; });
 model.command("record").description("Record honest native completion metadata in ignored task runtime")
   .requiredOption("--task <task-id>", "owning task")
   .requiredOption("--invocation <id>", "resolved local invocation ID")
@@ -587,6 +589,7 @@ context.command("resolve")
   .requiredOption("--task <task-id>", "active task ID")
   .option("--active-agent <agent-id>", "current native coding agent for routing; never selects another agent")
   .option("--accept-routing-escalation", "deliberately accept the deterministic task-risk capability recommendation", false)
+  .option("--host-capability <list>", "what the host's native spawn tool exposes: agent-type=<true|false>,effort=<true|false> (unset keeps the adapter default)")
   .option("--source-input <kind>", "Requirements administrative input: file, pasted or external")
   .option("--phase <phase>", "active phase; defaults to the task manifest")
   .option("--topic <topic>", "topic trigger; repeatable", (value: string, previous: string[]) => [...previous, value], [])

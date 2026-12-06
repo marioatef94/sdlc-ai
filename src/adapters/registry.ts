@@ -3,6 +3,7 @@
 // Descriptor YAML (framework/adapters/<id>/adapter.yaml) stays the source of declarative configuration;
 // this module holds only the small amount of behaviour a descriptor cannot express.
 import type { RoutingDecision } from "../models/routing.js";
+import { CliError } from "../types/index.js";
 
 export interface NativeDispatchPrerequisitesView {
   effortParameterSupported?: boolean;
@@ -11,7 +12,17 @@ export interface NativeDispatchPrerequisitesView {
   agentTypeParameterSupported?: boolean;
 }
 
+/** What the host's native spawn tool exposes, as far as it matters for building parameters. Unset members use the adapter default. */
+export interface HostCapabilities {
+  /** The spawn tool schema has a worker-type parameter that selects a generated definition. */
+  agentType?: boolean;
+  /** The spawn tool schema has a reasoning-effort parameter. */
+  effort?: boolean;
+}
+
 export interface NativeDispatchBinding {
+  /** Host capabilities assumed when the caller declares none. */
+  defaultHostCapabilities?: HostCapabilities;
   /** Native tool the parent invokes to start a bounded worker. */
   tool: string;
   /** True when a pinned reasoning effort in the worker definition can shadow invocation parameters. */
@@ -67,7 +78,9 @@ const ADAPTERS: readonly AdapterModule[] = [
     nativeDispatch: {
       tool: "spawn_agent",
       definitionEffortShadows: true,
-      notes: ["Codex spawn_agent schemas differ by version: some expose no agent_type parameter (additionalProperties is false). Inspect the live tool schema and pass agentTypeParameterSupported=false (omit agent_type) when it is absent; the model override still applies."],
+      // Current schema: task_name, message, model, reasoning_effort, fork_turns (additionalProperties false).
+      defaultHostCapabilities: { agentType: false, effort: true },
+      notes: ["Codex spawn_agent schemas differ by version. Declare what the host exposes with --host-capability agent-type=<true|false>,effort=<true|false>. Without an agent_type parameter the generated worker definition cannot be selected: the child runs as a generic agent bounded only by the prepared prompt, and the model and reasoning-effort overrides still apply."],
       buildParameters(decision, worker, prompt, prerequisites) {
         const name = worker.replace(/-/g, "_");
         const parameters: Record<string, unknown> = { task_name: name, ...(prerequisites.agentTypeParameterSupported === false ? {} : { agent_type: name }), model: decision.requested_model, fork_turns: "none", message: prompt };
@@ -107,6 +120,26 @@ export function nativeWorkerDefinitionCandidates(adapterId: string, worker: stri
   const location = getAdapter(adapterId)?.workerDefinition;
   if (!location) return [];
   return [location.directory, ...(getAdapter(adapterId)?.additionalWorkerDirectories ?? [])].map((directory) => `${directory}/${worker}${location.extension}`);
+}
+const CAPABILITY_KEYS: Record<string, keyof HostCapabilities> = { "agent-type": "agentType", effort: "effort" };
+
+/** Parse `agent-type=false,effort=true` into capabilities; rejects unknown keys and non-boolean values. */
+export function parseHostCapabilities(text: string | undefined): HostCapabilities {
+  const result: HostCapabilities = {};
+  for (const part of (text ?? "").split(",").map((item) => item.trim()).filter(Boolean)) {
+    const [key, value, ...rest] = part.split("=");
+    const mapped = key ? CAPABILITY_KEYS[key] : undefined;
+    if (!mapped || rest.length || (value !== "true" && value !== "false")) {
+      throw new CliError(`Invalid --host-capability entry "${part}". Use agent-type=<true|false> and effort=<true|false>.`);
+    }
+    result[mapped] = value === "true";
+  }
+  return result;
+}
+
+/** Declared capabilities override the adapter's verified defaults. */
+export function resolveHostCapabilities(adapterId: string, declared: HostCapabilities = {}): HostCapabilities {
+  return { ...(getAdapter(adapterId)?.nativeDispatch?.defaultHostCapabilities ?? {}), ...declared };
 }
 export function forcedModelPresent(adapterId: string, env: NodeJS.ProcessEnv = process.env): boolean {
   const name = getAdapter(adapterId)?.forcedModelEnv;

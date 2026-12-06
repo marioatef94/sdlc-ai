@@ -42,7 +42,7 @@ describe("review corrections: production routing safety", () => {
       const output=JSON.parse(t.output.at(-1)!);const envelope=read(root,output.envelope);
       assert.equal(output.phase,"review"); assert.equal(envelope.task.phase,"reviewer");assert.equal(envelope.worker,"independent-reviewer");
       assert.ok(output.knowledge_reconciliation_check);assert.ok(output.mandatory_context.some((x:any)=>x.relative_path.endsWith("/workflows/reviewer.md")));
-      assert.equal(output.model_routing.native_dispatch.parameters.agent_type,"independent_reviewer");
+      assert.equal(output.model_routing.native_dispatch.parameters.task_name,"independent_reviewer");assert.equal("agent_type" in output.model_routing.native_dispatch.parameters,false);assert.ok(output.model_routing.native_dispatch.parameters.reasoning_effort);
     }
   });
   it("records critical frontier recommendation only changes on acceptance", async () => {
