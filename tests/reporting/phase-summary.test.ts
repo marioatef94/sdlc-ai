@@ -11,7 +11,7 @@ function fixture(overrides: { phases?: Record<string, string>; review?: any[]; f
     task: { id: "T-7", title: "Add reset button" },
     risk: { classification: "high", reasons: ["Touches checkout totals"], blast_radius: { material_unknowns: ["Legacy coupon path"] } },
     lifecycle: { current_phase: overrides.current ?? "implementation", execution_mode: "manual", auto_run: overrides.auto,
-      workflow_selection: { selected: ["requirements", "plan", "implementation", "testing", "ai_review", "human_review"] } },
+      workflow_selection: { kind: "custom", selected: ["requirements", "plan", "implementation", "testing", "ai_review", "human_review"] } },
     phases: { requirements: "passed", plan: "passed", implementation: "passed", testing: "pending", ai_review: "pending", ...(overrides.phases ?? {}) },
     approvals: { requirements: { status: "approved", decided_by: "Dana Engineer", conditions: ["Only the counter page"] }, scope: { status: "pending" }, human_review: { status: "pending" } },
     source_control: { branch: "poimen-reset", repositories: [{ repo_id: "web-app", branch: "poimen-reset" }, { repo_id: "api", branch: "poimen-reset" }] },
@@ -85,8 +85,10 @@ describe("phase summary", () => {
   });
 
   it("offers approve/abandon through the agent at human review", () => {
-    const { manifest, runtime } = fixture({ current: "human-review", phases: { testing: "passed", ai_review: "passed" }, review: [{ phase: "review", status: "passed", changes: [] }] });
-    const summary = buildPhaseSummary({ manifest, runtime, enabledAgents: ["claude-code"], skillPrefix: "poimen" });
+    // A full lifecycle needs every phase's evidence and a readable review verdict before approval is offered.
+    const passed = Object.fromEntries(["requirements", "plan", "readiness_validation", "implementation", "testing", "ai_review"].map((phase) => [phase, "passed"]));
+    const { manifest, runtime } = fixture({ current: "human-review", phases: passed, review: [{ phase: "review", status: "passed", changes: [] }] });
+    const summary = buildPhaseSummary({ manifest, runtime, reviewReport: "## Verdict (M)\nSTATUS: PASS\n", enabledAgents: ["claude-code"], skillPrefix: "poimen" });
     expect(summary.phase.id).toBe("ai_review");
     expect(summary.next.label).toBe("Human review");
     expect(summary.next_actions[0]!.label).toContain("approve or abandon");

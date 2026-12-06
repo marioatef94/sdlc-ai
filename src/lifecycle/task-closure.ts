@@ -1,4 +1,5 @@
 import { CliError } from "../types/index.js";
+import { DELIVERY_PHASES } from "./selection.js";
 
 /**
  * Single source of truth for human-only terminal task closure (approve /
@@ -95,6 +96,54 @@ export function isAiIdentity(value: string | null | undefined): boolean {
 
 const PASSING_PHASE_STATUSES = new Set(["passed", "conditionally-passed", "waived-by-human"]);
 
+const hasPassed = (value: unknown) => typeof value === "string" && PASSING_PHASE_STATUSES.has(value);
+
+/**
+ * Lifecycle-aware evidence check against the human-confirmed selection (SEC-02).
+ * Selected phases need passing results; omitted phases must still read "skipped", never "passed".
+ * Manifests without a recorded selection keep the legacy Testing + AI review requirement.
+ */
+function lifecycleEvidenceReasons(manifest: TaskClosureManifest, review: { verdict?: string; unreadable?: boolean }): string[] {
+  const reasons: string[] = [];
+  const selection = manifest.lifecycle.workflow_selection as { kind?: unknown; selected?: unknown; status?: unknown } | undefined;
+  const all = DELIVERY_PHASES as readonly string[];
+  let selected: string[] = [...all];
+  if (selection === undefined) {
+    // Pre-selection manifests keep the original contract: Testing and AI review must have passed.
+    for (const phase of ["testing", "ai_review"]) {
+      if (!hasPassed((manifest.phases as Record<string, unknown>)[phase])) reasons.push(`phases.${phase} is "${String((manifest.phases as Record<string, unknown>)[phase])}", not passed or conditionally-passed`);
+    }
+    return reasons;
+  } else {
+    const valid = selection && typeof selection === "object" && Array.isArray(selection.selected)
+      && selection.selected.every((phase) => typeof phase === "string" && all.includes(phase))
+      && new Set(selection.selected).size === selection.selected.length
+      && selection.selected.includes("requirements") && selection.selected.includes("human_review");
+    if (!valid) return ["lifecycle.workflow_selection is malformed; cannot determine which phases were required"];
+    selected = selection.selected as string[];
+    if (selection.kind === "full" && selected.length !== all.length) reasons.push("workflow_selection.kind is \"full\" but not every lifecycle phase is selected");
+    if (selection.kind !== "full" && selection.kind !== "custom") reasons.push("workflow_selection.kind must be \"full\" or \"custom\"");
+  }
+  const results = manifest.phases as Record<string, unknown>;
+  for (const phase of selected) {
+    if (phase === "human_review") continue;
+    if (!hasPassed(results[phase])) reasons.push(`phases.${phase} is "${String(results[phase])}", not passed or conditionally-passed`);
+  }
+  if (selected.includes("plan") && !hasPassed(results.readiness_validation)) {
+    reasons.push(`phases.readiness_validation is "${String(results.readiness_validation)}", not passed or conditionally-passed`);
+  }
+  for (const phase of all) {
+    if (!selected.includes(phase) && phase !== "human_review" && results[phase] !== undefined && results[phase] !== "skipped") {
+      reasons.push(`phases.${phase} was omitted from the selected lifecycle but reads "${String(results[phase])}"; omitted phases must stay skipped`);
+    }
+  }
+  // Callers that read review.md always pass a `verdict` key (possibly undefined); bare calls carry no review context.
+  if (selected.includes("ai_review") && "verdict" in review && !review.unreadable && review.verdict === undefined) {
+    reasons.push("review.md has no readable verdict although independent AI review was selected");
+  }
+  return reasons;
+}
+
 export interface EligibilityResult {
   eligible: boolean;
   reasons: string[];
@@ -111,12 +160,7 @@ export function checkApproveEligibility(manifest: TaskClosureManifest, review: {
   if (manifest.approvals.human_review.status !== "pending") {
     reasons.push(`approvals.human_review.status is "${manifest.approvals.human_review.status}", expected "pending"`);
   }
-  if (!PASSING_PHASE_STATUSES.has(manifest.phases.testing)) {
-    reasons.push(`phases.testing is "${manifest.phases.testing}", not passed or conditionally-passed`);
-  }
-  if (!PASSING_PHASE_STATUSES.has(manifest.phases.ai_review)) {
-    reasons.push(`phases.ai_review is "${manifest.phases.ai_review}", not passed or conditionally-passed`);
-  }
+  reasons.push(...lifecycleEvidenceReasons(manifest, review));
   const blocked = (manifest.review_findings ?? []).filter((finding) => String(finding.status).toUpperCase() === "BLOCKED");
   if (blocked.length > 0) {
     reasons.push(`${blocked.length} unresolved BLOCKED review finding(s): ${blocked.map((f) => f.id ?? "unknown").join(", ")}`);
