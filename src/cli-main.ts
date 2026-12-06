@@ -135,7 +135,8 @@ program
   .command("setup")
   .description("Initial setup for the current repository (interactive); use config for existing configuration")
   .option("--dry-run", "preview the complete setup without writing", false)
-  .action(async (opts: { dryRun: boolean }) => {
+  .option("--quick", "use Quick Setup (default namespace) without asking which experience to use", false)
+  .action(async (opts: { dryRun: boolean; quick: boolean }) => {
     process.exitCode = await runSetupCommand(
       process.cwd(), opts, deps, undefined, undefined, undefined, undefined, interactiveIntegrationPrompts,
     );

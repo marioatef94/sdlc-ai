@@ -168,6 +168,33 @@ describe("poimen setup", () => {
     expect(defaults).toEqual([true, false]);
   });
 
+  it("Quick Setup via --quick skips the experience and namespace questions and uses the default namespace", async () => {
+    const root = repo(); const t = makeDeps();
+    const p = prompts({
+      experience: async () => { throw new Error("experience must not be requested with --quick"); },
+      useDefaultNamespace: async () => { throw new Error("namespace choice must not be requested in Quick Setup"); },
+      namespace: async () => { throw new Error("custom namespace must not be requested in Quick Setup"); },
+    });
+    expect(await runSetupCommand(root, { dryRun: false, quick: true }, t.deps, p)).toBe(0);
+    expect(fs.existsSync(path.join(root, ".poimen-project/project.yaml"))).toBe(true);
+    expect(t.output.join("\n")).toContain("Quick Setup");
+  });
+
+  it("Quick Setup chosen interactively behaves like --quick; Advanced keeps the namespace question", async () => {
+    const quickRoot = repo();
+    expect(await runSetupCommand(quickRoot, { dryRun: true }, makeDeps().deps, prompts({
+      experience: async () => "quick" as const,
+      useDefaultNamespace: async () => { throw new Error("must not ask in Quick Setup"); },
+    }))).toBe(0);
+
+    let asked = false;
+    expect(await runSetupCommand(repo(), { dryRun: true }, makeDeps().deps, prompts({
+      experience: async () => "advanced" as const,
+      useDefaultNamespace: async () => { asked = true; return true; },
+    }))).toBe(0);
+    expect(asked).toBe(true);
+  });
+
   it("supports workspace-root setup, a valid custom namespace, and multiple agents", async () => {
     const root = repo("acme-sdlc"); const t = makeDeps();
     const p = prompts({ agents: async () => ["claude-code", "codex"], namespace: async () => "acme", mode: async () => "workspace", workspaceRole: async () => "root", workspaceId: async () => "third-party-vendors" });

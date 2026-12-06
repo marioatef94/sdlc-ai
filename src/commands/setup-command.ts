@@ -72,7 +72,7 @@ import { resolvePoimenReadiness } from "../readiness/resolver.js";
 import { renderReadinessSummary } from "../ui/views/status.js";
 import { readBoundedYaml } from "../utils/yaml-files.js";
 
-export interface SetupOptions { dryRun: boolean; }
+export interface SetupOptions { dryRun: boolean; /** Choose Quick Setup without asking (interactive prompts for the remaining choices still apply). */ quick?: boolean; }
 
 export interface SetupServices {
   prepareConfiguration: typeof prepareConfigurationCommand;
@@ -194,7 +194,7 @@ async function runSetupWizard(
   const existingIdentity = readNormalizedOperatingIdentity(existingProject);
 
   // Quick and Advanced share this engine; Quick only skips optional decisions and uses defaults.
-  const quick = discovery.status !== "configured" && prompts.experience ? await prompts.experience() === "quick" : false;
+  const quick = discovery.status !== "configured" && (opts.quick === true || (prompts.experience ? await prompts.experience() === "quick" : false));
   if (quick) deps.out(terminal.line("muted", "Quick Setup: default namespace; integrations and model mappings can be added later."));
   deps.out("");
   deps.out("[1/6] Namespace");
