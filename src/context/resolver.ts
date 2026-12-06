@@ -6,6 +6,8 @@ import { selectCandidates, type RankedCandidate } from "./candidate-ranker.js";
 import { defaultContextResolverIo, parseIndexReferences } from "./index-reader.js";
 import { resolveRepositoryFile, resolveRepositoryRoutes } from "./repository-router.js";
 import { matchTriggers } from "./trigger-matcher.js";
+import { adoptionIndexRelative, readAdoptionIndex } from "../knowledge/adoption.js";
+import { projectDirFor } from "../knowledge/placement.js";
 import type { ContextDiagnostic, ContextResolutionInput, ContextResolutionResult, KnowledgeStatus, KnowledgeTrust, SelectedContextEntry } from "./types.js";
 
 const STATUSES = new Set<KnowledgeStatus>(["draft", "approved", "stale", "conflicted"]);
@@ -44,6 +46,30 @@ export function resolveTaskContext(input: ContextResolutionInput): ContextResolu
       diagnostics.push({ state: "unavailable", repo_id: route.repoId, reasons: ["reference-only repositories do not provide approved persistent knowledge; use task-scoped inspection when explicitly required"] });
       continue;
     }
+    // Existing documentation indexed in place (Task 07): unverified drafts, selected by trigger like any other.
+    let adoptedAny = false;
+    try {
+      const adoption = readAdoptionIndex(input.controlRoot, projectDirFor(input.namespace), route.repoId);
+      for (const entry of adoption?.entries ?? []) {
+        if (entry.duplicate_of) continue;
+        telemetry.candidate_index_entries_inspected += 1;
+        adoptedAny = true;
+        try {
+          const absolutePath = resolveRepositoryFile(route.root, entry.path);
+          const leaf = fs.lstatSync(path.resolve(route.root, entry.path), { throwIfNoEntry: false });
+          if (!leaf) { diagnostics.push({ state: "unavailable", repo_id: route.repoId, relative_path: entry.path, reasons: ["adopted document was deleted or moved since it was indexed; re-run knowledge adopt"] }); continue; }
+          if (leaf.isSymbolicLink() || !leaf.isFile()) throw new Error(`Adopted document must be a regular file: ${entry.path}`);
+          telemetry.candidate_documents_identified += 1;
+          const conflicted = Boolean(entry.conflicts_with?.length);
+          candidates.push({
+            repoId: route.repoId, knowledgeId: entry.title, category: entry.category, relativePath: entry.path, absolutePath,
+            indexRevision: `adopted:${entry.sha256}`, status: conflicted ? "conflicted" : "draft", trust: conflicted ? "conflicted" : "draft",
+            reasons: matchTriggers({ topics: input.topics ?? [], changedPaths: input.changedPaths ?? [], topicTriggers: entry.topic_triggers, pathTriggers: [] }),
+            metadataBytes: 0, adoptedSha: entry.sha256,
+          });
+        } catch (error) { diagnostics.push({ state: "blocked", repo_id: route.repoId, relative_path: entry.path, reasons: [error instanceof Error ? error.message : String(error)] }); }
+      }
+    } catch (error) { diagnostics.push({ state: "blocked", repo_id: route.repoId, relative_path: adoptionIndexRelative(projectDirFor(input.namespace), route.repoId), reasons: [error instanceof Error ? error.message : String(error)] }); }
     let indexFile: string;
     try { indexFile = resolveRepositoryFile(route.root, route.indexRelativePath); }
     catch (error) {
@@ -52,6 +78,7 @@ export function resolveTaskContext(input: ContextResolutionInput): ContextResolu
       continue;
     }
     if (!io.exists(indexFile)) {
+      if (adoptedAny) continue; // adopted documentation stands in for a missing canonical index
       telemetry.unavailable_repositories.push(route.repoId);
       diagnostics.push({ state: "unavailable", repo_id: route.repoId, relative_path: route.indexRelativePath, reasons: ["managed repository knowledge index is missing"] });
       continue;
@@ -150,6 +177,9 @@ export function resolveTaskContext(input: ContextResolutionInput): ContextResolu
     telemetry.document_bodies_loaded += 1;
     telemetry.estimated_bytes_loaded += Buffer.byteLength(body, "utf8");
     const revision = `sha256:${sha256(body)}`;
+    // An adopted document edited after indexing is stale until the index is refreshed.
+    const driftedAdoption = candidate.adoptedSha !== undefined && candidate.adoptedSha !== sha256(body);
+    if (driftedAdoption) { candidate.status = "stale"; candidate.trust = "stale"; candidate.reasons = [...candidate.reasons, "adopted document changed since it was indexed"]; }
     const entry: SelectedContextEntry = {
       repo_id: candidate.repoId, knowledge_id: candidate.knowledgeId, relative_path: candidate.relativePath,
       content_revision: revision, index_revision: candidate.indexRevision, status: candidate.status, trust: candidate.trust,

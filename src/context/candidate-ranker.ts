@@ -11,6 +11,8 @@ export interface RankedCandidate {
   trust: KnowledgeTrust;
   reasons: string[];
   metadataBytes: number;
+  /** Set for adopted (indexed-in-place) documents: the content revision recorded when indexed. */
+  adoptedSha?: string;
 }
 
 const STATUS_SCORE: Record<KnowledgeStatus, number> = { approved: 40, draft: 20, stale: 5, conflicted: -1000 };

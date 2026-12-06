@@ -43,6 +43,7 @@ import {
 import { runKnowledgeValidateCommand } from "./commands/knowledge-command.js";
 import { runKnowledgeRefreshCommand } from "./commands/knowledge-refresh-command.js";
 import { runKnowledgeStatusCommand } from "./commands/knowledge-status-command.js";
+import { runKnowledgeAdoptCommand } from "./commands/knowledge-adopt-command.js";
 import { runKnowledgeSourcesCommand } from "./commands/knowledge-sources-command.js";
 import { runStatusCommand } from "./commands/status-command.js";
 import { runWorkspaceReadinessCommand, runTaskDashboardCommand } from "./commands/task-view-command.js";
@@ -513,6 +514,22 @@ knowledge.command("status")
   .option("--json", "emit a stable machine-readable status result", false)
   .action((opts: { repo?: string; all: boolean; json: boolean }) => {
     process.exitCode = runKnowledgeStatusCommand(process.cwd(), { repositoryId: opts.repo, all: opts.all, json: opts.json }, deps);
+  });
+
+knowledge.command("adopt")
+  .description("Index existing repository documentation in place, without modifying it")
+  .option("--repo <registered-repository-id>", "adopt a registered workspace member's documentation by stable ID")
+  .option("--dir <path>", "additional repository-relative documentation directory (repeatable)", (value: string, previous: string[]) => [...previous, value], [] as string[])
+  .option("--mode <index|enrich|migrate|cancel>", "index in place (recommended), index and allow enrichment, copy into the canonical structure, or cancel")
+  .option("--dry-run", "preview the adoption without writing", false)
+  .option("--yes", "confirm writing the managed index", false)
+  .option("--json", "emit a stable machine-readable result", false)
+  .addHelpText("after", `
+Existing documents keep their names, content and structure; no Poimen frontmatter is required.
+Poimen records them in a managed index as unverified drafts; approval stays a human decision.
+Re-run to detect changed, deleted, moved, duplicate and conflicting documents.`)
+  .action(async (opts: { repo?: string; dir: string[]; mode?: string; dryRun: boolean; yes: boolean; json: boolean }) => {
+    process.exitCode = await runKnowledgeAdoptCommand(process.cwd(), { repositoryId: opts.repo, dirs: opts.dir, mode: opts.mode, dryRun: opts.dryRun, yes: opts.yes, json: opts.json }, deps);
   });
 
 knowledge.command("sources")
