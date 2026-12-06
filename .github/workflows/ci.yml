@@ -39,11 +39,18 @@ jobs:
       - name: Install dependencies from lockfile
         run: npm ci
 
+      - name: Lint
+        run: npm run lint
+
       - name: Build
         run: npm run build
 
       - name: Test
         run: npm test
+
+      - name: Coverage report (informational, no threshold)
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
+        run: npm run test:coverage
 
       - name: Test packed package
         run: npm run test:package

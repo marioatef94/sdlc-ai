@@ -31,7 +31,7 @@ const concurrency = windowsCi ? 2 : 4;
 // timeout is per compiled test file, not per assertion; keep local feedback fast
 // while avoiding false failures when a large integration file narrowly exceeds 60s.
 const timeout = windowsCi ? 180000 : ci ? 120000 : 60000;
-const result = spawnSync(process.execPath, ["--test", `--test-concurrency=${concurrency}`, `--test-timeout=${timeout}`, ...files], {
+const result = spawnSync(process.execPath, ["--test", ...(process.env.POIMEN_COVERAGE ? ["--experimental-test-coverage", "--test-coverage-include=.test-dist/src/**"] : []), `--test-concurrency=${concurrency}`, `--test-timeout=${timeout}`, ...files], {
   cwd: packageRoot,
   encoding: "utf8",
   shell: false,
