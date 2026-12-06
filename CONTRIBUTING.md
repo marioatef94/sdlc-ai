@@ -28,7 +28,7 @@ contracts, or public documentation, so the change can be agreed before you build
 
 ## Prerequisites for Running and Testing Code
 
-- **Node.js 22.13 or newer** (see `engines` in [`package.json`](package.json))
+- **Node.js `^22.13.0 || >=23.5.0`** (see `engines` in [`package.json`](package.json))
 - **npm**
 - **Git**
 

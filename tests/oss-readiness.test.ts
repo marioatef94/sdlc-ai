@@ -14,6 +14,17 @@ describe("open-source readiness", () => {
     expect(manifest.engines.node).toBe("^22.13.0 || >=23.5.0");
   });
 
+  it("states the exact supported Node.js range wherever prerequisites are listed", () => {
+    const range = JSON.parse(fs.readFileSync(path.join(repoRoot, "package.json"), "utf8")).engines.node as string;
+    for (const file of ["README.md", "CONTRIBUTING.md"]) {
+      const text = fs.readFileSync(path.join(repoRoot, file), "utf8");
+      expect(text).toContain(`\`${range}\``);
+      expect(/Node\.js 22\.13 or newer/.test(text)).toBe(false);
+    }
+    const readme = fs.readFileSync(path.join(repoRoot, "README.md"), "utf8");
+    expect(readme.match(new RegExp(range.replaceAll(/[.^|]/g, "\\$&"), "g"))?.length).toBeGreaterThanOrEqual(2);
+  });
+
   it("release workflow separates verification from publication", async () => {
     const { parse } = await import("yaml");
     const text = fs.readFileSync(path.join(repoRoot, ".github/workflows/release.yml"), "utf8");

@@ -37,7 +37,7 @@ Poimen gives your agent (Claude Code, OpenAI Codex or Gemini CLI) a clear way of
 
 You need:
 
-- **Node.js 22.13 or newer.** Check with `node --version`.
+- **Node.js `^22.13.0 || >=23.5.0`**: 22.13 or newer on the 22 line, or 23.5 and newer. Node.js 23.0 to 23.4 is not supported; use a current LTS release. Check with `node --version`.
 - **Git**
 - **At least one AI coding agent** installed: Claude Code, OpenAI Codex or Gemini CLI.
 
@@ -174,7 +174,7 @@ In your terminal:
 | Problem | Try this |
 |---|---|
 | `poimen: command not found` | Run `npm link` again in the Poimen folder, and check that npm's global `bin` folder is on your `PATH` |
-| Errors or warnings that mention the Node.js version | Install Node.js 22.13 or newer, then check with `node --version` |
+| Errors or warnings that mention the Node.js version | Install a supported Node.js (`^22.13.0 || >=23.5.0`), then check with `node --version` |
 | You don't know what to do next | Run `poimen status` |
 | You lost a step summary | Run `poimen task summary --last` |
 
