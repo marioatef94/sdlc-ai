@@ -1,4 +1,4 @@
-import { input, select } from "./native-prompts.js";
+import { checkbox, input, select } from "./native-prompts.js";
 import type { Deps } from "../types/index.js";
 import { CliError } from "../types/index.js";
 import { assertRepoId } from "../config/scope.js";
@@ -14,7 +14,7 @@ import {
   type KnowledgePlacementPolicy,
 } from "../workspace/repo-registration.js";
 import { createProgressPresenter } from "./progress.js";
-import { poimenPromptTheme, question, selection } from "./prompt-theme.js";
+import { checkboxPromptTheme, poimenPromptTheme, question, selection } from "./prompt-theme.js";
 import { yesNoPrompt } from "./confirmation.js";
 
 export interface RepoRegistrationPrompts {
@@ -31,6 +31,12 @@ export interface RepoRegistrationPrompts {
   repoEnabled?(initial: boolean): Promise<boolean>;
   baseBranch?(initial: string): Promise<string>;
   addAnotherRepo(initial: boolean): Promise<boolean>;
+  /** Optional: extra folders (any location) to scan for Git repositories. Empty skips. */
+  discoveryRoots?(): Promise<string[]>;
+  /** Optional: confirm which discovered repositories to register. */
+  selectDiscovered?(candidates: ReadonlyArray<{ value: string; name: string }>): Promise<string[]>;
+  /** Optional: repository paths typed by hand, one or many. */
+  manualRepoPaths?(): Promise<string[]>;
 }
 
 export const interactiveRepoRegistrationPrompts: RepoRegistrationPrompts = {
@@ -79,6 +85,21 @@ export const interactiveRepoRegistrationPrompts: RepoRegistrationPrompts = {
     theme: poimenPromptTheme,
   }),
   addAnotherRepo: (_initial) => yesNoPrompt("Register another repo"),
+  discoveryRoots: async () => (await input({
+    message: question("Other folders to scan for repos (comma-separated, optional)"),
+    default: "",
+    theme: poimenPromptTheme,
+  })).split(",").map((value) => value.trim()).filter(Boolean),
+  selectDiscovered: (candidates) => checkbox({
+    message: selection("Select discovered repos to register (space to toggle; none to skip)"),
+    choices: candidates.map((candidate) => ({ value: candidate.value, name: candidate.name })),
+    theme: checkboxPromptTheme(),
+  }),
+  manualRepoPaths: async () => (await input({
+    message: question("Repo paths to add by hand (comma-separated, optional)"),
+    default: "",
+    theme: poimenPromptTheme,
+  })).split(",").map((value) => value.trim()).filter(Boolean),
 };
 
 /** Values for a fully scripted, non-interactive registration of exactly one repo. */
@@ -189,4 +210,30 @@ export async function collectRepoRegistration(
   const inheritedBase = project.source_control?.default_base_branch ?? "master";
   const baseBranch = (await prompts.baseBranch?.(inheritedBase) ?? inheritedBase).trim();
   return { path: configuredPath, id, displayName, repoType, knowledgePlacementPolicy, enabled, baseBranch };
+}
+
+/**
+ * Discovery-first registration shared by setup and `config`: scan bounded roots, let the human
+ * confirm discovered repos and add paths by hand, then return validated inputs. Returns undefined
+ * when the prompts do not support discovery so callers keep their existing one-by-one flow.
+ */
+export async function collectDiscoveredRegistrations(
+  controlRoot: string, project: any, local: any, prior: readonly RepoRegistrationInput[],
+  prompts: RepoRegistrationPrompts, deps: Pick<Deps, "out" | "err">,
+): Promise<RepoRegistrationInput[] | undefined> {
+  if (!prompts.selectDiscovered || !prompts.manualRepoPaths) return undefined;
+  const { discoverRepositories, registrationInputsFromPaths } = await import("../workspace/repo-discovery.js");
+  const extraRoots = prompts.discoveryRoots ? await prompts.discoveryRoots() : [];
+  const registered = new Set(canonicalRepoPaths(controlRoot, local));
+  const candidates = discoverRepositories(controlRoot, extraRoots).filter((candidate) => !registered.has(candidate.path));
+  let chosen: string[] = [];
+  if (candidates.length) {
+    deps.out(`Found ${candidates.length} Git repo${candidates.length === 1 ? "" : "s"} (read-only scan; nothing is registered yet):`);
+    chosen = await prompts.selectDiscovered(candidates.map((candidate) => ({
+      value: candidate.path,
+      name: `${candidate.suggestedId}  ${candidate.path}  [${candidate.kind}${candidate.monorepo ? ", monorepo" : ""}]`,
+    })));
+  } else deps.out("No unregistered Git repos were found in the scanned folders.");
+  const manual = await prompts.manualRepoPaths();
+  return registrationInputsFromPaths(controlRoot, project, local, prior, [...chosen, ...manual]);
 }

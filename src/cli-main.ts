@@ -43,6 +43,7 @@ import {
 import { runKnowledgeValidateCommand } from "./commands/knowledge-command.js";
 import { runKnowledgeRefreshCommand } from "./commands/knowledge-refresh-command.js";
 import { runKnowledgeStatusCommand } from "./commands/knowledge-status-command.js";
+import { runRepoDiscoverCommand } from "./commands/repo-discover-command.js";
 import { runKnowledgeAdoptCommand } from "./commands/knowledge-adopt-command.js";
 import { runKnowledgeSourcesCommand } from "./commands/knowledge-sources-command.js";
 import { runStatusCommand } from "./commands/status-command.js";
@@ -272,6 +273,17 @@ repo.command("add")
       } } : {}),
     }, deps);
   });
+repo.command("discover")
+  .description("List Git repositories found under the control repo and optional extra folders (read-only; registers nothing)")
+  .option("--root <directory>", "extra folder to scan, anywhere on disk (repeatable)", (value: string, previous: string[] = []) => [...previous, value], [])
+  .option("--json", "emit a stable machine-readable result", false)
+  .addHelpText("after", `
+The scan is bounded (shallow depth, dependency and generated folders skipped) and read-only.
+Register what you find with: poimen repo add --path <path>`)
+  .action(async (opts: { root: string[]; json: boolean }) => {
+    process.exitCode = runRepoDiscoverCommand(process.cwd(), opts, deps);
+  });
+
 repo.command("update")
   .description("Update tracked policy or the machine-local binding for one registered repo")
   .argument("<repo-id>")

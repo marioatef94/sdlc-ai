@@ -40,6 +40,7 @@ import { loadCliPackageInfo } from "../utils/cli-package.js";
 import { readTextIfExists } from "../utils/filesystem.js";
 import { ScopeIdentity, assertRepoId, assertWorkspaceId, readCompleteCurrentIdentity, inferRepoId, inferWorkspaceId, readNormalizedOperatingIdentity, validateIdentity, workspaceInference } from "../config/scope.js";
 import {
+  collectDiscoveredRegistrations,
   collectRepoRegistration,
   interactiveRepoRegistrationPrompts,
   scriptedRepoRegistrationPrompts,
@@ -430,7 +431,10 @@ async function runRepoManagement(
     { path: localRel, action: "NO_CHANGE", owner: "core", reason: "machine-local repo bindings" },
   ] };
   const inputs: RepoRegistrationInput[] = [];
-  while (true) {
+  const discovered = await collectDiscoveredRegistrations(target.root, project, local, inputs, prompts, deps);
+  if (discovered?.length) inputs.push(...discovered);
+  const addManually = discovered ? await prompts.addAnotherRepo(false) : true;
+  while (addManually) {
     inputs.push(await collectRepoRegistration(target.root, project, local, inputs, prompts, deps));
     if (!await prompts.addAnotherRepo(false)) break;
   }
