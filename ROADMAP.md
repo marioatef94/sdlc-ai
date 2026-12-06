@@ -24,8 +24,8 @@ Delivered for review (human review and CI remain the final gate):
 These are known gaps, recorded so they are not lost. They are candidates for maintainer
 approval, not commitments:
 
-- Verify native model dispatch for the remaining adapters against their real runtimes (two have
-  been checked live; see `docs/adapter-architecture.md`).
+- Verify native model dispatch for each adapter against its real runtime (see the schema notes in
+  `docs/adapter-architecture.md`).
 - Introduce coverage thresholds once a baseline is agreed (current baseline is reported by
   `npm run test:coverage`).
 - Migrate the remaining `--repository-id` references in workflow documentation to `--repo`.

@@ -19,7 +19,7 @@ test("existing documentation adoption", async (t) => {
     write(root, "docs/guide.md", "# Guide\n"); write(root, "docs/node_modules/x/readme.md", "# no\n");
     write(root, "knowledge/a.md", "# A\n"); write(root, "wiki/home.md", "# Home\n"); write(root, "src/readme.txt", "x");
     const found = discoverCandidateDirectories(root, ["wiki"]);
-    assert.deepEqual(found.map((c) => [c.path, c.documents]), [["knowledge", 1], ["docs", 1], ["wiki", 1]].sort((a, b) => 0) as any);
+    assert.deepEqual(found.map((c) => [c.path, c.documents]), [["knowledge", 1], ["docs", 1], ["wiki", 1]]);
   });
 
   await t.test("rejects traversal, absolute, Poimen-managed and symlinked directories", { skip: process.platform === "win32" }, () => {

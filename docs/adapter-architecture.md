@@ -26,6 +26,6 @@ flowchart TD
 
 An adapter with no `nativeDispatch` binding is reported as unsupported for configured native dispatch (blocked, never assumed). Adding an adapter means a descriptor, a registry entry, and one entry in the `FILE_PLANNERS` table in `adapter-materializer.ts`.
 
-## Live-verified dispatch notes
+## Native dispatch schema notes
 
-Native dispatch bindings are checked against real host tools, not assumed. A live Codex session (version 0.172) exposed a `spawn_agent` schema with `task_name`, `message`, `model`, `reasoning_effort` and `fork_turns` and **no** `agent_type` (`additionalProperties: false`). The Codex binding therefore treats `agent_type` as optional: pass `agentTypeParameterSupported: false` to omit it, and the prepared dispatch carries a `notes` entry reminding the parent to inspect the live schema. A live Claude Code session accepted the `Agent` tool with `subagent_type` and `model` for a Poimen-generated worker.
+Native dispatch bindings describe host tools that can change between versions, so inspect the live tool schema before dispatching. Some hosts expose a `spawn_agent` tool with `task_name`, `message`, `model`, `reasoning_effort` and `fork_turns` and **no** `agent_type` parameter (`additionalProperties: false`). The Codex binding therefore treats `agent_type` as optional: pass `agentTypeParameterSupported: false` to omit it, and the prepared dispatch carries a `notes` entry reminding the parent to inspect the live schema. Without `agent_type`, the host cannot select the Poimen-generated worker definition by name.
