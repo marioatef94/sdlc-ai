@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { forcedModelPresent, getAdapter, isPortableSkillAdapter, nativeWorkerDefinitionPath, registeredAdapterIds } from "../../src/adapters/registry.js";
+import { forcedModelPresent, getAdapter, isPortableSkillAdapter, nativeWorkerDefinitionCandidates, nativeWorkerDefinitionPath, registeredAdapterIds } from "../../src/adapters/registry.js";
 import { prepareNativeDispatch } from "../../src/models/native-dispatch.js";
 
 const ready = { toolAvailable: true, modelParameterSupported: true, canNest: true, versionSupported: true };
@@ -15,8 +15,9 @@ test("adapter registry", async (t) => {
   });
   await t.test("resolves native worker definition paths", () => {
     assert.equal(nativeWorkerDefinitionPath("codex", "w"), ".codex/agents/w.toml");
-    assert.equal(nativeWorkerDefinitionPath("claude-code", "w"), ".claude/agents/w.md");
+    assert.equal(nativeWorkerDefinitionPath("claude-code", "w"), ".claude/agents/core/w.md");
     assert.equal(nativeWorkerDefinitionPath("antigravity-cli", "w"), undefined);
+    assert.deepEqual(nativeWorkerDefinitionCandidates("claude-code", "w"), [".claude/agents/core/w.md", ".claude/agents/integrations/w.md"]);
   });
   await t.test("forced model env is claude-only", () => {
     assert.equal(forcedModelPresent("claude-code", { CLAUDE_CODE_SUBAGENT_MODEL: "x" }), true);

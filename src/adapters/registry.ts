@@ -27,6 +27,8 @@ export interface AdapterModule {
   portableSkills: boolean;
   /** Where Poimen-generated native worker definitions live: directory and extension. */
   workerDefinition?: { directory: string; extension: string };
+  /** Further directories where setup also writes worker definitions (e.g. integration workers); searched after `workerDefinition`. */
+  additionalWorkerDirectories?: string[];
   /** Native worker-definition location used for pre-integration-agent legacy cleanup. */
   legacyWorkerDefinition?: { directory: string; extension: string };
   /** Workflow command surface that also needs generated catalog entries (Gemini commands). */
@@ -45,7 +47,9 @@ const ADAPTERS: readonly AdapterModule[] = [
   {
     id: "claude-code",
     portableSkills: false,
-    workerDefinition: { directory: ".claude/agents", extension: ".md" },
+    // Setup writes Claude workers under core/ (framework/adapters/claude-code/adapter.yaml); Claude Code scans .claude/agents recursively.
+    workerDefinition: { directory: ".claude/agents/core", extension: ".md" },
+    additionalWorkerDirectories: [".claude/agents/integrations"],
     legacyWorkerDefinition: { directory: ".claude/agents/integrations", extension: ".md" },
     forcedModelEnv: "CLAUDE_CODE_SUBAGENT_MODEL",
     nativeDispatch: {
@@ -97,6 +101,12 @@ export function isPortableSkillAdapter(id: string): boolean { return getAdapter(
 export function nativeWorkerDefinitionPath(adapterId: string, worker: string): string | undefined {
   const location = getAdapter(adapterId)?.workerDefinition;
   return location ? `${location.directory}/${worker}${location.extension}` : undefined;
+}
+/** Every location where setup may have written the worker definition, primary location first. */
+export function nativeWorkerDefinitionCandidates(adapterId: string, worker: string): string[] {
+  const location = getAdapter(adapterId)?.workerDefinition;
+  if (!location) return [];
+  return [location.directory, ...(getAdapter(adapterId)?.additionalWorkerDirectories ?? [])].map((directory) => `${directory}/${worker}${location.extension}`);
 }
 export function forcedModelPresent(adapterId: string, env: NodeJS.ProcessEnv = process.env): boolean {
   const name = getAdapter(adapterId)?.forcedModelEnv;

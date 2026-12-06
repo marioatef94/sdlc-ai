@@ -1,4 +1,4 @@
-import { forcedModelPresent, nativeWorkerDefinitionPath } from "../adapters/registry.js";
+import { forcedModelPresent, nativeWorkerDefinitionCandidates } from "../adapters/registry.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse, stringify } from "yaml";
@@ -78,7 +78,8 @@ export function resolveTaskRouting(root: string, task: string, phaseInput: strin
     decision.status = "blocked"; decision.diagnostics.push("An earlier configured invocation remains unresolved. Preserve work and verify its execution evidence before further dispatch.");
   }
   const executor = workerId ?? "lifecycle-phase-executor";
-  const definition = nativeWorkerDefinitionPath(agent, executor) ?? "";
+  const candidates = nativeWorkerDefinitionCandidates(agent, executor);
+  const definition = candidates.find((candidate) => fs.existsSync(path.join(root, candidate))) ?? "";
   const content = definition && fs.existsSync(path.join(root, definition)) ? readBoundedText(path.join(root, definition), MAX_REPOSITORY_TEXT_BYTES, "runtime.ts input") : "";
   if (decision.status === "configured" && !content) { decision.status = "blocked"; decision.diagnostics.push("Selected native worker definition is missing. Materialize and reload the neutral managed definition before dispatch."); }
   const pin = content.match(/^model\s*[:=]\s*(.+)$/m)?.[1];
