@@ -1,4 +1,5 @@
 import type { AdapterDescriptor } from "../types/index.js";
+import { getAdapter } from "../adapters/registry.js";
 import { assertModelIdentifier } from "./configuration.js";
 import { containsCredentialMaterial } from "./metadata.js";
 import { readNativeModelCatalog } from "./adapters/codex-catalog.js";
@@ -50,8 +51,8 @@ export async function discoverModelsForAdapter(
   if (!state.installed || !state.available) return { status: "unavailable", candidates: [], reason: "The coding agent is not installed or its local readiness is unavailable. Verify the agent with poimen agent verify." };
   // Claude Code documents these selectable aliases, but exposes no equivalent
   // account-aware listing contract. Offer them without claiming discovery or access.
-  if (descriptor.adapter?.id === "claude-code" && !contract?.supported) {
-    const aliases = ["default", "sonnet", "opus", "haiku", "fable"];
+  const aliases = getAdapter(String(descriptor.adapter?.id))?.documentedModelAliases;
+  if (aliases && !contract?.supported) {
     return {
       status: "unsupported-by-agent",
       candidates: aliases.map(id => ({

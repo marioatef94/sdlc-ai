@@ -48,3 +48,15 @@ test("adapter registry", async (t) => {
     assert.equal(prepareNativeDispatch(decision("claude-code"), "p", { ...ready, definitionEffort: "high" }).status, "ready");
   });
 });
+
+test("registry consistency", async () => {
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const { FILE_PLANNERS } = await import("../../src/materialization/adapter-materializer.js");
+  const dir = path.join(process.cwd(), "framework", "adapters");
+  const catalogIds = fs.readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
+  assert.deepEqual(registeredAdapterIds().sort(), catalogIds);
+  assert.deepEqual(Object.keys(FILE_PLANNERS).sort(), catalogIds);
+  assert.equal(getAdapter("claude-code")?.commandSurface?.prefix, "/");
+  assert.ok(getAdapter("claude-code")?.documentedModelAliases?.includes("sonnet"));
+});

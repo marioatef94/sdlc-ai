@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse as parseYaml } from "yaml";
+import { getAdapter } from "../adapters/registry.js";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
 import { localPath } from "../framework/paths.js";
 import { CliError } from "../types/index.js";
@@ -59,12 +60,6 @@ const GATE: Record<string, { gate: string; label: string }> = {
   plan: { gate: "plan", label: "the plan" },
 };
 
-const AGENTS: Record<string, { label: string; prefix: string }> = {
-  "claude-code": { label: "Claude Code", prefix: "/" },
-  codex: { label: "Codex", prefix: "$" },
-  "gemini-cli": { label: "Gemini CLI", prefix: "/" },
-};
-
 /** Finding states that no longer need the engineer; anything else (e.g. "open", "WARN") is still open. */
 const SETTLED = new Set(["pass", "passed", "fixed", "resolved", "closed", "accepted", "accepted-by-human", "dismissed"]);
 
@@ -95,9 +90,10 @@ export function phaseSummaryAgents(project: { ai_agents?: Record<string, { enabl
 }
 
 function commandsForPhase(command: string, enabledAgents: string[], skillPrefix: string): Array<{ agent: string; command: string }> {
-  return enabledAgents.filter(agent => Object.hasOwn(AGENTS, agent)).map(agent => ({
-    agent: AGENTS[agent]!.label, command: `${AGENTS[agent]!.prefix}${skillPrefix}-${command}`,
-  }));
+  return enabledAgents.flatMap(agent => {
+    const surface = getAdapter(agent)?.commandSurface;
+    return surface ? [{ agent: surface.label, command: `${surface.prefix}${skillPrefix}-${command}` }] : [];
+  });
 }
 
 function blockingAttention(attention: PhaseSummary["attention"]) {

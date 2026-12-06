@@ -54,6 +54,10 @@ export interface AdapterModule {
    * CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1 is also set (https://code.claude.com/docs/en/sub-agents, checked 2026-12-06).
    */
   forcedModelEnv?: string;
+  /** Label and slash/dollar prefix used when naming this agent's workflow commands in summaries. Absent means no command surface is advertised. */
+  commandSurface?: { label: string; prefix: string };
+  /** Selectable model aliases documented by the agent when it exposes no account-aware model listing. */
+  documentedModelAliases?: string[];
   /** Native dispatch support. Absent means configured native dispatch is unsupported. */
   nativeDispatch?: NativeDispatchBinding;
 }
@@ -70,6 +74,8 @@ const ADAPTERS: readonly AdapterModule[] = [
     additionalWorkerDirectories: [".claude/agents/integrations"],
     legacyWorkerDefinition: { directory: ".claude/agents/integrations", extension: ".md" },
     forcedModelEnv: "CLAUDE_CODE_SUBAGENT_MODEL_FORCE",
+    commandSurface: { label: "Claude Code", prefix: "/" },
+    documentedModelAliases: ["default", "sonnet", "opus", "haiku", "fable"],
     nativeDispatch: {
       tool: "Agent",
       definitionEffortShadows: false,
@@ -84,6 +90,7 @@ const ADAPTERS: readonly AdapterModule[] = [
     workerDefinition: { directory: ".codex/agents", extension: ".toml" },
     legacyWorkerDefinition: { directory: ".codex/agents", extension: ".toml" },
     skillPolicyFile: "agents/openai.yaml",
+    commandSurface: { label: "Codex", prefix: "$" },
     nativeDispatch: {
       tool: "spawn_agent",
       definitionEffortShadows: true,
@@ -104,6 +111,7 @@ const ADAPTERS: readonly AdapterModule[] = [
     workerDefinition: { directory: ".gemini/agents", extension: ".md" },
     legacyWorkerDefinition: { directory: ".gemini/agents", extension: ".md" },
     catalogWorkflowCommands: true,
+    commandSurface: { label: "Gemini CLI", prefix: "/" },
   },
   { id: "antigravity-cli", portableSkills: true },
   {

@@ -22,7 +22,7 @@ interface FilePlanInput {
   documents: WorkerMaterializationDocuments; ledger: LedgerState; shared: PlanEntry[]; legacy: PlanEntry[]; descriptor: AdapterDescriptor;
 }
 // Per-adapter planning table: adding an adapter adds one entry here (plus its registry module).
-const FILE_PLANNERS: Record<string, (i: FilePlanInput) => PlanEntry[]> = {
+export const FILE_PLANNERS: Record<string, (i: FilePlanInput) => PlanEntry[]> = {
   "claude-code": (i) => [...planClaudeFiles(i.ctx, i.target, i.ns, i.descriptor, i.documents, i.ledger), ...i.legacy],
   codex: (i) => [...i.shared, ...i.generatedFiles.map((d) => planCodexFile(i.ctx, i.target, i.ns, d, i.documents, i.ledger)), ...i.legacy],
   "gemini-cli": (i) => [...i.shared, ...withGeminiCatalogWorkflows(i.ctx, i.generatedFiles).map((d) => planGeminiFile(i.ctx, i.target, i.ns, d, i.ledger)), ...i.legacy],
@@ -62,14 +62,13 @@ function withCatalogWorkers(
   adapterId: string,
   declared: GeneratedFileDecl[],
 ): GeneratedFileDecl[] {
-  if (adapterId === "antigravity-cli") return declared;
+  const location = getAdapter(adapterId)?.workerDefinition;
+  if (!location) return declared;
   const prototype = declared.find((entry) => entry.renderer.endsWith("/worker-rendering.md"));
   if (!prototype) return declared;
   const activeContracts = new Set(Object.values(ctx.workerCatalog).map((worker) => worker.contract));
   const activeDeclared = declared.filter((entry) => !entry.renderer.endsWith("/worker-rendering.md") || activeContracts.has(entry.source_contract));
   const existing = new Set(activeDeclared.map((entry) => entry.source_contract));
-  const location = getAdapter(adapterId)?.workerDefinition;
-  if (!location) return declared;
   const { directory, extension } = location;
   const generated = Object.entries(ctx.workerCatalog)
     .filter(([, worker]) => !existing.has(worker.contract))
