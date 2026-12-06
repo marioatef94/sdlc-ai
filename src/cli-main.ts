@@ -482,16 +482,18 @@ skill.command("remove")
 const knowledge = program.command("knowledge").description("Inspect and validate project knowledge");
 knowledge.command("validate")
   .description("Validate the configured repository knowledge tree without writing")
-  .option("--repository-id <registered-repository-id>", "select a registered repository by stable ID from a workspace control repository")
+  .option("--repo <registered-repository-id>", "select a registered repository by stable ID from a workspace control repository")
+  .option("--repository-id <registered-repository-id>", "alias of --repo (kept for compatibility)")
   .option("--approval-ready", "enforce the approval gate, including unresolved-conflict checks", false)
   .option("--json", "emit a stable machine-readable validation result", false)
   .addHelpText("after", `
-Without --repository-id, validates the current configured repository.
-In workspace mode, run from the configured control repository and use --repository-id
+Without --repo, validates the current configured repository.
+In workspace mode, run from the configured control repository and use --repo
 to resolve a registered member through its stable ID and machine-local binding.
 The member keeps its knowledge/ directory and does not require its own project configuration.`)
-  .action((opts: { repositoryId?: string; approvalReady: boolean; json: boolean }) => {
-    process.exitCode = runKnowledgeValidateCommand(process.cwd(), opts, deps);
+  .action((opts: { repo?: string; repositoryId?: string; approvalReady: boolean; json: boolean }) => {
+    if (opts.repo && opts.repositoryId && opts.repo !== opts.repositoryId) throw new CliError("--repo and --repository-id name different repositories; use --repo only.");
+    process.exitCode = runKnowledgeValidateCommand(process.cwd(), { ...opts, repositoryId: opts.repo ?? opts.repositoryId }, deps);
   });
 
 knowledge.command("refresh")
@@ -504,6 +506,7 @@ Refresh never approves knowledge: any previously approved item whose content cha
 is demoted to draft and requires a subsequent knowledge-approve run. Unchanged knowledge
 causes zero writes. Never provide both --repo and --all.`)
   .action((opts: { repo?: string; all: boolean; json: boolean }) => {
+    if (opts.repo && opts.all) throw new CliError("Provide either --repo <repo-id> or --all, not both.");
     process.exitCode = runKnowledgeRefreshCommand(process.cwd(), { repositoryId: opts.repo, all: opts.all, json: opts.json }, deps);
   });
 
