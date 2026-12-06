@@ -9,6 +9,7 @@ import { openFindingSeverities, readReviewReport, reviewVerdict } from "../lifec
 import { auroraText, type AuroraTone } from "../ui/aurora.js";
 import { checkAbandonEligibility, checkApproveEligibility, isTaskTerminal } from "../lifecycle/task-closure.js";
 import { taskTestingReportPath } from "./task-testing-report.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
 
 /**
  * End-of-phase summary (D-093). A deterministic, read-only view built only from the task's own
@@ -350,7 +351,7 @@ export function buildPhaseSummary(input: {
 }
 
 const TASK_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
-const readYaml = (file: string) => parseYaml(fs.readFileSync(file, "utf8"));
+const readYaml = (file: string) => readBoundedYaml(file);
 
 function latestActiveTask(tasksRoot: string): string {
   const candidates = fs.existsSync(tasksRoot) ? fs.readdirSync(tasksRoot, { withFileTypes: true })

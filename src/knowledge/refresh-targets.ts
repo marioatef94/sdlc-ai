@@ -8,6 +8,7 @@ import {
   resolveKnowledgeValidationTarget,
   type KnowledgeValidationTarget,
 } from "./target-resolver.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
 
 export interface RefreshTargetResolution {
   repositoryId: string;
@@ -59,7 +60,7 @@ export function resolveRefreshTargets(
   if (!fs.existsSync(projectFile)) {
     throw new CliError(`The control project configuration is missing: ${projectFile}`);
   }
-  const project = parseYaml(fs.readFileSync(projectFile, "utf8"));
+  const project = readBoundedYaml(projectFile);
   const registered: Array<{ id: string; enabled?: boolean }> = Array.isArray(project?.workspace?.repos)
     ? project.workspace.repos
     : [];

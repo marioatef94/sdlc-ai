@@ -8,6 +8,7 @@ import { effectiveReadiness } from "../integrations/capability-resolution.js";
 import { checkEvidenceCommits, selectExternalSources, type EvidenceCommitCheck, type SelectedExternalSource } from "../knowledge/external-sources.js";
 import type { Deps } from "../types/index.js";
 import { CliError } from "../types/index.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
 
 export interface KnowledgeSourcesOptions {
   repositoryId?: string;
@@ -40,9 +41,9 @@ export function runKnowledgeSourcesCommand(cwd: string, options: KnowledgeSource
   const discovery = discoverNamespace(root);
   if (discovery.status === "conflict") throw new CliError(discovery.reason);
   if (discovery.status !== "configured") throw new CliError("No configured Poimen namespace was found in this repository.");
-  const project = parseYaml(fs.readFileSync(path.join(root, projectPath(discovery.ns, "project.yaml")), "utf8")) as any;
+  const project = readBoundedYaml(path.join(root, projectPath(discovery.ns, "project.yaml"))) as any;
   const localFile = path.join(root, localPath(discovery.ns, "config.yaml"));
-  const local = fs.existsSync(localFile) ? parseYaml(fs.readFileSync(localFile, "utf8")) as any : {};
+  const local = fs.existsSync(localFile) ? readBoundedYaml(localFile) as any : {};
   const registered = (project?.workspace?.repos ?? []).filter((repo: any) => repo?.enabled !== false).map((repo: any) => String(repo.id));
   const known = new Set<string>([...registered, project?.repo?.id].filter(Boolean));
   if (options.repositoryId && !known.has(options.repositoryId)) throw new CliError(`Repository "${options.repositoryId}" is not an enabled registered repository.`);

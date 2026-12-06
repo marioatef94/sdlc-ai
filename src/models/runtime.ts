@@ -14,6 +14,7 @@ import { assertModelIdentifier } from "./configuration.js";
 import { readGlobalModels, effectiveModelConfig } from "./global-mappings.js";
 import { containsCredentialMaterial } from "./metadata.js";
 import { assertLocalRoutingStorage } from "./local-storage.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
 
 export function resolveTaskRouting(root: string, task: string, phaseInput: string, workerId?: string, activeAgent?: string, acceptEscalation = false, sourceInput?: "file" | "pasted" | "external") {
   if (sourceInput && !["file", "pasted", "external"].includes(sourceInput)) throw new CliError("Source input must be file, pasted or external.");
@@ -22,7 +23,7 @@ export function resolveTaskRouting(root: string, task: string, phaseInput: strin
   if (discovery.status !== "configured") throw new CliError("Routing requires a configured repository.");
   const { ns } = discovery;
   if (discovery.manifest.identity?.workspace?.role === "member") throw new CliError("Routing belongs to the workspace control repository.");
-  const read = (rel: string) => parse(fs.readFileSync(path.join(root, rel), "utf8"));
+  const read = (rel: string) => readBoundedYaml(path.join(root, rel));
   const manifest = read(`${ns.tasksDir}/${task}/manifest.yaml`);
   const project = read(projectPath(ns, "project.yaml"));
   const local = effectiveModelConfig(read(localPath(ns, "config.yaml")), readGlobalModels());
@@ -101,7 +102,7 @@ export function recordTaskRouting(root: string, task: string, invocation: string
   if (discovery.status !== "configured" || discovery.manifest.identity?.workspace?.role === "member") throw new CliError("Routing evidence requires the task owner.");
   const rel = localPath(discovery.ns, `tasks/${task}/runtime.yaml`);
   assertLocalRoutingStorage(root, rel, discovery.ns.localDir, task);
-  const runtime = parse(fs.readFileSync(path.join(root, rel), "utf8"));
+  const runtime = readBoundedYaml(path.join(root, rel));
   new SchemaValidator(loadFramework()).assertValid("task-runtime.schema.json", runtime, rel);
   const record = runtime.routing_decisions?.find((r: any) => r.invocation_id === invocation);
   if (!record || record.status === "blocked") throw new CliError("No dispatchable invocation with this ID.");

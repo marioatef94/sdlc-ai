@@ -28,6 +28,7 @@ import { runtimePath } from "../framework/paths.js";
 import { readTextIfExists } from "../utils/filesystem.js";
 import { deriveIntegrationStatus } from "../integrations/status-view.js";
 import { assertConnectionId } from "../integrations/configuration.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
 
 function readState(cwd: string): { ctx: FrameworkContext; project: any; local: any; ns: any } {
   const root = path.resolve(cwd);
@@ -36,9 +37,9 @@ function readState(cwd: string): { ctx: FrameworkContext; project: any; local: a
     throw new CliError("Poimen is not configured here. Run this command from a configured workspace control repo.");
   }
   const ns = result.ns;
-  const rawProject = parseYaml(fs.readFileSync(path.join(root, projectPath(ns, "project.yaml")), "utf8")) as any;
+  const rawProject = readBoundedYaml(path.join(root, projectPath(ns, "project.yaml"))) as any;
   const localFile = path.join(root, localPath(ns, "config.yaml"));
-  const local = fs.existsSync(localFile) ? parseYaml(fs.readFileSync(localFile, "utf8")) as any : {};
+  const local = fs.existsSync(localFile) ? readBoundedYaml(localFile) as any : {};
   const ctx = withProjectIntegrationCatalog(loadFramework(), root, ns);
   const project = backfillLegacyIntegrationConnections(rawProject, ctx);
   return { ctx, project, local, ns };
@@ -121,7 +122,7 @@ export async function runRepoUpdateCommand(
   applyPlanWithValidation({ root }, { entries: [{
     path: rel, action: "UPDATE", owner: "core", reason: `repo ${repoId} base branch`, desiredContent,
   }] }, () => {
-    const persisted = parseYaml(fs.readFileSync(path.join(root, rel), "utf8"));
+    const persisted = readBoundedYaml(path.join(root, rel));
     new SchemaValidator(ctx).assertValid("project.schema.json", persisted, rel);
     validateProjectMembership(ctx, persisted);
   });
@@ -322,8 +323,8 @@ async function applyResourceMutation(cwd: string, label: string, nextProject: an
   if (opts.dryRun) { deps.out("Dry run: no files were changed."); return 0; }
   if (!opts.yes && !await deps.confirm("Apply this reviewed configuration change? [y/N]")) { deps.out("Cancelled. No files were changed."); return 1; }
   const written = applyPlanWithValidation({ root }, { entries }, () => {
-    const persistedProject = parseYaml(fs.readFileSync(path.join(root, projectRel), "utf8"));
-    const persistedLocal = parseYaml(fs.readFileSync(path.join(root, localRel), "utf8"));
+    const persistedProject = readBoundedYaml(path.join(root, projectRel));
+    const persistedLocal = readBoundedYaml(path.join(root, localRel));
     validateDocuments(ctx, ns, persistedProject, persistedLocal);
   });
   deps.out(`Applied ${written} file change${written === 1 ? "" : "s"}; persisted state validated.`); return 0;
@@ -348,7 +349,7 @@ export async function runAgentVerifyCommand(cwd: string, agentId: string | undef
     deps.out(`Agent verification will update ${rel} with non-secret runtime evidence.`);
     if (opts.dryRun) { deps.out("Dry run: no files were changed."); return 0; }
     if (!opts.yes && !await deps.confirm("Persist this reviewed agent verification result? [y/N]")) { deps.out("Cancelled. No files were changed."); return 1; }
-    applyPlanWithValidation({ root }, { entries: [{ path: rel, action: "UPDATE", owner: "core", reason: "agent runtime verification", desiredContent }] }, () => validateDocuments(ctx, ns, project, parseYaml(fs.readFileSync(path.join(root, rel), "utf8"))));
+    applyPlanWithValidation({ root }, { entries: [{ path: rel, action: "UPDATE", owner: "core", reason: "agent runtime verification", desiredContent }] }, () => validateDocuments(ctx, ns, project, readBoundedYaml(path.join(root, rel))));
   }
   return runAgentStatusCommand(root, agentId, deps);
 }

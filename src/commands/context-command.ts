@@ -19,6 +19,7 @@ import { matchMappings } from "../skills/mapping.js";
 import { selectExternalSources } from "../knowledge/external-sources.js";
 import { resolveTaskRouting } from "../models/runtime.js";
 import { canonicalPhase } from "../models/routing.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
 
 export interface ContextResolveOptions {
   task: string;
@@ -63,13 +64,13 @@ export function runContextResolveCommand(cwd: string, opts: ContextResolveOption
   const taskManifestRel = `${ns.tasksDir}/${opts.task}/manifest.yaml`;
   const taskManifestFile = path.join(root, taskManifestRel);
   if (!fs.existsSync(taskManifestFile)) throw new CliError(`Task manifest not found: ${taskManifestRel}`);
-  const project = parseYaml(fs.readFileSync(path.join(root, projectPath(ns, "project.yaml")), "utf8")) as any;
+  const project = readBoundedYaml(path.join(root, projectPath(ns, "project.yaml"))) as any;
   const localFile = path.join(root, localPath(ns, "config.yaml"));
-  const local = fs.existsSync(localFile) ? parseYaml(fs.readFileSync(localFile, "utf8")) as any : {};
+  const local = fs.existsSync(localFile) ? readBoundedYaml(localFile) as any : {};
   const manifestSource = fs.readFileSync(taskManifestFile, "utf8");
   const manifest = parseYaml(manifestSource) as any;
   const runtimeFile = path.join(root, localPath(ns, `tasks/${opts.task}/runtime.yaml`));
-  const taskRuntime = fs.existsSync(runtimeFile) ? parseYaml(fs.readFileSync(runtimeFile, "utf8")) as any : undefined;
+  const taskRuntime = fs.existsSync(runtimeFile) ? readBoundedYaml(runtimeFile) as any : undefined;
   const ctx = loadFramework();
   if (taskRuntime) {
     new SchemaValidator(ctx).assertValid("task-runtime.schema.json", taskRuntime, `${ns.localDir}/tasks/${opts.task}/runtime.yaml`);

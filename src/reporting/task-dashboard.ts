@@ -9,6 +9,7 @@ import { loadFramework } from "../config/framework-loader.js";
 import { SchemaValidator } from "../validation/schema-validator.js";
 import { CliError } from "../types/index.js";
 import { safeDisplayText } from "../utils/public-text.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
 
 const PHASES = ["requirements", "analysis", "clarification", "plan", "readiness_validation", "tasks", "implementation", "testing", "ai_review", "human_review"] as const;
 const TEST_STATUSES = ["EXECUTED-PASS", "EXECUTED-FAIL", "INSPECTED", "PROPOSED", "UNAVAILABLE"] as const;
@@ -75,7 +76,7 @@ export function loadTaskDashboard(cwd: string, taskId: string): TaskDashboard {
   if (discovery.status !== "configured") throw new CliError("Task dashboard requires a configured Poimen repository.");
   if (discovery.manifest.identity?.mode === "workspace" && discovery.manifest.identity.workspace?.role === "member") throw new CliError("Run task dashboard from the workspace control repository.");
   const ns = discovery.ns;
-  const readYaml = (file: string) => parseYaml(fs.readFileSync(file, "utf8"));
+  const readYaml = (file: string) => readBoundedYaml(file);
   const project: any = readYaml(path.join(root, `.${ns.id}-project`, "project.yaml"));
   const taskDir = path.join(root, ns.tasksDir, taskId);
   const manifestFile = path.join(taskDir, "manifest.yaml");

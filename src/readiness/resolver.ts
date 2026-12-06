@@ -16,6 +16,7 @@ import { SchemaValidator } from "../validation/schema-validator.js";
 import type { FrameworkContext } from "../types/index.js";
 import { nativeWorkspaceKnowledgeCommand } from "../ui/native-handoff.js";
 import { validateConfigurationState, type ConfigurationFinding } from "../commands/resource-commands.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
 
 export type KnowledgeReadinessState = "absent" | "partial" | "draft" | "approved" | "stale" | "conflicted" | "invalid" | "unavailable";
 
@@ -105,9 +106,9 @@ function resolveConfiguredReadiness(cwd: string): PoimenReadiness {
   let local: any;
   let ctx: FrameworkContext;
   try {
-    project = parseYaml(fs.readFileSync(path.join(root, projectPath(ns, "project.yaml")), "utf8"));
+    project = readBoundedYaml(path.join(root, projectPath(ns, "project.yaml")));
     const localFile = path.join(root, localPath(ns, "config.yaml"));
-    local = fs.existsSync(localFile) ? parseYaml(fs.readFileSync(localFile, "utf8")) : {};
+    local = fs.existsSync(localFile) ? readBoundedYaml(localFile) : {};
     ctx = withProjectIntegrationCatalog(loadFramework(), root, ns);
   } catch (error) {
     return {
@@ -214,7 +215,7 @@ function readActiveTasks(root: string, ns: NamespaceContext, ctx: FrameworkConte
     const file = path.join(taskRoot, entry.name, "manifest.yaml");
     if (!fs.existsSync(file)) continue;
     try {
-      const manifest: any = parseYaml(fs.readFileSync(file, "utf8"));
+      const manifest: any = readBoundedYaml(file);
       schemas.assertValid("task-manifest.schema.json", manifest, `${ns.tasksDir}/${entry.name}/manifest.yaml`);
       if (isTaskTerminal(manifest)) continue;
       tasks.push({

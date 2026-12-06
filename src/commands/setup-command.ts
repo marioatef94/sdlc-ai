@@ -69,6 +69,7 @@ import {
 import { withProjectIntegrationCatalog } from "../integrations/project-catalog.js";
 import { resolvePoimenReadiness } from "../readiness/resolver.js";
 import { renderReadinessSummary } from "../ui/views/status.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
 
 export interface SetupOptions { dryRun: boolean; }
 
@@ -624,7 +625,7 @@ function renderCompletion(
 
 function readYaml(file: string): any | undefined {
   if (!fs.existsSync(file)) return undefined;
-  return parseYaml(fs.readFileSync(file, "utf8"));
+  return readBoundedYaml(file);
 }
 
 /** @inquirer/prompts 7.x documents Ctrl+C as an Error named ExitPromptError. */

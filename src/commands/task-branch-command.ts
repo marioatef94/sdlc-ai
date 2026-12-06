@@ -14,6 +14,7 @@ import {
 } from "../lifecycle/branch-provisioning.js";
 import { detectDefaultBaseBranch } from "../config/default-branch.js";
 import { CliError, type Deps } from "../types/index.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
 
 export interface TaskBranchOptions {
   task: string;
@@ -50,9 +51,9 @@ export function runTaskBranchCommand(cwd: string, opts: TaskBranchOptions, deps:
   const discovery = discoverNamespace(root);
   if (discovery.status !== "configured") throw new CliError("poimen task branch requires a configured Poimen repository.");
   const { ns } = discovery;
-  const project = parseYaml(fs.readFileSync(path.join(root, projectPath(ns, "project.yaml")), "utf8")) as any;
+  const project = readBoundedYaml(path.join(root, projectPath(ns, "project.yaml"))) as any;
   const local = fs.existsSync(path.join(root, localPath(ns, "config.yaml")))
-    ? parseYaml(fs.readFileSync(path.join(root, localPath(ns, "config.yaml")), "utf8")) as any
+    ? readBoundedYaml(path.join(root, localPath(ns, "config.yaml"))) as any
     : {};
 
   const bases = new Map(parsePairs(opts.base, "--base"));

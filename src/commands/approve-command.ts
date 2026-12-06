@@ -13,6 +13,7 @@ import {
   type ClosureDecision,
 } from "../lifecycle/task-closure.js";
 import { readReviewReport, reviewVerdict } from "../lifecycle/review-verdict.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
 
 export interface ApproveCommandOptions {
   taskId: string;
@@ -72,7 +73,7 @@ export async function runApproveCommand(cwd: string, options: ApproveCommandOpti
   if (!fs.existsSync(manifestPath)) {
     throw new CliError(`No manifest found for task "${options.taskId}" at ${manifestRel}.`);
   }
-  const manifest = parseYaml(fs.readFileSync(manifestPath, "utf8")) as TaskClosureManifest;
+  const manifest = readBoundedYaml(manifestPath) as TaskClosureManifest;
   const humanReview = (manifest as any)?.approvals?.human_review;
   if (!humanReview || typeof humanReview !== "object") {
     throw new CliError(`Task "${options.taskId}" manifest is missing approvals.human_review; run poimen task dashboard --task ${options.taskId} to see the schema errors.`);

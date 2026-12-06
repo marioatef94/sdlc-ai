@@ -6,6 +6,7 @@ import { NamespaceContext } from "../framework/namespace.js";
 import { globalSkillsRoot, resolvePoimenHome } from "../framework/global-home.js";
 import { assertNoSymlinkEscape } from "../utils/filesystem.js";
 import { CanonicalSkill, CanonicalSkillMeta, SkillScope } from "./types.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
 
 /** Lower-case kebab-case, 2-64 characters, starting with a letter. */
 const SKILL_ID_SHAPE = /^[a-z][a-z0-9-]{1,63}$/;
@@ -105,7 +106,7 @@ export function readSkill(scope: SkillScope, id: string, projectRoot: string, ns
   const { dir } = located;
   if (!assertPlainEntry(dir, id, "read")) return undefined;
   if (!plainFileIfExists(metaPath(dir), id)) return undefined;
-  const meta = parseYaml(fs.readFileSync(metaPath(dir), "utf8")) as CanonicalSkillMeta;
+  const meta = readBoundedYaml(metaPath(dir)) as CanonicalSkillMeta;
   const instructions = plainFileIfExists(instructionsPath(dir), id) ? fs.readFileSync(instructionsPath(dir), "utf8") : "";
   const files: Record<string, string> = {};
   const support = path.join(dir, "files");
@@ -186,7 +187,7 @@ export function planSkillFilesRemoval(scope: SkillScope, id: string, projectRoot
   }
   const metaFile = metaPath(dir);
   if (plainFileIfExists(metaFile, id)) {
-    const meta = parseYaml(fs.readFileSync(metaFile, "utf8")) as Partial<CanonicalSkillMeta> | null;
+    const meta = readBoundedYaml(metaFile) as Partial<CanonicalSkillMeta> | null;
     if (meta?.id !== id) throw new CliError(`Refusing to remove skill "${id}": stored skill.yaml declares id "${String(meta?.id)}".`);
   }
   return { scope, id, dir };

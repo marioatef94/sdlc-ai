@@ -8,6 +8,7 @@ import { validateKnowledgeRoot } from "../knowledge/validator.js";
 import { knowledgeApprovalState } from "../knowledge/approval-drift.js";
 import { sourceChangesSince } from "../knowledge/source-drift.js";
 import { CliError, type Deps } from "../types/index.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
 
 export interface KnowledgeStatusOptions {
   repositoryId?: string;
@@ -173,7 +174,7 @@ function workspaceApprovalRecord(controlRoot: string, repositoryId: string): unk
   const discovery = discoverNamespace(controlRoot);
   if (discovery.status !== "configured") return undefined;
   try {
-    const project = parseYaml(fs.readFileSync(path.join(controlRoot, discovery.ns.projectDir, "project.yaml"), "utf8")) as any;
+    const project = readBoundedYaml(path.join(controlRoot, discovery.ns.projectDir, "project.yaml")) as any;
     const member = (project?.workspace?.repos ?? []).find((repo: any) => repo?.id === repositoryId);
     return member ? (member.knowledge?.approval ?? null) : undefined;
   } catch {

@@ -16,6 +16,7 @@ import {
   probeRepo,
   type RepoProbe,
 } from "./repo-binding.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
 
 export const repoTypeChoices = [
   { value: "service", label: "Backend service" },
@@ -80,7 +81,7 @@ export function inferRepoRegistrationDefaults(
   // workspace registration agree on the stable repo ID.
   let known: string | undefined;
   try {
-    const project = parseYaml(fs.readFileSync(path.join(resolvedPath, ".poimen-project", "project.yaml"), "utf8")) as any;
+    const project = readBoundedYaml(path.join(resolvedPath, ".poimen-project", "project.yaml")) as any;
     known = inferRepoId(resolvedPath, project)?.value;
   } catch {
     known = inferRepoId(resolvedPath)?.value;

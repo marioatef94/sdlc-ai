@@ -7,6 +7,7 @@ import { discoverNamespace } from "../framework/namespace-discovery.js";
 import { localPath, projectPath } from "../framework/paths.js";
 import { CliError } from "../types/index.js";
 import { resolveManagedPath } from "../utils/filesystem.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
 
 export interface KnowledgeValidationTarget {
   controlRoot: string;
@@ -111,7 +112,7 @@ export function resolveKnowledgeValidationTarget(
 function readYamlDocument(file: string, label: string): any {
   if (!fs.existsSync(file)) throw new CliError(`The ${label} is missing: ${file}`);
   try {
-    return parseYaml(fs.readFileSync(file, "utf8"));
+    return readBoundedYaml(file);
   } catch (error) {
     throw new CliError(`The ${label} is invalid: ${error instanceof Error ? error.message : String(error)}`);
   }

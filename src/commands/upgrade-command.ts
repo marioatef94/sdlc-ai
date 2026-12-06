@@ -15,6 +15,7 @@ import { applyDecisions, interactiveDecisions, mergeGroup, parseResolutions, pri
 import type { UpgradePrompts } from "../ui/upgrade-prompts.js";
 import { poimenPromptTheme } from "../ui/prompt-theme.js";
 import type { Deps } from "../types/index.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
 
 export interface UpgradeOptions {
   workspace?: string;
@@ -97,7 +98,7 @@ function inspect(root: string): WorkspaceCandidate | undefined {
   const projectFile = path.join(root, projectPath(result.ns, "project.yaml"));
   if (!fs.existsSync(projectFile)) return undefined;
   try {
-    const doc = parseYaml(fs.readFileSync(projectFile, "utf8")) as Record<string, any>;
+    const doc = readBoundedYaml(projectFile) as Record<string, any>;
     const agents = Object.entries<any>(doc?.ai_agents ?? {})
       .filter(([, value]) => value?.enabled === true).map(([id]) => id);
     return {

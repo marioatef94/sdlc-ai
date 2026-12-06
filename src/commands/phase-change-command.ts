@@ -21,6 +21,7 @@ import type { Deps } from "../types/index.js";
 import { CliError } from "../types/index.js";
 import { applyStaged } from "../utils/filesystem.js";
 import { SchemaValidator } from "../validation/schema-validator.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
 
 const PHASES = new Set(["requirements", "analysis", "clarification", "plan", "tasks", "implementation", "testing", "review"]);
 const STATUSES = new Set(["pending", "passed", "failed", "conditionally-passed", "waived-by-human", "skipped"]);
@@ -81,15 +82,15 @@ function loadPhaseContext(cwd: string, task: string, phase: string, repoArgs: re
   const discovery = discoverNamespace(root);
   if (discovery.status !== "configured") throw new CliError("Phase-change review requires a configured Poimen repository.");
   const { ns } = discovery;
-  const project = parseYaml(fs.readFileSync(path.join(root, projectPath(ns, "project.yaml")), "utf8")) as any;
+  const project = readBoundedYaml(path.join(root, projectPath(ns, "project.yaml"))) as any;
   const localFile = path.join(root, localPath(ns, "config.yaml"));
-  const local = fs.existsSync(localFile) ? parseYaml(fs.readFileSync(localFile, "utf8")) as any : {};
+  const local = fs.existsSync(localFile) ? readBoundedYaml(localFile) as any : {};
   const manifestFile = path.join(root, ns.tasksDir, task, "manifest.yaml");
-  const manifest = fs.existsSync(manifestFile) ? parseYaml(fs.readFileSync(manifestFile, "utf8")) as any : undefined;
+  const manifest = fs.existsSync(manifestFile) ? readBoundedYaml(manifestFile) as any : undefined;
   const runtimeRel = localPath(ns, `tasks/${task}/runtime.yaml`);
   const runtimeFile = path.join(root, runtimeRel);
   const runtime = fs.existsSync(runtimeFile)
-    ? parseYaml(fs.readFileSync(runtimeFile, "utf8")) as any
+    ? readBoundedYaml(runtimeFile) as any
     : { schema_version: 1, task_id: task, worktrees: [], phase_executions: [], phase_change_reviews: [] };
   const supplied = parseRepoArgs(repoArgs);
   let resolved = supplied;
