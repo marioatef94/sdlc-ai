@@ -38,7 +38,7 @@ test("existing documentation adoption", async (t) => {
     assert.equal(entries.find((e) => e.path === "docs/billing.md")!.title, "Billing rules");
   });
 
-  await t.test("detects changed, deleted, moved, duplicate and conflicting documents", () => {
+  await t.test("detects changed, deleted, moved and duplicate documents, and reports title collisions as warnings", () => {
     const root = repo();
     write(root, "docs/a.md", "# Alpha\none\n"); write(root, "docs/b.md", "# Beta\ntwo\n"); write(root, "docs/c.md", "# Gamma\nthree\n");
     const first = buildAdoptionEntries(root, ["docs"]).entries;
@@ -54,7 +54,8 @@ test("existing documentation adoption", async (t) => {
     assert.deepEqual(diff.deleted, ["docs/b.md"]);
     assert.deepEqual(diff.moved, [{ from: "docs/c.md", to: "docs/moved.md" }]);
     assert.ok(diff.duplicates.includes("docs/copy.md"));
-    assert.ok(diff.conflicts.length >= 2);
+    assert.ok(diff.collisions.length >= 2);
+    assert.ok(next.every((entry) => !("conflicts_with" in entry)));
   });
 
   await t.test("handles a large documentation tree within bounds", () => {

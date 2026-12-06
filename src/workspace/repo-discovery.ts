@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { CliError } from "../types/index.js";
+import { readBoundedText } from "../utils/filesystem.js";
 import {
   canonicalRepoPaths, inferRepoRegistrationDefaults, prepareRepoRegistrations, validateRepoRegistrationPath,
   type RepoRegistrationInput,
@@ -24,14 +25,19 @@ const MAX_DEPTH = 3;
 const MAX_DIRECTORIES = 2000;
 const MAX_RESULTS = 200;
 
+/** Bounded, non-following read of a repository-controlled file; a FIFO, symlink, oversized or unreadable file yields undefined. */
+function readSmall(file: string, maxBytes: number): string | undefined {
+  try { return readBoundedText(file, maxBytes, path.basename(file), { noFollow: true }); } catch { return undefined; }
+}
+
 function classify(dir: string): { kind: RepoKind } | undefined {
   const dotGit = path.join(dir, ".git");
   const stat = fs.lstatSync(dotGit, { throwIfNoEntry: false });
   if (!stat) return undefined;
   if (stat.isDirectory()) return { kind: "git-repo" };
   if (stat.isFile()) {
-    let pointer = "";
-    try { pointer = fs.readFileSync(dotGit, "utf8").slice(0, 1024); } catch { return undefined; }
+    const pointer = readSmall(dotGit, 8192);
+    if (pointer === undefined) return undefined;
     const target = /^gitdir:\s*(.+)$/m.exec(pointer)?.[1]?.replaceAll("\\", "/") ?? "";
     if (!target) return undefined;
     return { kind: /\/worktrees\/[^/]+\/?$/.test(target) ? "linked-worktree" : "submodule" };
@@ -41,8 +47,10 @@ function classify(dir: string): { kind: RepoKind } | undefined {
 
 function isMonorepo(dir: string): boolean {
   for (const marker of ["pnpm-workspace.yaml", "lerna.json", "nx.json", "turbo.json", "go.work", "rush.json"]) if (fs.existsSync(path.join(dir, marker))) return true;
-  try { if (JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8").slice(0, 262144))?.workspaces) return true; } catch { /* not a node workspace */ }
-  try { if (/^\[workspace\]/m.test(fs.readFileSync(path.join(dir, "Cargo.toml"), "utf8").slice(0, 65536))) return true; } catch { /* no cargo */ }
+  const pkg = readSmall(path.join(dir, "package.json"), 262144);
+  if (pkg !== undefined) { try { if (JSON.parse(pkg)?.workspaces) return true; } catch { /* not a node workspace */ } }
+  const cargo = readSmall(path.join(dir, "Cargo.toml"), 65536);
+  if (cargo !== undefined && /^\[workspace\]/m.test(cargo)) return true;
   return false;
 }
 

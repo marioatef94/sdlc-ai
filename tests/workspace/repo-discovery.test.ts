@@ -14,6 +14,22 @@ test("workspace repository discovery", async (t) => {
   const dirs: string[] = []; t.after(() => dirs.forEach((d) => fs.rmSync(d, { recursive: true, force: true })));
   const make = () => { const d = tmp(); dirs.push(d); return d; };
 
+  await t.test("a FIFO or oversized marker file never hangs or exhausts discovery", { skip: process.platform === "win32", timeout: 20000 }, () => {
+    const control = make(); gitInit(control);
+    gitInit(path.join(control, "fifo-repo")); gitInit(path.join(control, "big-repo")); gitInit(path.join(control, "link-repo"));
+    execFileSync("mkfifo", [path.join(control, "fifo-repo/package.json")]);
+    fs.writeFileSync(path.join(control, "big-repo/package.json"), `{"workspaces":["a"],"pad":"${"x".repeat(400000)}"}`);
+    fs.writeFileSync(path.join(control, "outside.json"), JSON.stringify({ workspaces: ["a"] }));
+    fs.symlinkSync(path.join(control, "outside.json"), path.join(control, "link-repo/package.json"));
+    const started = Date.now();
+    const found = Object.fromEntries(discoverRepositories(control).map((repo) => [path.basename(repo.path), repo]));
+    assert.ok(Date.now() - started < 10000);
+    assert.deepEqual(Object.keys(found).sort(), ["big-repo", "fifo-repo", "link-repo"]);
+    assert.equal(found["fifo-repo"]!.monorepo, false);
+    assert.equal(found["big-repo"]!.monorepo, false);
+    assert.equal(found["link-repo"]!.monorepo, false);
+  });
+
   await t.test("finds nested repos, classifies kinds, skips excluded folders and does not descend into repos", () => {
     const control = make(); gitInit(control);
     gitInit(path.join(control, "services/api")); gitInit(path.join(control, "web"));

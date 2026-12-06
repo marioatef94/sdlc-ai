@@ -31,7 +31,8 @@ export interface AdoptedEntry {
   provenance: "adopted";
   topic_triggers: string[];
   duplicate_of?: string;
-  conflicts_with?: string[];
+  /** Other documents with the same title. A warning only; it never blocks selection. */
+  title_collision_with?: string[];
 }
 export interface AdoptionIndex {
   schema_version: 1;
@@ -44,7 +45,7 @@ export interface AdoptionIndex {
   truncated: boolean;
   entries: AdoptedEntry[];
 }
-export interface AdoptionDiff { added: string[]; changed: string[]; deleted: string[]; moved: Array<{ from: string; to: string }>; duplicates: string[]; conflicts: string[]; }
+export interface AdoptionDiff { added: string[]; changed: string[]; deleted: string[]; moved: Array<{ from: string; to: string }>; duplicates: string[]; collisions: string[]; }
 export interface CandidateDirectory { path: string; documents: number; truncated: boolean; }
 
 const isProjectDirectory = (name: string) => /^\.[a-z0-9-]+-(project|local)$/.test(name) || name === ".poimen";
@@ -64,7 +65,7 @@ export function normalizeSourceDirectory(root: string, input: string): string {
 }
 
 interface Walk { files: string[]; truncated: boolean; }
-function walkMarkdown(root: string, directory: string): Walk {
+function walkMarkdown(root: string, directory: string, excluded: readonly string[] = []): Walk {
   const files: string[] = []; let truncated = false;
   const visit = (rel: string, depth: number) => {
     if (depth > MAX_DEPTH) { truncated = true; return; }
@@ -73,6 +74,7 @@ function walkMarkdown(root: string, directory: string): Walk {
     for (const entry of entries) {
       if (files.length >= MAX_FILES) { truncated = true; return; }
       const child = `${rel}/${entry.name}`;
+      if (excluded.includes(child)) continue;
       if (entry.isSymbolicLink()) continue; // never follow links out of, or around, the documentation tree
       if (entry.isDirectory()) { if (!SKIP_DIRECTORIES.has(entry.name) && !entry.name.startsWith(".") ) visit(child, depth + 1); }
       else if (entry.isFile() && /\.(md|markdown)$/i.test(entry.name)) files.push(child);
@@ -83,13 +85,14 @@ function walkMarkdown(root: string, directory: string): Walk {
 }
 
 /** Bounded, read-only discovery of the usual documentation locations plus any human-provided ones. */
-export function discoverCandidateDirectories(root: string, extra: readonly string[] = []): CandidateDirectory[] {
+export function discoverCandidateDirectories(root: string, extra: readonly string[] = [], excluded: readonly string[] = []): CandidateDirectory[] {
   const names = [...new Set([...CANDIDATE_DIRECTORIES, ...extra.map((value) => normalizeSourceDirectory(root, value))])];
   const found: CandidateDirectory[] = [];
   for (const name of names) {
+    if (excluded.includes(name)) continue;
     const stat = fs.lstatSync(path.join(root, name), { throwIfNoEntry: false });
     if (!stat || stat.isSymbolicLink() || !stat.isDirectory()) continue;
-    const walk = walkMarkdown(root, name);
+    const walk = walkMarkdown(root, name, excluded);
     if (walk.files.length) found.push({ path: name, documents: walk.files.length, truncated: walk.truncated });
   }
   return found;
@@ -104,23 +107,27 @@ function categoryOf(file: string): string {
   for (const [category, pattern] of [["architecture", /architect|design|adr|decision/], ["domain", /domain|business|model/], ["operations", /ops|operat|deploy|runbook|infra/], ["testing", /test|qa/], ["api", /api|reference/]] as const) if (pattern.test(value)) return category;
   return "general";
 }
-function triggersOf(title: string, file: string): string[] {
-  const words = `${title} ${path.basename(file, path.extname(file))}`.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 3);
-  return [...new Set(words)].slice(0, 10);
+const TRIGGER_STOPWORDS = new Set(["the", "and", "for", "with", "from", "this", "that", "docs", "doc", "documentation", "readme", "index", "notes", "md"]);
+/** Title, file name and directory words (3+ characters, so "API" counts) plus the category. */
+function triggersOf(title: string, file: string, category: string): string[] {
+  const segments = file.split("/");
+  const text = [title, path.basename(file, path.extname(file)), ...segments.slice(0, -1)].join(" ").toLowerCase();
+  const words = text.split(/[^a-z0-9]+/).filter((word) => word.length >= 3 && !TRIGGER_STOPWORDS.has(word));
+  return [...new Set([...words, ...(category === "general" ? [] : [category])])].slice(0, 16);
 }
 
 /** Build the managed index for the given directories without touching any document. */
-export function buildAdoptionEntries(root: string, directories: readonly string[]): { entries: AdoptedEntry[]; truncated: boolean } {
+export function buildAdoptionEntries(root: string, directories: readonly string[], excluded: readonly string[] = []): { entries: AdoptedEntry[]; truncated: boolean } {
   const entries: AdoptedEntry[] = []; let truncated = false;
   const seen = new Set<string>();
   for (const directory of directories) {
-    const walk = walkMarkdown(root, directory); truncated ||= walk.truncated;
+    const walk = walkMarkdown(root, directory, excluded); truncated ||= walk.truncated;
     for (const file of walk.files) {
       if (seen.has(file)) continue; seen.add(file);
       let text: string;
       try { text = readBoundedText(path.join(root, file), MAX_FILE_BYTES, file, { noFollow: true }); } catch { truncated = true; continue; }
       const title = titleOf(text, file);
-      entries.push({ path: file, sha256: sha256(text), bytes: Buffer.byteLength(text, "utf8"), title, category: categoryOf(file), status: "draft", trust: "draft", provenance: "adopted", topic_triggers: triggersOf(title, file) });
+      entries.push({ path: file, sha256: sha256(text), bytes: Buffer.byteLength(text, "utf8"), title, category: categoryOf(file), status: "draft", trust: "draft", provenance: "adopted", topic_triggers: triggersOf(title, file, categoryOf(file)) });
     }
   }
   entries.sort((a, b) => a.path.localeCompare(b.path));
@@ -128,14 +135,14 @@ export function buildAdoptionEntries(root: string, directories: readonly string[
   for (const entry of entries) { const first = byHash.get(entry.sha256); if (first) entry.duplicate_of = first.path; else byHash.set(entry.sha256, entry); }
   const byTitle = new Map<string, AdoptedEntry[]>();
   for (const entry of entries) if (!entry.duplicate_of) byTitle.set(entry.title.toLowerCase(), [...(byTitle.get(entry.title.toLowerCase()) ?? []), entry]);
-  for (const group of byTitle.values()) if (group.length > 1) for (const entry of group) entry.conflicts_with = group.filter((other) => other !== entry).map((other) => other.path);
+  for (const group of byTitle.values()) if (group.length > 1) for (const entry of group) entry.title_collision_with = group.filter((other) => other !== entry).map((other) => other.path);
   return { entries, truncated };
 }
 
 export function diffAdoption(previous: AdoptionIndex | undefined, next: readonly AdoptedEntry[]): AdoptionDiff {
   const before = new Map((previous?.entries ?? []).map((entry) => [entry.path, entry]));
   const after = new Map(next.map((entry) => [entry.path, entry]));
-  const diff: AdoptionDiff = { added: [], changed: [], deleted: [], moved: [], duplicates: [], conflicts: [] };
+  const diff: AdoptionDiff = { added: [], changed: [], deleted: [], moved: [], duplicates: [], collisions: [] };
   const goneByHash = new Map<string, string>();
   for (const [file, entry] of before) if (!after.has(file)) goneByHash.set(entry.sha256, file);
   for (const [file, entry] of after) {
@@ -143,7 +150,7 @@ export function diffAdoption(previous: AdoptionIndex | undefined, next: readonly
     if (!old) { const from = goneByHash.get(entry.sha256); if (from) { diff.moved.push({ from, to: file }); goneByHash.delete(entry.sha256); } else diff.added.push(file); }
     else if (old.sha256 !== entry.sha256) diff.changed.push(file);
     if (entry.duplicate_of) diff.duplicates.push(file);
-    if (entry.conflicts_with?.length) diff.conflicts.push(file);
+    if (entry.title_collision_with?.length) diff.collisions.push(file);
   }
   diff.deleted = [...before.keys()].filter((file) => !after.has(file) && [...goneByHash.values()].includes(file));
   return diff;
@@ -159,3 +166,32 @@ export function readAdoptionIndex(root: string, projectDir: string, repoId: stri
   return value as AdoptionIndex;
 }
 export const renderAdoptionIndex = (index: AdoptionIndex) => `# Managed by Poimen: index of existing documentation. Documents are not modified or verified by this file.\n${stringifyYaml(index)}`;
+
+export interface AdoptionSummary { repo_id: string; mode: AdoptionMode; documents: number; duplicates: number; title_collisions: number; truncated: boolean; generated_at: string; verification: "unverified-draft"; }
+
+/** Summarize one adoption index. Adopted documents are always unverified drafts; there is no approval path for them yet. */
+export function summarizeAdoption(index: AdoptionIndex): AdoptionSummary {
+  return {
+    repo_id: index.repo_id, mode: index.mode, documents: index.entries.filter((entry) => !entry.duplicate_of).length,
+    duplicates: index.entries.filter((entry) => entry.duplicate_of).length,
+    title_collisions: index.entries.filter((entry) => entry.title_collision_with?.length).length,
+    truncated: Boolean(index.truncated), generated_at: index.generated_at, verification: "unverified-draft",
+  };
+}
+
+/** Summaries of every adoption index recorded in the control repository (read-only; unreadable indexes are skipped). */
+export function listAdoptionSummaries(controlRoot: string, projectDir: string, onlyRepoId?: string): AdoptionSummary[] {
+  const dir = path.join(controlRoot, projectDir, "knowledge-adoption");
+  let names: string[];
+  try { names = fs.readdirSync(dir).filter((name) => name.endsWith(".yaml")).sort(); } catch { return []; }
+  const result: AdoptionSummary[] = [];
+  for (const name of names) {
+    const repoId = name.slice(0, -".yaml".length);
+    if (onlyRepoId && repoId !== onlyRepoId) continue;
+    try { const index = readAdoptionIndex(controlRoot, projectDir, repoId); if (index) result.push(summarizeAdoption(index)); } catch { /* an invalid index is reported by `knowledge adopt` */ }
+  }
+  return result;
+}
+
+export const describeAdoption = (summary: AdoptionSummary): string =>
+  `${summary.repo_id}: ${summary.documents} adopted document(s) indexed as unverified drafts (${summary.mode}${summary.truncated ? ", scan limit reached" : ""}${summary.duplicates ? `, ${summary.duplicates} duplicate(s)` : ""}${summary.title_collisions ? `, ${summary.title_collisions} shared title(s)` : ""}); not part of approved knowledge`;

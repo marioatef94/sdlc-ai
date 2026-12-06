@@ -115,7 +115,8 @@ program
 
 program.addHelpText("after", `
 Responsibilities:
-  poimen setup      Initial setup: interactive, or non-interactive with the flags in "setup --help"
+  poimen setup      Initial setup (interactive terminal; "--quick" skips the experience question)
+                    Non-interactive or scripted configuration: poimen config --agent <id> --yes
   poimen config     View and manage existing configuration (read-only dashboard; "config validate")
   poimen status     Inspect readiness and health, and the next recommended action
 
@@ -128,7 +129,7 @@ Examples:
   poimen status
   poimen agent add claude-code
   poimen repo add --path ../service-a --dry-run
-  poimen knowledge adopt --dry-run
+  poimen knowledge adopt --mode index --dry-run
   poimen upgrade --dry-run
 `);
 
@@ -558,14 +559,16 @@ knowledge.command("adopt")
   .description("Index existing repository documentation in place, without modifying it")
   .option("--repo <registered-repository-id>", "adopt a registered workspace member's documentation by stable ID")
   .option("--dir <path>", "additional repository-relative documentation directory (repeatable)", (value: string, previous: string[]) => [...previous, value], [] as string[])
-  .option("--mode <index|enrich|migrate|cancel>", "index in place (recommended), index and allow enrichment, copy into the canonical structure, or cancel")
+  .option("--mode <index|migrate|cancel>", "index in place (recommended), copy into the canonical structure, or cancel")
   .option("--dry-run", "preview the adoption without writing", false)
   .option("--yes", "confirm writing the managed index", false)
   .option("--json", "emit a stable machine-readable result", false)
   .addHelpText("after", `
 Existing documents keep their names, content and structure; no Poimen frontmatter is required.
-Poimen records them in a managed index as unverified drafts; approval stays a human decision.
-Re-run to detect changed, deleted, moved, duplicate and conflicting documents.`)
+Poimen records them in a managed index as unverified drafts. They have no approval path yet, so
+they stay drafts, are reported by "poimen status" and "knowledge status", and are used only as
+selective context. Documents that share a title are reported as a warning, not a conflict.
+Re-run to detect changed, deleted, moved and duplicate documents.`)
   .action(async (opts: { repo?: string; dir: string[]; mode?: string; dryRun: boolean; yes: boolean; json: boolean }) => {
     process.exitCode = await runKnowledgeAdoptCommand(process.cwd(), { repositoryId: opts.repo, dirs: opts.dir, mode: opts.mode, dryRun: opts.dryRun, yes: opts.yes, json: opts.json }, deps);
   });

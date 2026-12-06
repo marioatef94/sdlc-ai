@@ -9,22 +9,26 @@ import {
   normalizeSourceDirectory, readAdoptionIndex, renderAdoptionIndex,
 } from "../knowledge/adoption.js";
 import { CliError, type Deps } from "../types/index.js";
-import { applyStaged } from "../utils/filesystem.js";
+import { MAX_REPOSITORY_TEXT_BYTES, applyStaged, readBoundedText } from "../utils/filesystem.js";
 import { readBoundedYaml } from "../utils/yaml-files.js";
 
 export interface KnowledgeAdoptOptions {
   repositoryId?: string;
   dirs: string[];
   mode?: string;
-  enrich?: boolean;
   dryRun: boolean;
   yes: boolean;
   json: boolean;
 }
 
-const MODES = ["index", "enrich", "migrate", "cancel"] as const;
+const MODES = ["index", "migrate", "cancel"] as const;
+/** Generating missing knowledge from adopted documentation is not implemented, so the mode is refused rather than recorded. */
+const ENRICH_MESSAGE = 'The "enrich" mode is not implemented: adopted documentation is only indexed (or copied with --mode migrate); Poimen does not generate missing knowledge from it. Use --mode index.';
 
 export async function runKnowledgeAdoptCommand(cwd: string, options: KnowledgeAdoptOptions, deps: Pick<Deps, "out" | "err" | "now" | "isInteractive" | "confirm">): Promise<number> {
+  // Validate the mode before any discovery so a typo fails the same way in every repository.
+  if (options.mode === "enrich") throw new CliError(ENRICH_MESSAGE);
+  if (options.mode && !MODES.includes(options.mode as never)) throw new CliError(`Invalid --mode "${options.mode}". Choose one of: ${MODES.join(", ")}.`);
   const controlRoot = path.resolve(cwd);
   const discovery = discoverNamespace(controlRoot);
   if (discovery.status === "conflict") throw new CliError(discovery.reason);
@@ -46,7 +50,11 @@ export async function runKnowledgeAdoptCommand(cwd: string, options: KnowledgeAd
 
   const existing = readAdoptionIndex(controlRoot, projectDir, repoId);
   const sources = options.dirs.length ? options.dirs.map((dir) => normalizeSourceDirectory(root, dir)) : existing?.sources ?? [];
-  const candidates = discoverCandidateDirectories(root, sources);
+  // Poimen's own knowledge is never user documentation: a member's knowledge root is `knowledge/`,
+  // and migrated copies live under `<root>/adopted` (otherwise each migrate would copy the previous copies).
+  const knowledgeRoot = knowledgeRootRelative(role, projectDir, policy)!;
+  const excluded = role === "member" ? [knowledgeRoot] : [`${knowledgeRoot}/adopted`];
+  const candidates = discoverCandidateDirectories(root, sources, excluded);
   const selected = sources.length ? sources : candidates.map((candidate) => candidate.path);
   const emit = (value: Record<string, unknown>, lines: string[]) => deps.out(options.json ? JSON.stringify(value, null, 2) : lines.join("\n"));
 
@@ -56,28 +64,26 @@ export async function runKnowledgeAdoptCommand(cwd: string, options: KnowledgeAd
   }
 
   let mode = options.mode as typeof MODES[number] | undefined;
-  if (options.mode && !MODES.includes(options.mode as never)) throw new CliError(`Invalid --mode "${options.mode}". Choose one of: ${MODES.join(", ")}.`);
-  if (options.enrich) { if (mode && mode !== "enrich") throw new CliError("--enrich conflicts with --mode " + mode + "."); mode = "enrich"; }
   const header = [`Existing documentation for ${repoId}:`, ...candidates.map((candidate) => `  ${candidate.path}/  ${candidate.documents} document(s)${candidate.truncated ? " (scan limit reached)" : ""}`)];
   if (!mode) {
-    if (!deps.isInteractive()) throw new CliError("Choose how to adopt existing documentation with --mode index|enrich|migrate (index in place is recommended), or --mode cancel.");
-    deps.out([...header, "", "1) Index existing knowledge in place (recommended, changes no documents)", "2) Index and enrich (also allow generating missing knowledge later)", "3) Migrate to Poimen's canonical structure (copies documents; originals are kept)", "4) Cancel"].join("\n"));
+    if (!deps.isInteractive()) throw new CliError("Choose how to adopt existing documentation with --mode index|migrate (index in place is recommended), or --mode cancel.");
+    deps.out([...header, "", "1) Index existing knowledge in place (recommended, changes no documents)", "2) Migrate to Poimen's canonical structure (copies documents; originals are kept)", "3) Cancel"].join("\n"));
     const { select } = await import("@inquirer/prompts");
-    mode = await select({ message: "How should Poimen adopt it?", choices: [{ name: "Index in place (recommended)", value: "index" }, { name: "Index and enrich", value: "enrich" }, { name: "Migrate to canonical structure", value: "migrate" }, { name: "Cancel", value: "cancel" }] }) as typeof MODES[number];
+    mode = await select({ message: "How should Poimen adopt it?", choices: [{ name: "Index in place (recommended)", value: "index" }, { name: "Migrate to canonical structure", value: "migrate" }, { name: "Cancel", value: "cancel" }] }) as typeof MODES[number];
   }
   if (mode === "cancel") { emit({ repository_id: repoId, adopted: false, cancelled: true }, ["Cancelled. Nothing was changed."]); return 0; }
 
-  const built = buildAdoptionEntries(root, selected);
+  const built = buildAdoptionEntries(root, selected, excluded);
   const diff = diffAdoption(existing, built.entries);
   const index: AdoptionIndex = {
-    schema_version: 1, repo_id: repoId, mode: mode as AdoptionMode, enrich_authorized: mode === "enrich",
+    schema_version: 1, repo_id: repoId, mode: mode as AdoptionMode, enrich_authorized: false,
     sources: selected, generated_at: deps.now(), truncated: built.truncated, entries: built.entries,
   };
   const indexRel = adoptionIndexRelative(projectDir, repoId);
   const writes: Array<{ relPath: string; content: string }> = [{ relPath: indexRel, content: renderAdoptionIndex(index) }];
   const migrated: string[] = []; const skipped: string[] = []; const copies: Array<{ from: string; to: string }> = [];
   if (mode === "migrate") {
-    const kroot = knowledgeRootRelative(role, projectDir, policy)!;
+    const kroot = knowledgeRoot;
     for (const entry of built.entries) {
       if (entry.duplicate_of) { skipped.push(entry.path); continue; }
       const target = `${kroot}/adopted/${entry.path}`;
@@ -88,11 +94,11 @@ export async function runKnowledgeAdoptCommand(cwd: string, options: KnowledgeAd
 
   const summary = {
     repository_id: repoId, mode, dry_run: options.dryRun, index: indexRel, documents: built.entries.length, truncated: built.truncated,
-    changes: diff, enrichment_authorized: index.enrich_authorized, migrated_copies: migrated, skipped,
-    note: "Adopted documents are unverified drafts until a human approves them. Existing documents were not modified.",
+    changes: diff, migrated_copies: migrated, skipped,
+    note: "Adopted documents stay unverified drafts: they have no approval path yet and are never promoted to approved knowledge. Existing documents were not modified.",
   };
   const lines = [...header, "", `Mode: ${mode}`, `Documents: ${built.entries.length}${built.truncated ? " (scan limit reached; narrow with --dir)" : ""}`,
-    `Added ${diff.added.length}, changed ${diff.changed.length}, deleted ${diff.deleted.length}, moved ${diff.moved.length}, duplicates ${diff.duplicates.length}, conflicting ${diff.conflicts.length}`,
+    `Added ${diff.added.length}, changed ${diff.changed.length}, deleted ${diff.deleted.length}, moved ${diff.moved.length}, duplicates ${diff.duplicates.length}, shared titles ${diff.collisions.length} (warning only)`,
     ...(mode === "migrate" ? [`Copies into ${knowledgeRootRelative(role, projectDir, policy)}/adopted: ${migrated.length} (originals are kept)`] : []),
     summary.note];
   if (options.dryRun) { emit(summary, [...lines, "Dry run: no files were changed."]); return 0; }
@@ -101,7 +107,7 @@ export async function runKnowledgeAdoptCommand(cwd: string, options: KnowledgeAd
     deps.out(lines.join("\n"));
     if (!(await deps.confirm(`Write ${indexRel}?`))) { deps.out("Cancelled. Nothing was changed."); return 0; }
   }
-  if (copies.length) applyStaged(root, copies.map((copy) => ({ relPath: copy.to, content: fs.readFileSync(path.join(root, copy.from), "utf8") })));
+  if (copies.length) applyStaged(root, copies.map((copy) => ({ relPath: copy.to, content: readBoundedText(path.join(root, copy.from), MAX_REPOSITORY_TEXT_BYTES, copy.from, { noFollow: true }) })));
   applyStaged(controlRoot, writes);
   emit(summary, [...lines, `Wrote ${indexRel}.`]);
   return 0;

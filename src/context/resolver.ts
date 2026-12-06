@@ -60,10 +60,9 @@ export function resolveTaskContext(input: ContextResolutionInput): ContextResolu
           if (!leaf) { diagnostics.push({ state: "unavailable", repo_id: route.repoId, relative_path: entry.path, reasons: ["adopted document was deleted or moved since it was indexed; re-run knowledge adopt"] }); continue; }
           if (leaf.isSymbolicLink() || !leaf.isFile()) throw new Error(`Adopted document must be a regular file: ${entry.path}`);
           telemetry.candidate_documents_identified += 1;
-          const conflicted = Boolean(entry.conflicts_with?.length);
           candidates.push({
             repoId: route.repoId, knowledgeId: entry.title, category: entry.category, relativePath: entry.path, absolutePath,
-            indexRevision: `adopted:${entry.sha256}`, status: conflicted ? "conflicted" : "draft", trust: conflicted ? "conflicted" : "draft",
+            indexRevision: `adopted:${entry.sha256}`, status: "draft", trust: "draft", // a shared title is only a warning; it never blocks selection
             reasons: matchTriggers({ topics: input.topics ?? [], changedPaths: input.changedPaths ?? [], topicTriggers: entry.topic_triggers, pathTriggers: [] }),
             metadataBytes: 0, adoptedSha: entry.sha256,
           });
