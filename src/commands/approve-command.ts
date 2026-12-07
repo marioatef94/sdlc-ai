@@ -52,11 +52,31 @@ export async function assertHumanClosureContext(
   env: NodeJS.ProcessEnv = process.env,
   agentSession = false,
 ): Promise<void> {
+  await assertHumanDecisionContext({ command: "poimen approve", decision: "approve or abandon the task", question: `Record the human closure decision for task "${taskId}"?` }, deps, env, agentSession);
+}
+
+/** What a human-only command records, for the shared gate's messages. */
+export interface HumanDecisionPrompt {
+  /** Command name in the "requires an interactive terminal" refusal. */
+  command: string;
+  /** What the agent asks the human to choose ("approve or abandon the task"). */
+  decision: string;
+  /** Terminal confirmation question. */
+  question: string;
+}
+
+/** The D-093 human-decision gate shared by every human-only record (task closure, adopted-document approval). */
+export async function assertHumanDecisionContext(
+  prompt: HumanDecisionPrompt,
+  deps: Pick<Deps, "isInteractive" | "confirm">,
+  env: NodeJS.ProcessEnv = process.env,
+  agentSession = false,
+): Promise<void> {
   const marker = AGENT_ENVIRONMENT_MARKERS.find((name) => env[name]);
   if (agentSession) return;
-  if (marker) throw new CliError(`This is a coding-agent session (${marker}). Ask your agent to approve or abandon the task for you: it asks you to choose first and records your choice with --agent-session. Or run this command yourself in a normal terminal.`);
-  if (!deps.isInteractive()) throw new CliError("poimen approve is human-only and requires an interactive terminal. No files were changed.");
-  if (!await deps.confirm(`Record the human closure decision for task "${taskId}"?`)) throw new CliError("Cancelled. No files were changed.");
+  if (marker) throw new CliError(`This is a coding-agent session (${marker}). Ask your agent to ${prompt.decision} for you: it asks you to choose first and records your choice with --agent-session. Or run this command yourself in a normal terminal.`);
+  if (!deps.isInteractive()) throw new CliError(`${prompt.command} is human-only and requires an interactive terminal. No files were changed.`);
+  if (!await deps.confirm(prompt.question)) throw new CliError("Cancelled. No files were changed.");
 }
 
 export async function runApproveCommand(cwd: string, options: ApproveCommandOptions, deps: Pick<Deps, "out" | "now">): Promise<number> {

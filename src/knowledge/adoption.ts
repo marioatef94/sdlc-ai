@@ -5,12 +5,14 @@ import { CliError } from "../types/index.js";
 import { sha256 } from "../utils/hashing.js";
 import { readBoundedText } from "../utils/filesystem.js";
 import { readBoundedYaml } from "../utils/yaml-files.js";
+import { adoptionRootOrUndefined, readAdoptionApprovals, verifyAdoptedApprovals, type AdoptedApprovalState } from "./adoption-approval.js";
 
 /**
  * Adoption of existing repository documentation (Task 07). Documents are indexed in place in a
  * separate Poimen-managed index; user files, names and structure are never modified, and no
- * Poimen frontmatter is required. Adopted documents are always draft/unverified until a human
- * approves them through the existing knowledge approval flow.
+ * Poimen frontmatter is required. Adopted documents are unverified drafts until a human approves
+ * their exact content (`knowledge approve-adopted`, see adoption-approval.ts); any later change,
+ * deletion or move makes them unverified again.
  */
 export const CANDIDATE_DIRECTORIES = ["knowledge", "docs", "documentation", "architecture"] as const;
 export type AdoptionMode = "index" | "enrich" | "migrate";
@@ -167,19 +169,35 @@ export function readAdoptionIndex(root: string, projectDir: string, repoId: stri
 }
 export const renderAdoptionIndex = (index: AdoptionIndex) => `# Managed by Poimen: index of existing documentation. Documents are not modified or verified by this file.\n${stringifyYaml(index)}`;
 
-export interface AdoptionSummary { repo_id: string; mode: AdoptionMode; documents: number; duplicates: number; title_collisions: number; truncated: boolean; generated_at: string; verification: "unverified-draft"; }
+export interface AdoptionSummary {
+  repo_id: string; mode: AdoptionMode; documents: number; duplicates: number; title_collisions: number; truncated: boolean; generated_at: string;
+  /** Documents whose exact current content a human approved. */
+  approved: number;
+  /** Recorded approvals that no longer apply because the document changed, moved or was deleted (or cannot be checked). */
+  approvals_withdrawn: number;
+  /** Set when the approval record itself could not be read; every document is then treated as unverified. */
+  approval_error?: string;
+  verification: "unverified-draft" | "partly-human-approved" | "human-approved";
+}
 
-/** Summarize one adoption index. Adopted documents are always unverified drafts; there is no approval path for them yet. */
-export function summarizeAdoption(index: AdoptionIndex): AdoptionSummary {
+/** Summarize one adoption index. Documents are unverified drafts unless `approval` shows a still-valid human approval. */
+export function summarizeAdoption(index: AdoptionIndex, approval: AdoptedApprovalState = { approved: [], withdrawn: [] }, approvalError?: string): AdoptionSummary {
+  const documents = index.entries.filter((entry) => !entry.duplicate_of).length;
+  const approved = approval.approved.length;
   return {
-    repo_id: index.repo_id, mode: index.mode, documents: index.entries.filter((entry) => !entry.duplicate_of).length,
+    repo_id: index.repo_id, mode: index.mode, documents,
     duplicates: index.entries.filter((entry) => entry.duplicate_of).length,
     title_collisions: index.entries.filter((entry) => entry.title_collision_with?.length).length,
-    truncated: Boolean(index.truncated), generated_at: index.generated_at, verification: "unverified-draft",
+    truncated: Boolean(index.truncated), generated_at: index.generated_at,
+    approved, approvals_withdrawn: approval.withdrawn.length, ...(approvalError ? { approval_error: approvalError } : {}),
+    verification: approved === 0 ? "unverified-draft" : approved === documents ? "human-approved" : "partly-human-approved",
   };
 }
 
-/** Summaries of every adoption index recorded in the control repository (read-only; unreadable indexes are skipped). */
+/**
+ * Summaries of every adoption index recorded in the control repository (read-only; unreadable indexes are skipped).
+ * Approvals are verified against the documents on disk; a repository that cannot be resolved here has none verified.
+ */
 export function listAdoptionSummaries(controlRoot: string, projectDir: string, onlyRepoId?: string): AdoptionSummary[] {
   const dir = path.join(controlRoot, projectDir, "knowledge-adoption");
   let names: string[];
@@ -188,10 +206,24 @@ export function listAdoptionSummaries(controlRoot: string, projectDir: string, o
   for (const name of names) {
     const repoId = name.slice(0, -".yaml".length);
     if (onlyRepoId && repoId !== onlyRepoId) continue;
-    try { const index = readAdoptionIndex(controlRoot, projectDir, repoId); if (index) result.push(summarizeAdoption(index)); } catch { /* an invalid index is reported by `knowledge adopt` */ }
+    let index: AdoptionIndex | undefined;
+    try { index = readAdoptionIndex(controlRoot, projectDir, repoId); } catch { continue; /* an invalid index is reported by `knowledge adopt` */ }
+    if (!index) continue;
+    try {
+      const approvals = readAdoptionApprovals(controlRoot, projectDir, repoId);
+      const state = approvals?.approvals.length ? verifyAdoptedApprovals(index, approvals, adoptionRootOrUndefined(controlRoot, repoId)) : undefined;
+      result.push(summarizeAdoption(index, state));
+    } catch (error) {
+      result.push(summarizeAdoption(index, undefined, error instanceof Error ? error.message : String(error)));
+    }
   }
   return result;
 }
 
-export const describeAdoption = (summary: AdoptionSummary): string =>
-  `${summary.repo_id}: ${summary.documents} adopted document(s) indexed as unverified drafts (${summary.mode}${summary.truncated ? ", scan limit reached" : ""}${summary.duplicates ? `, ${summary.duplicates} duplicate(s)` : ""}${summary.title_collisions ? `, ${summary.title_collisions} shared title(s)` : ""}); not part of approved knowledge`;
+export function describeAdoption(summary: AdoptionSummary): string {
+  const details = `(${summary.mode}${summary.truncated ? ", scan limit reached" : ""}${summary.duplicates ? `, ${summary.duplicates} duplicate(s)` : ""}${summary.title_collisions ? `, ${summary.title_collisions} shared title(s)` : ""})`;
+  const withdrawn = summary.approvals_withdrawn ? `; ${summary.approvals_withdrawn} earlier approval(s) withdrawn because the document changed, moved or was deleted` : "";
+  const unreadable = summary.approval_error ? `; approvals could not be read (${summary.approval_error})` : "";
+  if (!summary.approved) return `${summary.repo_id}: ${summary.documents} adopted document(s) indexed as unverified drafts ${details}${withdrawn}${unreadable}; not part of approved knowledge`;
+  return `${summary.repo_id}: ${summary.documents} adopted document(s) indexed ${details}: ${summary.approved} approved by a human for their exact current content, ${summary.documents - summary.approved} unverified draft(s)${withdrawn}`;
+}

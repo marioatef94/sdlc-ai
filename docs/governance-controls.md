@@ -9,6 +9,8 @@ Poimen separates controls the CLI enforces in code from controls that rely on th
 - **terminal**: a person runs the command in their own terminal and confirms interactively.
 - **agent-session** (`--agent-session`): the person chose Approve or Abandon in their coding agent's choice menu, and the agent ran the command for them.
 
+`poimen knowledge approve-adopted` (human approval of adopted documentation) uses the same two channels and the same AI-identity check. Over the agent-session channel it also needs the `--revision` the dry run showed, so the record covers exactly the documents the human reviewed.
+
 The agent-session channel is **attestation, not authentication**. Poimen cannot independently verify that a human made the choice; it records the decision, the stated human identity, a source reference and the channel, so an audit can tell the channels apart. Poimen rejects known AI identities as the decider and never chooses Approve or Abandon itself: exactly one of `--approve` or `--abandon` must be passed, and the agent workflow only runs it after an explicit answer. Treat the record as evidence for review, not as proof of identity.
 
 ## Control classification
@@ -20,6 +22,7 @@ The agent-session channel is **attestation, not authentication**. Poimen cannot 
 | AI identity rejected as `decided_by` | Technically enforced | Known sentinel names only. A different non-human name is not detected. |
 | Terminal approval inside a detected coding-agent session | Partially enforced | Blocked when the agent's environment markers are present; a user-supplied environment can hide them. |
 | `agent-session` channel records a human choice | Advisory (attestation) | Relies on the agent asking first and reporting honestly. |
+| Adopted-document approval covers exact content | Technically enforced | Each approval records the document's content hash. Status, validation and context resolution treat a changed, moved or deleted document as an unverified draft, and `knowledge adopt` drops the stale approval. |
 | Auto Mode pause conditions | Partially enforced | State is validated by the CLI; the agent drives the loop. |
 | Independent AI review by a separate worker | Advisory | Required by the workflow contracts; isolation depends on the agent runtime. Where the host's spawn tool cannot select the generated worker definition (Codex without `agent_type`), the worker contract is not applied and the child follows it only because the prepared message tells it to. |
 | Model routing evidence | Partially enforced | Selection and request are recorded by Poimen; the model actually used is only recorded when the host exposes it. |

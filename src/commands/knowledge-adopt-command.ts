@@ -1,16 +1,13 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { discoverNamespace } from "../framework/namespace-discovery.js";
-import { localPath, projectPath } from "../framework/paths.js";
-import { resolveRepositoryTarget } from "../context/repository-router.js";
 import { knowledgeRootRelative } from "../knowledge/placement.js";
+import { adoptionApprovalRelative, readAdoptionApprovals, renderAdoptionApprovals, resolveAdoptionTarget } from "../knowledge/adoption-approval.js";
 import {
   AdoptionIndex, AdoptionMode, adoptionIndexRelative, buildAdoptionEntries, diffAdoption, discoverCandidateDirectories,
   normalizeSourceDirectory, readAdoptionIndex, renderAdoptionIndex,
 } from "../knowledge/adoption.js";
 import { CliError, type Deps } from "../types/index.js";
 import { MAX_REPOSITORY_TEXT_BYTES, applyStaged, readBoundedText } from "../utils/filesystem.js";
-import { readBoundedYaml } from "../utils/yaml-files.js";
 
 export interface KnowledgeAdoptOptions {
   repositoryId?: string;
@@ -29,24 +26,8 @@ export async function runKnowledgeAdoptCommand(cwd: string, options: KnowledgeAd
   // Validate the mode before any discovery so a typo fails the same way in every repository.
   if (options.mode === "enrich") throw new CliError(ENRICH_MESSAGE);
   if (options.mode && !MODES.includes(options.mode as never)) throw new CliError(`Invalid --mode "${options.mode}". Choose one of: ${MODES.join(", ")}.`);
-  const controlRoot = path.resolve(cwd);
-  const discovery = discoverNamespace(controlRoot);
-  if (discovery.status === "conflict") throw new CliError(discovery.reason);
-  if (discovery.status !== "configured") throw new CliError("No configured Poimen namespace was found here. Run `poimen setup` first, then re-run from the repository or workspace control repository.");
-  const projectDir = discovery.ns.projectDir;
-  const project = readBoundedYaml(path.join(controlRoot, projectPath(discovery.ns, "project.yaml")));
-  const controlId: string | undefined = project?.repo?.id;
-  if (!controlId) throw new CliError("The project configuration does not declare repo.id.");
-
-  let repoId = controlId; let root = controlRoot; let role: "standalone" | "control" | "member" = discovery.manifest.identity?.mode === "workspace" ? "control" : "standalone";
-  let policy: "target-repo" | "reference-only" = "target-repo";
-  if (options.repositoryId && options.repositoryId !== controlId) {
-    const localFile = path.join(controlRoot, localPath(discovery.ns, "config.yaml"));
-    const local = fs.existsSync(localFile) ? readBoundedYaml(localFile) : {};
-    const route = resolveRepositoryTarget({ controlRoot, namespace: discovery.ns.id, project, local }, options.repositoryId);
-    repoId = route.repoId; root = route.root; role = "member"; policy = route.placement;
-    if (policy === "reference-only") throw new CliError(`Repository "${repoId}" is reference-only: it has no permanent knowledge, so its documentation cannot be adopted.`);
-  }
+  const { controlRoot, projectDir, repoId, root, role, policy } = resolveAdoptionTarget(cwd, options.repositoryId);
+  if (policy === "reference-only") throw new CliError(`Repository "${repoId}" is reference-only: it has no permanent knowledge, so its documentation cannot be adopted.`);
 
   const existing = readAdoptionIndex(controlRoot, projectDir, repoId);
   const sources = options.dirs.length ? options.dirs.map((dir) => normalizeSourceDirectory(root, dir)) : existing?.sources ?? [];
@@ -81,6 +62,13 @@ export async function runKnowledgeAdoptCommand(cwd: string, options: KnowledgeAd
   };
   const indexRel = adoptionIndexRelative(projectDir, repoId);
   const writes: Array<{ relPath: string; content: string }> = [{ relPath: indexRel, content: renderAdoptionIndex(index) }];
+  // A human approval covers one exact document. Drop every approval whose document changed, moved, was
+  // deleted or became a duplicate, so a later revert or move back is not silently approved again.
+  const approvals = readAdoptionApprovals(controlRoot, projectDir, repoId);
+  const current = new Map(built.entries.filter((entry) => !entry.duplicate_of).map((entry) => [entry.path, entry.sha256]));
+  const kept = (approvals?.approvals ?? []).filter((record) => current.get(record.path) === record.sha256);
+  const withdrawn = (approvals?.approvals ?? []).filter((record) => !kept.includes(record)).map((record) => record.path);
+  if (approvals && withdrawn.length) writes.push({ relPath: adoptionApprovalRelative(projectDir, repoId), content: renderAdoptionApprovals({ ...approvals, approvals: kept }) });
   const migrated: string[] = []; const skipped: string[] = []; const copies: Array<{ from: string; to: string }> = [];
   if (mode === "migrate") {
     const kroot = knowledgeRoot;
@@ -94,12 +82,13 @@ export async function runKnowledgeAdoptCommand(cwd: string, options: KnowledgeAd
 
   const summary = {
     repository_id: repoId, mode, dry_run: options.dryRun, index: indexRel, documents: built.entries.length, truncated: built.truncated,
-    changes: diff, migrated_copies: migrated, skipped,
-    note: "Adopted documents stay unverified drafts: they have no approval path yet and are never promoted to approved knowledge. Existing documents were not modified.",
+    changes: diff, migrated_copies: migrated, skipped, approvals_kept: kept.length, approvals_withdrawn: withdrawn,
+    note: "Adopted documents are unverified drafts until a human approves their exact content with \"poimen knowledge approve-adopted\"; a changed, moved or deleted document loses its approval. Existing documents were not modified.",
   };
   const lines = [...header, "", `Mode: ${mode}`, `Documents: ${built.entries.length}${built.truncated ? " (scan limit reached; narrow with --dir)" : ""}`,
     `Added ${diff.added.length}, changed ${diff.changed.length}, deleted ${diff.deleted.length}, moved ${diff.moved.length}, duplicates ${diff.duplicates.length}, shared titles ${diff.collisions.length} (warning only)`,
     ...(mode === "migrate" ? [`Copies into ${knowledgeRootRelative(role, projectDir, policy)}/adopted: ${migrated.length} (originals are kept)`] : []),
+    ...(withdrawn.length ? [`Human approvals withdrawn (document changed, moved or deleted): ${withdrawn.join(", ")}`] : []),
     summary.note];
   if (options.dryRun) { emit(summary, [...lines, "Dry run: no files were changed."]); return 0; }
   if (!options.yes) {

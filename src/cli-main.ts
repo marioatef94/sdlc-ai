@@ -46,6 +46,7 @@ import { runKnowledgeStatusCommand } from "./commands/knowledge-status-command.j
 import { runUninstallCommand } from "./commands/uninstall-command.js";
 import { runRepoDiscoverCommand } from "./commands/repo-discover-command.js";
 import { runKnowledgeAdoptCommand } from "./commands/knowledge-adopt-command.js";
+import { runKnowledgeApproveAdoptedCommand, runKnowledgeRevokeAdoptedCommand } from "./commands/knowledge-adopted-approval-command.js";
 import { runKnowledgeSourcesCommand } from "./commands/knowledge-sources-command.js";
 import { runStatusCommand } from "./commands/status-command.js";
 import { runWorkspaceReadinessCommand, runTaskDashboardCommand } from "./commands/task-view-command.js";
@@ -569,12 +570,49 @@ knowledge.command("adopt")
   .option("--json", "emit a stable machine-readable result", false)
   .addHelpText("after", `
 Existing documents keep their names, content and structure; no Poimen frontmatter is required.
-Poimen records them in a managed index as unverified drafts. They have no approval path yet, so
-they stay drafts, are reported by "poimen status" and "knowledge status", and are used only as
-selective context. Documents that share a title are reported as a warning, not a conflict.
+Poimen records them in a managed index as unverified drafts, reported by "poimen status" and
+"knowledge status" and used only as selective context. A human can approve a document's exact
+content with "knowledge approve-adopted"; a changed, moved or deleted document loses that approval.
+Documents that share a title are reported as a warning, not a conflict.
 Re-run to detect changed, deleted, moved and duplicate documents.`)
   .action(async (opts: { repo?: string; dir: string[]; mode?: string; dryRun: boolean; yes: boolean; json: boolean }) => {
     process.exitCode = await runKnowledgeAdoptCommand(process.cwd(), { repositoryId: opts.repo, dirs: opts.dir, mode: opts.mode, dryRun: opts.dryRun, yes: opts.yes, json: opts.json }, deps);
+  });
+
+knowledge.command("approve-adopted")
+  .description("Record your human approval of adopted documents, bound to their exact current content")
+  .option("--repo <registered-repository-id>", "approve a registered workspace member's adopted documents by stable ID")
+  .option("--path <path>", "adopted document to approve, as listed in the adoption index (repeatable)", (value: string, previous: string[]) => [...previous, value], [] as string[])
+  .option("--all", "approve every adopted document that is not a duplicate", false)
+  .option("--decided-by <name>", "the human identity making the decision; never an AI identity (required unless --dry-run)")
+  .option("--source-reference <ref>", "where the decision was recorded: conversation, PR, ticket (required unless --dry-run)")
+  .option("--revision <revision>", "the revision shown by the dry run you reviewed; approval is refused if the documents differ (required with --agent-session)")
+  .option("--agent-session", "used by your coding agent to record the choice you made in its Approve menu", false)
+  .option("--dry-run", "show the documents, content hashes and revision without recording anything", false)
+  .option("--json", "emit a stable machine-readable result", false)
+  .addHelpText("after", `
+Approval is a human decision, recorded like "poimen approve": confirm it in an interactive terminal
+outside any coding-agent session, or let your coding agent record the choice you made in its menu
+with --agent-session and the --revision of the dry run you reviewed. Each approval covers one
+document's exact content: if it changes, moves or is deleted, it is an unverified draft again, and
+re-running "knowledge adopt" drops the stale approval. Documents changed since they were indexed are
+refused; re-run "knowledge adopt" first. Withdraw approvals with "knowledge revoke-adopted".`)
+  .action(async (opts: { repo?: string; path: string[]; all: boolean; decidedBy?: string; sourceReference?: string; revision?: string; agentSession: boolean; dryRun: boolean; json: boolean }) => {
+    // --json keeps stdout a single JSON document: the confirmation prompt moves to stderr.
+    const approveDeps: Deps = opts.json ? { ...deps, confirm: stderrConfirm, isInteractive: stderrIsInteractive } : deps;
+    process.exitCode = await runKnowledgeApproveAdoptedCommand(process.cwd(), { repositoryId: opts.repo, paths: opts.path, all: opts.all, decidedBy: opts.decidedBy, sourceReference: opts.sourceReference, revision: opts.revision, agentSession: opts.agentSession, dryRun: opts.dryRun, json: opts.json }, approveDeps);
+  });
+
+knowledge.command("revoke-adopted")
+  .description("Withdraw human approvals of adopted documents; they become unverified drafts again")
+  .option("--repo <registered-repository-id>", "select a registered workspace member by stable ID")
+  .option("--path <path>", "adopted document whose approval to withdraw (repeatable)", (value: string, previous: string[]) => [...previous, value], [] as string[])
+  .option("--all", "withdraw every recorded approval for the repository", false)
+  .option("--dry-run", "preview without writing", false)
+  .option("--yes", "confirm the reviewed change", false)
+  .option("--json", "emit a stable machine-readable result", false)
+  .action(async (opts: { repo?: string; path: string[]; all: boolean; dryRun: boolean; yes: boolean; json: boolean }) => {
+    process.exitCode = await runKnowledgeRevokeAdoptedCommand(process.cwd(), { repositoryId: opts.repo, paths: opts.path, all: opts.all, dryRun: opts.dryRun, yes: opts.yes, json: opts.json }, deps);
   });
 
 knowledge.command("sources")

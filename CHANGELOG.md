@@ -11,6 +11,12 @@ dist-tag until 1.0.
 
 - `status`, `agent list`, `repo list` and `model list` accept `--json` for scripts. The commands stay read-only,
   keep their exit codes, and redact credential-like values.
+- `knowledge approve-adopted` records a human approval of documents indexed by `knowledge adopt`, and
+  `knowledge revoke-adopted` withdraws it. Approval uses the same human-only gate as `poimen approve` (an interactive
+  terminal outside a coding-agent session, or `--agent-session` with the `--revision` of the dry run the human
+  reviewed), refuses AI identities, and covers each document's exact content hash. A changed, moved or deleted document
+  is an unverified draft again; re-running `knowledge adopt` drops the stale approval. `poimen status`,
+  `knowledge status`, `knowledge validate` and context resolution report approved and unverified documents.
 
 ### Changed (behavior you may notice)
 
@@ -57,7 +63,7 @@ dist-tag until 1.0.
   documentation, so repeated `--mode migrate` runs are idempotent. The `--mode` value is validated first, and the help
   example works without a terminal. Documents that share a title are a warning instead of a conflict, and short names
   such as "API" are selectable. `poimen status`, `knowledge status` and `knowledge validate` report adopted documents,
-  which remain unverified drafts (there is no approval path for them yet). The unimplemented `enrich` mode is no longer
+  which stay unverified drafts until a human approves them (see Added). The unimplemented `enrich` mode is no longer
   offered and is refused with an explanation.
 - `repo discover` and setup no longer hang or read unbounded data when a repository contains a FIFO, a symlink or a very
   large `package.json`. A mistyped path in the setup wizard is reported and asked again, `~` is expanded, and a typed
