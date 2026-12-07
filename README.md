@@ -174,7 +174,7 @@ In your terminal:
 | Problem | Try this |
 |---|---|
 | `poimen: command not found` | Run `npm link` again in the Poimen folder, and check that npm's global `bin` folder is on your `PATH` |
-| Errors or warnings that mention the Node.js version | Install a supported Node.js (`^22.13.0 || >=23.5.0`), then check with `node --version` |
+| Errors or warnings that mention the Node.js version | Install a supported Node.js (`^22.13.0 \|\| >=23.5.0`), then check with `node --version` |
 | You don't know what to do next | Run `poimen status` |
 | You lost a step summary | Run `poimen task summary --last` |
 

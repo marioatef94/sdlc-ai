@@ -17,12 +17,23 @@ describe("open-source readiness", () => {
   it("states the exact supported Node.js range wherever prerequisites are listed", () => {
     const range = JSON.parse(fs.readFileSync(path.join(repoRoot, "package.json"), "utf8")).engines.node as string;
     for (const file of ["README.md", "CONTRIBUTING.md"]) {
-      const text = fs.readFileSync(path.join(repoRoot, file), "utf8");
+      // Inside a Markdown table a pipe is written \| and renders as |.
+      const text = fs.readFileSync(path.join(repoRoot, file), "utf8").replaceAll("\\|", "|");
       expect(text).toContain(`\`${range}\``);
       expect(/Node\.js 22\.13 or newer/.test(text)).toBe(false);
     }
-    const readme = fs.readFileSync(path.join(repoRoot, "README.md"), "utf8");
+    const readme = fs.readFileSync(path.join(repoRoot, "README.md"), "utf8").replaceAll("\\|", "|");
     expect(readme.match(new RegExp(range.replaceAll(/[.^|]/g, "\\$&"), "g"))?.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("keeps every README table row to its header's cell count (R-08)", () => {
+    let cells = 0;
+    for (const line of fs.readFileSync(path.join(repoRoot, "README.md"), "utf8").split(/\r?\n/)) {
+      if (!line.startsWith("|")) { cells = 0; continue; }
+      const count = line.split(/(?<!\\)\|/).length;
+      cells ||= count;
+      expect(count).toBe(cells);
+    }
   });
 
   it("release workflow separates verification from publication", async () => {
