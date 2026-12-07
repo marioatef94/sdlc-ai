@@ -903,4 +903,44 @@ describe("rollback restores the exact original index (R-01, R-02)", () => {
     expect(leftovers(linked)).toEqual([]);
   });
   const exact2 = (root: string) => ({ ...state(root), index: git(root, "ls-files", "--stage", "-v") });
+
+  // Review-4 N-5: with a split index whose shared part expires immediately, the switch deletes the shared index file the
+  // saved index refers to; restoring only the index left a repository where every Git command fails.
+  for (const choice of ["stage-and-carry", "carry"] as const) {
+    it(`restores a split index whose shared index expired during the attempt (${choice})`, () => {
+      const first = dirty(`split index ${choice}`);
+      git(first, "config", "core.splitIndex", "true");
+      git(first, "config", "splitIndex.sharedIndexExpire", "now");
+      git(first, "update-index", "--split-index");
+      const shared = git(first, "rev-parse", "--shared-index-path");
+      expect(shared).not.toBe("");
+      const second = repo("split index second");
+      const before = exact(first);
+      expect(() => applyBranchProvisioningPlan(plan(first, second, choice), injected((cwd, args) => cwd === second && args[0] === "switch"))).toThrow(/^injected failure|Git switch failed/);
+      expect(exact(first)).toEqual(before);
+      expect(git(first, "branch", "--list", "TASK-42")).toBe("");
+      expect(leftovers(first)).toEqual([]);
+    });
+  }
+
+  // Review-4 N-5: another process stages a file in the first repository while later repositories are provisioned.
+  it("refuses to overwrite staging another process added during the attempt and keeps everything recoverable", () => {
+    const first = dirty("concurrent add");
+    const second = repo("concurrent add second");
+    const runner: GitRunner = (cwd, args) => {
+      if (cwd === second && args[0] === "switch") {
+        write(first, "concurrent.txt", "staged elsewhere\n");
+        git(first, "add", "concurrent.txt");
+        return { status: 1, stdout: "", stderr: "injected failure" };
+      }
+      return real(cwd, args);
+    };
+    expect(() => applyBranchProvisioningPlan(plan(first, second, "stage-and-carry"), runner))
+      .toThrow(/rollback was incomplete \(first: the Git index changed after the switch to "TASK-42".*nothing was rolled back here.*original staging state is saved in/);
+    // Nothing was lost: the concurrent staging is intact, the work stays on the task branch and the saved index remains.
+    expect(git(first, "diff", "--cached", "--name-only").split("\n")).toContain("concurrent.txt");
+    expect(git(first, "branch", "--show-current")).toBe("TASK-42");
+    expect(fs.readFileSync(path.join(first, "partial.txt"), "utf8")).toBe("staged part\nunstaged part\n");
+    expect(leftovers(first).length).toBe(1);
+  });
 });

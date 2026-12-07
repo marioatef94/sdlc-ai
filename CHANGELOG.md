@@ -46,6 +46,11 @@ dist-tag until 1.0.
   put back the staging state now names the repository and where the saved index is.
 - The summary hook's wait for a paused writer is measured in elapsed time, so it gives up after 60 seconds without
   input instead of about 75.
+- `task branch` rollback also restores a split index whose shared index file Git deleted during the attempt (for
+  example with `splitIndex.sharedIndexExpire=now`); the saved copy and the recovery message cover both files. If another
+  Git command changes a repository's staging while later repositories are provisioned, rollback no longer overwrites
+  it: that repository is left on the task branch with its staging intact, and the message says how to switch back and
+  where the original staging state is saved.
 - `task branch` with several repositories: when a later repository fails, rollback now restores the first repository's
   original state instead of leaving everything staged after "stage and carry". The index file is saved before the
   switch and put back, so this also holds from a branch ahead of base and for intent-to-add entries.

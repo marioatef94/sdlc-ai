@@ -422,14 +422,16 @@ export function applyBranchProvisioningPlan(
           // A switch can fail after moving HEAD (for example a failing post-checkout hook): roll that back too.
           const head = runner(item.target.path, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
           if (head.status === 0 && head.stdout.trim() === plan.branch && item.originalBranch !== plan.branch) {
-            changed.push({ item, kind: "switched", createdAt: createdRevision(item, plan.branch, runner), index });
+            changed.push({ item, kind: "switched", createdAt: createdRevision(item, plan.branch, runner), index, staging: stagingSnapshot(item, runner) });
           } else removeIndexBackup(index);
           throw new CliError(`Git switch failed for "${item.target.repoId}": ${gitFailure(result)}`);
         }
-        const entry: ChangedTarget = { item, kind: "switched", createdAt: createdRevision(item, plan.branch, runner), index };
+        const entry: ChangedTarget = { item, kind: "switched", createdAt: createdRevision(item, plan.branch, runner), index, staging: stagingSnapshot(item, runner) };
         changed.push(entry);
         if (item.dirtyResolution === "staged-and-carried") {
           const staged = runner(item.target.path, ["add", "-A"]);
+          // Even a failed add may have written the index; the snapshot follows this attempt's last write.
+          entry.staging = stagingSnapshot(item, runner);
           if (staged.status !== 0) throw new CliError(`Staging changes failed for "${item.target.repoId}": ${gitFailure(staged)}`);
         }
         void discardPatch;
@@ -696,6 +698,11 @@ interface IndexBackup {
   copy: string;
   atime: Date;
   mtime: Date;
+  /**
+   * With a split index, the saved index refers to a shared index file that Git may delete once nothing references it
+   * (immediately with `splitIndex.sharedIndexExpire=now`). Its copy is put back, if missing, before the index.
+   */
+  shared?: { file: string; copy: string };
 }
 
 interface ChangedTarget {
@@ -704,6 +711,14 @@ interface ChangedTarget {
   /** The revision of the task branch this attempt created; rollback deletes it only while it still points there. */
   createdAt?: string;
   index?: IndexBackup;
+  /** Staging entries right after this attempt's last index write; rollback refuses if another process changed them. */
+  staging?: string;
+}
+
+/** Index entries with their content, stage and assume-unchanged/skip-worktree tags; not timestamps, so a refresh does not count. */
+function stagingSnapshot(item: PreparedTarget, runner: GitRunner): string | undefined {
+  const listed = runner(item.target.path, ["ls-files", "--stage", "-v", "-z"]);
+  return listed.status === 0 ? listed.stdout : undefined;
 }
 
 /** Where the task branch points right after this attempt created it; undefined when the branch was reused. */
@@ -721,15 +736,27 @@ function backupIndex(item: PreparedTarget, runner: GitRunner): IndexBackup | und
   const stat = fs.statSync(file, { throwIfNoEntry: false });
   if (!stat) return undefined;
   const copy = `${file}.poimen-backup-${process.pid}-${Date.now()}`;
-  try { fs.copyFileSync(file, copy, fs.constants.COPYFILE_EXCL); }
-  catch (error) {
+  const sharedProbe = runner(item.canonicalPath, ["rev-parse", "--shared-index-path"]);
+  const sharedRelative = sharedProbe.status === 0 ? sharedProbe.stdout.replace(/\r?\n$/, "") : "";
+  const sharedFile = sharedRelative ? path.resolve(item.canonicalPath, sharedRelative) : undefined;
+  const shared = sharedFile ? { file: sharedFile, copy: `${copy}.shared` } : undefined;
+  try {
+    fs.copyFileSync(file, copy, fs.constants.COPYFILE_EXCL);
+    if (shared) fs.copyFileSync(shared.file, shared.copy, fs.constants.COPYFILE_EXCL);
+  } catch (error) {
+    fs.rmSync(copy, { force: true });
     throw new CliError(`Could not back up the Git index for "${item.target.repoId}" before switching: ${gitFailure({ status: 1, stdout: "", stderr: message(error) })}`);
   }
-  return { file, copy, atime: stat.atime, mtime: stat.mtime };
+  return { file, copy, atime: stat.atime, mtime: stat.mtime, ...(shared ? { shared } : {}) };
 }
 
 /** Replaces the index under Git's own lock file, so a concurrent Git command is never overwritten. */
 function restoreIndex(backup: IndexBackup): void {
+  // A shared index is named by its content hash, so an existing file with that name is the same file: never overwrite it.
+  if (backup.shared && !fs.existsSync(backup.shared.file)) {
+    try { fs.copyFileSync(backup.shared.copy, backup.shared.file, fs.constants.COPYFILE_EXCL); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; }
+  }
   const lock = `${backup.file}.lock`;
   fs.copyFileSync(backup.copy, lock, fs.constants.COPYFILE_EXCL);
   try {
@@ -744,11 +771,13 @@ function restoreIndex(backup: IndexBackup): void {
 
 function removeIndexBackup(backup: IndexBackup | undefined): void {
   // A leftover copy inside the Git directory is harmless; never fail a finished operation over it.
-  if (backup) try { fs.rmSync(backup.copy, { force: true }); } catch { /* keep it */ }
+  if (backup) try { fs.rmSync(backup.copy, { force: true }); if (backup.shared) fs.rmSync(backup.shared.copy, { force: true }); } catch { /* keep it */ }
 }
 
 function indexRecovery(backup: IndexBackup | undefined): string {
-  return backup ? `; your original staging state is saved in "${backup.copy}" (after returning to your branch, copy it over "${backup.file}", then check git status)` : "";
+  if (!backup) return "";
+  const shared = backup.shared ? `; it uses a split index, so if "${backup.shared.file}" is missing, copy "${backup.shared.copy}" there first` : "";
+  return `; your original staging state is saved in "${backup.copy}" (after returning to your branch, copy it over "${backup.file}"${shared}, then check git status)`;
 }
 
 function rollback(
@@ -772,6 +801,11 @@ function rollback(
           restored = false;
         }
       }
+    } else if (change.staging !== undefined && stagingSnapshot(item, runner) !== change.staging) {
+      // Another Git command changed the index after this attempt's last write (for example a concurrent `git add`).
+      // Switching back and restoring the saved index would discard that staging, so this repository is left as it is.
+      errors.push(`${item.target.repoId}: the Git index changed after the switch to "${branch}" (another Git command staged or changed entries), so nothing was rolled back here to keep that staging; you are on "${branch}", review git status and switch back to ${item.originalBranch ? `"${item.originalBranch}"` : `revision ${item.originalRevision}`} yourself${indexRecovery(change.index)}`);
+      restored = false;
     } else {
       const restoreArgs = restoreSwitchArgs(item);
       const restore = runner(item.target.path, restoreArgs);
