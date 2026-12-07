@@ -74,3 +74,28 @@ test("registry consistency", async () => {
   assert.equal(getAdapter("claude-code")?.commandSurface?.prefix, "/");
   assert.ok(getAdapter("claude-code")?.documentedModelAliases?.includes("sonnet"));
 });
+
+test("F-18: skill surface, skill policy and session markers come from the registry", async () => {
+  const { agentSessionEnvironmentMarkers, skillPolicyBindings } = await import("../../src/adapters/registry.js");
+  const { describeInvocationPolicy, isReservedSkillFile, planSkillPolicyReconciliation } = await import("../../src/skills/materialize.js");
+  // Every adapter has a skill surface: the shared portable one or its own directory.
+  for (const id of registeredAdapterIds()) assert.ok(getAdapter(id)?.portableSkills || getAdapter(id)?.nativeSkillDirectory, id);
+  assert.equal(getAdapter("claude-code")?.nativeSkillDirectory, ".claude/skills");
+  assert.deepEqual(skillPolicyBindings().map((binding) => [binding.file, binding.agent]), [["agents/openai.yaml", "Codex"]]);
+  assert.equal(getAdapter("codex")?.skillPolicy?.render(true), "policy:\n  allow_implicit_invocation: false\n");
+  assert.ok(isReservedSkillFile("./Agents/OpenAI.yaml"));
+  assert.equal(isReservedSkillFile("agents/other.yaml"), false);
+  assert.match(describeInvocationPolicy("codex", true), /agents\/openai\.yaml policy\.allow_implicit_invocation: false/);
+  assert.match(describeInvocationPolicy("gemini-cli", true), /enforcement is not verified/);
+  // Only adapters with a policy binding get a policy reconciliation plan.
+  const skill = { meta: { id: "s", name: "S", description: "d", scope: "project", invocation: { explicit_only: true } }, instructions: "x" } as never;
+  const ns = (await import("../../src/framework/namespace.js")).buildNamespaceContext("poimen");
+  const root = (await import("node:fs")).mkdtempSync((await import("node:path")).join((await import("node:os")).tmpdir(), "reg-"));
+  assert.deepEqual(planSkillPolicyReconciliation(root, ns, skill, ["claude-code", "gemini-cli", "unknown"]), []);
+  assert.deepEqual(planSkillPolicyReconciliation(root, ns, skill, ["codex"]).map((entry) => [entry.path, entry.action]), [[".agents/skills/s/agents/openai.yaml", "CREATE"]]);
+  (await import("node:fs")).rmSync(root, { recursive: true, force: true });
+  // Human-only commands refuse to run in any registered agent's shell, in registry order.
+  assert.deepEqual(agentSessionEnvironmentMarkers(), ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED", "CODEX_THREAD_ID", "GEMINI_CLI"]);
+  const { RESERVED_NAMESPACES } = await import("../../src/framework/namespace.js");
+  for (const id of registeredAdapterIds()) assert.ok(RESERVED_NAMESPACES.has(id), id);
+});

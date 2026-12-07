@@ -16,7 +16,7 @@ import { buildConfigPlan, planHasConflicts, planWrites, validatePlannedContent }
 import { planRuntimeSnapshot } from "../materialization/runtime-snapshot.js";
 import { withLedgerEntry } from "../materialization/generation-ledger.js";
 import { applyPlan, applyPlanWithValidation } from "../materialization/executor.js";
-import { reconcileCodexPolicies, reconcileGlobalSkillsForAdapters } from "../skills/materialize.js";
+import { reconcileSkillPolicies, reconcileGlobalSkillsForAdapters } from "../skills/materialize.js";
 import { listSkillIds } from "../skills/store.js";
 import { renderPreviewWithDisclosure } from "../ui/views/preview.js";
 import { rejectStalePlan, snapshotPlanTargets } from "../materialization/stale-plan.js";
@@ -531,8 +531,8 @@ export async function runConfigurationCommand(
   const terminal = createTerminalPresentation();
   const writes = planWrites(plan);
   if (writes.length === 0) {
-    // Managed files already match, but skills stored by an earlier release may lack their Codex policy.
-    reconcileCodexPolicies(target.root, ns, deps.out);
+    // Managed files already match, but skills stored by an earlier release may lack their generated skill policy file (Codex).
+    reconcileSkillPolicies(target.root, ns, deps.out);
     renderNoOp(deps, `All ${count(plan.entries.length, "managed file")} already match. No changes required.`);
     if (opts.presentation === "setup") {
       renderSuccess(terminal, deps, "Poimen setup completed");
@@ -571,7 +571,7 @@ export async function runConfigurationCommand(
   const written = applyPreparedConfiguration(prepared, deps);
   try {
     reconcileGlobalSkillsForAdapters(target.root, ns, descriptors.map((current) => String(current.adapter.id)), deps.out);
-    reconcileCodexPolicies(target.root, ns, deps.out);
+    reconcileSkillPolicies(target.root, ns, deps.out);
   } catch (error) {
     // The configuration is already written and validated; never claim otherwise (F08).
     deps.err(`Warning: configuration was applied; global skills were not reconciled: ${error instanceof Error ? error.message.replace(/\s*No files were changed\.?$/, "") : String(error)}. Fix the cause and rerun.`);

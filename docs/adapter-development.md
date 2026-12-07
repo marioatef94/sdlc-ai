@@ -2,7 +2,7 @@
 
 An adapter teaches Poimen how one AI coding agent discovers its instructions, skills and
 worker definitions. Poimen stays agent-, model- and provider-agnostic: shared lifecycle,
-routing and approval code is meant not to branch on an agent id (a few literals remain outside the registry). See
+routing, approval and skill code asks the registry instead of branching on an agent id. See
 [`adapter-architecture.md`](adapter-architecture.md) for the layering; this page is the
 step-by-step contributor guide.
 
@@ -23,15 +23,21 @@ step-by-step contributor guide.
    `framework/schemas/` by running `npm test`.
 2. **Register it in the catalog** (`framework/adapters/catalog.yaml`).
 3. **Add an `AdapterModule`** to the registry. Set only what applies:
-   - `portableSkills` — shares the portable `.agents/skills` surface.
+   - `portableSkills` — shares the portable `.agents/skills` surface. Otherwise set
+     `nativeSkillDirectory` to the agent's own custom-skill directory.
    - `workerDefinition` — where native worker definitions live (directory and extension).
-   - `skillPolicyFile`, `forcedModelEnv`, `catalogWorkflowCommands` — optional extras.
+   - `describeSkillInvocation` — how the agent enforces explicit-only skills. Leave it out
+     unless verified; the preview then says enforcement is not verified.
+   - `skillPolicy` (a policy file generated inside each skill folder), `sessionEnvironmentMarkers`
+     (variables the agent sets in its shells, so human-only commands refuse to run there),
+     `forcedModelEnv`, `commandSurface`, `catalogWorkflowCommands` — optional extras.
    - `nativeDispatch` — a tool name and a `buildParameters` function. **Leave it out unless
      you have verified how the agent starts a bounded worker.** An adapter without
      `nativeDispatch` is reported as unsupported for configured native dispatch (blocked,
      never assumed). Never invent parameters.
-4. **Add a file planner** entry to `FILE_PLANNERS`. An adapter without one is planned as a
-   `CONFLICT` ("no implemented materializer"), which is the safe default.
+4. **Add a file planner** entry to `FILE_PLANNERS`. The table is keyed by the registry's id
+   union, so the build fails until the entry exists. An adapter id that is not registered is
+   planned as a `CONFLICT` ("no implemented materializer"), which is the safe default.
 5. **Write tests** (see below) and run the full checks.
 6. **Declare documentation impact** in your pull request. Public-site changes are made in the
    separate `poimen-docs` repository.

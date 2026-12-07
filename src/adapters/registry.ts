@@ -38,10 +38,24 @@ export interface NativeDispatchBinding {
   buildParameters(decision: RoutingDecision, worker: string, prompt: string, prerequisites: NativeDispatchPrerequisitesView): Record<string, unknown>;
 }
 
+/** A skill invocation policy file the agent reads from inside each native skill folder. */
+export interface SkillPolicyBinding {
+  /** Path inside the skill folder. Imported skills may not supply it: Poimen generates it. */
+  file: string;
+  /** Agent name used in plan reasons and messages ("Codex invocation policy"). */
+  agent: string;
+  /** File content for the skill's invocation choice. Every rendering is recognized as Poimen-generated. */
+  render(explicitOnly: boolean): string;
+}
+
 export interface AdapterModule {
   id: string;
   /** Shares the portable `.agents/skills` surface rendered from neutral workflow contracts. */
   portableSkills: boolean;
+  /** Native custom-skill directory for an adapter that does not share the portable surface. */
+  nativeSkillDirectory?: string;
+  /** How the adapter enforces a skill's invocation choice, for previews. Absent means the generic, unverified wording. */
+  describeSkillInvocation?(explicitOnly: boolean): string;
   /** Where Poimen-generated native worker definitions live: directory and extension. */
   workerDefinition?: { directory: string; extension: string };
   /** Further directories where setup also writes worker definitions (e.g. integration workers); searched after `workerDefinition`. */
@@ -51,7 +65,7 @@ export interface AdapterModule {
   /** Workflow command surface that also needs generated catalog entries (Gemini commands). */
   catalogWorkflowCommands?: boolean;
   /** Skill invocation policy sidecar file generated next to native SKILL.md, when the agent has one. */
-  skillPolicyFile?: string;
+  skillPolicy?: SkillPolicyBinding;
   /**
    * Environment variable that, while on, stops the host from taking a per-invocation model.
    * Claude Code: with CLAUDE_CODE_SUBAGENT_MODEL_FORCE on, no model can be passed when a subagent starts; without
@@ -59,6 +73,8 @@ export interface AdapterModule {
    * (https://code.claude.com/docs/en/sub-agents, checked 2026-12-07).
    */
   forcedModelEnv?: string;
+  /** Environment variables the agent sets in the shells it runs; any of them marks a coding-agent session, which may not record human decisions itself. */
+  sessionEnvironmentMarkers?: string[];
   /** Label and slash/dollar prefix used when naming this agent's workflow commands in summaries. Absent means no command surface is advertised. */
   commandSurface?: { label: string; prefix: string };
   /** Selectable model aliases documented by the agent when it exposes no account-aware model listing. */
@@ -74,15 +90,33 @@ export interface AdapterModule {
 const CLAUDE_AGENT_MODEL_ALIASES = ["sonnet", "opus", "haiku", "fable"];
 const effortFor = (capability: string) => capability === "fast-bounded-worker" ? "low" : capability === "balanced-engineering" ? "medium" : "high";
 
-const ADAPTERS: readonly AdapterModule[] = [
+/**
+ * Codex reads skill invocation policy from `agents/openai.yaml` inside the skill folder and ignores Claude's
+ * `disable-model-invocation` frontmatter; without the file Codex permits implicit invocation
+ * (`allow_implicit_invocation` defaults to true). Custom skills use the same file and format as Poimen's
+ * built-in Codex skills (framework/adapters/codex/templates/skill-policy-openai.yaml).
+ */
+const CODEX_SKILL_POLICY: SkillPolicyBinding = {
+  file: "agents/openai.yaml",
+  agent: "Codex",
+  render: (explicitOnly) => `policy:\n  allow_implicit_invocation: ${explicitOnly ? "false" : "true"}\n`,
+};
+
+/** Keeps each adapter id as a string literal, so `RegisteredAdapterId` is an exact union. */
+function defineAdapters<Id extends string>(modules: ReadonlyArray<AdapterModule & { id: Id }>): ReadonlyArray<AdapterModule & { id: Id }> { return modules; }
+
+const ADAPTERS = defineAdapters([
   {
     id: "claude-code",
     portableSkills: false,
+    nativeSkillDirectory: ".claude/skills",
+    describeSkillInvocation: (explicitOnly) => explicitOnly ? "explicit-only (SKILL.md disable-model-invocation: true)" : "model invocation allowed",
     // Setup writes Claude workers under core/ (framework/adapters/claude-code/adapter.yaml); Claude Code scans .claude/agents recursively.
     workerDefinition: { directory: ".claude/agents/core", extension: ".md" },
     additionalWorkerDirectories: [".claude/agents/integrations"],
     legacyWorkerDefinition: { directory: ".claude/agents/integrations", extension: ".md" },
     forcedModelEnv: "CLAUDE_CODE_SUBAGENT_MODEL_FORCE",
+    sessionEnvironmentMarkers: ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"],
     commandSurface: { label: "Claude Code", prefix: "/" },
     documentedModelAliases: CLAUDE_AGENT_MODEL_ALIASES,
     nativeDispatch: {
@@ -99,7 +133,11 @@ const ADAPTERS: readonly AdapterModule[] = [
     portableSkills: true,
     workerDefinition: { directory: ".codex/agents", extension: ".toml" },
     legacyWorkerDefinition: { directory: ".codex/agents", extension: ".toml" },
-    skillPolicyFile: "agents/openai.yaml",
+    skillPolicy: CODEX_SKILL_POLICY,
+    sessionEnvironmentMarkers: ["CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED", "CODEX_THREAD_ID"],
+    describeSkillInvocation: (explicitOnly) => explicitOnly
+      ? `explicit-only (${CODEX_SKILL_POLICY.file} policy.allow_implicit_invocation: false)`
+      : `implicit invocation allowed (${CODEX_SKILL_POLICY.file} policy.allow_implicit_invocation: true)`,
     commandSurface: { label: "Codex", prefix: "$" },
     nativeDispatch: {
       tool: "spawn_agent",
@@ -121,6 +159,7 @@ const ADAPTERS: readonly AdapterModule[] = [
     workerDefinition: { directory: ".gemini/agents", extension: ".md" },
     legacyWorkerDefinition: { directory: ".gemini/agents", extension: ".md" },
     catalogWorkflowCommands: true,
+    sessionEnvironmentMarkers: ["GEMINI_CLI"],
     commandSurface: { label: "Gemini CLI", prefix: "/" },
   },
   { id: "antigravity-cli", portableSkills: true },
@@ -130,14 +169,24 @@ const ADAPTERS: readonly AdapterModule[] = [
     workerDefinition: { directory: ".github/agents", extension: ".agent.md" },
     legacyWorkerDefinition: { directory: ".github/agents", extension: ".agent.md" },
   },
-];
+]);
 
-const BY_ID = new Map(ADAPTERS.map((adapter) => [adapter.id, adapter] as const));
+/** Exact union of the adapter ids this build registers; tables keyed by it must cover every adapter. */
+export type RegisteredAdapterId = typeof ADAPTERS[number]["id"];
+
+const BY_ID = new Map<string, AdapterModule>(ADAPTERS.map((adapter) => [adapter.id, adapter] as const));
 
 /** Registered adapter, or undefined for an id this build has no native behaviour for. */
 export function getAdapter(id: string): AdapterModule | undefined { return BY_ID.get(id); }
-export function registeredAdapterIds(): string[] { return ADAPTERS.map((adapter) => adapter.id); }
+export function registeredAdapterIds(): RegisteredAdapterId[] { return ADAPTERS.map((adapter) => adapter.id); }
+export function isRegisteredAdapterId(id: string): id is RegisteredAdapterId { return BY_ID.has(id); }
 export function isPortableSkillAdapter(id: string): boolean { return getAdapter(id)?.portableSkills === true; }
+/** Every registered coding-agent session marker, in registry order. */
+export function agentSessionEnvironmentMarkers(): string[] { return ADAPTERS.flatMap((adapter) => adapter.sessionEnvironmentMarkers ?? []); }
+/** Every skill policy file some registered adapter generates; imported skills may not supply any of them. */
+export function skillPolicyBindings(): SkillPolicyBinding[] {
+  return [...new Set(ADAPTERS.flatMap((adapter) => adapter.skillPolicy ? [adapter.skillPolicy] : []))];
+}
 export function nativeWorkerDefinitionPath(adapterId: string, worker: string): string | undefined {
   const location = getAdapter(adapterId)?.workerDefinition;
   return location ? `${location.directory}/${worker}${location.extension}` : undefined;

@@ -15,14 +15,15 @@ import type { WorkerMaterializationDocuments } from "../rendering/claude-worker-
 import { LedgerState, planGeneratedFile, readLedger } from "./generation-ledger.js";
 import { sameText } from "../utils/eol.js";
 
-import { getAdapter, isPortableSkillAdapter } from "../adapters/registry.js";
+import { getAdapter, isPortableSkillAdapter, isRegisteredAdapterId, type RegisteredAdapterId } from "../adapters/registry.js";
 
 interface FilePlanInput {
   ctx: FrameworkContext; target: TargetRepoContext; ns: NamespaceContext; generatedFiles: GeneratedFileDecl[];
   documents: WorkerMaterializationDocuments; ledger: LedgerState; shared: PlanEntry[]; legacy: PlanEntry[]; descriptor: AdapterDescriptor;
 }
 // Per-adapter planning table: adding an adapter adds one entry here (plus its registry module).
-export const FILE_PLANNERS: Record<string, (i: FilePlanInput) => PlanEntry[]> = {
+// Keyed by the registry's id union, so a registered adapter without a planner fails to compile.
+export const FILE_PLANNERS: Record<RegisteredAdapterId, (i: FilePlanInput) => PlanEntry[]> = {
   "claude-code": (i) => [...planClaudeFiles(i.ctx, i.target, i.ns, i.descriptor, i.documents, i.ledger), ...i.legacy],
   codex: (i) => [...i.shared, ...i.generatedFiles.map((d) => planCodexFile(i.ctx, i.target, i.ns, d, i.documents, i.ledger)), ...i.legacy],
   "gemini-cli": (i) => [...i.shared, ...withGeminiCatalogWorkflows(i.ctx, i.generatedFiles).map((d) => planGeminiFile(i.ctx, i.target, i.ns, d, i.ledger)), ...i.legacy],
@@ -34,7 +35,8 @@ export function planAdapterFiles(ctx: FrameworkContext, target: TargetRepoContex
   const generatedFiles = withCatalogWorkers(ctx, descriptor.adapter.id, descriptor.generated_files);
   const shared = isPortableSkillAdapter(String(descriptor.adapter.id)) ? planSharedPortableSkills(ctx, target, ns, ledger) : [];
   const legacy = planLegacyWorkerCleanup(ctx, target, String(descriptor.adapter.id));
-  const planner = FILE_PLANNERS[String(descriptor.adapter.id)];
+  const adapterId = String(descriptor.adapter.id);
+  const planner = isRegisteredAdapterId(adapterId) ? FILE_PLANNERS[adapterId] : undefined;
   if (planner) return planner({ ctx, target, ns, generatedFiles, documents, ledger, shared, legacy, descriptor });
   return [...shared, ...generatedFiles.map((decl) => ({
     path: renderTokens(decl.path, ns, `adapter descriptor entry ${decl.path}`),

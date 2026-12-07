@@ -14,6 +14,7 @@ import {
 } from "../lifecycle/task-closure.js";
 import { parseReviewVerdict, readReviewReport } from "../lifecycle/review-verdict.js";
 import { readBoundedYaml } from "../utils/yaml-files.js";
+import { agentSessionEnvironmentMarkers } from "../adapters/registry.js";
 
 export interface ApproveCommandOptions {
   taskId: string;
@@ -34,7 +35,7 @@ export interface ApproveCommandOptions {
  * Never deletes files, never touches git, never deploys/merges (PG-007/012/013).
  */
 /** Environment markers set by supported coding agents; their shells must not record human approval. */
-const AGENT_ENVIRONMENT_MARKERS = ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED", "CODEX_THREAD_ID", "GEMINI_CLI"];
+const AGENT_ENVIRONMENT_MARKERS = agentSessionEnvironmentMarkers();
 
 /**
  * Closure is always a human decision. Two channels record it (D-093):
