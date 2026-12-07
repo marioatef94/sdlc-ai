@@ -7,19 +7,26 @@ dist-tag until 1.0.
 
 ## Unreleased — release candidate for 0.1.0-beta.1
 
+### Changed (behavior you may notice)
+
+- Claude Code native dispatch accepts only `sonnet`, `opus`, `haiku` and `fable` for the Agent tool's `model`
+  parameter. Mappings to a full model ID, `inherit`, `default` or any other value are now blocked with a recovery
+  message; `model set` and `model list` warn about them, and the model picker no longer offers `default`.
+- Claude Code dispatch is blocked whenever `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is on, also without
+  `CLAUDE_CODE_SUBAGENT_MODEL` (https://code.claude.com/docs/en/sub-agents, checked 2026-12-07).
+
 ### Fixed
 
 - Review verdicts: the newest verdict in `review.md` is now authoritative whatever its layout (`## Verdict` sections or
   `## STATUS` headings), so a later blocking round is no longer masked by an earlier pass. A newest round that cannot be
-  read is treated as unresolved instead of falling back to an older round. `poimen approve` and task closure agree.
+  read is treated as unresolved instead of falling back to an older round. Fenced and quoted text is ignored, and a
+  blocking status written after the newest verdict section counts. Reruns append `## Verdict (round N)`. `poimen approve` and task closure agree.
 - `task branch` with several repositories: when a later repository fails, rollback now restores the first repository's
-  original staged, unstaged and untracked state instead of leaving everything staged after "stage and carry".
+  original state instead of leaving everything staged after "stage and carry". The index file is saved before the
+  switch and put back, so this also holds from a branch ahead of base and for intent-to-add entries.
 - The Claude Code summary hook reads at most 1 MiB from stdin and drops oversized, unreadable or malformed input
-  without output.
-- Claude Code native dispatch no longer reports `ready` for a mapped full model ID or `inherit`. The Agent tool's
-  per-invocation `model` parameter takes aliases (`sonnet`, `opus`, `haiku`, `fable`), not full IDs or `inherit`
-  (https://code.claude.com/docs/en/sub-agents, checked 2026-12-06); such a mapping is now blocked with a recovery
-  message. Alias mappings behave as before.
+  without output. A writer that pauses is now waited for (up to 60 seconds between parts) instead of being dropped
+  silently after about 5 seconds.
 - README and CONTRIBUTING state the exact supported Node.js range, `^22.13.0 || >=23.5.0` (22.13 or newer on 22.x, or
   23.5 and newer), instead of "22.13 or newer".
 - `poimen uninstall`: choosing project data in the interactive menu no longer shows the menu a second time (where
