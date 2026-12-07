@@ -1,9 +1,9 @@
 import { describe, expect, it } from "../test-api.js";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { readBoundedInput, SUMMARY_HOOK_INPUT_LIMIT } from "../../src/commands/summary-hook-input.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -50,6 +50,20 @@ describe("summary hook input budget (P-03)", () => {
       expect(result.stdout).toBe("");
       expect(result.stderr).toBe("");
     }
+  });
+
+  it("keeps a valid payload whose writer pauses longer than five seconds (R-09)", async () => {
+    const module = pathToFileURL(path.resolve(HERE, "..", "..", "dist", "commands", "summary-hook-input.js")).href;
+    // Touching process.stdin.isTTY, as the CLI does, puts the pipe in non-blocking mode.
+    const script = `const { readBoundedInput } = await import(${JSON.stringify(module)}); process.stdin.isTTY; process.stdout.write(String(readBoundedInput(0)));`;
+    const child = spawn(process.execPath, ["--input-type=module", "-e", script], { stdio: ["pipe", "pipe", "pipe"] });
+    let out = "";
+    child.stdout.on("data", (data) => { out += data; });
+    child.stdin.on("error", () => {});
+    child.stdin.write("first-");
+    setTimeout(() => child.stdin.end("second"), 7_000);
+    await new Promise((resolve) => child.on("close", resolve));
+    expect(out).toBe("first-second");
   });
 
   it("exits quietly for a payload exactly at the limit", () => {
