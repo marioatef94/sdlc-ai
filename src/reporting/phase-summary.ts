@@ -6,7 +6,7 @@ import { discoverNamespace } from "../framework/namespace-discovery.js";
 import { localPath } from "../framework/paths.js";
 import { CliError } from "../types/index.js";
 import { safeDisplayText } from "../utils/public-text.js";
-import { openFindingSeverities, readReviewReport, reviewVerdict } from "../lifecycle/review-verdict.js";
+import { openFindingSeverities, parseReviewVerdict, readReviewReport } from "../lifecycle/review-verdict.js";
 import { auroraText, type AuroraTone } from "../ui/aurora.js";
 import { checkAbandonEligibility, checkApproveEligibility, isTaskTerminal } from "../lifecycle/task-closure.js";
 import { taskTestingReportPath } from "./task-testing-report.js";
@@ -236,10 +236,15 @@ export function buildPhaseSummary(input: {
   if (runtime?.active_phase_change) attention.push({ severity: "medium", text: "A phase change review is still open (the phase did not record its end)" });
   const atHumanReview = !cancelled && currentPhase?.key === "human_review";
   const reviewPath = input.reviewPath ?? "review.md";
-  const verdict = phase.key === "ai_review" || atHumanReview ? reviewVerdict(input.reviewReport) : undefined;
+  const parsedReview = phase.key === "ai_review" || atHumanReview ? parseReviewVerdict(input.reviewReport) : {};
+  const verdict = parsedReview.verdict;
+  const reviewProblem = input.reviewUnreadable ? undefined : parsedReview.problem;
   const open = findings.filter((finding) => String(finding?.status).toUpperCase() !== "BLOCKED" && !SETTLED.has(String(finding?.status).toLowerCase()));
   if (input.reviewUnreadable && (phase.key === "ai_review" || atHumanReview)) {
     attention.push({ severity: "high", text: `${reviewPath} could not be read safely (too large, or not a regular file); open it${closed ? " to check the review" : " before approving"}` });
+  }
+  if (reviewProblem) {
+    attention.push({ severity: "high", text: `${reviewPath} has no clear AI review verdict (${safeDisplayText(reviewProblem)}). Close every code fence and comment and give the newest "## Verdict" section one STATUS line${closed ? "" : "; approval stays blocked until then"}` });
   }
   if (verdict === "BLOCKED") attention.push({ severity: "critical", text: `AI review verdict is BLOCKED; read ${reviewPath} for the reason` });
   if (open.length || verdict === "WARN" || verdict === "UNAVAILABLE") {
@@ -301,7 +306,7 @@ export function buildPhaseSummary(input: {
   const testingEvidenceApplies = phase.key === "testing" || phase.key === "ai_review" || atHumanReview;
   const reviewEvidenceApplies = phase.key === "ai_review" || atHumanReview;
   const hasBlocker = phases[phase.key] === "failed" || phases[phase.key] === "blocked"
-    || (testingEvidenceApplies && failing.length > 0) || (reviewEvidenceApplies && (blocked.length > 0 || verdict === "BLOCKED"));
+    || (testingEvidenceApplies && failing.length > 0) || (reviewEvidenceApplies && (blocked.length > 0 || verdict === "BLOCKED" || reviewProblem !== undefined));
   const endBlocker = input.phaseEnd && manifest?.lifecycle?.execution_mode === "auto" && blockingAttention(attention);
   const continuing = manifest?.lifecycle?.execution_mode === "auto" && auto?.status === "running"
     && nextPhase?.command && currentPhase?.key === nextPhase.key
@@ -321,7 +326,7 @@ export function buildPhaseSummary(input: {
   } else if (returning && !endBlocker) {
     nextActions.push({ label: `Returning automatically to ${currentPhase.label}`, commands: [] });
   } else if (atHumanReview && checkAbandonEligibility(manifest).eligible) {
-    const canApprove = !hasBlocker && manifest?.approvals?.human_review && checkApproveEligibility(manifest, { verdict, unreadable: input.reviewUnreadable }).eligible;
+    const canApprove = !hasBlocker && manifest?.approvals?.human_review && checkApproveEligibility(manifest, { verdict, problem: reviewProblem, unreadable: input.reviewUnreadable }).eligible;
     const command = `poimen approve --task ${manifest.task.id} --${canApprove ? "approve" : "abandon"} --decided-by "<your name>" --source-reference "<PR or ticket>"`;
     nextActions.push({
       label: canApprove ? "Review the change, then tell your agent: approve or abandon this task" : "Abandon this task",

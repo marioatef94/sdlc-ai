@@ -55,7 +55,10 @@ expansion is a finding).
 
 ## Verdict (M)
 
-<!-- Rerun: keep this section and append "## Verdict (round N)" after it, in the same layout. -->
+<!-- Rerun: keep this section and append "## Verdict (round N)" after it, in the same layout.
+     STATUS takes exactly one word. Approval fails closed: a blocking status anywhere from the
+     newest verdict on (fenced or commented too), or an unclosed fence or comment, blocks it.
+     Give code snippets in DETAILS a language (```js) or use ~~~, and close them. -->
 
 ```
 STATUS: PASS | WARN | BLOCKED

@@ -103,7 +103,20 @@ const hasPassed = (value: unknown) => typeof value === "string" && PASSING_PHASE
  * Selected phases need passing results; omitted phases must still read "skipped", never "passed".
  * Manifests without a recorded selection keep the legacy Testing + AI review requirement.
  */
-function lifecycleEvidenceReasons(manifest: TaskClosureManifest, review: { verdict?: string; unreadable?: boolean }): string[] {
+/** Review context read from review.md: the reviewer's verdict, or why none can be trusted (see `parseReviewVerdict`). */
+export interface ReviewContext {
+  verdict?: string;
+  /** review.md exists but its verdict is ambiguous; approval must stop. */
+  problem?: string;
+  unreadable?: boolean;
+}
+
+/** Fails closed: an ambiguous review.md blocks approval and says what to tidy. */
+function ambiguousReviewReason(problem: string): string {
+  return `review.md has no clear verdict (${problem}). Close every code fence and <!-- comment -->, and make the newest "## Verdict" section hold one line "STATUS: PASS", "STATUS: WARN" or "STATUS: BLOCKED"; then approve again`;
+}
+
+function lifecycleEvidenceReasons(manifest: TaskClosureManifest, review: ReviewContext): string[] {
   const reasons: string[] = [];
   const selection = manifest.lifecycle.workflow_selection as { kind?: unknown; mode?: unknown; selected?: unknown; status?: unknown } | undefined;
   const all = DELIVERY_PHASES as readonly string[];
@@ -113,6 +126,8 @@ function lifecycleEvidenceReasons(manifest: TaskClosureManifest, review: { verdi
     for (const phase of ["testing", "ai_review"]) {
       if (!hasPassed((manifest.phases as Record<string, unknown>)[phase])) reasons.push(`phases.${phase} is "${String((manifest.phases as Record<string, unknown>)[phase])}", not passed or conditionally-passed`);
     }
+    // AI review is always required here.
+    if (review.problem && !review.unreadable) reasons.push(ambiguousReviewReason(review.problem));
     return reasons;
   } else {
     const valid = selection && typeof selection === "object" && Array.isArray(selection.selected)
@@ -152,7 +167,9 @@ function lifecycleEvidenceReasons(manifest: TaskClosureManifest, review: { verdi
     }
   }
   // Callers that read review.md always pass a `verdict` key (possibly undefined); bare calls carry no review context.
-  if (selected.includes("ai_review") && "verdict" in review && !review.unreadable && review.verdict === undefined) {
+  if (selected.includes("ai_review") && !review.unreadable && review.problem) {
+    reasons.push(ambiguousReviewReason(review.problem));
+  } else if (selected.includes("ai_review") && "verdict" in review && !review.unreadable && review.verdict === undefined) {
     reasons.push("review.md has no readable verdict although independent AI review was selected");
   }
   return reasons;
@@ -165,7 +182,7 @@ export interface EligibilityResult {
 
 /** Approve eligibility — every condition must hold; reasons are honest and specific (PG-004). */
 /** `review` carries the AI reviewer's own verdict from review.md, which can disagree with the manifest. */
-export function checkApproveEligibility(manifest: TaskClosureManifest, review: { verdict?: string; unreadable?: boolean } = {}): EligibilityResult {
+export function checkApproveEligibility(manifest: TaskClosureManifest, review: ReviewContext = {}): EligibilityResult {
   const reasons: string[] = [];
 
   if (manifest.lifecycle.current_phase !== "human-review") {

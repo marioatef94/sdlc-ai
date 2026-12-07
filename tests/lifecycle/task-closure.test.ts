@@ -304,6 +304,45 @@ describe("approve command: manifest permissions", () => {
   });
 });
 
+// Review-4 N-1: an ambiguous review.md must block `poimen approve` end to end, also for a manifest without a
+// workflow selection, while the shipped template filled in normally (with a code snippet) still approves.
+describe("approve command: ambiguous review.md fails closed", () => {
+  it("refuses ambiguous or blocking reports and approves a normal filled template", async () => {
+    const root = makeRepo();
+    try {
+      expect(await runConfigCommand(root, { agent: ["claude-code"], dryRun: false, yes: false }, makeDeps().deps)).toBe(0);
+      const discovery = discoverNamespace(root);
+      if (discovery.status !== "configured") throw new Error("fixture namespace is not configured");
+      const taskDir = path.join(root, discovery.ns.tasksDir, "T-1");
+      const manifestFile = path.join(taskDir, "manifest.yaml");
+      fs.mkdirSync(taskDir, { recursive: true });
+      fs.writeFileSync(manifestFile, stringifyYaml(baseManifest()));
+      const template = fs.readFileSync(path.join(process.cwd(), "framework", "templates", "review.md"), "utf8");
+      const fill = (word: string, details: string) => template.replace("STATUS: PASS | WARN | BLOCKED", `STATUS: ${word}`).replace("DETAILS: …", `DETAILS: ${details}`);
+      const approve = async (report: string) => {
+        fs.writeFileSync(path.join(taskDir, "review.md"), report);
+        const { deps, output } = makeDeps();
+        const code = await runApproveCommand(root, { taskId: "T-1", disposition: "approve", decidedBy: "a.human", sourceReference: "ref-1", json: true }, deps);
+        return { code, reasons: (JSON.parse(output.join("\n")) as { reasons: string[] }).reasons.join("\n") };
+      };
+      const strayFence = await approve(fill("PASS", "see\n```\nlog"));
+      expect(strayFence.code).toBe(1);
+      expect(strayFence.reasons).toContain("review.md has no clear verdict (a code fence opened on line");
+      expect(strayFence.reasons).toContain("Close every code fence");
+      const hiddenBlocked = await approve(fill("BLOCKED", "see\n```js\nx\n```") + "\n## Notes\n```\nlog\n");
+      expect(hiddenBlocked.code).toBe(1);
+      expect(hiddenBlocked.reasons).toContain("review.md verdict is BLOCKED");
+      expect((await approve(`${fill("PASS", "ok")}\n## Notes\n\n\`\`\`\nSTATUS: BLOCKED\n\`\`\`\n`)).code).toBe(1);
+      expect(parseYaml(fs.readFileSync(manifestFile, "utf8")).approvals.human_review.status).toBe("pending");
+      const normal = await approve(fill("WARN", "one Low finding; repro:\n```js\nconst x = 1;\n```"));
+      expect(normal.code).toBe(0);
+      expect(parseYaml(fs.readFileSync(manifestFile, "utf8")).approvals.human_review.status).toBe("approved");
+    } finally {
+      cleanup(root);
+    }
+  });
+});
+
 describe("approve command: forbidden hand-written selection", () => {
   it("refuses approval for a code change selected without independent AI review", async () => {
     const root = makeRepo();

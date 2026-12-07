@@ -106,8 +106,9 @@ describe("reviewVerdict quoted text and other round layouts (R-05)", () => {
     ]) expect(reviewVerdict(report)).toBe("BLOCKED");
   });
 
-  it("leaves a report with an unclosed fence or comment unresolved", () => {
-    expect(reviewVerdict(`${fenced("PASS")}\n\`\`\`\n## Verdict (round 2)\nSTATUS: BLOCKED\n`)).toBe(undefined);
-    expect(reviewVerdict(`${fenced("PASS")}\n<!--\n## Verdict (round 2)\nSTATUS: BLOCKED\n`)).toBe(undefined);
+  // Fail closed (review-4 N-1): an unclosed fence or comment is a problem, and blocking text inside it still counts.
+  it("reports BLOCKED and a problem for an unclosed fence or comment that holds a blocking status", () => {
+    expect(reviewVerdict(`${fenced("PASS")}\n\`\`\`\n## Verdict (round 2)\nSTATUS: BLOCKED\n`)).toBe("BLOCKED");
+    expect(reviewVerdict(`${fenced("PASS")}\n<!--\n## Verdict (round 2)\nSTATUS: BLOCKED\n`)).toBe("BLOCKED");
   });
 });

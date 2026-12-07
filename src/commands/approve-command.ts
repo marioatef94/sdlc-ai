@@ -12,7 +12,7 @@ import {
   type TaskClosureManifest,
   type ClosureDecision,
 } from "../lifecycle/task-closure.js";
-import { readReviewReport, reviewVerdict } from "../lifecycle/review-verdict.js";
+import { parseReviewVerdict, readReviewReport } from "../lifecycle/review-verdict.js";
 import { readBoundedYaml } from "../utils/yaml-files.js";
 
 export interface ApproveCommandOptions {
@@ -90,7 +90,8 @@ export async function runApproveCommand(cwd: string, options: ApproveCommandOpti
 
   if (options.disposition === "approve") {
     const review = readReviewReport(root, ns.tasksDir, options.taskId);
-    const eligibility = checkApproveEligibility(manifest, { verdict: reviewVerdict(review.text), unreadable: review.unreadable });
+    const parsed = parseReviewVerdict(review.text);
+    const eligibility = checkApproveEligibility(manifest, { verdict: parsed.verdict, problem: parsed.problem, unreadable: review.unreadable });
     if (!eligibility.eligible) {
       report(deps, options.json, { task_id: options.taskId, disposition: "approve", ok: false, reasons: eligibility.reasons });
       return 1;
