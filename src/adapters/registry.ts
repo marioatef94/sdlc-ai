@@ -31,6 +31,8 @@ export interface NativeDispatchBinding {
   notes?: string[];
   /** Caveats that depend on the resolved decision. */
   decisionNotes?(decision: RoutingDecision): string[];
+  /** Exact model values the per-invocation parameter accepts. Absent means the parameter is not restricted. */
+  modelAliases?: string[];
   /** Recovery text when the resolved model cannot be passed through the host's per-invocation model parameter; dispatch is then blocked. */
   unsupportedModel?(decision: RoutingDecision): string | undefined;
   buildParameters(decision: RoutingDecision, worker: string, prompt: string, prerequisites: NativeDispatchPrerequisitesView): Record<string, unknown>;
@@ -51,13 +53,12 @@ export interface AdapterModule {
   /** Skill invocation policy sidecar file generated next to native SKILL.md, when the agent has one. */
   skillPolicyFile?: string;
   /**
-   * Environment variable that forces every subagent onto one model, overriding the per-invocation model parameter.
-   * Claude Code: the per-invocation `model` parameter wins over CLAUDE_CODE_SUBAGENT_MODEL unless
-   * CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1 is also set (https://code.claude.com/docs/en/sub-agents, checked 2026-12-06).
+   * Environment variable that, while on, stops the host from taking a per-invocation model.
+   * Claude Code: with CLAUDE_CODE_SUBAGENT_MODEL_FORCE on, no model can be passed when a subagent starts; without
+   * CLAUDE_CODE_SUBAGENT_MODEL it runs on the main conversation's model
+   * (https://code.claude.com/docs/en/sub-agents, checked 2026-12-07).
    */
   forcedModelEnv?: string;
-  /** A model override the force variable only takes effect with; without it nothing is forced. */
-  forcedModelValueEnv?: string;
   /** Label and slash/dollar prefix used when naming this agent's workflow commands in summaries. Absent means no command surface is advertised. */
   commandSurface?: { label: string; prefix: string };
   /** Selectable model aliases documented by the agent when it exposes no account-aware model listing. */
@@ -66,7 +67,11 @@ export interface AdapterModule {
   nativeDispatch?: NativeDispatchBinding;
 }
 
-const isAliasLike = (model: string | null | undefined) => typeof model === "string" && /^[a-z]+(\[[a-z0-9]+\])?$/i.test(model);
+/**
+ * The only values the Claude Code Agent tool's per-invocation `model` parameter takes, case-sensitive (the tool
+ * schema is an enum; https://code.claude.com/docs/en/sub-agents says it takes an alias, not a full ID or `inherit`).
+ */
+const CLAUDE_AGENT_MODEL_ALIASES = ["sonnet", "opus", "haiku", "fable"];
 const effortFor = (capability: string) => capability === "fast-bounded-worker" ? "low" : capability === "balanced-engineering" ? "medium" : "high";
 
 const ADAPTERS: readonly AdapterModule[] = [
@@ -78,15 +83,14 @@ const ADAPTERS: readonly AdapterModule[] = [
     additionalWorkerDirectories: [".claude/agents/integrations"],
     legacyWorkerDefinition: { directory: ".claude/agents/integrations", extension: ".md" },
     forcedModelEnv: "CLAUDE_CODE_SUBAGENT_MODEL_FORCE",
-    forcedModelValueEnv: "CLAUDE_CODE_SUBAGENT_MODEL",
     commandSurface: { label: "Claude Code", prefix: "/" },
-    documentedModelAliases: ["default", "sonnet", "opus", "haiku", "fable"],
+    documentedModelAliases: CLAUDE_AGENT_MODEL_ALIASES,
     nativeDispatch: {
       tool: "Agent",
       definitionEffortShadows: false,
-      // Per https://code.claude.com/docs/en/sub-agents (checked 2026-12-06): on an Agent tool call the model
-      // parameter takes an alias, not a full model ID or `inherit`. Full IDs belong in the worker definition's frontmatter.
-      unsupportedModel: (decision) => isAliasLike(decision.requested_model) && decision.requested_model?.toLowerCase() !== "inherit" ? undefined : `Mapped model "${decision.requested_model}" cannot be passed to the Agent tool's per-invocation model parameter, which accepts a model alias (sonnet, opus, haiku, fable), not a full model ID or "inherit". Map this capability to an alias in the model configuration, or pin the full model ID in the generated worker definition instead and verify the model the worker actually ran with. Dispatch was not prepared.`,
+      // Full model IDs belong in the worker definition's frontmatter.
+      modelAliases: CLAUDE_AGENT_MODEL_ALIASES,
+      unsupportedModel: (decision) => CLAUDE_AGENT_MODEL_ALIASES.includes(decision.requested_model ?? "") ? undefined : `Mapped model "${decision.requested_model}" cannot be passed to the Agent tool's per-invocation model parameter, which accepts only ${CLAUDE_AGENT_MODEL_ALIASES.join(", ")} (not a full model ID, "inherit" or "default"). Map this capability to an alias in the model configuration, or pin the full model ID in the generated worker definition instead and verify the model the worker actually ran with. Dispatch was not prepared.`,
       buildParameters: (decision, worker, prompt) => ({ subagent_type: worker, model: decision.requested_model, prompt }),
     },
   },
@@ -168,7 +172,12 @@ export function forcedModelPresent(adapterId: string, env: NodeJS.ProcessEnv = p
   const adapter = getAdapter(adapterId);
   const name = adapter?.forcedModelEnv;
   const value = name ? env[name]?.trim().toLowerCase() : undefined;
-  if (!value || ["0", "false", "no", "off"].includes(value)) return false;
-  // FORCE alone overrides nothing: there is no model to force.
-  return adapter?.forcedModelValueEnv ? Boolean(env[adapter.forcedModelValueEnv]?.trim()) : true;
+  return Boolean(value) && !["0", "false", "no", "off"].includes(value!);
+}
+
+/** Shown when a mapping is saved or listed, so a value dispatch would block is not discovered only at phase time. */
+export function modelMappingWarning(adapterId: string, model: string): string | undefined {
+  const aliases = getAdapter(adapterId)?.nativeDispatch?.modelAliases;
+  if (!aliases || aliases.includes(model.trim())) return undefined;
+  return `Warning: ${adapterId} model "${model.trim()}" cannot be used for native dispatch; routed phases will be blocked. Use one of: ${aliases.join(", ")}.`;
 }

@@ -1,5 +1,6 @@
 import type { FrameworkContext } from "../../types/index.js";
 import { emitDataTable } from "../data-table.js";
+import { modelMappingWarning } from "../../adapters/registry.js";
 import { capabilityProfiles, assertModelIdentifier } from "../../models/configuration.js";
 
 /**
@@ -49,6 +50,14 @@ export function renderModelsTable(ctx: FrameworkContext, project: any, local: an
     narrowAt: widths.reduce((sum, width) => sum + width, 0) + (columns.length - 1) * 4,
     maxCellWidth: Math.max(...widths),
   });
+  for (const [id, policy] of Object.entries<any>(project?.ai_agents ?? {})) {
+    if (!policy?.enabled) continue;
+    const values = new Set(capabilityProfiles.map(capability => safeModelDisplay(local?.agents?.[id]?.model_mapping?.[capability])));
+    for (const value of values) {
+      const warning = value === "—" || value === "Invalid configured ID" ? undefined : modelMappingWarning(id, value);
+      if (warning) out(warning);
+    }
+  }
 }
 
 export function safeModelDisplay(value: unknown): string {

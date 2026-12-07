@@ -26,7 +26,7 @@ describe("Claude Code routing on a materialized repository", () => {
     const result = resolveTaskRouting(root, "ROUTE-1", "implementation", undefined, "claude-code") as any;
     assert.equal(result.native_dispatch.status, "blocked");
     assert.equal("parameters" in result.native_dispatch, false);
-    assert.match(result.native_dispatch.recovery, /alias/);
+    assert.match(result.native_dispatch.recovery, /sonnet, opus, haiku, fable/);
   });
   it("every Claude worker definition written by setup is found through the registry", async () => {
     const { root } = await fixture("auto", true, "claude-code");
@@ -50,7 +50,9 @@ describe("Claude Code routing on a materialized repository", () => {
     };
     try {
       assert.equal(status("sonnet"), "configured");
-      assert.equal(status(undefined, "1"), "configured");
+      assert.equal(status(undefined, "1"), "blocked");
+      assert.equal(status("sonnet", "0"), "configured");
+      assert.equal(status(undefined, undefined), "configured");
       assert.equal(status("sonnet", "1"), "blocked");
     } finally {
       for (const [key, value] of [["CLAUDE_CODE_SUBAGENT_MODEL", saved.m], ["CLAUDE_CODE_SUBAGENT_MODEL_FORCE", saved.f]] as const) {

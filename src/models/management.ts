@@ -20,6 +20,7 @@ import { containsCredentialMaterial } from "./metadata.js";
 import { readGlobalModels, writeGlobalModels, effectiveModelConfig } from "./global-mappings.js";
 import { withProjectIntegrationCatalog } from "../integrations/project-catalog.js";
 import { readBoundedYaml } from "../utils/yaml-files.js";
+import { modelMappingWarning } from "../adapters/registry.js";
 
 export async function runModelMappingSession(cwd: string, opts: { dryRun: boolean; yes: boolean }, deps: Deps, ctxOverride: FrameworkContext | undefined, prompts: ModelMappingPrompts): Promise<number> {
   if (!deps.isInteractive()) { deps.out("Model mapping management requires an interactive terminal."); return 1; }
@@ -173,6 +174,8 @@ export async function runModelMappingSession(cwd: string, opts: { dryRun: boolea
       try { assertModelIdentifier(model); } catch { deps.out("Enter a valid non-secret model ID without whitespace."); continue; }
       const verification = existingAgent?.model_mapping_verification?.[capability];
       const verified = model === current && verification?.status === "passed" && Boolean(verification.verified_at);
+      const warning = modelMappingWarning(agent!, model);
+      if (warning) deps.out(warning);
       const outcome = await mapping(model, verified, model === current);
       if (outcome === "cancel") return cancel();
       if (outcome === true) { deps.out(`${opts.dryRun ? "Preview" : "Saved"}: ${capability} → ${model}${verified ? " (verified, attested)" : " (execution unverified)"}`); stage = "continue"; }

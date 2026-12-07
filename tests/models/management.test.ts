@@ -158,3 +158,20 @@ describe("guided model management (mocked discovery)", () => {
     expect(await runFocusedModelManagement(root, opts, d.deps, undefined, prompts({ agent: async () => { throw Error("must not prompt"); } }))).toBe(1); expect(snapshotsEqual(before, snapshot(root))).toBe(true); expect(d.output.join("\n")).toContain("No supported");
   });
 });
+
+describe("Claude mappings native dispatch cannot take (R-07)", () => {
+  it("warns when set and when listed, and stays quiet for aliases and other agents", async () => {
+    const root = await configured();
+    const warned = async (agent: string, model: string) => {
+      const run = makeDeps();
+      await runModelSetCommand(root, agent, "deep-reasoning", model, opts, run.deps);
+      return run.output.join("\n").includes("cannot be used for native dispatch");
+    };
+    expect(await warned("claude-code", "claude-opus-5-5")).toBe(true);
+    const list = makeDeps(); runModelListCommand(root, list.deps);
+    expect(list.output.join("\n")).toContain('model "claude-opus-5-5" cannot be used for native dispatch');
+    expect(await warned("claude-code", "default")).toBe(true);
+    expect(await warned("claude-code", "opus")).toBe(false);
+    expect(await warned("codex", "provider/model-x")).toBe(false);
+  });
+});

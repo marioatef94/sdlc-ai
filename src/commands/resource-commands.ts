@@ -22,6 +22,7 @@ import { loadAdapterDescriptor } from "../config/framework-loader.js";
 import { detectAdapterRuntime } from "./config-command.js";
 import { capabilityProfiles, assertModelIdentifier, setLocalModelMapping, removeLocalModelMapping, type CapabilityProfile } from "../models/configuration.js";
 import { renderModelsTable } from "../ui/views/models.js";
+import { modelMappingWarning } from "../adapters/registry.js";
 import { effectiveModelConfig, readGlobalModels, writeGlobalModels } from "../models/global-mappings.js";
 import { recommendProfiles } from "../discovery/profile-detection.js";
 import { runtimePath } from "../framework/paths.js";
@@ -412,7 +413,7 @@ export async function runIntegrationRemoveCommand(cwd: string, id: string, opts:
 }
 
 export function runModelListCommand(cwd: string, deps: Pick<Deps, "out">): number { const { ctx, project, local } = readState(cwd); renderModelsTable(ctx, project, effectiveModelConfig(local, readGlobalModels()), deps.out); return 0; }
-export async function runModelSetCommand(cwd: string, agent: string, capability: string, model: string, opts: { dryRun: boolean; yes: boolean }, deps: Pick<Deps, "out" | "confirm">): Promise<number> { const { ctx, project, local } = readState(cwd); if (ctx.adapterCatalog[agent]?.release_support !== "beta") throw new CliError(`AI coding agent "${agent}" is not supported by this public beta.`); if (!project.ai_agents?.[agent]?.enabled) throw new CliError(`AI coding agent "${agent}" is not enabled.`); if (!(capabilityProfiles as readonly string[]).includes(capability)) throw new CliError(`Unknown capability "${capability}".`); if (!model.trim()) throw new CliError("Model identifier is required."); assertModelIdentifier(model); const next = structuredClone(local); setLocalModelMapping(next, { agent, capability: capability as CapabilityProfile, model, verified: false }, ""); return applyResourceMutation(cwd, `Set machine-local model mapping: ${agent}/${capability} -> ${model.trim()} (availability not inferred)`, project, next, opts, deps); }
+export async function runModelSetCommand(cwd: string, agent: string, capability: string, model: string, opts: { dryRun: boolean; yes: boolean }, deps: Pick<Deps, "out" | "confirm">): Promise<number> { const { ctx, project, local } = readState(cwd); if (ctx.adapterCatalog[agent]?.release_support !== "beta") throw new CliError(`AI coding agent "${agent}" is not supported by this public beta.`); if (!project.ai_agents?.[agent]?.enabled) throw new CliError(`AI coding agent "${agent}" is not enabled.`); if (!(capabilityProfiles as readonly string[]).includes(capability)) throw new CliError(`Unknown capability "${capability}".`); if (!model.trim()) throw new CliError("Model identifier is required."); assertModelIdentifier(model); const next = structuredClone(local); setLocalModelMapping(next, { agent, capability: capability as CapabilityProfile, model, verified: false }, ""); const warning = modelMappingWarning(agent, model); if (warning) deps.out(warning); return applyResourceMutation(cwd, `Set machine-local model mapping: ${agent}/${capability} -> ${model.trim()} (availability not inferred)`, project, next, opts, deps); }
 /**
  * Non-interactive machine-global model default (D-091): stored in POIMEN_HOME, never enables an agent,
  * always recorded as pending evidence. Project mappings still take precedence.
@@ -424,6 +425,8 @@ export async function runModelSetGlobalCommand(agent: string, capability: string
   if (!model.trim()) throw new CliError("Model identifier is required.");
   assertModelIdentifier(model);
   deps.out(`Set machine-global model default: ${agent}/${capability} -> ${model.trim()} (availability not inferred; project mappings override)`);
+  const warning = modelMappingWarning(agent, model);
+  if (warning) deps.out(warning);
   if (opts.dryRun) { deps.out("Dry run: no files were changed."); return 0; }
   if (!opts.yes && !await deps.confirm("Save this global model default?")) { deps.out("Cancelled. No files were changed."); return 1; }
   const doc = readGlobalModels(env);

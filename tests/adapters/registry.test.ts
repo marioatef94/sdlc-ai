@@ -20,10 +20,11 @@ test("adapter registry", async (t) => {
     assert.deepEqual(nativeWorkerDefinitionCandidates("claude-code", "w"), [".claude/agents/core/w.md", ".claude/agents/integrations/w.md"]);
   });
   await t.test("forced model env is claude-only", () => {
-    // The per-invocation model parameter wins over CLAUDE_CODE_SUBAGENT_MODEL unless the FORCE variable is also set.
+    // CLAUDE_CODE_SUBAGENT_MODEL alone yields to the per-invocation parameter; FORCE alone already removes it.
     assert.equal(forcedModelPresent("claude-code", { CLAUDE_CODE_SUBAGENT_MODEL: "x" }), false);
     assert.equal(forcedModelPresent("claude-code", { CLAUDE_CODE_SUBAGENT_MODEL: "x", CLAUDE_CODE_SUBAGENT_MODEL_FORCE: "1" }), true);
-    assert.equal(forcedModelPresent("claude-code", { CLAUDE_CODE_SUBAGENT_MODEL_FORCE: "1" }), false, "N-08: FORCE without a model forces nothing");
+    assert.equal(forcedModelPresent("claude-code", { CLAUDE_CODE_SUBAGENT_MODEL_FORCE: "1" }), true, "R-04: FORCE alone runs subagents on the main model");
+    assert.equal(forcedModelPresent("claude-code", { CLAUDE_CODE_SUBAGENT_MODEL: "x", CLAUDE_CODE_SUBAGENT_MODEL_FORCE: "false" }), false);
     assert.equal(forcedModelPresent("claude-code", { CLAUDE_CODE_SUBAGENT_MODEL: "x", CLAUDE_CODE_SUBAGENT_MODEL_FORCE: "0" }), false);
     assert.equal(forcedModelPresent("codex", { CLAUDE_CODE_SUBAGENT_MODEL_FORCE: "1" }), false);
   });
@@ -41,16 +42,16 @@ test("adapter registry", async (t) => {
     assert.ok(codex.notes.some((note: string) => /agent_type/.test(note)));
     assert.equal("notes" in prepareNativeDispatch({ ...decision("claude-code"), requested_model: "sonnet" }, "p", ready), false);
     // P-04: the Agent tool's per-invocation model parameter takes aliases, never full IDs or "inherit".
-    for (const model of ["sonnet", "opus", "haiku", "fable", "default", "sonnet[1m]", "Sonnet"]) {
+    for (const model of ["sonnet", "opus", "haiku", "fable"]) {
       const alias = prepareNativeDispatch({ ...decision("claude-code"), requested_model: model }, "p", ready);
       assert.equal(alias.status, "ready", model);
       assert.equal(alias.parameters.model, model);
     }
-    for (const model of ["claude-sonnet-4-5-20250929", "claude-haiku-4-5", "inherit", "INHERIT", "m-1", "vendor/model", ""]) {
+    for (const model of ["claude-sonnet-4-5-20250929", "claude-haiku-4-5", "inherit", "INHERIT", "default", "opus[1m]", "sonnet[1m]", "opusplan", "Sonnet", "sonet", "gpt", "m-1", "vendor/model", ""]) {
       const blocked = prepareNativeDispatch({ ...decision("claude-code"), requested_model: model }, "p", ready);
       assert.equal(blocked.status, "blocked", model);
       assert.equal("parameters" in blocked, false, model);
-      assert.match(blocked.recovery, /alias/);
+      assert.match(blocked.recovery, /sonnet, opus, haiku, fable/);
     }
     // Forced-override and definition-shadow states stay blocked for aliases too.
     for (const override of [{ forcedModelPresent: true }, { definitionModel: "pinned" }]) assert.equal(prepareNativeDispatch({ ...decision("claude-code"), requested_model: "sonnet" }, "p", { ...ready, ...override }).status, "blocked");
