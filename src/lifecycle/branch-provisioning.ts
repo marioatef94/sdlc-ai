@@ -393,7 +393,7 @@ export function applyBranchProvisioningPlan(
   if (plan.status !== "ready") throw new DirtyWorktreeResolutionRequired(plan);
   revalidatePlan(plan, runner);
 
-  const changed: Array<{ item: PreparedTarget; kind: "switched" | "worktree"; deleteBranch: boolean; indexTree?: string }> = [];
+  const changed: ChangedTarget[] = [];
   try {
     const results: BranchProvisionResult[] = [];
     for (const item of plan.prepared) {
@@ -408,22 +408,27 @@ export function applyBranchProvisioningPlan(
         if (item.dirtyResolution === "discarded-before-switch") {
           discardPatch = saveDiscardPatch(plan, item, runner);
         }
+        // Copy the index before the switch touches it, so rollback can put back this exact file: staged,
+        // intent-to-add, assume-unchanged and skip-worktree entries included. A discard is meant to lose them.
+        const index = item.dirtyResolution === "discarded-before-switch" ? undefined : backupIndex(item, runner);
         const args = switchArgs(plan.branch, item, item.dirtyResolution === "discarded-before-switch");
         const result = runner(item.target.path, args);
         if (result.status !== 0) {
           if (item.dirtyResolution === "carried-to-task-branch") {
-            ensureCarryFailureDidNotMutate(item, plan.branch, runner);
+            ensureCarryFailureDidNotMutate(item, plan.branch, index, runner);
+            removeIndexBackup(index);
             throw new CarryChangesError(item.target.repoId, gitFailure(result));
           }
+          // A switch can fail after moving HEAD (for example a failing post-checkout hook): roll that back too.
+          const head = runner(item.target.path, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+          if (head.status === 0 && head.stdout.trim() === plan.branch && item.originalBranch !== plan.branch) {
+            changed.push({ item, kind: "switched", deleteBranch: item.action !== "reuse-local", index });
+          } else removeIndexBackup(index);
           throw new CliError(`Git switch failed for "${item.target.repoId}": ${gitFailure(result)}`);
         }
-        const entry: (typeof changed)[number] = { item, kind: "switched", deleteBranch: item.action !== "reuse-local" };
+        const entry: ChangedTarget = { item, kind: "switched", deleteBranch: item.action !== "reuse-local", index };
         changed.push(entry);
         if (item.dirtyResolution === "staged-and-carried") {
-          // Record the index before `add -A` so rollback can put back the exact staged/unstaged/untracked boundaries.
-          const tree = runner(item.target.path, ["write-tree"]);
-          if (tree.status !== 0 || !tree.stdout.trim()) throw new CliError(`Could not record the staging state for "${item.target.repoId}" before staging: ${gitFailure(tree)}`);
-          entry.indexTree = tree.stdout.trim();
           const staged = runner(item.target.path, ["add", "-A"]);
           if (staged.status !== 0) throw new CliError(`Staging changes failed for "${item.target.repoId}": ${gitFailure(staged)}`);
         }
@@ -439,6 +444,7 @@ export function applyBranchProvisioningPlan(
         ...(item.runtimeWorktreePath ? { worktree_path: item.runtimeWorktreePath } : {}),
       });
     }
+    for (const change of changed) removeIndexBackup(change.index);
     return results;
   } catch (error) {
     const rollbackErrors = rollback(changed, plan.branch, runner);
@@ -684,8 +690,61 @@ function switchObstructions(item: PreparedTarget, start: string, discard: boolea
   return [...found].sort().map((rel) => Buffer.from(rel, "latin1").toString("utf8"));
 }
 
+interface IndexBackup {
+  /** The repository's own index file (inside the per-worktree Git directory for linked worktrees). */
+  file: string;
+  copy: string;
+  atime: Date;
+  mtime: Date;
+}
+
+interface ChangedTarget {
+  item: PreparedTarget;
+  kind: "switched" | "worktree";
+  deleteBranch: boolean;
+  index?: IndexBackup;
+}
+
+function backupIndex(item: PreparedTarget, runner: GitRunner): IndexBackup | undefined {
+  const probe = runner(item.canonicalPath, ["rev-parse", "--git-path", "index"]);
+  const relative = probe.stdout.replace(/\r?\n$/, "");
+  if (probe.status !== 0 || !relative) throw new CliError(`Could not locate the Git index for "${item.target.repoId}": ${gitFailure(probe)}`);
+  const file = path.resolve(item.canonicalPath, relative);
+  const stat = fs.statSync(file, { throwIfNoEntry: false });
+  if (!stat) return undefined;
+  const copy = `${file}.poimen-backup-${process.pid}-${Date.now()}`;
+  try { fs.copyFileSync(file, copy, fs.constants.COPYFILE_EXCL); }
+  catch (error) {
+    throw new CliError(`Could not back up the Git index for "${item.target.repoId}" before switching: ${gitFailure({ status: 1, stdout: "", stderr: message(error) })}`);
+  }
+  return { file, copy, atime: stat.atime, mtime: stat.mtime };
+}
+
+/** Replaces the index under Git's own lock file, so a concurrent Git command is never overwritten. */
+function restoreIndex(backup: IndexBackup): void {
+  const lock = `${backup.file}.lock`;
+  fs.copyFileSync(backup.copy, lock, fs.constants.COPYFILE_EXCL);
+  try {
+    // Keep the original timestamp: Git compares it with file times to detect same-second edits.
+    fs.utimesSync(lock, backup.atime, backup.mtime);
+    fs.renameSync(lock, backup.file);
+  } catch (error) {
+    fs.rmSync(lock, { force: true });
+    throw error;
+  }
+}
+
+function removeIndexBackup(backup: IndexBackup | undefined): void {
+  // A leftover copy inside the Git directory is harmless; never fail a finished operation over it.
+  if (backup) try { fs.rmSync(backup.copy, { force: true }); } catch { /* keep it */ }
+}
+
+function indexRecovery(backup: IndexBackup | undefined): string {
+  return backup ? `; your original staging state is saved in "${backup.copy}" (after returning to your branch, copy it over "${backup.file}", then check git status)` : "";
+}
+
 function rollback(
-  changed: Array<{ item: PreparedTarget; kind: "switched" | "worktree"; deleteBranch: boolean; indexTree?: string }>,
+  changed: ChangedTarget[],
   branch: string,
   runner: GitRunner,
 ): string[] {
@@ -709,16 +768,21 @@ function rollback(
       const restoreArgs = restoreSwitchArgs(item);
       const restore = runner(item.target.path, restoreArgs);
       if (restore.status !== 0) {
-        errors.push(`${item.target.repoId}: restore failed`);
-        restored = false;
-      } else if (change.indexTree && runner(item.target.path, ["read-tree", change.indexTree]).status !== 0) {
-        errors.push(`${item.target.repoId}: original staging state could not be restored; changes are preserved but may be staged (inspect with git status)`);
+        errors.push(`${item.target.repoId}: restore failed: ${gitFailure(restore)}${indexRecovery(change.index)}`);
         restored = false;
       } else {
-        const status = runner(item.target.path, ["status", "--porcelain=v1", "--untracked-files=normal"]);
-        if (status.status !== 0 || status.stdout !== item.statusSnapshot) {
-          errors.push(`${item.target.repoId}: restored worktree does not match the preflight snapshot`);
+        try {
+          if (change.index) restoreIndex(change.index);
+        } catch (error) {
+          errors.push(`${item.target.repoId}: original staging state could not be restored (${message(error)}); changes are preserved but may be staged${indexRecovery(change.index)}`);
           restored = false;
+        }
+        if (restored) {
+          const status = runner(item.target.path, ["status", "--porcelain=v1", "--untracked-files=normal"]);
+          if (status.status !== 0 || status.stdout !== item.statusSnapshot) {
+            errors.push(`${item.target.repoId}: restored worktree or staging state does not match the preflight snapshot (compare with git status)${indexRecovery(change.index)}`);
+            restored = false;
+          } else removeIndexBackup(change.index);
         }
       }
     }
@@ -736,17 +800,18 @@ function restoreSwitchArgs(item: PreparedTarget): string[] {
     : ["switch", "--no-recurse-submodules", PROTECT_IGNORED, "--detach", item.originalRevision];
 }
 
-function ensureCarryFailureDidNotMutate(item: PreparedTarget, branch: string, runner: GitRunner): void {
+function ensureCarryFailureDidNotMutate(item: PreparedTarget, branch: string, index: IndexBackup | undefined, runner: GitRunner): void {
   const current = runner(item.target.path, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
   const currentBranch = current.status === 0 ? current.stdout.trim() : null;
   if (currentBranch !== item.originalBranch) {
     const restoreArgs = restoreSwitchArgs(item);
     const restore = runner(item.target.path, restoreArgs);
-    if (restore.status !== 0) throw new CliError(`Carry failed for "${item.target.repoId}" and the original branch could not be restored.`);
+    if (restore.status !== 0) throw new CliError(`Carry failed for "${item.target.repoId}" and the original branch could not be restored${indexRecovery(index)}.`);
+    if (index) restoreIndex(index);
   }
   const status = runner(item.target.path, ["status", "--porcelain=v1", "--untracked-files=normal"]);
   if (status.status !== 0 || status.stdout !== item.statusSnapshot) {
-    throw new CliError(`Carry failed for "${item.target.repoId}" and the working state no longer matches the preflight snapshot.`);
+    throw new CliError(`Carry failed for "${item.target.repoId}" and the working state no longer matches the preflight snapshot${indexRecovery(index)}.`);
   }
   const branchExists = runner(item.target.path, ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`]);
   if (branchExists.status === 0 && item.action === "create") {
