@@ -5,7 +5,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { cleanup, makeDeps, makeRepo } from "./helpers.js";
-import { collectDiscoveredRegistrations } from "../src/ui/repo-prompts.js";
+import { collectDiscoveredRegistrations, collectRepoRegistration, repoPathListPrompts, type RepoRegistrationPrompts } from "../src/ui/repo-prompts.js";
 import { splitRepoPathList } from "../src/workspace/repo-registration.js";
 import { readBoundedYaml } from "../src/utils/yaml-files.js";
 
@@ -83,6 +83,44 @@ describe("review fixes: CLI text and options", () => {
     expect(result!.map((entry) => entry.path)).toEqual([fs.realpathSync(good)]);
     expect(errors.length).toBeGreaterThan(0);
     expect(errors.join("\n")).toContain(path.join(control, "does-not-exist")); // N-09: the message names the bad path
+  });
+
+  it("N-09: only the comma path inside a list is kept whole", () => {
+    const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "poimen-split-"))); dirs.push(base);
+    fs.mkdirSync(path.join(base, "other/a,b"), { recursive: true }); fs.mkdirSync(path.join(base, "svc"));
+    expect(splitRepoPathList("svc, other/a,b", base)).toEqual(["svc", "other/a,b"]);
+    expect(splitRepoPathList("other/a,b,svc", base)).toEqual(["other/a,b", "svc"]);
+    expect(splitRepoPathList("missing, ../x", base)).toEqual(["missing", "../x"]);
+  });
+
+  it("N-09: typed relative paths are read against the control root, not the working directory", async () => {
+    const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "poimen-split-"))); dirs.push(base);
+    fs.mkdirSync(path.join(base, "a,b"));
+    const prompts = repoPathListPrompts(async () => "a,b");
+    expect(await prompts.manualRepoPaths(base)).toEqual(["a,b"]);
+    expect(await prompts.discoveryRoots(base)).toEqual(["a,b"]);
+  });
+
+  it("N-09: errors that are not about a typed path surface instead of being asked again", async () => {
+    const control = repoDir(); const good = repoDir();
+    const t = makeDeps();
+    let asked = 0;
+    const prompts: RepoRegistrationPrompts = {
+      addReposNow: async () => true, repoPath: async () => good, repoId: async () => "x", repoDisplayName: async () => "X",
+      repoType: async () => "service", addAnotherRepo: async () => false,
+      selectDiscovered: async () => [], manualRepoPaths: async () => { asked += 1; return [good]; },
+    };
+    // Not a workspace control repo: no other path can fix this.
+    await expect(collectDiscoveredRegistrations(control, { repo: { id: "solo" } }, {}, [], prompts, t.deps)).rejects.toThrow(/workspace control repo/);
+    expect(asked).toBe(1);
+    // The one-by-one prompt: a failure that is not the typed path must not loop on "enter another path".
+    expect(run(["config", "--agent", "codex", "--mode", "workspace", "--workspace-role", "root", "--workspace-id", "ws", "--repo-id", "control", "--yes"], control).status).toBe(0);
+    const project = readBoundedYaml(path.join(control, ".poimen-project/project.yaml"));
+    let paths = 0;
+    const one: RepoRegistrationPrompts = { ...prompts, repoPath: async () => { paths += 1; if (paths > 3) throw new Error("looped"); return good; } };
+    const broken = { err: t.deps.err, out: (line: string) => { if (line.includes("Repo path is available")) throw new Error("output failed"); } };
+    await expect(collectRepoRegistration(control, project, {}, [], one, broken)).rejects.toThrow(/output failed/);
+    expect(paths).toBe(1);
   });
 
   it("F-23: a symlinked configuration file is refused with an actionable message", { skip: process.platform === "win32" }, () => {

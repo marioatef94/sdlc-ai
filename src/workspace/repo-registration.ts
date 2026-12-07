@@ -300,13 +300,25 @@ export function expandHomePath(value: string): string {
 }
 
 /**
- * Split a typed list of repository paths. A comma separates paths, except that an answer which is
- * itself an existing directory (a path that contains a comma) is kept whole.
+ * Split a typed list of repository paths. A comma separates paths, except where consecutive pieces
+ * together name an existing directory (a path that contains a comma); that path is kept whole.
+ * Relative pieces are resolved against `baseDir`, the control root registration also uses.
  */
 export function splitRepoPathList(raw: string, baseDir: string): string[] {
-  const whole = expandHomePath(raw);
-  if (whole && whole.includes(",")) {
-    try { if (fs.statSync(path.resolve(baseDir, whole)).isDirectory()) return [whole]; } catch { /* not a single path */ }
+  const pieces = raw.split(",");
+  const result: string[] = [];
+  for (let start = 0; start < pieces.length;) {
+    let end = pieces.length;
+    while (end > start + 1 && !isExistingDirectory(baseDir, expandHomePath(pieces.slice(start, end).join(",")))) end -= 1;
+    const value = expandHomePath(pieces.slice(start, end).join(","));
+    if (value) result.push(value);
+    start = end;
   }
-  return raw.split(",").map((value) => expandHomePath(value)).filter(Boolean);
+  return result;
+}
+
+function isExistingDirectory(baseDir: string, value: string): boolean {
+  if (!value) return false;
+  // Not path.resolve: it would collapse "a, ../b" into "b" and swallow the separator.
+  try { return fs.statSync(path.isAbsolute(value) ? value : `${baseDir}${path.sep}${value}`).isDirectory(); } catch { return false; }
 }

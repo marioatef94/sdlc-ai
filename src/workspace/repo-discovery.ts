@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { CliError } from "../types/index.js";
+import { assertRepoId } from "../config/scope.js";
+import { RepoPathError } from "./repo-binding.js";
 import { readBoundedText } from "../utils/filesystem.js";
 import {
   canonicalRepoPaths, expandHomePath, inferRepoRegistrationDefaults, prepareRepoRegistrations, validateRepoRegistrationPath,
@@ -99,14 +100,15 @@ export function registrationInputsFromPaths(
   for (const raw of paths.map((value) => expandHomePath(value)).filter(Boolean)) {
     let probe: ReturnType<typeof validateRepoRegistrationPath>;
     try { probe = validateRepoRegistrationPath(controlRoot, raw, [...seen]); } catch (error) {
-      if (error instanceof CliError && !error.message.includes(raw)) throw new CliError(`${error.message} (path: ${raw})`);
-      throw error;
+      if (!(error instanceof RepoPathError)) throw error;
+      throw new RepoPathError(error.message.includes(raw) ? error.message : `${error.message} (path: ${raw})`, raw);
     }
-    if (seen.has(probe.canonicalPath)) throw new CliError(`Repo path appears more than once: ${raw}`);
+    if (seen.has(probe.canonicalPath)) throw new RepoPathError(`Repo path appears more than once: ${raw}`, raw);
     seen.add(probe.canonicalPath);
     const defaults = inferRepoRegistrationDefaults(controlRoot, probe.canonicalPath);
     let id = defaults.id ?? path.basename(probe.canonicalPath);
-    if (taken.has(id)) throw new CliError(`Repo ID "${id}" is already in use (from ${raw}). Register this repo with: poimen repo add --path ${raw} --id <unique-id>`);
+    try { assertRepoId(id); } catch (error) { throw new RepoPathError(`${error instanceof Error ? error.message : String(error)} (path: ${raw})`, raw); }
+    if (taken.has(id)) throw new RepoPathError(`Repo ID "${id}" is already in use (from ${raw}). Register this repo with: poimen repo add --path ${raw} --id <unique-id>`, raw);
     taken.add(id);
     results.push({ path: probe.canonicalPath, id, displayName: defaults.displayName, repoType: "unspecified", knowledgePlacementPolicy: "target-repo", enabled: true });
   }

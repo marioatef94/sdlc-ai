@@ -19,6 +19,11 @@ function comparable(value: string): string {
   return process.platform === "win32" ? normalized.toLocaleLowerCase("en-US") : normalized;
 }
 
+/** A repository path the person typed is unusable; entering another path can fix it. */
+export class RepoPathError extends CliError {
+  constructor(message: string, readonly repoPath?: string) { super(message); }
+}
+
 export function sameCanonicalPath(left: string, right: string): boolean {
   return comparable(left) === comparable(right);
 }
@@ -45,11 +50,11 @@ export function assertBindableRepo(controlRoot: string, configuredPath: string, 
   const resolved = path.resolve(controlRoot, configuredPath);
   const controlCanonical = fs.realpathSync.native(controlRoot);
   if (fs.existsSync(resolved)) {
-    try { if (sameCanonicalPath(fs.realpathSync.native(resolved), controlCanonical)) throw new CliError("The control repo cannot be registered as an external source repo."); }
+    try { if (sameCanonicalPath(fs.realpathSync.native(resolved), controlCanonical)) throw new RepoPathError("The control repo cannot be registered as an external source repo."); }
     catch (error) { if (error instanceof CliError) throw error; }
   }
   const probe = probeRepo(controlRoot, configuredPath);
-  if (probe.state !== "available" || !probe.canonicalPath) throw new CliError(`Repo path is ${probe.state}: ${probe.reason ?? configuredPath}.`);
-  if (existingCanonicalPaths.some((candidate) => sameCanonicalPath(candidate, probe.canonicalPath!))) throw new CliError("Another repo ID is already bound to this canonical Git repo.");
+  if (probe.state !== "available" || !probe.canonicalPath) throw new RepoPathError(`Repo path is ${probe.state}: ${probe.reason ?? configuredPath}.`);
+  if (existingCanonicalPaths.some((candidate) => sameCanonicalPath(candidate, probe.canonicalPath!))) throw new RepoPathError("Another repo ID is already bound to this canonical Git repo.");
   return probe as RepoProbe & { state: "available"; canonicalPath: string };
 }
