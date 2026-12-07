@@ -133,6 +133,12 @@ entries in the existing manifest synchronized with their reviewer artifacts so
 human-only closure and the read-only task dashboard can show the same finding
 status. This structured summary never counts as a human approval.
 
+**Review reruns** use one layout: keep every earlier verdict and append a new
+`## Verdict (round N)` section directly after the previous one, with the same fenced
+`STATUS`/`SUMMARY`/`DETAILS` block as the template. Do not use another heading or
+heading level for a new round. The newest round decides. When quoting another
+reviewer's status, indent it by four spaces or fence it.
+
 Record the phase result so it matches the verdict: `PASS` → `phases.ai_review: passed`;
 `WARN` → `conditionally-passed` (valid for a completed auto run; human review still
 decides); `BLOCKED` or `UNAVAILABLE` → never a passing result.

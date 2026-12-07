@@ -29,40 +29,64 @@ function section(report: string, heading: string): string | undefined {
 }
 
 const WORD = /^[*_`\s]*(PASS|WARN|BLOCKED|UNAVAILABLE)[*_`\s.]*$/i;
-const STATUS_LINE = /^[ \t]*[*_]*STATUS:?[*_]*:?[ \t]*[*_]*(PASS|WARN|BLOCKED|UNAVAILABLE)[*_]*[ \t\r]*$/gm;
+// Four or more spaces (or a tab) is quoted code in Markdown, so such a line is never a verdict.
+const STATUS_LINE = /^ {0,3}[*_]*STATUS:?[*_]*:?[ \t]*[*_]*(PASS|WARN|BLOCKED|UNAVAILABLE)[*_]*[ \t\r]*$/gm;
+const BLOCKING = new Set(["BLOCKED", "UNAVAILABLE"]);
 
 /**
- * Every verdict-bearing section (`## Verdict ...`, `## STATUS`) in source order. `word` is undefined when the section
- * holds nothing readable, so a malformed newest round is visible instead of silently falling back to an older one.
+ * The report without quoted material: fenced blocks and HTML comments are removed. The one exception is a fence that
+ * is the first thing under a Verdict heading, which is where the review template puts the verdict. Returns undefined
+ * for an unclosed fence or comment, because it could hide a newer verdict.
  */
-function verdictSections(report: string): Array<{ at: number; word: string | undefined }> {
-  const heads = [...report.matchAll(/^##[ \t]+(.*?)[ \t\r]*$/gm)];
-  const found: Array<{ at: number; word: string | undefined }> = [];
-  heads.forEach((head, index) => {
-    const title = head[1]!;
-    if (!/^(?:verdict\b.*|status)$/i.test(title)) return;
-    const body = report.slice(head.index! + head[0].length, heads[index + 1]?.index ?? report.length);
-    const lines = [...body.matchAll(STATUS_LINE)].map((match) => match[1]!.toUpperCase());
-    const first = body.split(/\r?\n/).find((line) => line.trim());
-    const word = lines.at(-1) ?? (first ? WORD.exec(first)?.[1]?.toUpperCase() : undefined);
-    found.push({ at: head.index!, word });
-  });
-  return found;
+function unquoted(report: string): string | undefined {
+  const kept: string[] = [];
+  let fence: { marker: string; verdict: boolean } | undefined;
+  let comment = false;
+  let underVerdict = false;
+  for (let line of report.split(/\r?\n/)) {
+    if (fence) {
+      const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line)?.[1];
+      if (close && close[0] === fence.marker[0] && close.length >= fence.marker.length) fence = undefined;
+      else if (fence.verdict && !/^ {0,3}#/.test(line)) kept.push(line);
+      continue;
+    }
+    if (comment) {
+      const end = line.indexOf("-->");
+      if (end < 0) continue;
+      line = line.slice(end + 3);
+      comment = false;
+    }
+    line = line.replace(/<!--.*?-->/g, "");
+    const open = line.indexOf("<!--");
+    if (open >= 0 && !line.slice(0, open).trim()) { comment = true; continue; }
+    const marker = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/.exec(line)?.[1];
+    if (marker) { fence = { marker, verdict: underVerdict }; underVerdict = false; continue; }
+    if (line.trim()) underVerdict = /^#{2,6}[ \t]+verdict\b/i.test(line);
+    kept.push(line);
+  }
+  return fence || comment ? undefined : kept.join("\n");
 }
+
+const statusWords = (text: string): string[] => [...text.matchAll(STATUS_LINE)].map((match) => match[1]!.toUpperCase());
+const firstWord = (body: string): string | undefined => WORD.exec(body.split("\n").find((line) => line.trim()) ?? "")?.[1]?.toUpperCase();
 
 /**
  * The AI reviewer's own verdict. The manifest phase result can read "passed" while this says WARN.
- * The newest verdict section in the report wins, whatever its layout; a newest section that cannot be read yields
- * undefined unless a STATUS line follows it (never an older round's verdict). Without any verdict section, the last
- * STATUS line is used.
+ * A rerun appends `## Verdict (round N)`; the newest `## Verdict` or `## STATUS` section decides, and an unreadable one
+ * never falls back to an older round. Anything blocking written in or after that section wins, whatever its layout.
+ * Without any verdict section, the last STATUS line is used. Quoted and fenced text is ignored.
  */
 export function reviewVerdict(report: string | undefined): string | undefined {
-  if (!report) return undefined;
-  const sections = verdictSections(report);
-  const newest = sections.at(-1);
-  if (newest?.word) return newest.word;
-  // An unfilled newest section falls back only to STATUS lines written after it, never to an older round.
-  return [...report.matchAll(STATUS_LINE)].filter((match) => match.index! > (newest?.at ?? -1)).at(-1)?.[1]?.toUpperCase();
+  const text = report ? unquoted(report) : undefined;
+  if (!text) return undefined;
+  const newest = [...text.matchAll(/^##[ \t]+(?:verdict\b.*|status[ \t]*)$/gim)].at(-1);
+  if (!newest) return statusWords(text).at(-1);
+  const tail = text.slice(newest.index);
+  const body = tail.slice(newest[0].length).split(/^## /m)[0]!;
+  const nested = [...tail.matchAll(/^#{3,6}[ \t]+verdict\b.*$/gim)].map((head) => firstWord(tail.slice(head.index + head[0].length)));
+  const blocking = [firstWord(body), ...statusWords(tail), ...nested].filter((word) => word && BLOCKING.has(word)).at(-1);
+  // Within the newest section the reviewer's own line comes first; a filled line after an unfilled section also counts.
+  return blocking ?? statusWords(body)[0] ?? firstWord(body) ?? statusWords(tail).at(-1);
 }
 
 /** Severity counts of unresolved rows in the Findings table, e.g. "1 Medium, 5 Low". */

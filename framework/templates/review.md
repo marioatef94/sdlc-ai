@@ -55,6 +55,8 @@ expansion is a finding).
 
 ## Verdict (M)
 
+<!-- Rerun: keep this section and append "## Verdict (round N)" after it, in the same layout. -->
+
 ```
 STATUS: PASS | WARN | BLOCKED
 SUMMARY: …
