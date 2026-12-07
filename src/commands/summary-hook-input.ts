@@ -11,25 +11,26 @@ export const SUMMARY_HOOK_STALL_MS = 60_000;
  * (reading stops one byte past it) or cannot be read, so an advisory hook never buffers an unbounded payload.
  * Giving up on a stalled writer is reported on stderr.
  */
-export function readBoundedInput(fd: number, limit: number = SUMMARY_HOOK_INPUT_LIMIT): string | undefined {
+export function readBoundedInput(fd: number, limit: number = SUMMARY_HOOK_INPUT_LIMIT, stallMs: number = SUMMARY_HOOK_STALL_MS): string | undefined {
   const chunks: Buffer[] = [];
   let total = 0;
   const chunk = Buffer.allocUnsafe(64 * 1024);
-  let retries = 0;
+  // Measured as elapsed time: counting short waits overran the budget by about a quarter (review-4 N-6).
+  let deadline = Date.now() + stallMs;
   try {
     for (;;) {
       let read: number;
       try { read = fs.readSync(fd, chunk, 0, Math.min(chunk.length, limit + 1 - total), null); }
       catch (error) {
         // A non-blocking pipe with no data yet: wait briefly (bounded), do not treat it as a failure.
-        if ((error as NodeJS.ErrnoException).code !== "EAGAIN" || ++retries * 5 > SUMMARY_HOOK_STALL_MS) {
+        if ((error as NodeJS.ErrnoException).code !== "EAGAIN" || Date.now() >= deadline) {
           process.stderr.write("Poimen: gave up waiting for the hook input; run `poimen task summary --last` to see the summary.\n");
           return undefined;
         }
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
         continue;
       }
-      retries = 0;
+      deadline = Date.now() + stallMs;
       if (read === 0) break;
       total += read;
       if (total > limit) return undefined;

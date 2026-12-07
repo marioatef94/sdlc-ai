@@ -66,6 +66,24 @@ describe("summary hook input budget (P-03)", () => {
     expect(out).toBe("first-second");
   });
 
+  it("gives up on a stalled writer after the budget in elapsed time, not more (N-6)", async () => {
+    const module = pathToFileURL(path.resolve(HERE, "..", "..", "dist", "commands", "summary-hook-input.js")).href;
+    const budget = 2_000;
+    const script = `const { readBoundedInput } = await import(${JSON.stringify(module)}); process.stdin.isTTY; const start = Date.now(); const result = readBoundedInput(0, 1024, ${budget}); process.stdout.write(JSON.stringify({ result: result ?? null, elapsed: Date.now() - start }));`;
+    const child = spawn(process.execPath, ["--input-type=module", "-e", script], { stdio: ["pipe", "pipe", "pipe"] });
+    let out = "";
+    child.stdout.on("data", (data) => { out += data; });
+    child.stdin.on("error", () => {});
+    child.stdin.write("partial");
+    await new Promise((resolve) => child.on("close", resolve));
+    child.stdin.destroy();
+    const { result, elapsed } = JSON.parse(out) as { result: string | null; elapsed: number };
+    expect(result).toBe(null);
+    expect(elapsed >= budget).toBe(true);
+    // Counting 5 ms waits overran by about 25 % (2.5 s here); a deadline stays within scheduling noise.
+    expect(elapsed < budget + 300).toBe(true);
+  });
+
   it("exits quietly for a payload exactly at the limit", () => {
     const base = JSON.stringify({ tool_name: "Read", pad: "" });
     const payload = JSON.stringify({ tool_name: "Read", pad: "p".repeat(SUMMARY_HOOK_INPUT_LIMIT - Buffer.byteLength(base)) });
