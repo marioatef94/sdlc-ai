@@ -10,6 +10,7 @@ import { capabilityProfiles, assertModelIdentifier } from "../../models/configur
  * evidence claim.
  */
 export interface ModelViewRow {
+  agentId: string;
   agent: string;
   capability: string;
   model: string;
@@ -22,6 +23,7 @@ export function modelRows(ctx: FrameworkContext, project: any, local: any): Mode
     const agent = String(ctx.adapterCatalog[id]?.product ?? id);
     const state = local?.agents?.[id] ?? {};
     return capabilityProfiles.map(capability => ({
+      agentId: id,
       agent,
       capability,
       model: safeModelDisplay(state.model_mapping?.[capability]),
@@ -64,4 +66,24 @@ export function safeModelDisplay(value: unknown): string {
   if (value == null || value === "") return "—";
   if (typeof value !== "string") return "Invalid configured ID";
   try { assertModelIdentifier(value); return value.trim(); } catch { return "Invalid configured ID"; }
+}
+
+const STATUS_CODES: Record<string, string> = {
+  "Not configured": "not-configured",
+  "Verified (attested)": "verified-attested",
+  "Verification failed": "verification-failed",
+  "Pending (unverified)": "pending",
+};
+
+/** `model list --json` rows. A value that is not a safe model identifier is never echoed. */
+export function modelDocument(ctx: FrameworkContext, project: any, local: any) {
+  return modelRows(ctx, project, local).map((row) => {
+    const invalid = row.model === "Invalid configured ID";
+    const model = invalid || row.model === "—" ? null : row.model;
+    return {
+      agent_id: row.agentId, agent: row.agent, capability: row.capability, model,
+      status: invalid ? "invalid-identifier" : STATUS_CODES[row.status] ?? "pending",
+      warning: (model ? modelMappingWarning(row.agentId, model) : undefined) ?? null,
+    };
+  });
 }

@@ -196,8 +196,9 @@ program.command("upgrade")
 
 program.command("status")
   .description("Inspect readiness and health: blockers, current task and the next action (read-only)")
+  .option("--json", "emit a stable machine-readable result", false)
   .addHelpText("after", "\nA successful inspection exits 0 even when the rendered state contains blockers or is not ready.\nUse poimen config validate for deterministic persisted-configuration validation.\n")
-  .action(() => { process.exitCode = runStatusCommand(process.cwd(), deps); });
+  .action((opts: { json: boolean }) => { process.exitCode = runStatusCommand(process.cwd(), deps, opts.json); });
 
 program.command("lifecycle")
   .description("Provider-neutral lifecycle selection tools")
@@ -271,7 +272,8 @@ taskView.command("branch")
 const repo = program.command("repo").description("Manage workspace repository registrations and local bindings");
 repo.command("list")
   .description("List every registered workspace repo")
-  .action(() => { process.exitCode = runRepoListCommand(process.cwd(), deps); });
+  .option("--json", "emit a stable machine-readable result", false)
+  .action((opts: { json: boolean }) => { process.exitCode = runRepoListCommand(process.cwd(), deps, opts.json); });
 repo.command("add")
   .description("Register source repos in a workspace control repo (interactive, or one repo from flags with --path)")
   .option("--path <path>", "register one repo non-interactively (no terminal required with --yes)")
@@ -326,7 +328,7 @@ repo.command("disable").description("Disable a registered workspace repository")
 repo.command("remove").description("Remove only Poimen registration and local binding").argument("<repo-id>").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed removal", false).action(async (id, opts) => { process.exitCode = await runRepoRemoveCommand(process.cwd(), id, opts, deps); });
 
 const agent = program.command("agent").description("Manage enabled AI coding agents");
-agent.command("list").description("List catalog and enabled coding agents").action(() => { process.exitCode = runAgentListCommand(process.cwd(), deps); });
+agent.command("list").description("List catalog and enabled coding agents").option("--json", "emit a stable machine-readable result", false).action((opts: { json: boolean }) => { process.exitCode = runAgentListCommand(process.cwd(), deps, opts.json); });
 agent.command("add").description("Enable and materialize a coding agent").argument("<agent-id>").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed change", false).action(async (id, opts) => { process.exitCode = await runConfigCommand(process.cwd(), { agent: [id], manageRepos: false, integration: false, manageModels: false, dryRun: opts.dryRun, yes: opts.yes }, deps); });
 agent.command("remove").description("Remove Poimen's agent selection; preserve native user configuration").argument("<agent-id>").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed removal", false).action(async (id, opts) => { process.exitCode = await runAgentRemoveCommand(process.cwd(), id, opts, deps); });
 agent.command("status").description("Show specification, materialization, availability, and verification state").argument("[agent-id]").action((id) => { process.exitCode = runAgentStatusCommand(process.cwd(), id, deps); });
@@ -445,7 +447,7 @@ model.command("record").description("Record honest native completion metadata in
   .option("--artifacts-validated", "required artifacts and result contract have passed validation", false)
   .option("--json", "machine-readable output", false)
   .action(opts => { const result = recordTaskRouting(process.cwd(), opts.task, opts.invocation, { model: opts.observedModel, provider: opts.observedProvider, evidenceReference: opts.evidence, failure: opts.failure, artifactsValidated: opts.artifactsValidated }, deps.now()); deps.out(JSON.stringify(result, null, 2)); process.exitCode = result.may_finalize ? 0 : 1; });
-model.command("list").description("List mappings and evidence state").action(() => { process.exitCode = runModelListCommand(process.cwd(), deps); });
+model.command("list").description("List mappings and evidence state").option("--json", "emit a stable machine-readable result", false).action((opts: { json: boolean }) => { process.exitCode = runModelListCommand(process.cwd(), deps, opts.json); });
 model.command("set").description("Interactively map a capability to a model, or set a pending mapping with all arguments").argument("[agent-id]").argument("[capability]").argument("[model]").option("--scope <project|global>", "with all three arguments: machine-local project mapping (default) or machine-global default").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed change", false).addHelpText("after", `
 With no arguments, choose a coding agent, capability and discovered or custom model.
 New mappings and changed model IDs record pending evidence. Existing mappings offer

@@ -7,6 +7,11 @@ dist-tag until 1.0.
 
 ## Unreleased — release candidate for 0.1.0-beta.1
 
+### Added
+
+- `status`, `agent list`, `repo list` and `model list` accept `--json` for scripts. The commands stay read-only,
+  keep their exit codes, and redact credential-like values.
+
 ### Changed (behavior you may notice)
 
 - Claude Code native dispatch accepts only `sonnet`, `opus`, `haiku` and `fable` for the Agent tool's `model`
@@ -23,6 +28,8 @@ dist-tag until 1.0.
 
 ### Fixed
 
+- Repository path entry: only a mistyped path is asked again (other errors are shown), a path that contains a comma is
+  kept whole inside a list, and relative paths are read against the control repository.
 - Review verdicts: the newest verdict in `review.md` is now authoritative whatever its layout (`## Verdict` sections or
   `## STATUS` headings), so a later blocking round is no longer masked by an earlier pass. A newest round that cannot be
   read is treated as unresolved instead of falling back to an older round. Fenced and quoted text is ignored, and a

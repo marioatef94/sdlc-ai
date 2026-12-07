@@ -9,6 +9,7 @@ import { localPath, projectPath } from "../framework/paths.js";
 import { readNormalizedOperatingIdentity } from "../config/scope.js";
 import { withProjectIntegrationCatalog } from "../integrations/project-catalog.js";
 import { emitDataTable } from "../ui/data-table.js";
+import { emitJson } from "../ui/json-output.js";
 import { repoTypeLabel } from "../ui/views/repos.js";
 import { nativeConfigCommand } from "../ui/native-handoff.js";
 import { isPlausibleBranchName } from "../workspace/repo-registration.js";
@@ -21,7 +22,7 @@ import { validateLocalMembership } from "../validation/semantic-validator.js";
 import { loadAdapterDescriptor } from "../config/framework-loader.js";
 import { detectAdapterRuntime } from "./config-command.js";
 import { capabilityProfiles, assertModelIdentifier, setLocalModelMapping, removeLocalModelMapping, type CapabilityProfile } from "../models/configuration.js";
-import { renderModelsTable } from "../ui/views/models.js";
+import { renderModelsTable, modelDocument } from "../ui/views/models.js";
 import { modelMappingWarning } from "../adapters/registry.js";
 import { effectiveModelConfig, readGlobalModels, writeGlobalModels } from "../models/global-mappings.js";
 import { recommendProfiles } from "../discovery/profile-detection.js";
@@ -47,13 +48,28 @@ function readState(cwd: string): { ctx: FrameworkContext; project: any; local: a
   return { ctx, project, local, ns };
 }
 
-export function runRepoListCommand(cwd: string, deps: Pick<Deps, "out">): number {
+export function runRepoListCommand(cwd: string, deps: Pick<Deps, "out">, json = false): number {
   const { project, local } = readState(cwd);
   const identity = readNormalizedOperatingIdentity(project);
   if (identity?.mode !== "workspace" || identity.workspaceRole !== "root") {
     throw new CliError("poimen repo list requires a workspace control repo. Run it from the workspace root registry.");
   }
   const repos = project.workspace?.repos ?? [];
+  if (json) {
+    emitJson(deps.out, { repositories: repos.map((repo: any) => {
+      const binding = local.repo_connections?.[repo.id]?.path;
+      return {
+        id: repo.id, display_name: repo.display_name ?? repo.id,
+        repo_type: repo.classification?.repo_type ?? (typeof repo.classification === "string" ? repo.classification : "unspecified"),
+        enabled: repo.enabled !== false,
+        knowledge_placement: repo.knowledge?.placement_policy ?? "target-repo",
+        base_branch: repo.base_branch ?? project.source_control?.default_base_branch ?? "master",
+        initialization_status: repo.knowledge?.initialization_status ?? "registered",
+        bound: Boolean(binding), path: binding ?? null,
+      };
+    }) });
+    return 0;
+  }
   if (!repos.length) {
     deps.out("No repos registered.");
     deps.out("Add one:  poimen repo add");
@@ -332,7 +348,19 @@ async function applyResourceMutation(cwd: string, label: string, nextProject: an
   deps.out(`Applied ${written} file change${written === 1 ? "" : "s"}; persisted state validated.`); return 0;
 }
 
-export function runAgentListCommand(cwd: string, deps: Pick<Deps, "out">): number { return runAgentStatusCommand(cwd, undefined, deps); }
+export function runAgentListCommand(cwd: string, deps: Pick<Deps, "out">, json = false): number {
+  if (!json) return runAgentStatusCommand(cwd, undefined, deps);
+  const { ctx, project, local } = readState(cwd);
+  emitJson(deps.out, { agents: Object.entries<any>(ctx.adapterCatalog).filter(([, spec]) => spec?.release_support === "beta").map(([id, spec]) => ({
+    id, product: spec.product ?? id, release_support: spec.release_support,
+    enabled: Boolean(project.ai_agents?.[id]?.enabled),
+    specification_status: spec.specification_status ?? "unknown",
+    materializer_status: spec.materializer_status ?? "unknown",
+    available: Boolean(local.agents?.[id]?.available),
+    verification_status: local.agents?.[id]?.verification_status ?? "pending",
+  })) });
+  return 0;
+}
 export function runAgentStatusCommand(cwd: string, agentId: string | undefined, deps: Pick<Deps, "out">): number {
   const { ctx, project, local } = readState(cwd); const publicIds = Object.keys(ctx.adapterCatalog).filter((id) => ctx.adapterCatalog[id]?.release_support === "beta"); const ids = agentId ? [agentId] : publicIds;
   if (agentId && !publicIds.includes(agentId)) throw new CliError(`AI coding agent "${agentId}" is not supported by this public beta.`);
@@ -412,7 +440,13 @@ export async function runIntegrationRemoveCommand(cwd: string, id: string, opts:
   return applyResourceMutation(cwd, `Remove Poimen integration intent: ${id}`, nextProject, nextLocal, opts, deps);
 }
 
-export function runModelListCommand(cwd: string, deps: Pick<Deps, "out">): number { const { ctx, project, local } = readState(cwd); renderModelsTable(ctx, project, effectiveModelConfig(local, readGlobalModels()), deps.out); return 0; }
+export function runModelListCommand(cwd: string, deps: Pick<Deps, "out">, json = false): number {
+  const { ctx, project, local } = readState(cwd);
+  const effective = effectiveModelConfig(local, readGlobalModels());
+  if (json) emitJson(deps.out, { mappings: modelDocument(ctx, project, effective) });
+  else renderModelsTable(ctx, project, effective, deps.out);
+  return 0;
+}
 export async function runModelSetCommand(cwd: string, agent: string, capability: string, model: string, opts: { dryRun: boolean; yes: boolean }, deps: Pick<Deps, "out" | "confirm">): Promise<number> { const { ctx, project, local } = readState(cwd); if (ctx.adapterCatalog[agent]?.release_support !== "beta") throw new CliError(`AI coding agent "${agent}" is not supported by this public beta.`); if (!project.ai_agents?.[agent]?.enabled) throw new CliError(`AI coding agent "${agent}" is not enabled.`); if (!(capabilityProfiles as readonly string[]).includes(capability)) throw new CliError(`Unknown capability "${capability}".`); if (!model.trim()) throw new CliError("Model identifier is required."); assertModelIdentifier(model); const next = structuredClone(local); setLocalModelMapping(next, { agent, capability: capability as CapabilityProfile, model, verified: false }, ""); const warning = modelMappingWarning(agent, model); if (warning) deps.out(warning); return applyResourceMutation(cwd, `Set machine-local model mapping: ${agent}/${capability} -> ${model.trim()} (availability not inferred)`, project, next, opts, deps); }
 /**
  * Non-interactive machine-global model default (D-091): stored in POIMEN_HOME, never enables an agent,
