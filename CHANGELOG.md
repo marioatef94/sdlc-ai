@@ -12,6 +12,12 @@ dist-tag until 1.0.
 - Claude Code native dispatch accepts only `sonnet`, `opus`, `haiku` and `fable` for the Agent tool's `model`
   parameter. Mappings to a full model ID, `inherit`, `default` or any other value are now blocked with a recovery
   message; `model set` and `model list` warn about them, and the model picker no longer offers `default`.
+- Review verdicts fail closed. `poimen approve` and the phase summary block approval when `review.md` is ambiguous:
+  an unclosed or stray code fence or HTML comment, a newest verdict round without a one-word `STATUS:` line, or no
+  verdict at all. A `STATUS: BLOCKED`/`UNAVAILABLE` (or a bare BLOCKED/UNAVAILABLE line) at or after the newest verdict
+  heading blocks even inside a fence or comment, with text after it, or when it quotes an earlier round. This also
+  applies to manifests without a lifecycle selection. The message names the problem and what to tidy. The shipped
+  template filled in with PASS or WARN, including closed code snippets in DETAILS, still approves.
 - Claude Code dispatch is blocked whenever `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is on, also without
   `CLAUDE_CODE_SUBAGENT_MODEL` (https://code.claude.com/docs/en/sub-agents, checked 2026-12-07).
 
@@ -21,6 +27,12 @@ dist-tag until 1.0.
   `## STATUS` headings), so a later blocking round is no longer masked by an earlier pass. A newest round that cannot be
   read is treated as unresolved instead of falling back to an older round. Fenced and quoted text is ignored, and a
   blocking status written after the newest verdict section counts. Reruns append `## Verdict (round N)`. `poimen approve` and task closure agree.
+- `task branch` rollback removes the task branch it created also when the starting branch has diverged from base
+  (previously it was kept and reported as "branch cleanup failed"). The branch is deleted only while it still points
+  at the commit it was created at; if it gained commits it is kept and the message says so. A failed carry that cannot
+  put back the staging state now names the repository and where the saved index is.
+- The summary hook's wait for a paused writer is measured in elapsed time, so it gives up after 60 seconds without
+  input instead of about 75.
 - `task branch` with several repositories: when a later repository fails, rollback now restores the first repository's
   original state instead of leaving everything staged after "stage and carry". The index file is saved before the
   switch and put back, so this also holds from a branch ahead of base and for intent-to-add entries.
