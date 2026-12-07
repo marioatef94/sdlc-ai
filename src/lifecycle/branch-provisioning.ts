@@ -402,7 +402,7 @@ export function applyBranchProvisioningPlan(
         const args = worktreeAddArgs(plan.branch, item);
         const result = runner(item.target.path, args);
         if (result.status !== 0) throw new CliError(`Git worktree add failed for "${item.target.repoId}": ${gitFailure(result)}`);
-        changed.push({ item, kind: "worktree", deleteBranch: item.action !== "reuse-local" });
+        changed.push({ item, kind: "worktree", createdAt: createdRevision(item, plan.branch, runner) });
       } else {
         let discardPatch: string | undefined;
         if (item.dirtyResolution === "discarded-before-switch") {
@@ -422,11 +422,11 @@ export function applyBranchProvisioningPlan(
           // A switch can fail after moving HEAD (for example a failing post-checkout hook): roll that back too.
           const head = runner(item.target.path, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
           if (head.status === 0 && head.stdout.trim() === plan.branch && item.originalBranch !== plan.branch) {
-            changed.push({ item, kind: "switched", deleteBranch: item.action !== "reuse-local", index });
+            changed.push({ item, kind: "switched", createdAt: createdRevision(item, plan.branch, runner), index });
           } else removeIndexBackup(index);
           throw new CliError(`Git switch failed for "${item.target.repoId}": ${gitFailure(result)}`);
         }
-        const entry: ChangedTarget = { item, kind: "switched", deleteBranch: item.action !== "reuse-local", index };
+        const entry: ChangedTarget = { item, kind: "switched", createdAt: createdRevision(item, plan.branch, runner), index };
         changed.push(entry);
         if (item.dirtyResolution === "staged-and-carried") {
           const staged = runner(item.target.path, ["add", "-A"]);
@@ -701,8 +701,16 @@ interface IndexBackup {
 interface ChangedTarget {
   item: PreparedTarget;
   kind: "switched" | "worktree";
-  deleteBranch: boolean;
+  /** The revision of the task branch this attempt created; rollback deletes it only while it still points there. */
+  createdAt?: string;
   index?: IndexBackup;
+}
+
+/** Where the task branch points right after this attempt created it; undefined when the branch was reused. */
+function createdRevision(item: PreparedTarget, branch: string, runner: GitRunner): string | undefined {
+  if (item.action === "reuse-local") return undefined;
+  const probe = runner(item.target.path, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}^{commit}`]);
+  return probe.status === 0 && probe.stdout.trim() ? probe.stdout.trim() : undefined;
 }
 
 function backupIndex(item: PreparedTarget, runner: GitRunner): IndexBackup | undefined {
@@ -786,12 +794,28 @@ function rollback(
         }
       }
     }
-    if (restored && change.deleteBranch) {
-      const remove = runner(item.target.path, ["branch", "-d", branch]);
-      if (remove.status !== 0) errors.push(`${item.target.repoId}: branch cleanup failed`);
+    if (restored && item.action !== "reuse-local") {
+      const error = removeCreatedBranch(item, branch, change.createdAt, runner);
+      if (error) errors.push(`${item.target.repoId}: ${error}`);
     }
   }
   return errors;
+}
+
+/**
+ * Deletes the task branch this attempt created, but only while it still points at the commit it was created at: then it
+ * holds no new commits and nothing is lost. `git branch -d` is not used because it refuses a branch that is not merged
+ * into the starting branch, which is normal when the starting branch diverged from base. Returns a message if kept.
+ */
+function removeCreatedBranch(item: PreparedTarget, branch: string, createdAt: string | undefined, runner: GitRunner): string | undefined {
+  const ref = `refs/heads/${branch}`;
+  const current = runner(item.target.path, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
+  if (current.status !== 0) return undefined;
+  if (!createdAt || current.stdout.trim() !== createdAt) {
+    return `task branch "${branch}" was kept because it has commits made after it was created (or its start could not be confirmed); check it, then delete it with git branch -D ${branch} if it is not needed`;
+  }
+  const remove = runner(item.target.path, ["update-ref", "-d", ref, createdAt]);
+  return remove.status === 0 ? undefined : `task branch "${branch}" could not be deleted (${gitFailure(remove)}); it holds no new commits, so git branch -D ${branch} is safe`;
 }
 
 function restoreSwitchArgs(item: PreparedTarget): string[] {
@@ -807,16 +831,20 @@ function ensureCarryFailureDidNotMutate(item: PreparedTarget, branch: string, in
     const restoreArgs = restoreSwitchArgs(item);
     const restore = runner(item.target.path, restoreArgs);
     if (restore.status !== 0) throw new CliError(`Carry failed for "${item.target.repoId}" and the original branch could not be restored${indexRecovery(index)}.`);
-    if (index) restoreIndex(index);
+    try {
+      if (index) restoreIndex(index);
+    } catch (error) {
+      throw new CliError(`Carry failed for "${item.target.repoId}" and the original staging state could not be restored (${message(error)}); your changes are preserved but may be staged, and task branch "${branch}" may remain${indexRecovery(index)}.`);
+    }
   }
   const status = runner(item.target.path, ["status", "--porcelain=v1", "--untracked-files=normal"]);
   if (status.status !== 0 || status.stdout !== item.statusSnapshot) {
     throw new CliError(`Carry failed for "${item.target.repoId}" and the working state no longer matches the preflight snapshot${indexRecovery(index)}.`);
   }
-  const branchExists = runner(item.target.path, ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`]);
-  if (branchExists.status === 0 && item.action === "create") {
-    const remove = runner(item.target.path, ["branch", "-d", branch]);
-    if (remove.status !== 0) throw new CliError(`Carry failed for "${item.target.repoId}" and the attempt-created branch could not be removed safely.`);
+  if (item.action === "create") {
+    // A branch this attempt created starts at the base revision; anything else is left alone and reported.
+    const kept = removeCreatedBranch(item, branch, item.baseRevision, runner);
+    if (kept) throw new CliError(`Carry failed for "${item.target.repoId}" and the attempt-created branch could not be removed safely: ${kept}.`);
   }
 }
 

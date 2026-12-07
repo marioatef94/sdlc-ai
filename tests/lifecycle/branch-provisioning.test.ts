@@ -781,6 +781,50 @@ describe("rollback restores the exact original index (R-01, R-02)", () => {
     }
   }
 
+  // Review-4 N-3: from a starting branch that diverged from base, `git branch -d` refuses the unmerged task branch.
+  for (const [label, choice] of [["clean", undefined], ["dirty, stage-and-carry", "stage-and-carry"], ["dirty, carry", "carry"]] as const) {
+    it(`removes the task branch it created when the starting branch diverged from base (${label})`, () => {
+      const first = choice ? dirty(`diverged ${choice}`) : repo("diverged clean");
+      if (!choice) {
+        git(first, "switch", "-q", "-c", "work");
+        write(first, "README.md", "feature change\n");
+        git(first, "commit", "-q", "-am", "feature");
+      }
+      // Base moves on independently, so base and the starting branch each have a commit of their own.
+      git(first, "update-ref", "refs/heads/master", git(first, "commit-tree", "-p", "master", "-m", "base moves", "master^{tree}"));
+      const second = repo("diverged second");
+      const before = exact(first);
+      const built = choice ? plan(first, second, choice) : planTaskBranchProvisioning("TASK-42", [
+        { repoId: "first", path: first }, { repoId: "second", path: second },
+      ], options(first));
+      expect(() => applyBranchProvisioningPlan(built, injected((cwd, args) => cwd === second && args[0] === "switch"))).toThrow(/^(injected failure|Git switch failed for "second": injected failure)$/);
+      expect(exact(first)).toEqual(before);
+      expect(git(first, "branch", "--list", "TASK-42")).toBe("");
+      expect(leftovers(first)).toEqual([]);
+    });
+  }
+
+  it("keeps a task branch that gained a commit during the attempt and says so", () => {
+    const first = repo("diverged new commit");
+    git(first, "switch", "-q", "-c", "work");
+    write(first, "README.md", "feature change\n");
+    git(first, "commit", "-q", "-am", "feature");
+    git(first, "update-ref", "refs/heads/master", git(first, "commit-tree", "-p", "master", "-m", "base moves", "master^{tree}"));
+    const second = repo("diverged new commit second");
+    const runner: GitRunner = (cwd, args) => {
+      if (cwd === second && args[0] === "switch") {
+        // Someone commits on the task branch in the first repository before rollback runs.
+        git(first, "commit", "-q", "--allow-empty", "-m", "work on the task branch");
+        return { status: 1, stdout: "", stderr: "injected failure" };
+      }
+      return real(cwd, args);
+    };
+    const built = planTaskBranchProvisioning("TASK-42", [{ repoId: "first", path: first }, { repoId: "second", path: second }], options(first));
+    expect(() => applyBranchProvisioningPlan(built, runner)).toThrow(/rollback was incomplete \(first: task branch "TASK-42" was kept because it has commits made after it was created/);
+    expect(git(first, "log", "-1", "--format=%s", "TASK-42")).toBe("work on the task branch");
+    expect(git(first, "branch", "--show-current")).toBe("work");
+  });
+
   const steps: Array<[string, (first: string) => GitRunner]> = [
     ["the index lookup", (first) => injected((cwd, args) => cwd.endsWith(path.basename(first)) && args[1] === "--git-path" && args[2] === "index")],
     ["the first switch", (first) => injected((cwd, args) => cwd === first && args[0] === "switch")],
@@ -822,6 +866,26 @@ describe("rollback restores the exact original index (R-01, R-02)", () => {
     };
     expect(() => applyBranchProvisioningPlan(plan(first, second, "stage-and-carry"), runner)).toThrow(/staging state could not be restored.*saved in/);
     expect(fs.readFileSync(lock, "utf8")).toBe("held");
+  });
+
+  it("names the repository and the recovery step when a failed carry cannot restore the index (N-4)", () => {
+    const first = dirty("carry locked index");
+    const second = repo("carry locked second");
+    const lock = path.join(first, ".git", "index.lock");
+    const original = fs.readFileSync(path.join(first, ".git", "index"));
+    const runner: GitRunner = (cwd, args) => {
+      if (cwd === first && args[0] === "switch" && args.includes("-c")) {
+        real(cwd, args);
+        return { status: 1, stdout: "", stderr: "injected failure after moving HEAD" };
+      }
+      const result = real(cwd, args);
+      if (cwd === first && args[0] === "switch" && args.at(-1) === "work") fs.writeFileSync(lock, "held");
+      return result;
+    };
+    expect(() => applyBranchProvisioningPlan(plan(first, second, "carry"), runner)).toThrow(/^Carry failed for "first" and the original staging state could not be restored .*saved in/);
+    expect(fs.readFileSync(lock, "utf8")).toBe("held");
+    const [copy] = leftovers(first).filter((name) => name !== "index.lock");
+    expect(fs.readFileSync(path.join(first, ".git", copy!)).equals(original)).toBe(true);
   });
 
   it("removes the index copy after success and restores a linked worktree's own index", () => {
