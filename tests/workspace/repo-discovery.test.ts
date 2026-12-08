@@ -38,7 +38,7 @@ test("workspace repository discovery", async (t) => {
     fs.mkdirSync(path.join(control, "sub")); fs.writeFileSync(path.join(control, "sub/.git"), "gitdir: ../.git/modules/sub\n");
     fs.mkdirSync(path.join(control, "wt")); fs.writeFileSync(path.join(control, "wt/.git"), "gitdir: /x/.git/worktrees/wt\n");
     const found = discoverRepositories(control);
-    const by = Object.fromEntries(found.map((f) => [path.relative(control, f.path), f]));
+    const by = Object.fromEntries(found.map((f) => [path.relative(control, f.path).split(path.sep).join("/"), f]));
     assert.deepEqual(Object.keys(by).sort(), ["services/api", "sub", "web", "wt"]);
     assert.equal(by["web"]!.monorepo, true);
     assert.equal(by["sub"]!.kind, "submodule");
