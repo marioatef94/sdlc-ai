@@ -26,7 +26,7 @@ dist-tag until 1.0.
 - Review verdicts fail closed. `poimen approve` and the phase summary block approval when `review.md` is ambiguous:
   an unclosed or stray code fence or HTML comment, a newest verdict round without a one-word `STATUS:` line, or no
   verdict at all. A `STATUS: BLOCKED`/`UNAVAILABLE` (or a bare BLOCKED/UNAVAILABLE line) at or after the newest verdict
-  heading blocks even inside a fence or comment, with text after it, or when it quotes an earlier round. This also
+  heading blocks even inside a fence or comment, with text after it, or when it quotes an earlier round. A later round must be marked `## Verdict (round N)` (or `(rerun)`), so quoted or extra verdict headings never hide a newer blocking verdict. This also
   applies to manifests without a lifecycle selection. The message names the problem and what to tidy. The shipped
   template filled in with PASS or WARN, including closed code snippets in DETAILS, still approves.
 - Claude Code dispatch is blocked whenever `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is on, also without

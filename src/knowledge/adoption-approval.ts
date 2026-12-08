@@ -3,11 +3,12 @@ import * as path from "node:path";
 import { stringify as stringifyYaml } from "yaml";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
 import { localPath, projectPath } from "../framework/paths.js";
-import { resolveRepositoryTarget } from "../context/repository-router.js";
+import { resolveRepositoryFile, resolveRepositoryTarget } from "../context/repository-router.js";
 import { CliError } from "../types/index.js";
 import { sha256 } from "../utils/hashing.js";
 import { readBoundedText } from "../utils/filesystem.js";
 import { readBoundedYaml } from "../utils/yaml-files.js";
+import { isAiIdentity } from "../lifecycle/task-closure.js";
 import type { AdoptionIndex } from "./adoption.js";
 
 /**
@@ -37,7 +38,7 @@ const isRecord = (value: unknown): value is AdoptedApprovalRecord => {
   if (!value || typeof value !== "object") return false;
   const record = value as Record<string, unknown>;
   return typeof record.path === "string" && typeof record.sha256 === "string" && /^[0-9a-f]{64}$/.test(record.sha256)
-    && typeof record.approved_at === "string" && record.actor_type === "human" && typeof record.decided_by === "string" && record.decided_by.trim() !== ""
+    && typeof record.approved_at === "string" && record.actor_type === "human" && typeof record.decided_by === "string" && record.decided_by.trim() !== "" && !isAiIdentity(record.decided_by)
     && typeof record.source_reference === "string" && (record.channel === "terminal" || record.channel === "agent-session");
 };
 
@@ -61,7 +62,10 @@ export function currentDocumentHash(root: string, relativePath: string): string 
   const absolute = path.join(root, relativePath);
   const stat = fs.lstatSync(absolute, { throwIfNoEntry: false });
   if (!stat || stat.isSymbolicLink() || !stat.isFile()) return undefined;
-  try { return sha256(readBoundedText(absolute, MAX_DOCUMENT_BYTES, relativePath, { noFollow: true })); } catch { return undefined; }
+  try {
+    resolveRepositoryFile(root, relativePath); // a linked parent folder must not lead outside the repository
+    return sha256(readBoundedText(absolute, MAX_DOCUMENT_BYTES, relativePath, { noFollow: true }));
+  } catch { return undefined; }
 }
 
 export interface AdoptedApprovalState {

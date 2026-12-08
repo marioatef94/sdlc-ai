@@ -183,3 +183,24 @@ test("F-06: human approval of adopted documents", async (t) => {
     assert.ok(resolved.diagnostics.some((entry) => entry.state === "stale" && /approval record/.test(entry.reasons.join(" "))));
   });
 });
+
+test("review-5 F-3, F-5: records and linked folders are checked when read", async (t) => {
+  await t.test("a hand-edited AI decider is not an approval", async () => {
+    const ws = await workspace();
+    assert.equal(await approveViaAgent(ws), 0);
+    const file = recordFile(ws.control);
+    fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("Maria Human", "claude"));
+    await assert.rejects(runKnowledgeRevokeAdoptedCommand(ws.control, { paths: [], all: true, dryRun: true, yes: false, json: true }, ws.deps), /not a valid/);
+  });
+
+  await t.test("a docs folder linked outside the repository cannot be approved", async () => {
+    const ws = await workspace();
+    const outside = makeRepo(); dirs.push(outside);
+    fs.cpSync(path.join(ws.control, "docs"), outside, { recursive: true });
+    fs.rmSync(path.join(ws.control, "docs"), { recursive: true });
+    fs.symlinkSync(outside, path.join(ws.control, "docs"), "junction");
+    assert.equal(await runKnowledgeApproveAdoptedCommand(ws.control, approve(), ws.deps, NO_AGENT_ENV), 1);
+  });
+
+  dirs.forEach((d) => fs.rmSync(d, { recursive: true, force: true }));
+});

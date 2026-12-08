@@ -147,6 +147,8 @@ whenever the verdict is ambiguous; a false block is accepted, a false pass is no
   after the newest verdict heading blocks, even inside a code fence or HTML comment and
   even when it quotes an earlier round. Do not repeat an old blocking status in a newer
   round; write "round 1 findings are fixed" instead.
+- A new round is appended as `## Verdict (round N)` with a higher N. A second `## Verdict`
+  heading without that mark, including a quoted one, blocks approval.
 - Every code fence and `<!-- comment -->` must be closed, and `-->` must not appear on its
   own. Code snippets in `DETAILS` are fine when each snippet's fence is closed; give the
   snippet a language (```` ```js ````) or use `~~~` so it does not end the verdict fence.

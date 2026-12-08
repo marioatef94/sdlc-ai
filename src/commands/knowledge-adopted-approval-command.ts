@@ -142,7 +142,7 @@ export async function runKnowledgeApproveAdoptedCommand(cwd: string, options: Ap
  * again. Lowering trust needs no human gate (like a refresh demotion), but it writes, so it needs --yes or
  * an interactive confirmation.
  */
-export async function runKnowledgeRevokeAdoptedCommand(cwd: string, options: RevokeAdoptedOptions, deps: Pick<Deps, "out" | "isInteractive" | "confirm">): Promise<number> {
+export async function runKnowledgeRevokeAdoptedCommand(cwd: string, options: RevokeAdoptedOptions, deps: Pick<Deps, "out" | "err" | "isInteractive" | "confirm">): Promise<number> {
   requireSelection(options);
   const target = resolveAdoptionTarget(cwd, options.repositoryId);
   const rel = adoptionApprovalRelative(target.projectDir, target.repoId);
@@ -162,8 +162,11 @@ export async function runKnowledgeRevokeAdoptedCommand(cwd: string, options: Rev
   if (options.dryRun) { emit(deps, options.json, { repository_id: target.repoId, dry_run: true, revoked }, [...lines, "Dry run: nothing was changed."]); return 0; }
   if (!options.yes) {
     if (!deps.isInteractive()) throw new CliError("Revoking writes the approval record. Re-run with --yes to confirm, or --dry-run to preview. Nothing was changed.");
-    deps.out(lines.join("\n"));
-    if (!(await deps.confirm(`Revoke ${revoked.length} approval(s)?`))) { deps.out("Cancelled. Nothing was changed."); return 0; }
+    (options.json ? deps.err : deps.out)(lines.join("\n"));
+    if (!(await deps.confirm(`Revoke ${revoked.length} approval(s)?`))) {
+      emit(deps, options.json, { repository_id: target.repoId, revoked: [], cancelled: true }, ["Cancelled. Nothing was changed."]);
+      return 0;
+    }
   }
   applyStaged(target.controlRoot, [{ relPath: rel, content: renderAdoptionApprovals({ schema_version: 1, repo_id: target.repoId, approvals: records.filter((record) => !revoked.includes(record.path)) }) }]);
   emit(deps, options.json, { repository_id: target.repoId, revoked, record: rel }, [...lines, `Updated ${rel}.`]);

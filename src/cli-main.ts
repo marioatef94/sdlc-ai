@@ -612,7 +612,7 @@ knowledge.command("revoke-adopted")
   .option("--yes", "confirm the reviewed change", false)
   .option("--json", "emit a stable machine-readable result", false)
   .action(async (opts: { repo?: string; path: string[]; all: boolean; dryRun: boolean; yes: boolean; json: boolean }) => {
-    process.exitCode = await runKnowledgeRevokeAdoptedCommand(process.cwd(), { repositoryId: opts.repo, paths: opts.path, all: opts.all, dryRun: opts.dryRun, yes: opts.yes, json: opts.json }, deps);
+    process.exitCode = await runKnowledgeRevokeAdoptedCommand(process.cwd(), { repositoryId: opts.repo, paths: opts.path, all: opts.all, dryRun: opts.dryRun, yes: opts.yes, json: opts.json }, opts.json ? { ...deps, confirm: stderrConfirm, isInteractive: stderrIsInteractive } : deps);
   });
 
 knowledge.command("sources")

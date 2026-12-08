@@ -48,7 +48,7 @@ const BLOCKING_STATUS = /\bSTATUS\b[^A-Za-z0-9\r\n]{0,8}(BLOCKED|UNAVAILABLE)\b/
 const BLOCKING_WORD = /^[\s>*_`#|.:-]*(BLOCKED|UNAVAILABLE)[\s*_`|.!]*$/i;
 const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)[ \t#]*$/;
 
-interface Line { raw: string; text: string; marker: boolean; heading?: { level: number; verdict: boolean } }
+interface Line { raw: string; text: string; marker: boolean; heading?: { level: number; verdict: boolean; title: string } }
 
 /**
  * Splits the report into lines and marks fences and HTML comments. `text` is the line as a reader sees it: the content
@@ -99,7 +99,7 @@ function scan(report: string): { lines: Line[]; problems: { line: number; text: 
     }
     const heading = HEADING.exec(text);
     const title = heading?.[2]?.replace(/[*_`]/g, "").trim() ?? "";
-    lines.push({ raw, text, marker: false, heading: heading ? { level: heading[1]!.length, verdict: /\bverdict\b/i.test(title) || /^status$/i.test(title) } : undefined });
+    lines.push({ raw, text, marker: false, heading: heading ? { level: heading[1]!.length, verdict: /\bverdict\b/i.test(title) || /^status$/i.test(title), title } : undefined });
   });
   if (fence) problems.push({ line: fence.line, text: `a code fence opened on line ${fence.line} is never closed` });
   if (comment !== undefined) problems.push({ line: comment + 1, text: `an HTML comment opened on line ${comment + 1} is never closed` });
@@ -111,16 +111,47 @@ function lastIndex<T>(items: T[], test: (item: T) => boolean): number {
   return -1;
 }
 
-const blockingSignals = (lines: Line[]): VerdictWord[] => lines.flatMap((line) => {
+const blockingSignals = (lines: Line[], offset: number): { word: VerdictWord; line: number }[] => lines.flatMap((line, index) => {
   const match = BLOCKING_STATUS.exec(line.raw) ?? BLOCKING_WORD.exec(line.raw);
-  return match ? [asWord(match[1])!] : [];
+  return match ? [{ word: asWord(match[1])!, line: offset + index + 1 }] : [];
 });
+
+// The layout reviewer.md prescribes. Only these headings start a round; other "verdict" headings never hide one.
+const ROUND_HEADING = /^verdict(?:\s*\(.*\))?$/i;
+
+/** Indexes of the round headings, and the first later one that is not marked as a newer round (usually quoted text). */
+function rounds(lines: Line[]): { found: number[]; unmarked?: number } {
+  const found = lines.flatMap((line, index) => (line.heading?.level === 2 && ROUND_HEADING.test(line.heading.title) ? [index] : []));
+  let highest = 1;
+  for (const [position, index] of found.entries()) {
+    const title = lines[index]!.heading!.title;
+    const number = /\bround\s+(\d+)/i.exec(title)?.[1];
+    if (position > 0 && !(number ? Number(number) > highest : /\brerun\b/i.test(title))) return { found, unmarked: index };
+    highest = Math.max(highest, Number(number ?? 1));
+  }
+  return { found };
+}
+
+/** The lines under a heading, up to the next heading of the same or a higher level. */
+function bodyOf(lines: Line[], start: number): Line[] {
+  const level = lines[start]!.heading!.level;
+  const end = lines.findIndex((line, index) => index > start && line.heading && line.heading.level <= level);
+  return lines.slice(start + 1, end < 0 ? undefined : end);
+}
+
+function declaredWords(body: Line[]): VerdictWord[] {
+  const first = body.find((line) => !line.marker && line.text.trim());
+  return [
+    ...body.filter((line) => !line.marker).map((line) => asWord(STATUS_LINE.exec(line.text)?.[1])),
+    asWord(first ? WORD_LINE.exec(first.text)?.[1] : undefined),
+  ].filter((word): word is VerdictWord => word !== undefined);
+}
 
 /**
  * The AI reviewer's own verdict, failing closed. The manifest phase result can read "passed" while this says WARN.
- * - The newest round is the last heading that names a verdict (`## Verdict (round N)`, `### Verdict`, `## STATUS`), or,
- *   without one, the last `STATUS:` line. Its section must hold a one-word `STATUS:` line (fenced or not) or start with
- *   the bare word; several words give the most severe.
+ * - The newest round is the last `## Verdict` heading. A later round must be marked `(round N)` with a higher number
+ *   (or `(rerun)`); otherwise the rounds are ambiguous. Without any `## Verdict`, the last heading naming a verdict
+ *   or `Status` is used, else the last `STATUS:` line.
  * - Any `STATUS: BLOCKED`/`UNAVAILABLE` or bare BLOCKED/UNAVAILABLE line at or after that heading wins, even inside
  *   a fence or comment and even with text after it.
  * - An unclosed fence or comment, a stray "-->", or a newest round without a readable verdict is a problem: the result
@@ -129,28 +160,34 @@ const blockingSignals = (lines: Line[]): VerdictWord[] => lines.flatMap((line) =
 export function parseReviewVerdict(report: string | undefined): ParsedVerdict {
   if (report === undefined) return {};
   const { lines, problems } = scan(report);
-  let start = lastIndex(lines, (line) => line.heading?.verdict === true);
+  const { found, unmarked } = rounds(lines);
+  let start = found.at(-1) ?? lastIndex(lines, (line) => line.heading?.verdict === true);
+  if (unmarked !== undefined) {
+    start = found[found.indexOf(unmarked) - 1]!;
+    problems.push({ line: unmarked + 1, text: `the verdict heading on line ${unmarked + 1} is not marked as a newer round; number it "## Verdict (round N)", or remove the quoted heading` });
+  }
   let body: Line[];
-  if (start >= 0) {
-    const level = lines[start]!.heading!.level;
-    const end = lines.findIndex((line, index) => index > start && line.heading && line.heading.level <= level);
-    body = lines.slice(start + 1, end < 0 ? undefined : end);
-  } else {
+  if (start >= 0) body = bodyOf(lines, start);
+  else {
     start = lastIndex(lines, (line) => !line.marker && STATUS_LINE.test(line.text));
     body = start >= 0 ? [lines[start]!] : [];
   }
   // With a broken structure the rounds cannot be told apart, so blocking text from the first problem on also counts.
-  const from = Math.min(start < 0 ? lines.length : start, ...problems.map((problem) => problem.line - 1));
-  const blocking = worst(blockingSignals(lines.slice(from)));
+  const from = Math.max(0, Math.min(start < 0 ? lines.length : start, ...problems.map((problem) => problem.line - 1)));
+  const signals = blockingSignals(lines.slice(from), from);
+  const blocking = worst(signals.map((signal) => signal.word));
   if (problems.length) return { verdict: blocking, problem: problems.map((problem) => problem.text).join("; ") };
   if (start < 0) return { verdict: blocking, problem: "no \"## Verdict\" section or STATUS line was found" };
-  const first = body.find((line) => !line.marker && line.text.trim());
-  const words = [
-    ...body.filter((line) => !line.marker).map((line) => asWord(STATUS_LINE.exec(line.text)?.[1])),
-    asWord(first ? WORD_LINE.exec(first.text)?.[1] : undefined),
-  ].filter((word): word is VerdictWord => word !== undefined);
+  const words = declaredWords(body);
   const verdict = worst([...words, ...(blocking ? [blocking] : [])]);
   if (!verdict) return { problem: `the newest verdict section (line ${start + 1}) has no "STATUS: PASS", "STATUS: WARN" or "STATUS: BLOCKED" line` };
+  const unread = lines.findIndex((line, index) => index > start && line.heading?.verdict && line.heading.level <= 2 && declaredWords(bodyOf(lines, index)).length === 0);
+  if (unread >= 0) return { verdict: blocking, problem: `the verdict heading on line ${unread + 1} has no readable verdict` };
+  // The block comes from a line outside the declared verdict: name it so the reviewer can find it.
+  if (blocking && !words.includes(blocking)) {
+    const line = signals.find((signal) => signal.word === blocking)!.line;
+    return { verdict, problem: `line ${line} reads as a ${blocking} status; if it is not the verdict, reword that line` };
+  }
   return { verdict };
 }
 

@@ -107,3 +107,18 @@ describe("review verdict fail-closed matrix: ambiguous reports block with a reco
     expect(parseReviewVerdict(undefined)).toEqual({});
   });
 });
+
+describe("a later heading or quoted round never hides a BLOCKED verdict", () => {
+  it.each([
+    ["a specialist verdict sub-heading", `${fenced("BLOCKED")}\n### Specialist verdict\n\nSTATUS: PASS\n`],
+    ["a quoted numbered round", fenced("BLOCKED", `\n${FENCE}\n## Verdict (round 1)\nSTATUS: PASS\n${FENCE}`)],
+    ["a quoted unnumbered round", fenced("BLOCKED", `\n${FENCE}\n## Verdict\nSTATUS: PASS\n${FENCE}`)],
+    ["a prose status line under PASS", fenced("PASS", "Round 1 status: BLOCKED, now fixed.")],
+  ])("%s", (_name, report) => {
+    expect(approvable(report)).toBe(false);
+  });
+
+  it("names the offending line", () => {
+    expect(/line \d+ reads as a BLOCKED status/.test(parseReviewVerdict(fenced("PASS", "Round 1 status: BLOCKED, now fixed.")).problem ?? "")).toBe(true);
+  });
+});
