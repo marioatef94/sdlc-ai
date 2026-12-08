@@ -18,7 +18,7 @@ import { makeDeps, makeRepo } from "../helpers.js";
 
 const dirs: string[] = [];
 const write = (root: string, rel: string, text: string) => { const file = path.join(root, rel); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
-const files = (root: string, base: string) => (fs.existsSync(path.join(root, base)) ? fs.readdirSync(path.join(root, base), { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.relative(root, path.join(e.parentPath, e.name))).sort() : []);
+const files = (root: string, base: string) => (fs.existsSync(path.join(root, base)) ? fs.readdirSync(path.join(root, base), { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.relative(root, path.join(e.parentPath, e.name)).split(path.sep).join("/")).sort() : []);
 const base = { dirs: [] as string[], dryRun: false, yes: true, json: true };
 
 async function workspace() {

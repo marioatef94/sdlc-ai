@@ -6,7 +6,7 @@ import * as path from "node:path";
 import { execFileSync } from "node:child_process";
 import { discoverRepositories, registrationInputsFromPaths } from "../../src/workspace/repo-discovery.js";
 
-const tmp = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "poimen-disc-")));
+const tmp = () => fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "poimen-disc-")));
 const gitInit = (dir: string) => { fs.mkdirSync(dir, { recursive: true }); execFileSync("git", ["init", "-q"], { cwd: dir }); };
 const project = { mode: "workspace", repo: { id: "control" }, workspace: { id: "ws", role: "root", repos: [] } };
 

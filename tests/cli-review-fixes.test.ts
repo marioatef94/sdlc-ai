@@ -80,7 +80,7 @@ describe("review fixes: CLI text and options", () => {
     const answers = [[path.join(control, "does-not-exist")], [good]];
     const prompts: any = { selectDiscovered: async () => [], manualRepoPaths: async () => answers.shift()!, discoveryRoots: async () => [] };
     const result = await collectDiscoveredRegistrations(control, project, local, [], prompts, { out: t.deps.out, err: (line: string) => { errors.push(line) } });
-    expect(result!.map((entry) => entry.path)).toEqual([fs.realpathSync(good)]);
+    expect(result!.map((entry) => entry.path)).toEqual([fs.realpathSync.native(good)]);
     expect(errors.length).toBeGreaterThan(0);
     expect(errors.join("\n")).toContain(path.join(control, "does-not-exist")); // N-09: the message names the bad path
   });

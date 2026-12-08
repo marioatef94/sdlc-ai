@@ -9,7 +9,8 @@ export const SUMMARY_HOOK_STALL_MS = 60_000;
 /**
  * Reads at most `limit` bytes from a descriptor. Returns undefined when the input is larger than the limit
  * (reading stops one byte past it) or cannot be read, so an advisory hook never buffers an unbounded payload.
- * Giving up on a stalled writer is reported on stderr.
+ * Giving up on a stalled writer is reported on stderr. Windows pipe reads block, so there the
+ * stall budget does not apply and the host's own hook timeout ends a stalled call.
  */
 export function readBoundedInput(fd: number, limit: number = SUMMARY_HOOK_INPUT_LIMIT, stallMs: number = SUMMARY_HOOK_STALL_MS): string | undefined {
   const chunks: Buffer[] = [];

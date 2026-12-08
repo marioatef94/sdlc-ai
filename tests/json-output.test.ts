@@ -46,7 +46,7 @@ describe("P-07: --json on read commands", () => {
 
     const repos = json(["repo", "list", "--json"], control).repositories;
     expect(repos.length).toBe(1);
-    expect(repos[0]).toEqual({ id: "api", display_name: repos[0].display_name, repo_type: "unspecified", enabled: true, knowledge_placement: "target-repo", base_branch: repos[0].base_branch, initialization_status: "registered", bound: true, path: fs.realpathSync(member) });
+    expect(repos[0]).toEqual({ id: "api", display_name: repos[0].display_name, repo_type: "unspecified", enabled: true, knowledge_placement: "target-repo", base_branch: repos[0].base_branch, initialization_status: "registered", bound: true, path: fs.realpathSync.native(member) });
 
     const agents = json(["agent", "list", "--json"], control).agents;
     const codex = agents.find((agent: { id: string }) => agent.id === "codex");
