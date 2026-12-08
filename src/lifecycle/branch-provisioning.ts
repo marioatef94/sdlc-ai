@@ -393,7 +393,7 @@ export function applyBranchProvisioningPlan(
   if (plan.status !== "ready") throw new DirtyWorktreeResolutionRequired(plan);
   revalidatePlan(plan, runner);
 
-  const changed: Array<{ item: PreparedTarget; kind: "switched" | "worktree"; deleteBranch: boolean }> = [];
+  const changed: ChangedTarget[] = [];
   try {
     const results: BranchProvisionResult[] = [];
     for (const item of plan.prepared) {
@@ -402,24 +402,36 @@ export function applyBranchProvisioningPlan(
         const args = worktreeAddArgs(plan.branch, item);
         const result = runner(item.target.path, args);
         if (result.status !== 0) throw new CliError(`Git worktree add failed for "${item.target.repoId}": ${gitFailure(result)}`);
-        changed.push({ item, kind: "worktree", deleteBranch: item.action !== "reuse-local" });
+        changed.push({ item, kind: "worktree", createdAt: createdRevision(item, plan.branch, runner) });
       } else {
         let discardPatch: string | undefined;
         if (item.dirtyResolution === "discarded-before-switch") {
           discardPatch = saveDiscardPatch(plan, item, runner);
         }
+        // Copy the index before the switch touches it, so rollback can put back this exact file: staged,
+        // intent-to-add, assume-unchanged and skip-worktree entries included. A discard is meant to lose them.
+        const index = item.dirtyResolution === "discarded-before-switch" ? undefined : backupIndex(item, runner);
         const args = switchArgs(plan.branch, item, item.dirtyResolution === "discarded-before-switch");
         const result = runner(item.target.path, args);
         if (result.status !== 0) {
           if (item.dirtyResolution === "carried-to-task-branch") {
-            ensureCarryFailureDidNotMutate(item, plan.branch, runner);
+            ensureCarryFailureDidNotMutate(item, plan.branch, index, runner);
+            removeIndexBackup(index);
             throw new CarryChangesError(item.target.repoId, gitFailure(result));
           }
+          // A switch can fail after moving HEAD (for example a failing post-checkout hook): roll that back too.
+          const head = runner(item.target.path, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+          if (head.status === 0 && head.stdout.trim() === plan.branch && item.originalBranch !== plan.branch) {
+            changed.push({ item, kind: "switched", createdAt: createdRevision(item, plan.branch, runner), index, staging: stagingSnapshot(item, runner) });
+          } else removeIndexBackup(index);
           throw new CliError(`Git switch failed for "${item.target.repoId}": ${gitFailure(result)}`);
         }
-        changed.push({ item, kind: "switched", deleteBranch: item.action !== "reuse-local" });
+        const entry: ChangedTarget = { item, kind: "switched", createdAt: createdRevision(item, plan.branch, runner), index, staging: stagingSnapshot(item, runner) };
+        changed.push(entry);
         if (item.dirtyResolution === "staged-and-carried") {
           const staged = runner(item.target.path, ["add", "-A"]);
+          // Even a failed add may have written the index; the snapshot follows this attempt's last write.
+          entry.staging = stagingSnapshot(item, runner);
           if (staged.status !== 0) throw new CliError(`Staging changes failed for "${item.target.repoId}": ${gitFailure(staged)}`);
         }
         void discardPatch;
@@ -434,6 +446,7 @@ export function applyBranchProvisioningPlan(
         ...(item.runtimeWorktreePath ? { worktree_path: item.runtimeWorktreePath } : {}),
       });
     }
+    for (const change of changed) removeIndexBackup(change.index);
     return results;
   } catch (error) {
     const rollbackErrors = rollback(changed, plan.branch, runner);
@@ -679,8 +692,96 @@ function switchObstructions(item: PreparedTarget, start: string, discard: boolea
   return [...found].sort().map((rel) => Buffer.from(rel, "latin1").toString("utf8"));
 }
 
+interface IndexBackup {
+  /** The repository's own index file (inside the per-worktree Git directory for linked worktrees). */
+  file: string;
+  copy: string;
+  atime: Date;
+  mtime: Date;
+  /**
+   * With a split index, the saved index refers to a shared index file that Git may delete once nothing references it
+   * (immediately with `splitIndex.sharedIndexExpire=now`). Its copy is put back, if missing, before the index.
+   */
+  shared?: { file: string; copy: string };
+}
+
+interface ChangedTarget {
+  item: PreparedTarget;
+  kind: "switched" | "worktree";
+  /** The revision of the task branch this attempt created; rollback deletes it only while it still points there. */
+  createdAt?: string;
+  index?: IndexBackup;
+  /** Staging entries right after this attempt's last index write; rollback refuses if another process changed them. */
+  staging?: string;
+}
+
+/** Index entries with their content, stage and assume-unchanged/skip-worktree tags; not timestamps, so a refresh does not count. */
+function stagingSnapshot(item: PreparedTarget, runner: GitRunner): string | undefined {
+  const listed = runner(item.target.path, ["ls-files", "--stage", "-v", "-z"]);
+  return listed.status === 0 ? listed.stdout : undefined;
+}
+
+/** Where the task branch points right after this attempt created it; undefined when the branch was reused. */
+function createdRevision(item: PreparedTarget, branch: string, runner: GitRunner): string | undefined {
+  if (item.action === "reuse-local") return undefined;
+  const probe = runner(item.target.path, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}^{commit}`]);
+  return probe.status === 0 && probe.stdout.trim() ? probe.stdout.trim() : undefined;
+}
+
+function backupIndex(item: PreparedTarget, runner: GitRunner): IndexBackup | undefined {
+  const probe = runner(item.canonicalPath, ["rev-parse", "--git-path", "index"]);
+  const relative = probe.stdout.replace(/\r?\n$/, "");
+  if (probe.status !== 0 || !relative) throw new CliError(`Could not locate the Git index for "${item.target.repoId}": ${gitFailure(probe)}`);
+  const file = path.resolve(item.canonicalPath, relative);
+  const stat = fs.statSync(file, { throwIfNoEntry: false });
+  if (!stat) return undefined;
+  const copy = `${file}.poimen-backup-${process.pid}-${Date.now()}`;
+  const sharedProbe = runner(item.canonicalPath, ["rev-parse", "--shared-index-path"]);
+  const sharedRelative = sharedProbe.status === 0 ? sharedProbe.stdout.replace(/\r?\n$/, "") : "";
+  const sharedFile = sharedRelative ? path.resolve(item.canonicalPath, sharedRelative) : undefined;
+  const shared = sharedFile ? { file: sharedFile, copy: `${copy}.shared` } : undefined;
+  try {
+    fs.copyFileSync(file, copy, fs.constants.COPYFILE_EXCL);
+    if (shared) fs.copyFileSync(shared.file, shared.copy, fs.constants.COPYFILE_EXCL);
+  } catch (error) {
+    fs.rmSync(copy, { force: true });
+    throw new CliError(`Could not back up the Git index for "${item.target.repoId}" before switching: ${gitFailure({ status: 1, stdout: "", stderr: message(error) })}`);
+  }
+  return { file, copy, atime: stat.atime, mtime: stat.mtime, ...(shared ? { shared } : {}) };
+}
+
+/** Replaces the index under Git's own lock file, so a concurrent Git command is never overwritten. */
+function restoreIndex(backup: IndexBackup): void {
+  // A shared index is named by its content hash, so an existing file with that name is the same file: never overwrite it.
+  if (backup.shared && !fs.existsSync(backup.shared.file)) {
+    try { fs.copyFileSync(backup.shared.copy, backup.shared.file, fs.constants.COPYFILE_EXCL); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; }
+  }
+  const lock = `${backup.file}.lock`;
+  fs.copyFileSync(backup.copy, lock, fs.constants.COPYFILE_EXCL);
+  try {
+    // Keep the original timestamp: Git compares it with file times to detect same-second edits.
+    fs.utimesSync(lock, backup.atime, backup.mtime);
+    fs.renameSync(lock, backup.file);
+  } catch (error) {
+    fs.rmSync(lock, { force: true });
+    throw error;
+  }
+}
+
+function removeIndexBackup(backup: IndexBackup | undefined): void {
+  // A leftover copy inside the Git directory is harmless; never fail a finished operation over it.
+  if (backup) try { fs.rmSync(backup.copy, { force: true }); if (backup.shared) fs.rmSync(backup.shared.copy, { force: true }); } catch { /* keep it */ }
+}
+
+function indexRecovery(backup: IndexBackup | undefined): string {
+  if (!backup) return "";
+  const shared = backup.shared ? `; it uses a split index, so if "${backup.shared.file}" is missing, copy "${backup.shared.copy}" there first` : "";
+  return `; your original staging state is saved in "${backup.copy}" (after returning to your branch, copy it over "${backup.file}"${shared}, then check git status)`;
+}
+
 function rollback(
-  changed: Array<{ item: PreparedTarget; kind: "switched" | "worktree"; deleteBranch: boolean }>,
+  changed: ChangedTarget[],
   branch: string,
   runner: GitRunner,
 ): string[] {
@@ -700,26 +801,55 @@ function rollback(
           restored = false;
         }
       }
+    } else if (change.staging !== undefined && stagingSnapshot(item, runner) !== change.staging) {
+      // Another Git command changed the index after this attempt's last write (for example a concurrent `git add`).
+      // Switching back and restoring the saved index would discard that staging, so this repository is left as it is.
+      errors.push(`${item.target.repoId}: the Git index changed after the switch to "${branch}" (another Git command staged or changed entries), so nothing was rolled back here to keep that staging; you are on "${branch}", review git status and switch back to ${item.originalBranch ? `"${item.originalBranch}"` : `revision ${item.originalRevision}`} yourself${indexRecovery(change.index)}`);
+      restored = false;
     } else {
       const restoreArgs = restoreSwitchArgs(item);
       const restore = runner(item.target.path, restoreArgs);
       if (restore.status !== 0) {
-        errors.push(`${item.target.repoId}: restore failed`);
+        errors.push(`${item.target.repoId}: restore failed: ${gitFailure(restore)}${indexRecovery(change.index)}`);
         restored = false;
       } else {
-        const status = runner(item.target.path, ["status", "--porcelain=v1", "--untracked-files=normal"]);
-        if (status.status !== 0 || status.stdout !== item.statusSnapshot) {
-          errors.push(`${item.target.repoId}: restored worktree does not match the preflight snapshot`);
+        try {
+          if (change.index) restoreIndex(change.index);
+        } catch (error) {
+          errors.push(`${item.target.repoId}: original staging state could not be restored (${message(error)}); changes are preserved but may be staged${indexRecovery(change.index)}`);
           restored = false;
+        }
+        if (restored) {
+          const status = runner(item.target.path, ["status", "--porcelain=v1", "--untracked-files=normal"]);
+          if (status.status !== 0 || status.stdout !== item.statusSnapshot) {
+            errors.push(`${item.target.repoId}: restored worktree or staging state does not match the preflight snapshot (compare with git status)${indexRecovery(change.index)}`);
+            restored = false;
+          } else removeIndexBackup(change.index);
         }
       }
     }
-    if (restored && change.deleteBranch) {
-      const remove = runner(item.target.path, ["branch", "-d", branch]);
-      if (remove.status !== 0) errors.push(`${item.target.repoId}: branch cleanup failed`);
+    if (restored && item.action !== "reuse-local") {
+      const error = removeCreatedBranch(item, branch, change.createdAt, runner);
+      if (error) errors.push(`${item.target.repoId}: ${error}`);
     }
   }
   return errors;
+}
+
+/**
+ * Deletes the task branch this attempt created, but only while it still points at the commit it was created at: then it
+ * holds no new commits and nothing is lost. `git branch -d` is not used because it refuses a branch that is not merged
+ * into the starting branch, which is normal when the starting branch diverged from base. Returns a message if kept.
+ */
+function removeCreatedBranch(item: PreparedTarget, branch: string, createdAt: string | undefined, runner: GitRunner): string | undefined {
+  const ref = `refs/heads/${branch}`;
+  const current = runner(item.target.path, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
+  if (current.status !== 0) return undefined;
+  if (!createdAt || current.stdout.trim() !== createdAt) {
+    return `task branch "${branch}" was kept because it has commits made after it was created (or its start could not be confirmed); check it, then delete it with git branch -D ${branch} if it is not needed`;
+  }
+  const remove = runner(item.target.path, ["update-ref", "-d", ref, createdAt]);
+  return remove.status === 0 ? undefined : `task branch "${branch}" could not be deleted (${gitFailure(remove)}); it holds no new commits, so git branch -D ${branch} is safe`;
 }
 
 function restoreSwitchArgs(item: PreparedTarget): string[] {
@@ -728,22 +858,27 @@ function restoreSwitchArgs(item: PreparedTarget): string[] {
     : ["switch", "--no-recurse-submodules", PROTECT_IGNORED, "--detach", item.originalRevision];
 }
 
-function ensureCarryFailureDidNotMutate(item: PreparedTarget, branch: string, runner: GitRunner): void {
+function ensureCarryFailureDidNotMutate(item: PreparedTarget, branch: string, index: IndexBackup | undefined, runner: GitRunner): void {
   const current = runner(item.target.path, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
   const currentBranch = current.status === 0 ? current.stdout.trim() : null;
   if (currentBranch !== item.originalBranch) {
     const restoreArgs = restoreSwitchArgs(item);
     const restore = runner(item.target.path, restoreArgs);
-    if (restore.status !== 0) throw new CliError(`Carry failed for "${item.target.repoId}" and the original branch could not be restored.`);
+    if (restore.status !== 0) throw new CliError(`Carry failed for "${item.target.repoId}" and the original branch could not be restored${indexRecovery(index)}.`);
+    try {
+      if (index) restoreIndex(index);
+    } catch (error) {
+      throw new CliError(`Carry failed for "${item.target.repoId}" and the original staging state could not be restored (${message(error)}); your changes are preserved but may be staged, and task branch "${branch}" may remain${indexRecovery(index)}.`);
+    }
   }
   const status = runner(item.target.path, ["status", "--porcelain=v1", "--untracked-files=normal"]);
   if (status.status !== 0 || status.stdout !== item.statusSnapshot) {
-    throw new CliError(`Carry failed for "${item.target.repoId}" and the working state no longer matches the preflight snapshot.`);
+    throw new CliError(`Carry failed for "${item.target.repoId}" and the working state no longer matches the preflight snapshot${indexRecovery(index)}.`);
   }
-  const branchExists = runner(item.target.path, ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`]);
-  if (branchExists.status === 0 && item.action === "create") {
-    const remove = runner(item.target.path, ["branch", "-d", branch]);
-    if (remove.status !== 0) throw new CliError(`Carry failed for "${item.target.repoId}" and the attempt-created branch could not be removed safely.`);
+  if (item.action === "create") {
+    // A branch this attempt created starts at the base revision; anything else is left alone and reported.
+    const kept = removeCreatedBranch(item, branch, item.baseRevision, runner);
+    if (kept) throw new CliError(`Carry failed for "${item.target.repoId}" and the attempt-created branch could not be removed safely: ${kept}.`);
   }
 }
 

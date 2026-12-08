@@ -6,6 +6,7 @@ export interface KnowledgeRefreshOptions {
   repositoryId?: string;
   all: boolean;
   json: boolean;
+  dryRun?: boolean;
 }
 
 interface RepositoryRefreshReport {
@@ -44,7 +45,7 @@ export function runKnowledgeRefreshCommand(cwd: string, options: KnowledgeRefres
         return unavailableReport(resolution.repositoryId, resolution.unavailableReason ?? "repository is unavailable");
       }
       try {
-        return toReport(refreshRepositoryKnowledge(cwd, resolution.target));
+        return toReport(refreshRepositoryKnowledge(cwd, resolution.target, { dryRun: options.dryRun }));
       } catch (error) {
         // A refused repository (e.g. a containment violation) fails alone, with nothing written.
         return { ...unavailableReport(resolution.repositoryId, error instanceof Error ? error.message : String(error)), status: "failed" as const };
@@ -58,7 +59,7 @@ export function runKnowledgeRefreshCommand(cwd: string, options: KnowledgeRefres
     overall_status: aggregateStatus(repositories.map((entry) => entry.status)),
     repositories,
   };
-  render(result, options.json, deps.out);
+  render(result, options.json, deps.out, Boolean(options.dryRun));
   return result.overall_status === "OK" ? 0 : 1;
 }
 
@@ -99,15 +100,15 @@ function aggregateStatus(statuses: string[]): "OK" | "PARTIAL" | "FAILED" {
   return "PARTIAL";
 }
 
-function render(result: KnowledgeRefreshCommandResult, json: boolean, out: (line: string) => void): void {
+function render(result: KnowledgeRefreshCommandResult, json: boolean, out: (line: string) => void, dryRun: boolean): void {
   if (json) {
     out(JSON.stringify(result, null, 2));
     return;
   }
-  out(`Knowledge refresh: ${result.overall_status}`);
+  out(`Knowledge refresh: ${result.overall_status}${dryRun ? " (dry run: nothing was written)" : ""}`);
   for (const entry of result.repositories) {
     out(`- ${entry.repository_id}: ${entry.status.toUpperCase()}${entry.reason ? ` (${entry.reason})` : ""}`);
-    for (const demotion of entry.demoted) out(`  Demoted ${demotion.relative_path}: ${demotion.from_status} -> ${demotion.to_status}`);
+    for (const demotion of entry.demoted) out(`  ${dryRun ? "Would demote" : "Demoted"} ${demotion.relative_path}: ${demotion.from_status} -> ${demotion.to_status}`);
     if (entry.content_revision) out(`  Content revision: ${entry.content_revision}`);
   }
 }

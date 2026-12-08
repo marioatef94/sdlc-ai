@@ -1,0 +1,34 @@
+name: Agent adapter proposal
+description: Propose support for another AI coding agent
+labels: [enhancement, adapter]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Poimen is agent-agnostic. Before proposing, read `docs/adapter-development.md`.
+        Do not assert capabilities you have not verified.
+  - type: input
+    id: agent
+    attributes:
+      label: Agent name and version
+    validations:
+      required: true
+  - type: textarea
+    id: surfaces
+    attributes:
+      label: Instruction, skill and worker-definition surfaces
+      description: Where the agent reads project instructions and how it loads skills or subagents (link its documentation).
+    validations:
+      required: true
+  - type: textarea
+    id: dispatch
+    attributes:
+      label: Native worker dispatch (if any)
+      description: How a parent session starts a bounded worker and which model or effort parameters it accepts. Leave blank if unknown.
+  - type: checkboxes
+    id: commitment
+    attributes:
+      label: Contribution
+      options:
+        - label: I can contribute the adapter and its tests
+        - label: I can verify the adapter by running the real agent

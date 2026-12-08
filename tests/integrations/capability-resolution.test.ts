@@ -35,7 +35,7 @@ describe("capability discovery", () => {
     expect(discoverCapabilityRequests({ phase: "analysis", taskText: "Refactor the queue consumer backend" })).toEqual([]);
   });
 
-  const catalog = {
+  const catalog: any = {
     design: { phase_affinity: { testing: "contextual" } },
     "browser-testing": { phase_affinity: { testing: "high" } },
     cloud: { phase_affinity: { analysis: "contextual", testing: "contextual" } },
@@ -180,7 +180,7 @@ describe("phase capability evidence", () => {
   it("freezes resolution and does not mutate it when project preferences later change", () => {
     const resolved: any = { status: "resolved", capability: "issue-tracker", connection: "corporate-jira", provider: "atlassian", agent: "codex", precedence: "project-preference" };
     const context = freezePhaseCapabilityContext("analysis", "codex", [request], [resolved], "2026-09-01T00:00:00Z");
-    expect(context.resolution["issue-tracker"].connection).toBe("corporate-jira");
+    expect(context.resolution["issue-tracker"]!.connection).toBe("corporate-jira");
     expect(() => (context as any).phase = "testing").toThrow();
     expect(() => (context.resolution["issue-tracker"] as any).connection = "client-jira").toThrow();
   });

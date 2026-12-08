@@ -9,6 +9,7 @@ import { CliError } from "../types/index.js";
 import { safeDisplayText } from "../utils/public-text.js";
 import { SchemaValidator } from "../validation/schema-validator.js";
 import { effectiveReadiness } from "../integrations/capability-resolution.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
 
 export interface WorkspaceCheck {
   overall: "READY" | "READY WITH WARNINGS" | "BLOCKED";
@@ -39,9 +40,9 @@ export function checkWorkspace(cwd: string, taskId?: string): WorkspaceCheck {
   if (selected && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(selected)) throw new CliError("Invalid task ID.");
   const manifestFile = selected ? path.join(root, ns.tasksDir, selected, "manifest.yaml") : undefined;
   if (manifestFile && !fs.existsSync(manifestFile)) throw new CliError(`Task ${selected} has no manifest.`);
-  const manifest: any = manifestFile ? parseYaml(fs.readFileSync(manifestFile, "utf8")) : undefined;
+  const manifest: any = manifestFile ? readBoundedYaml(manifestFile) : undefined;
   const runtimeFile = selected ? path.join(root, localPath(ns, `tasks/${selected}/runtime.yaml`)) : undefined;
-  const runtime: any = runtimeFile && fs.existsSync(runtimeFile) ? parseYaml(fs.readFileSync(runtimeFile, "utf8")) : undefined;
+  const runtime: any = runtimeFile && fs.existsSync(runtimeFile) ? readBoundedYaml(runtimeFile) : undefined;
   if (readiness.ctx && manifest) new SchemaValidator(readiness.ctx).assertValid("task-manifest.schema.json", manifest, manifestFile!);
   if (readiness.ctx && runtime) new SchemaValidator(readiness.ctx).assertValid("task-runtime.schema.json", runtime, runtimeFile!);
   if (manifest && manifest.task?.id !== selected) throw new CliError(`Task manifest identity mismatch: ${selected}.`);
@@ -70,7 +71,7 @@ export function checkWorkspace(cwd: string, taskId?: string): WorkspaceCheck {
         : `${id}: working tree is dirty; a human resolution is required before mutation.`);
       const identityFile = path.join(route.root, `.${ns.id}-project`, "project.yaml");
       if (!sameCanonicalPath(route.root, controlCanonicalRoot) && fs.existsSync(identityFile)) {
-        const member: any = parseYaml(fs.readFileSync(identityFile, "utf8"));
+        const member: any = readBoundedYaml(identityFile);
         if (member?.repo?.id !== id || (member?.workspace?.id && member.workspace.id !== project?.workspace?.id) || member?.workspace?.role !== "member") {
           state = "identity-mismatch"; blockers.push(`${id}: bound repository identity does not match registration.`);
         }

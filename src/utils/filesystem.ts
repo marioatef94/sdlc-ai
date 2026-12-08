@@ -39,7 +39,7 @@ export function openRegularFile(file: string, label: string, options: { noFollow
     fd = fs.openSync(file, flags);
   } catch (e: unknown) {
     const code = (e as NodeJS.ErrnoException).code;
-    if (code === "ELOOP") throw new CliError(`${label} is a symbolic link and was refused. No files were changed.`);
+    if (code === "ELOOP") throw new CliError(`${label} is a symbolic link and was refused. Poimen reads repository files only when they are regular files, so replace the link with a real file (copy its content). No files were changed.`);
     throw e;
   }
   try {
@@ -98,12 +98,31 @@ export function readBoundedText(
   }
 }
 
+const TEXT_READ_LIMIT = 8 * 1024 * 1024;
+
+/** Bounded read of an optional managed file; missing is undefined, non-regular or oversized is an error. */
 export function readTextIfExists(file: string): string | undefined {
   try {
-    return fs.readFileSync(file, "utf8");
+    return readBoundedText(file, TEXT_READ_LIMIT, file);
   } catch (e: unknown) {
     if ((e as NodeJS.ErrnoException).code === "ENOENT") return undefined;
     throw e;
+  }
+}
+
+/**
+ * Read a repo file for previews/diffs only when it is contained in the repo: a symlink that
+ * resolves outside the root (or any unreadable/oversized file) yields undefined, so a preview
+ * can never disclose content from outside the repository.
+ */
+export function readContainedTextIfExists(root: string, rel: string): string | undefined {
+  try {
+    const rootReal = fs.realpathSync(root);
+    const abs = path.join(rootReal, rel);
+    assertNoSymlinkEscape(rootReal, abs, rel);
+    return readTextIfExists(abs);
+  } catch {
+    return undefined;
   }
 }
 

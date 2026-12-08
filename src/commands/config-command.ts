@@ -16,7 +16,7 @@ import { buildConfigPlan, planHasConflicts, planWrites, validatePlannedContent }
 import { planRuntimeSnapshot } from "../materialization/runtime-snapshot.js";
 import { withLedgerEntry } from "../materialization/generation-ledger.js";
 import { applyPlan, applyPlanWithValidation } from "../materialization/executor.js";
-import { reconcileCodexPolicies, reconcileGlobalSkillsForAdapters } from "../skills/materialize.js";
+import { reconcileSkillPolicies, reconcileGlobalSkillsForAdapters } from "../skills/materialize.js";
 import { listSkillIds } from "../skills/store.js";
 import { renderPreviewWithDisclosure } from "../ui/views/preview.js";
 import { rejectStalePlan, snapshotPlanTargets } from "../materialization/stale-plan.js";
@@ -33,6 +33,7 @@ import { renderModelsTable } from "../ui/views/models.js";
 import { renderRepoTable } from "../ui/views/repos.js";
 import { AgentDetection } from "../config/local-config.js";
 import { DEFAULT_NAMESPACE_ID, NamespaceContext, TaskHistoryStorage, buildNamespaceContext, validateNamespaceId, withTaskStorage } from "../framework/namespace.js";
+import { knowledgeRootRelative, knowledgeRoleOf } from "../knowledge/placement.js";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
 import { localPath, projectPath, runtimePath } from "../framework/paths.js";
 import { buildRuntimeManifest, serializeRuntimeManifest } from "../config/manifest.js";
@@ -40,6 +41,7 @@ import { loadCliPackageInfo } from "../utils/cli-package.js";
 import { readTextIfExists } from "../utils/filesystem.js";
 import { ScopeIdentity, assertRepoId, assertWorkspaceId, readCompleteCurrentIdentity, inferRepoId, inferWorkspaceId, readNormalizedOperatingIdentity, validateIdentity, workspaceInference } from "../config/scope.js";
 import {
+  collectDiscoveredRegistrations,
   collectRepoRegistration,
   interactiveRepoRegistrationPrompts,
   scriptedRepoRegistrationPrompts,
@@ -79,6 +81,7 @@ import {
   navigableConfirm,
   navigablePrompts,
 } from "../ui/navigation.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
 
 export interface ConfigOptions {
   agent: string[];
@@ -239,9 +242,9 @@ async function runIntegrationManagement(
   const projectRel = projectPath(ns, "project.yaml");
   const localRel = localPath(ns, "config.yaml");
   const manifestRel = runtimePath(ns, "manifest.yaml");
-  const project = parseYaml(fs.readFileSync(path.join(target.root, projectRel), "utf8")) as any;
-  const local = parseYaml(fs.readFileSync(path.join(target.root, localRel), "utf8")) as any;
-  const manifest = parseYaml(fs.readFileSync(path.join(target.root, manifestRel), "utf8")) as any;
+  const project = readBoundedYaml(path.join(target.root, projectRel)) as any;
+  const local = readBoundedYaml(path.join(target.root, localRel)) as any;
+  const manifest = readBoundedYaml(path.join(target.root, manifestRel)) as any;
   const agents = Object.entries<any>(project.ai_agents ?? {}).filter(([id, state]) => state?.enabled && ctx.adapterCatalog[id]?.release_support === "beta").map(([id]) => id);
   deps.out("Poimen configuration — integrations");
   deps.out(promptNavigationInstructions());
@@ -391,9 +394,9 @@ function validatePersistedIntegration(
   ns: NamespaceContext,
   ctx: FrameworkContext,
 ): void {
-  const project = parseYaml(fs.readFileSync(path.join(target.root, projectPath(ns, "project.yaml")), "utf8"));
-  const local = parseYaml(fs.readFileSync(path.join(target.root, localPath(ns, "config.yaml")), "utf8"));
-  const manifest = parseYaml(fs.readFileSync(path.join(target.root, runtimePath(ns, "manifest.yaml")), "utf8"));
+  const project = readBoundedYaml(path.join(target.root, projectPath(ns, "project.yaml")));
+  const local = readBoundedYaml(path.join(target.root, localPath(ns, "config.yaml")));
+  const manifest = readBoundedYaml(path.join(target.root, runtimePath(ns, "manifest.yaml")));
   validateWorkspaceRegistrationDocuments(ctx, ns, project, local, manifest);
 }
 
@@ -420,16 +423,19 @@ async function runRepoManagement(
   const projectRel = projectPath(ns, "project.yaml");
   const localRel = localPath(ns, "config.yaml");
   const manifestRel = runtimePath(ns, "manifest.yaml");
-  const project = parseYaml(fs.readFileSync(path.join(target.root, projectRel), "utf8")) as any;
-  const local = parseYaml(fs.readFileSync(path.join(target.root, localRel), "utf8")) as any;
-  const manifest = parseYaml(fs.readFileSync(path.join(target.root, manifestRel), "utf8")) as any;
+  const project = readBoundedYaml(path.join(target.root, projectRel)) as any;
+  const local = readBoundedYaml(path.join(target.root, localRel)) as any;
+  const manifest = readBoundedYaml(path.join(target.root, manifestRel)) as any;
 
   const plan: Plan = { entries: [
     { path: projectRel, action: "NO_CHANGE", owner: "core", reason: "workspace repo registry" },
     { path: localRel, action: "NO_CHANGE", owner: "core", reason: "machine-local repo bindings" },
   ] };
   const inputs: RepoRegistrationInput[] = [];
-  while (true) {
+  const discovered = await collectDiscoveredRegistrations(target.root, project, local, inputs, prompts, deps);
+  if (discovered?.length) inputs.push(...discovered);
+  const addManually = discovered ? await prompts.addAnotherRepo(false) : true;
+  while (addManually) {
     inputs.push(await collectRepoRegistration(target.root, project, local, inputs, prompts, deps));
     if (!await prompts.addAnotherRepo(false)) break;
   }
@@ -477,8 +483,8 @@ async function runRepoManagement(
 
   if (rejectStalePlan(target.root, registrationReviewed, deps)) return 1;
   const written = applyPlan(target, composition.plan);
-  const writtenProject = parseYaml(fs.readFileSync(path.join(target.root, projectRel), "utf8"));
-  const writtenLocal = parseYaml(fs.readFileSync(path.join(target.root, localRel), "utf8"));
+  const writtenProject = readBoundedYaml(path.join(target.root, projectRel));
+  const writtenLocal = readBoundedYaml(path.join(target.root, localRel));
   validateWorkspaceRegistrationDocuments(ctx, ns, writtenProject, writtenLocal, manifest);
   deps.out(`Applied ${count(written, "file change")}.`);
   deps.out(`${count(composition.registrations.length, "source repo")} registered.`);
@@ -525,8 +531,8 @@ export async function runConfigurationCommand(
   const terminal = createTerminalPresentation();
   const writes = planWrites(plan);
   if (writes.length === 0) {
-    // Managed files already match, but skills stored by an earlier release may lack their Codex policy.
-    reconcileCodexPolicies(target.root, ns, deps.out);
+    // Managed files already match, but skills stored by an earlier release may lack their generated skill policy file (Codex).
+    reconcileSkillPolicies(target.root, ns, deps.out);
     renderNoOp(deps, `All ${count(plan.entries.length, "managed file")} already match. No changes required.`);
     if (opts.presentation === "setup") {
       renderSuccess(terminal, deps, "Poimen setup completed");
@@ -565,7 +571,7 @@ export async function runConfigurationCommand(
   const written = applyPreparedConfiguration(prepared, deps);
   try {
     reconcileGlobalSkillsForAdapters(target.root, ns, descriptors.map((current) => String(current.adapter.id)), deps.out);
-    reconcileCodexPolicies(target.root, ns, deps.out);
+    reconcileSkillPolicies(target.root, ns, deps.out);
   } catch (error) {
     // The configuration is already written and validated; never claim otherwise (F08).
     deps.err(`Warning: configuration was applied; global skills were not reconciled: ${error instanceof Error ? error.message.replace(/\s*No files were changed\.?$/, "") : String(error)}. Fix the cause and rerun.`);
@@ -587,9 +593,9 @@ function showConfiguration(cwd: string, deps: Deps, ctxOverride?: FrameworkConte
     renderNotConfigured(deps);
     return 1;
   }
-  const project = parseYaml(fs.readFileSync(path.join(cwd, projectPath(discovery.ns, "project.yaml")), "utf8")) as any;
+  const project = readBoundedYaml(path.join(cwd, projectPath(discovery.ns, "project.yaml"))) as any;
   const localFile = path.join(cwd, localPath(discovery.ns, "config.yaml"));
-  const local = fs.existsSync(localFile) ? parseYaml(fs.readFileSync(localFile, "utf8")) as any : {};
+  const local = fs.existsSync(localFile) ? readBoundedYaml(localFile) as any : {};
   const identity = readNormalizedOperatingIdentity(project);
 
   renderDashboard({
@@ -604,7 +610,7 @@ function showConfiguration(cwd: string, deps: Deps, ctxOverride?: FrameworkConte
     } : undefined,
     project,
     local,
-    knowledgeInitialized: fs.existsSync(path.join(cwd, projectPath(discovery.ns, "knowledge"))),
+    knowledgeInitialized: fs.existsSync(path.join(cwd, knowledgeRootRelative(knowledgeRoleOf(discovery.manifest.identity), discovery.ns.projectDir) ?? projectPath(discovery.ns, "knowledge"))),
     readiness: resolvePoimenReadiness(cwd),
   }, deps.out);
   return 0;
@@ -615,7 +621,7 @@ function readEnabledAgents(cwd: string): string[] {
   if (discovery.status !== "configured") return [];
   const file = path.join(cwd, projectPath(discovery.ns, "project.yaml"));
   if (!fs.existsSync(file)) return [];
-  const project = parseYaml(fs.readFileSync(file, "utf8")) as any;
+  const project = readBoundedYaml(file) as any;
   return Object.entries<any>(project.ai_agents ?? {})
     .filter(([, value]) => value?.enabled)
     .map(([id]) => id);
@@ -867,9 +873,9 @@ function postValidate(ctx: FrameworkContext, ns: NamespaceContext, target: Targe
   const schemas = new SchemaValidator(ctx);
   const projRel = projectPath(ns, "project.yaml");
   const localRel = localPath(ns, "config.yaml");
-  schemas.assertValid("project.schema.json", parseYaml(fs.readFileSync(path.join(target.root, projRel), "utf8")), projRel);
-  schemas.assertValid("local-config.schema.json", parseYaml(fs.readFileSync(path.join(target.root, localRel), "utf8")), localRel);
-  validateIdentity(parseYaml(fs.readFileSync(path.join(target.root, projRel), "utf8")), parseYaml(fs.readFileSync(path.join(target.root, localRel), "utf8")), parseYaml(fs.readFileSync(path.join(target.root, runtimePath(ns, "manifest.yaml")), "utf8")));
+  schemas.assertValid("project.schema.json", readBoundedYaml(path.join(target.root, projRel)), projRel);
+  schemas.assertValid("local-config.schema.json", readBoundedYaml(path.join(target.root, localRel)), localRel);
+  validateIdentity(readBoundedYaml(path.join(target.root, projRel)), readBoundedYaml(path.join(target.root, localRel)), readBoundedYaml(path.join(target.root, runtimePath(ns, "manifest.yaml"))));
   deps.out("Post-apply validation: project and local configuration match their schemas.");
 }
 

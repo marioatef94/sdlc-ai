@@ -82,7 +82,7 @@ poimen approve --task <task-id> (--approve | --abandon) --agent-session --decide
   showed; if its words name a different option than its number (for example "3, merge" when 3 is
   Abandon), or anything else is unclear, ask again. Before recording Approve or Abandon, echo the
   chosen option by its label in one line.
-- The record states `channel: agent-session`, so an audit can tell it apart from a terminal decision.
+- The record states `channel: agent-session`, so an audit can tell it apart from a terminal decision. It is attestation by the agent that the engineer made the choice, not independently authenticated proof; never describe it as verified identity.
 
 Then continue with the new request in the same invocation: provision its branch and write its
 Requirements as usual. Do not ask the engineer to re-run the command.

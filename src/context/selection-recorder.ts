@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 import { isMap, isScalar, parse as parseYaml, parseDocument, stringify as stringifyYaml } from "yaml";
 import { applyStaged } from "../utils/filesystem.js";
 import type { ContextMode, ContextResolutionResult, SelectedContextEntry } from "./types.js";
+import { MAX_REPOSITORY_TEXT_BYTES, readBoundedText } from "../utils/filesystem.js";
 
 export function normalizeTaskManifestContext(manifest: any, now: string): { manifest: any; migrated: boolean } {
   const next = structuredClone(manifest);
@@ -64,7 +65,7 @@ export function serializeManifestUpdate(source: string, next: Record<string, unk
 }
 
 export function persistContextSelection(root: string, manifestRelativePath: string, result: ContextResolutionResult): any {
-  const current = fs.readFileSync(path.join(root, manifestRelativePath), "utf8");
+  const current = readBoundedText(path.join(root, manifestRelativePath), MAX_REPOSITORY_TEXT_BYTES, "selection-recorder.ts input");
   const manifest = recordContextSelection(parseYaml(current), result);
   applyStaged(root, [{ relPath: manifestRelativePath, content: serializeManifestUpdate(current, manifest) }]);
   return manifest;

@@ -29,6 +29,7 @@ import { renderWordmark } from "../ui/brand.js";
 import { presentAgentStatus } from "../ui/agent-status.js";
 import { createProgressPresenter } from "../ui/progress.js";
 import {
+  collectDiscoveredRegistrations,
   collectRepoRegistration,
   interactiveRepoRegistrationPrompts,
   type RepoRegistrationPrompts,
@@ -69,8 +70,9 @@ import {
 import { withProjectIntegrationCatalog } from "../integrations/project-catalog.js";
 import { resolvePoimenReadiness } from "../readiness/resolver.js";
 import { renderReadinessSummary } from "../ui/views/status.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
 
-export interface SetupOptions { dryRun: boolean; }
+export interface SetupOptions { dryRun: boolean; /** Choose Quick Setup without asking (interactive prompts for the remaining choices still apply). */ quick?: boolean; }
 
 export interface SetupServices {
   prepareConfiguration: typeof prepareConfigurationCommand;
@@ -191,11 +193,15 @@ async function runSetupWizard(
     : undefined;
   const existingIdentity = readNormalizedOperatingIdentity(existingProject);
 
+  // Quick and Advanced share this engine; Quick only skips optional decisions and uses defaults.
+  const quick = discovery.status !== "configured" && (opts.quick === true || (prompts.experience ? await prompts.experience() === "quick" : false));
+  if (quick) deps.out(terminal.line("muted", "Quick Setup: default namespace; integrations and model mappings can be added later."));
+  deps.out("");
   deps.out("[1/6] Namespace");
   deps.out(terminal.line("muted", "The default 'poimen' namespace is recommended. It changes generated names, never the poimen executable."));
   const namespace = discovery.status === "configured"
     ? discovery.ns.id
-    : await promptForFirstNamespace(prompts, deps);
+    : quick ? DEFAULT_NAMESPACE_ID : await promptForFirstNamespace(prompts, deps);
 
   deps.out("");
   deps.out("[2/6] Workspace");
@@ -320,7 +326,13 @@ async function runSetupWizard(
     deps.out("Registration does not scan, initialize, or modify their source code.");
     const registerNow = await repoPrompts.addReposNow(true);
     if (registerNow) {
-      while (true) {
+      const discovered = await collectDiscoveredRegistrations(root, base.project, base.local, registrationInputs, repoPrompts, deps);
+      if (discovered) {
+        registrationInputs.push(...discovered);
+        deps.out(`${count(registrationInputs.length, "repo")} prepared for registration`);
+      }
+      const manualLoop = discovered ? !quick && await repoPrompts.addAnotherRepo(false) : true;
+      while (manualLoop) {
         const registration = await collectRepoRegistration(
           root,
           base.project,
@@ -349,7 +361,9 @@ async function runSetupWizard(
   deps.out("Configuration, authentication, and verification are completed later through your");
   deps.out("AI coding agent.");
   let selectedProviderIds: string[] = [];
-  if (await integrationPrompts.configureNow(false)) {
+  if (quick) {
+    deps.out("Integrations deferred (Quick Setup). Configure later:  poimen integration add");
+  } else if (await integrationPrompts.configureNow(false)) {
     if (integrationPrompts.catalogSelection) {
       selectedProviderIds = await integrationPrompts.catalogSelection(
         ctx, Object.keys(base.project.integrations?.connections ?? {}),
@@ -624,7 +638,7 @@ function renderCompletion(
 
 function readYaml(file: string): any | undefined {
   if (!fs.existsSync(file)) return undefined;
-  return parseYaml(fs.readFileSync(file, "utf8"));
+  return readBoundedYaml(file);
 }
 
 /** @inquirer/prompts 7.x documents Ctrl+C as an Error named ExitPromptError. */

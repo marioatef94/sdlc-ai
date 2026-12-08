@@ -3,8 +3,9 @@
 // that skips loading the full CLI unless the call could have ended a phase.
 const args = process.argv.slice(2);
 if (args.length === 2 && args[0] === "context" && args[1] === "summary-hook") {
-  const { readFileSync } = await import("node:fs");
-  const input = process.stdin.isTTY ? "" : readFileSync(0, "utf8");
+  const { readBoundedInput } = await import("./commands/summary-hook-input.js");
+  // Bounded read (1 MiB): an oversized or unreadable payload is dropped unparsed, quietly.
+  const input = process.stdin.isTTY ? "" : readBoundedInput(0) ?? "";
   if (input.includes("phase-end") && input.includes("NEXT")) {
     const { phaseSummaryHook } = await import("./commands/summary-hook.js");
     const message = phaseSummaryHook(input);

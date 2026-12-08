@@ -199,7 +199,7 @@ export function createPhaseChangeBaseline(
   repositories: CaptureRepository[],
   authorizedWrites: AuthorizedWrite[],
   startedAt: string,
-  executionId = randomUUID(),
+  executionId: string = randomUUID(),
 ): PhaseChangeBaseline {
   return {
     execution_id: executionId,

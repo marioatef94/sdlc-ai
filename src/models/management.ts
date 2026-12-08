@@ -19,6 +19,8 @@ import { discoverModelsForAdapter, includeConfiguredModels, type ModelDiscoveryR
 import { containsCredentialMaterial } from "./metadata.js";
 import { readGlobalModels, writeGlobalModels, effectiveModelConfig } from "./global-mappings.js";
 import { withProjectIntegrationCatalog } from "../integrations/project-catalog.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
+import { modelMappingWarning } from "../adapters/registry.js";
 
 export async function runModelMappingSession(cwd: string, opts: { dryRun: boolean; yes: boolean }, deps: Deps, ctxOverride: FrameworkContext | undefined, prompts: ModelMappingPrompts): Promise<number> {
   if (!deps.isInteractive()) { deps.out("Model mapping management requires an interactive terminal."); return 1; }
@@ -29,8 +31,8 @@ export async function runModelMappingSession(cwd: string, opts: { dryRun: boolea
   const ctx = withProjectIntegrationCatalog(ctxOverride ?? loadFramework(), root, ns);
   const projectRel = projectPath(ns, "project.yaml");
   const localRel = localPath(ns, "config.yaml");
-  const project = parseYaml(fs.readFileSync(path.join(root, projectRel), "utf8"));
-  let local = parseYaml(fs.readFileSync(path.join(root, localRel), "utf8"));
+  const project = readBoundedYaml(path.join(root, projectRel));
+  let local = readBoundedYaml(path.join(root, localRel));
   const agents = Object.entries<any>(project.ai_agents ?? {}).filter(([id, state]) => state?.enabled && ctx.adapterCatalog[id]?.release_support === "beta").map(([id]) => id);
   deps.out("Poimen configuration — model mappings");
   deps.out(promptNavigationInstructions());
@@ -69,7 +71,7 @@ export async function runModelMappingSession(cwd: string, opts: { dryRun: boolea
     const plan: Plan = { entries: [{ path: localRel, action: "UPDATE", owner: "core", reason: "machine-local model mapping", desiredContent: serializeLocalConfig(next) }] };
     if (opts.dryRun) deps.out("Dry run: no files were changed.");
     else {
-      applyPlanWithValidation({ root }, plan, () => { const persisted = parseYaml(fs.readFileSync(path.join(root, localRel), "utf8")); validator.assertValid("local-config.schema.json", persisted, "Saved model configuration"); validateLocalMembership(ctx, persisted); });
+      applyPlanWithValidation({ root }, plan, () => { const persisted = readBoundedYaml(path.join(root, localRel)); validator.assertValid("local-config.schema.json", persisted, "Saved model configuration"); validateLocalMembership(ctx, persisted); });
       saved += 1;
     }
     local = next;
@@ -172,6 +174,8 @@ export async function runModelMappingSession(cwd: string, opts: { dryRun: boolea
       try { assertModelIdentifier(model); } catch { deps.out("Enter a valid non-secret model ID without whitespace."); continue; }
       const verification = existingAgent?.model_mapping_verification?.[capability];
       const verified = model === current && verification?.status === "passed" && Boolean(verification.verified_at);
+      const warning = modelMappingWarning(agent!, model);
+      if (warning) deps.out(warning);
       const outcome = await mapping(model, verified, model === current);
       if (outcome === "cancel") return cancel();
       if (outcome === true) { deps.out(`${opts.dryRun ? "Preview" : "Saved"}: ${capability} → ${model}${verified ? " (verified, attested)" : " (execution unverified)"}`); stage = "continue"; }

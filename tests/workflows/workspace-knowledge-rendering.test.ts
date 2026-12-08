@@ -38,7 +38,7 @@ describe("workspace-knowledge canonical workflow", () => {
         ["services/feature.md", "<category>/<feature-id>.md"],
       ];
       for (const [template, relativeDestination] of templates) {
-        const rendered = renderTokens(ctx.readText(`templates/knowledge/${template}`), ns, template);
+        const rendered = renderTokens(ctx.readText(`templates/knowledge/${template}`), ns, template!);
         expect(rendered).toContain(`<resolved-knowledge-root>/${relativeDestination}`);
         expect(rendered).toContain(`standalone/control: <target-repo>/.${namespace}-project/knowledge`);
         expect(rendered).toContain("registered target-repo member: <bound-member>/knowledge");

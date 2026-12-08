@@ -14,13 +14,14 @@ import {
   type PhaseChangeBaseline,
 } from "../lifecycle/phase-change-review.js";
 import { isAiIdentity } from "../lifecycle/task-closure.js";
-import { readBoundedText } from "../utils/filesystem.js";
+import { MAX_REPOSITORY_TEXT_BYTES, readBoundedText } from "../utils/filesystem.js";
 import { renderPhaseChangeReview } from "../rendering/phase-change-review.js";
 import { buildPhaseEndDirective, loadPhaseSummary, phaseSummaryAgents, renderPhaseSummaryMarkdown, type PhaseSummary } from "../reporting/phase-summary.js";
 import type { Deps } from "../types/index.js";
 import { CliError } from "../types/index.js";
 import { applyStaged } from "../utils/filesystem.js";
 import { SchemaValidator } from "../validation/schema-validator.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
 
 const PHASES = new Set(["requirements", "analysis", "clarification", "plan", "tasks", "implementation", "testing", "review"]);
 const STATUSES = new Set(["pending", "passed", "failed", "conditionally-passed", "waived-by-human", "skipped"]);
@@ -67,9 +68,9 @@ function validateIdentity(task: string, phase: string): void {
 function parseRepoArgs(values: readonly string[]): Array<{ repo_id: string; root: string }> {
   return values.map((value) => {
     const separator = value.indexOf("=");
-    if (separator < 1 || separator === value.length - 1) throw new CliError(`Invalid --repo value (expected repo-id=path): ${value}`);
+    if (separator < 1 || separator === value.length - 1) throw new CliError(`Invalid --repo-path value (expected repo-id=path): ${value}`);
     const repo_id = value.slice(0, separator);
-    if (!/^[a-z][a-z0-9-]{1,31}$/.test(repo_id)) throw new CliError(`Invalid repository ID in --repo: ${repo_id}`);
+    if (!/^[a-z][a-z0-9-]{1,31}$/.test(repo_id)) throw new CliError(`Invalid repository ID in --repo-path: ${repo_id}`);
     const root = fs.realpathSync.native(path.resolve(value.slice(separator + 1)));
     return { repo_id, root };
   });
@@ -81,20 +82,20 @@ function loadPhaseContext(cwd: string, task: string, phase: string, repoArgs: re
   const discovery = discoverNamespace(root);
   if (discovery.status !== "configured") throw new CliError("Phase-change review requires a configured Poimen repository.");
   const { ns } = discovery;
-  const project = parseYaml(fs.readFileSync(path.join(root, projectPath(ns, "project.yaml")), "utf8")) as any;
+  const project = readBoundedYaml(path.join(root, projectPath(ns, "project.yaml"))) as any;
   const localFile = path.join(root, localPath(ns, "config.yaml"));
-  const local = fs.existsSync(localFile) ? parseYaml(fs.readFileSync(localFile, "utf8")) as any : {};
+  const local = fs.existsSync(localFile) ? readBoundedYaml(localFile) as any : {};
   const manifestFile = path.join(root, ns.tasksDir, task, "manifest.yaml");
-  const manifest = fs.existsSync(manifestFile) ? parseYaml(fs.readFileSync(manifestFile, "utf8")) as any : undefined;
+  const manifest = fs.existsSync(manifestFile) ? readBoundedYaml(manifestFile) as any : undefined;
   const runtimeRel = localPath(ns, `tasks/${task}/runtime.yaml`);
   const runtimeFile = path.join(root, runtimeRel);
   const runtime = fs.existsSync(runtimeFile)
-    ? parseYaml(fs.readFileSync(runtimeFile, "utf8")) as any
+    ? readBoundedYaml(runtimeFile) as any
     : { schema_version: 1, task_id: task, worktrees: [], phase_executions: [], phase_change_reviews: [] };
   const supplied = parseRepoArgs(repoArgs);
   let resolved = supplied;
   if (!resolved.length) {
-    if (!manifest) throw new CliError("Requirements phase capture needs at least one --repo repo-id=path before its manifest exists.");
+    if (!manifest) throw new CliError("Requirements phase capture needs at least one --repo-path repo-id=path before its manifest exists.");
     const affected = (manifest.repos?.affected ?? []).filter((entry: any) => entry?.change_expected !== false).map((entry: any) => entry.name);
     const primary = manifest.repos?.primary;
     const supporting = affected.filter((repoId: string) => repoId !== primary);
@@ -191,7 +192,7 @@ function persistPause(context: PhaseContext, task: string, phase: string, next: 
   const prefix = "NEXT (auto, paused): stop and ask the engineer: ";
   if (!next.startsWith(prefix) || context.manifest?.lifecycle?.auto_run?.status !== "running") return;
   const relPath = `${context.ns.tasksDir}/${task}/manifest.yaml`;
-  const document = parseDocument(fs.readFileSync(path.join(context.root, relPath), "utf8"));
+  const document = parseDocument(readBoundedText(path.join(context.root, relPath), MAX_REPOSITORY_TEXT_BYTES, "phase-change-command.ts input"));
   const auto = ["lifecycle", "auto_run"];
   document.setIn([...auto, "status"], "paused");
   document.setIn([...auto, "paused_at_phase"], phase);

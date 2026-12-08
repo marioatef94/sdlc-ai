@@ -2,6 +2,9 @@ import {
   validateKnowledgeRoot,
   type KnowledgeValidationResult,
 } from "../knowledge/validator.js";
+import { describeAdoption, listAdoptionSummaries, type AdoptionSummary } from "../knowledge/adoption.js";
+import { discoverNamespace } from "../framework/namespace-discovery.js";
+import * as nodePath from "node:path";
 import { resolveKnowledgeValidationTarget } from "../knowledge/target-resolver.js";
 import type { Deps } from "../types/index.js";
 
@@ -18,6 +21,8 @@ export interface KnowledgeValidateCommandResult extends KnowledgeValidationResul
   target_repository_path: string | null;
   target_knowledge_root: string | null;
   validation_ran: boolean;
+  /** Existing documentation indexed by `knowledge adopt`; always unverified drafts, never part of approved knowledge. */
+  adopted_documents: AdoptionSummary | null;
 }
 
 export function runKnowledgeValidateCommand(
@@ -41,6 +46,7 @@ export function runKnowledgeValidateCommand(
       target_repository_path: portablePath(target.targetRepositoryPath),
       target_knowledge_root: portablePath(target.targetKnowledgeRoot),
       validation_ran: true,
+      adopted_documents: adoptedFor(cwd, target.targetRepositoryId),
     };
   } catch (error) {
     result = invalidResolution(options.repositoryId, error instanceof Error ? error.message : String(error));
@@ -68,6 +74,7 @@ function renderHuman(
   out(`Content revision: ${result.content_revision}`);
   for (const error of result.errors) out(`ERROR: ${error}`);
   for (const warning of result.warnings) out(`WARNING: ${warning}`);
+  if (result.adopted_documents) out(`Adopted documentation: ${describeAdoption(result.adopted_documents)}. Adopted documents are not validated or approved by this command.`);
   out(`${result.errors.length} error(s), ${result.warnings.length} warning(s)`);
 }
 
@@ -82,6 +89,7 @@ function invalidResolution(repositoryId: string | undefined, reason: string): Kn
     target_repository_path: null,
     target_knowledge_root: null,
     validation_ran: false,
+    adopted_documents: null,
     layout: null,
     scan_mode: null,
     coverage: null,
@@ -94,4 +102,10 @@ function invalidResolution(repositoryId: string | undefined, reason: string): Kn
 
 function portablePath(value: string): string {
   return value.replaceAll("\\", "/");
+}
+
+function adoptedFor(cwd: string, repositoryId: string): AdoptionSummary | null {
+  const discovery = discoverNamespace(nodePath.resolve(cwd));
+  if (discovery.status !== "configured") return null;
+  return listAdoptionSummaries(nodePath.resolve(cwd), discovery.ns.projectDir, repositoryId)[0] ?? null;
 }

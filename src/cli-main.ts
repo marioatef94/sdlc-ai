@@ -1,5 +1,5 @@
-import * as fs from "node:fs";
 import { phaseSummaryHook } from "./commands/summary-hook.js";
+import { readBoundedInput } from "./commands/summary-hook-input.js";
 import { PoimenCommand } from "./cli-routing.js";
 import { runConfigCommand, runFocusedModelManagement } from "./commands/config-command.js";
 import { runSetupCommand } from "./commands/setup-command.js";
@@ -43,11 +43,16 @@ import {
 import { runKnowledgeValidateCommand } from "./commands/knowledge-command.js";
 import { runKnowledgeRefreshCommand } from "./commands/knowledge-refresh-command.js";
 import { runKnowledgeStatusCommand } from "./commands/knowledge-status-command.js";
+import { runUninstallCommand } from "./commands/uninstall-command.js";
+import { runRepoDiscoverCommand } from "./commands/repo-discover-command.js";
+import { runKnowledgeAdoptCommand } from "./commands/knowledge-adopt-command.js";
+import { runKnowledgeApproveAdoptedCommand, runKnowledgeRevokeAdoptedCommand } from "./commands/knowledge-adopted-approval-command.js";
 import { runKnowledgeSourcesCommand } from "./commands/knowledge-sources-command.js";
 import { runStatusCommand } from "./commands/status-command.js";
 import { runWorkspaceReadinessCommand, runTaskDashboardCommand } from "./commands/task-view-command.js";
 import { runContextResolveCommand } from "./commands/context-command.js";
 import { resolveTaskRouting, recordTaskRouting } from "./models/runtime.js";
+import { parseHostCapabilities } from "./adapters/registry.js";
 import { runPhaseChangeEndCommand, runPhaseChangeStartCommand } from "./commands/phase-change-command.js";
 import { runTaskBranchCommand } from "./commands/task-branch-command.js";
 import { assertHumanClosureContext, runApproveCommand } from "./commands/approve-command.js";
@@ -110,32 +115,53 @@ program
   .showHelpAfterError();
 
 program.addHelpText("after", `
-Command model:
-  poimen setup             First-time configuration
-  poimen status            Readiness and recommended next action\n  poimen upgrade           Discover and safely upgrade configured workspaces
-  poimen workspace readiness  Operational task/workspace preflight
-  poimen task dashboard    Full read-only task view
-  poimen lifecycle select  Interactive custom phase selector (returns confirmed JSON)
-  poimen config            Complete read-only configuration dashboard
-  poimen config validate   Deterministic persisted-state validation
-  poimen <resource> ...    Focused repo, agent, integration, model, profile, skill, or knowledge management
+Responsibilities:
+  poimen setup      Initial setup (interactive terminal; "--quick" skips the experience question)
+                    Non-interactive or scripted configuration: poimen config --agent <id> --yes
+  poimen config     View and manage existing configuration (read-only dashboard; "config validate")
+  poimen status     Inspect readiness and health, and the next recommended action
+
+More:
+  poimen --help-all           Also list advanced and internal agent commands
+  poimen <command> --help     Options and examples for one command
 
 Examples:
   poimen setup
   poimen status
-  poimen config
-  poimen config validate
   poimen agent add claude-code
+  poimen repo add --path ../service-a --dry-run
+  poimen knowledge adopt --mode index --dry-run
+  poimen upgrade --dry-run
 `);
 
 program
   .command("setup")
-  .description("First-time Poimen configuration for the current repository")
+  .description("Initial setup for the current repository (interactive); use config for existing configuration")
   .option("--dry-run", "preview the complete setup without writing", false)
-  .action(async (opts: { dryRun: boolean }) => {
+  .option("--quick", "use Quick Setup (default namespace) without asking which experience to use", false)
+  .action(async (opts: { dryRun: boolean; quick: boolean }) => {
     process.exitCode = await runSetupCommand(
       process.cwd(), opts, deps, undefined, undefined, undefined, undefined, interactiveIntegrationPrompts,
     );
+  });
+
+program.command("uninstall")
+  .description("Remove Poimen's framework files from this repository; project data is kept unless you select it")
+  .option("--dry-run", "preview exactly what would be removed and kept", false)
+  .option("--yes", "confirm the removal without prompting", false)
+  .option("--include-data <category>", "also remove selected Poimen project data: knowledge, tasks, configuration, local-state (repeatable)", (value: string, previous: string[] = []) => [...previous, value], [])
+  .option("--json", "emit a stable machine-readable result", false)
+  .addHelpText("after", `
+Only content verified as Poimen-owned is removed; modified or shared files are kept.
+Source code, Git branches and worktrees, custom skills, your documentation and other
+namespaces are never touched. Safe to repeat after an interruption.
+
+Examples:
+  poimen uninstall --dry-run
+  poimen uninstall --yes
+  poimen uninstall --yes --include-data knowledge --include-data tasks`)
+  .action(async (opts: { dryRun: boolean; yes: boolean; includeData: string[]; json: boolean }) => {
+    process.exitCode = await runUninstallCommand(process.cwd(), opts, deps);
   });
 
 program.command("upgrade")
@@ -170,9 +196,10 @@ program.command("upgrade")
   });
 
 program.command("status")
-  .description("Show readiness, blockers, optional items, current task, and the next action without writing")
+  .description("Inspect readiness and health: blockers, current task and the next action (read-only)")
+  .option("--json", "emit a stable machine-readable result", false)
   .addHelpText("after", "\nA successful inspection exits 0 even when the rendered state contains blockers or is not ready.\nUse poimen config validate for deterministic persisted-configuration validation.\n")
-  .action(() => { process.exitCode = runStatusCommand(process.cwd(), deps); });
+  .action((opts: { json: boolean }) => { process.exitCode = runStatusCommand(process.cwd(), deps, opts.json); });
 
 program.command("lifecycle")
   .description("Provider-neutral lifecycle selection tools")
@@ -232,20 +259,22 @@ taskView.command("branch")
   .description("Create the local task branch in each repo; dirty repos wait for an explicit human choice (exit 2)")
   .requiredOption("--task <task-id>", "task ID")
   .requiredOption("--branch <name>", "task branch name")
-  .option("--repo <repo-id=path>", "repo to branch (repeatable; default: the current repo)", (value: string, previous: string[] = []) => [...previous, value], [])
+  .option("--repo-path <repo-id=path>", "repo to branch, bound to a local path (repeatable; default: the current repo)", (value: string, previous: string[] = []) => [...previous, value], [])
+  .option("--repo <repo-id=path>", "deprecated alias of --repo-path", (value: string, previous: string[] = []) => [...previous, value], [])
   .option("--base <repo-id=branch>", "override the base branch for one repo (repeatable)", (value: string, previous: string[] = []) => [...previous, value], [])
   .option("--resolve <repo-id=choice>", "dirty-repo choice: carry, stage-and-carry, discard-and-switch, isolated-worktree, manual-clean (repeatable)", (value: string, previous: string[] = []) => [...previous, value], [])
   .option("--confirm-discard <repo-id>", "required with discard-and-switch: the repo whose tracked changes may be discarded (a patch backup is saved first)", (value: string, previous: string[] = []) => [...previous, value], [])
   .option("--dry-run", "plan only", false)
   .option("--json", "machine-readable output", false)
-  .action((opts: { task: string; branch: string; repo: string[]; base: string[]; resolve: string[]; confirmDiscard: string[]; dryRun: boolean; json: boolean }) => {
-    process.exitCode = runTaskBranchCommand(process.cwd(), opts, deps);
+  .action((opts: { task: string; branch: string; repo: string[]; repoPath: string[]; base: string[]; resolve: string[]; confirmDiscard: string[]; dryRun: boolean; json: boolean }) => {
+    process.exitCode = runTaskBranchCommand(process.cwd(), { ...opts, repo: [...opts.repoPath, ...opts.repo] }, deps);
   });
 
 const repo = program.command("repo").description("Manage workspace repository registrations and local bindings");
 repo.command("list")
   .description("List every registered workspace repo")
-  .action(() => { process.exitCode = runRepoListCommand(process.cwd(), deps); });
+  .option("--json", "emit a stable machine-readable result", false)
+  .action((opts: { json: boolean }) => { process.exitCode = runRepoListCommand(process.cwd(), deps, opts.json); });
 repo.command("add")
   .description("Register source repos in a workspace control repo (interactive, or one repo from flags with --path)")
   .option("--path <path>", "register one repo non-interactively (no terminal required with --yes)")
@@ -271,6 +300,17 @@ repo.command("add")
       } } : {}),
     }, deps);
   });
+repo.command("discover")
+  .description("List Git repositories found under the control repo and optional extra folders (read-only; registers nothing)")
+  .option("--root <directory>", "extra folder to scan, anywhere on disk (repeatable)", (value: string, previous: string[] = []) => [...previous, value], [])
+  .option("--json", "emit a stable machine-readable result", false)
+  .addHelpText("after", `
+The scan is bounded (shallow depth, dependency and generated folders skipped) and read-only.
+Register what you find with: poimen repo add --path <path>`)
+  .action(async (opts: { root: string[]; json: boolean }) => {
+    process.exitCode = runRepoDiscoverCommand(process.cwd(), opts, deps);
+  });
+
 repo.command("update")
   .description("Update tracked policy or the machine-local binding for one registered repo")
   .argument("<repo-id>")
@@ -289,7 +329,7 @@ repo.command("disable").description("Disable a registered workspace repository")
 repo.command("remove").description("Remove only Poimen registration and local binding").argument("<repo-id>").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed removal", false).action(async (id, opts) => { process.exitCode = await runRepoRemoveCommand(process.cwd(), id, opts, deps); });
 
 const agent = program.command("agent").description("Manage enabled AI coding agents");
-agent.command("list").description("List catalog and enabled coding agents").action(() => { process.exitCode = runAgentListCommand(process.cwd(), deps); });
+agent.command("list").description("List catalog and enabled coding agents").option("--json", "emit a stable machine-readable result", false).action((opts: { json: boolean }) => { process.exitCode = runAgentListCommand(process.cwd(), deps, opts.json); });
 agent.command("add").description("Enable and materialize a coding agent").argument("<agent-id>").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed change", false).action(async (id, opts) => { process.exitCode = await runConfigCommand(process.cwd(), { agent: [id], manageRepos: false, integration: false, manageModels: false, dryRun: opts.dryRun, yes: opts.yes }, deps); });
 agent.command("remove").description("Remove Poimen's agent selection; preserve native user configuration").argument("<agent-id>").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed removal", false).action(async (id, opts) => { process.exitCode = await runAgentRemoveCommand(process.cwd(), id, opts, deps); });
 agent.command("status").description("Show specification, materialization, availability, and verification state").argument("[agent-id]").action((id) => { process.exitCode = runAgentStatusCommand(process.cwd(), id, deps); });
@@ -395,8 +435,9 @@ model.command("resolve").description("Resolve task capability routing; never exe
   .option("--worker <worker-id>", "bounded worker")
   .option("--accept-escalation", "deliberately accept the deterministic task-risk capability recommendation", false)
   .option("--source-input <kind>", "Requirements administrative input: file, pasted or external")
+  .option("--host-capability <list>", "what the host's native spawn tool exposes: agent-type=<true|false>,effort=<true|false> (unset keeps the adapter default)")
   .option("--json", "machine-readable output", false)
-  .action(opts => { const result = resolveTaskRouting(process.cwd(), opts.task, opts.phase, opts.worker, opts.agent, opts.acceptEscalation, opts.sourceInput); deps.out(JSON.stringify(result, null, 2)); process.exitCode = result.status === "blocked" ? 1 : 0; });
+  .action(opts => { const result = resolveTaskRouting(process.cwd(), opts.task, opts.phase, opts.worker, opts.agent, opts.acceptEscalation, opts.sourceInput, parseHostCapabilities(opts.hostCapability)); deps.out(JSON.stringify(result, null, 2)); process.exitCode = result.status === "blocked" ? 1 : 0; });
 model.command("record").description("Record honest native completion metadata in ignored task runtime")
   .requiredOption("--task <task-id>", "owning task")
   .requiredOption("--invocation <id>", "resolved local invocation ID")
@@ -407,7 +448,7 @@ model.command("record").description("Record honest native completion metadata in
   .option("--artifacts-validated", "required artifacts and result contract have passed validation", false)
   .option("--json", "machine-readable output", false)
   .action(opts => { const result = recordTaskRouting(process.cwd(), opts.task, opts.invocation, { model: opts.observedModel, provider: opts.observedProvider, evidenceReference: opts.evidence, failure: opts.failure, artifactsValidated: opts.artifactsValidated }, deps.now()); deps.out(JSON.stringify(result, null, 2)); process.exitCode = result.may_finalize ? 0 : 1; });
-model.command("list").description("List mappings and evidence state").action(() => { process.exitCode = runModelListCommand(process.cwd(), deps); });
+model.command("list").description("List mappings and evidence state").option("--json", "emit a stable machine-readable result", false).action((opts: { json: boolean }) => { process.exitCode = runModelListCommand(process.cwd(), deps, opts.json); });
 model.command("set").description("Interactively map a capability to a model, or set a pending mapping with all arguments").argument("[agent-id]").argument("[capability]").argument("[model]").option("--scope <project|global>", "with all three arguments: machine-local project mapping (default) or machine-global default").option("--dry-run", "preview changes without writing", false).option("--yes", "approve the reviewed change", false).addHelpText("after", `
 With no arguments, choose a coding agent, capability and discovered or custom model.
 New mappings and changed model IDs record pending evidence. Existing mappings offer
@@ -481,29 +522,33 @@ skill.command("remove")
 const knowledge = program.command("knowledge").description("Inspect and validate project knowledge");
 knowledge.command("validate")
   .description("Validate the configured repository knowledge tree without writing")
-  .option("--repository-id <registered-repository-id>", "select a registered repository by stable ID from a workspace control repository")
+  .option("--repo <registered-repository-id>", "select a registered repository by stable ID from a workspace control repository")
+  .option("--repository-id <registered-repository-id>", "alias of --repo (kept for compatibility)")
   .option("--approval-ready", "enforce the approval gate, including unresolved-conflict checks", false)
   .option("--json", "emit a stable machine-readable validation result", false)
   .addHelpText("after", `
-Without --repository-id, validates the current configured repository.
-In workspace mode, run from the configured control repository and use --repository-id
+Without --repo, validates the current configured repository.
+In workspace mode, run from the configured control repository and use --repo
 to resolve a registered member through its stable ID and machine-local binding.
 The member keeps its knowledge/ directory and does not require its own project configuration.`)
-  .action((opts: { repositoryId?: string; approvalReady: boolean; json: boolean }) => {
-    process.exitCode = runKnowledgeValidateCommand(process.cwd(), opts, deps);
+  .action((opts: { repo?: string; repositoryId?: string; approvalReady: boolean; json: boolean }) => {
+    if (opts.repo && opts.repositoryId && opts.repo !== opts.repositoryId) throw new CliError("--repo and --repository-id name different repositories; use --repo only.");
+    process.exitCode = runKnowledgeValidateCommand(process.cwd(), { ...opts, repositoryId: opts.repo ?? opts.repositoryId }, deps);
   });
 
 knowledge.command("refresh")
   .description("Re-validate persisted repository knowledge, demoting changed approved items back to draft")
   .option("--repo <registered-repository-id>", "select a single registered repository by stable ID")
   .option("--all", "refresh every enabled registered repository (or the single configured repository in standalone mode)", false)
+  .option("--dry-run", "report what would be demoted without writing anything", false)
   .option("--json", "emit a stable machine-readable refresh result", false)
   .addHelpText("after", `
 Refresh never approves knowledge: any previously approved item whose content changed
 is demoted to draft and requires a subsequent knowledge-approve run. Unchanged knowledge
 causes zero writes. Never provide both --repo and --all.`)
-  .action((opts: { repo?: string; all: boolean; json: boolean }) => {
-    process.exitCode = runKnowledgeRefreshCommand(process.cwd(), { repositoryId: opts.repo, all: opts.all, json: opts.json }, deps);
+  .action((opts: { repo?: string; all: boolean; dryRun: boolean; json: boolean }) => {
+    if (opts.repo && opts.all) throw new CliError("Provide either --repo <repo-id> or --all, not both.");
+    process.exitCode = runKnowledgeRefreshCommand(process.cwd(), { repositoryId: opts.repo, all: opts.all, dryRun: opts.dryRun, json: opts.json }, deps);
   });
 
 knowledge.command("status")
@@ -513,6 +558,61 @@ knowledge.command("status")
   .option("--json", "emit a stable machine-readable status result", false)
   .action((opts: { repo?: string; all: boolean; json: boolean }) => {
     process.exitCode = runKnowledgeStatusCommand(process.cwd(), { repositoryId: opts.repo, all: opts.all, json: opts.json }, deps);
+  });
+
+knowledge.command("adopt")
+  .description("Index existing repository documentation in place, without modifying it")
+  .option("--repo <registered-repository-id>", "adopt a registered workspace member's documentation by stable ID")
+  .option("--dir <path>", "additional repository-relative documentation directory (repeatable)", (value: string, previous: string[]) => [...previous, value], [] as string[])
+  .option("--mode <index|migrate|cancel>", "index in place (recommended), copy into the canonical structure, or cancel")
+  .option("--dry-run", "preview the adoption without writing", false)
+  .option("--yes", "confirm writing the managed index", false)
+  .option("--json", "emit a stable machine-readable result", false)
+  .addHelpText("after", `
+Existing documents keep their names, content and structure; no Poimen frontmatter is required.
+Poimen records them in a managed index as unverified drafts, reported by "poimen status" and
+"knowledge status" and used only as selective context. A human can approve a document's exact
+content with "knowledge approve-adopted"; a changed, moved or deleted document loses that approval.
+Documents that share a title are reported as a warning, not a conflict.
+Re-run to detect changed, deleted, moved and duplicate documents.`)
+  .action(async (opts: { repo?: string; dir: string[]; mode?: string; dryRun: boolean; yes: boolean; json: boolean }) => {
+    process.exitCode = await runKnowledgeAdoptCommand(process.cwd(), { repositoryId: opts.repo, dirs: opts.dir, mode: opts.mode, dryRun: opts.dryRun, yes: opts.yes, json: opts.json }, deps);
+  });
+
+knowledge.command("approve-adopted")
+  .description("Record your human approval of adopted documents, bound to their exact current content")
+  .option("--repo <registered-repository-id>", "approve a registered workspace member's adopted documents by stable ID")
+  .option("--path <path>", "adopted document to approve, as listed in the adoption index (repeatable)", (value: string, previous: string[]) => [...previous, value], [] as string[])
+  .option("--all", "approve every adopted document that is not a duplicate", false)
+  .option("--decided-by <name>", "the human identity making the decision; never an AI identity (required unless --dry-run)")
+  .option("--source-reference <ref>", "where the decision was recorded: conversation, PR, ticket (required unless --dry-run)")
+  .option("--revision <revision>", "the revision shown by the dry run you reviewed; approval is refused if the documents differ (required with --agent-session)")
+  .option("--agent-session", "used by your coding agent to record the choice you made in its Approve menu", false)
+  .option("--dry-run", "show the documents, content hashes and revision without recording anything", false)
+  .option("--json", "emit a stable machine-readable result", false)
+  .addHelpText("after", `
+Approval is a human decision, recorded like "poimen approve": confirm it in an interactive terminal
+outside any coding-agent session, or let your coding agent record the choice you made in its menu
+with --agent-session and the --revision of the dry run you reviewed. Each approval covers one
+document's exact content: if it changes, moves or is deleted, it is an unverified draft again, and
+re-running "knowledge adopt" drops the stale approval. Documents changed since they were indexed are
+refused; re-run "knowledge adopt" first. Withdraw approvals with "knowledge revoke-adopted".`)
+  .action(async (opts: { repo?: string; path: string[]; all: boolean; decidedBy?: string; sourceReference?: string; revision?: string; agentSession: boolean; dryRun: boolean; json: boolean }) => {
+    // --json keeps stdout a single JSON document: the confirmation prompt moves to stderr.
+    const approveDeps: Deps = opts.json ? { ...deps, confirm: stderrConfirm, isInteractive: stderrIsInteractive } : deps;
+    process.exitCode = await runKnowledgeApproveAdoptedCommand(process.cwd(), { repositoryId: opts.repo, paths: opts.path, all: opts.all, decidedBy: opts.decidedBy, sourceReference: opts.sourceReference, revision: opts.revision, agentSession: opts.agentSession, dryRun: opts.dryRun, json: opts.json }, approveDeps);
+  });
+
+knowledge.command("revoke-adopted")
+  .description("Withdraw human approvals of adopted documents; they become unverified drafts again")
+  .option("--repo <registered-repository-id>", "select a registered workspace member by stable ID")
+  .option("--path <path>", "adopted document whose approval to withdraw (repeatable)", (value: string, previous: string[]) => [...previous, value], [] as string[])
+  .option("--all", "withdraw every recorded approval for the repository", false)
+  .option("--dry-run", "preview without writing", false)
+  .option("--yes", "confirm the reviewed change", false)
+  .option("--json", "emit a stable machine-readable result", false)
+  .action(async (opts: { repo?: string; path: string[]; all: boolean; dryRun: boolean; yes: boolean; json: boolean }) => {
+    process.exitCode = await runKnowledgeRevokeAdoptedCommand(process.cwd(), { repositoryId: opts.repo, paths: opts.path, all: opts.all, dryRun: opts.dryRun, yes: opts.yes, json: opts.json }, opts.json ? { ...deps, confirm: stderrConfirm, isInteractive: stderrIsInteractive } : deps);
   });
 
 knowledge.command("sources")
@@ -534,6 +634,7 @@ context.command("resolve")
   .requiredOption("--task <task-id>", "active task ID")
   .option("--active-agent <agent-id>", "current native coding agent for routing; never selects another agent")
   .option("--accept-routing-escalation", "deliberately accept the deterministic task-risk capability recommendation", false)
+  .option("--host-capability <list>", "what the host's native spawn tool exposes: agent-type=<true|false>,effort=<true|false> (unset keeps the adapter default)")
   .option("--source-input <kind>", "Requirements administrative input: file, pasted or external")
   .option("--phase <phase>", "active phase; defaults to the task manifest")
   .option("--topic <topic>", "topic trigger; repeatable", (value: string, previous: string[]) => [...previous, value], [])
@@ -551,15 +652,17 @@ context.command("phase-start")
   .description("Capture the machine-local pre-write baseline for one lifecycle phase execution")
   .requiredOption("--task <task-id>", "active task ID")
   .requiredOption("--phase <phase>", "lifecycle phase")
-  .option("--repo <repo-id=path>", "repository root; repeatable and required before Requirements creates a manifest", (value: string, previous: string[]) => [...previous, value], [])
+  .option("--repo-path <repo-id=path>", "repository root; repeatable and required before Requirements creates a manifest", (value: string, previous: string[]) => [...previous, value], [])
+  .option("--repo <repo-id=path>", "deprecated alias of --repo-path", (value: string, previous: string[]) => [...previous, value], [])
   .option("--authorized-write <repo-id=glob>", "approved phase write path/glob; repeatable", (value: string, previous: string[]) => [...previous, value], [])
   .option("--resume", "reuse the unfinished baseline for this phase", false)
   .option("--json", "emit stable machine-readable output", false)
-  .action((opts) => { process.exitCode = runPhaseChangeStartCommand(process.cwd(), opts, deps); });
+  .action((opts) => { process.exitCode = runPhaseChangeStartCommand(process.cwd(), { ...opts, repo: [...(opts.repoPath ?? []), ...(opts.repo ?? [])] }, deps); });
 context.command("summary-hook").hide()
   .description("Claude Code hook: show the ended phase summary to the engineer")
   .action(() => {
-    const message = process.stdin.isTTY ? undefined : phaseSummaryHook(fs.readFileSync(0, "utf8"));
+    const input = process.stdin.isTTY ? undefined : readBoundedInput(0);
+    const message = input === undefined ? undefined : phaseSummaryHook(input);
     if (message) deps.out(message);
   });
 context.command("phase-end")
@@ -567,15 +670,16 @@ context.command("phase-end")
   .requiredOption("--task <task-id>", "active task ID")
   .requiredOption("--phase <phase>", "lifecycle phase")
   .requiredOption("--status <status>", "persisted phase status")
-  .option("--repo <repo-id=path>", "repository root fallback; repeatable", (value: string, previous: string[]) => [...previous, value], [])
+  .option("--repo-path <repo-id=path>", "repository root fallback; repeatable", (value: string, previous: string[]) => [...previous, value], [])
+  .option("--repo <repo-id=path>", "deprecated alias of --repo-path", (value: string, previous: string[]) => [...previous, value], [])
   .option("--json", "emit stable machine-readable output", false)
-  .action((opts) => { process.exitCode = runPhaseChangeEndCommand(process.cwd(), opts, deps); });
+  .action((opts) => { process.exitCode = runPhaseChangeEndCommand(process.cwd(), { ...opts, repo: [...(opts.repoPath ?? []), ...(opts.repo ?? [])] }, deps); });
 
 program
   .command("approve")
   .description("Record your closure decision: approve a task awaiting human review, or abandon any task that has no closure decision yet")
   .requiredOption("--task <task-id>", "task ID to close")
-  .option("--approve", "record disposition.state: approved (requires human_review.status: pending and passed testing/ai_review, no BLOCKED findings)", false)
+  .option("--approve", "record disposition.state: approved (requires human_review.status: pending, a recorded lifecycle selection that satisfies the selection rules, every selected phase completed and passed, no BLOCKED findings; manifests without a recorded selection still need passed testing and ai_review)", false)
   .option("--abandon", "record disposition.state: abandoned (never deletes artifacts, branches, or worktrees)", false)
   .requiredOption("--decided-by <name>", "the human identity making the decision; never an AI identity")
   .requiredOption("--source-reference <ref>", "where the decision was recorded (conversation, PR, ticket)")
@@ -629,6 +733,20 @@ function renderFirstRun(): void {
     deps.out("  3. In your agent: /poimen-requirements \"<request>\"   Start a task");
   }
   deps.out("");
+}
+
+const COMMAND_GROUPS: Record<string, string> = {
+  setup: "Getting started", status: "Getting started", config: "Getting started",
+  task: "Daily operations", knowledge: "Daily operations", approve: "Daily operations",
+  repo: "Resource management", agent: "Resource management", integration: "Resource management",
+  model: "Resource management", profile: "Resource management", skill: "Resource management",
+  upgrade: "Maintenance", uninstall: "Maintenance",
+  lifecycle: "Advanced / internal", workspace: "Advanced / internal", context: "Advanced / internal",
+};
+for (const [name, group] of Object.entries(COMMAND_GROUPS)) {
+  const command = program.commandNamed(name);
+  command.group(group);
+  if (group === "Advanced / internal") command.hide();
 }
 
 if (process.argv.length === 2) {

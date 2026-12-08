@@ -9,6 +9,8 @@ import { loadFramework } from "../config/framework-loader.js";
 import { SchemaValidator } from "../validation/schema-validator.js";
 import { CliError } from "../types/index.js";
 import { safeDisplayText } from "../utils/public-text.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
+import { MAX_REPOSITORY_TEXT_BYTES, readBoundedText } from "../utils/filesystem.js";
 
 const PHASES = ["requirements", "analysis", "clarification", "plan", "readiness_validation", "tasks", "implementation", "testing", "ai_review", "human_review"] as const;
 const TEST_STATUSES = ["EXECUTED-PASS", "EXECUTED-FAIL", "INSPECTED", "PROPOSED", "UNAVAILABLE"] as const;
@@ -75,7 +77,7 @@ export function loadTaskDashboard(cwd: string, taskId: string): TaskDashboard {
   if (discovery.status !== "configured") throw new CliError("Task dashboard requires a configured Poimen repository.");
   if (discovery.manifest.identity?.mode === "workspace" && discovery.manifest.identity.workspace?.role === "member") throw new CliError("Run task dashboard from the workspace control repository.");
   const ns = discovery.ns;
-  const readYaml = (file: string) => parseYaml(fs.readFileSync(file, "utf8"));
+  const readYaml = (file: string) => readBoundedYaml(file);
   const project: any = readYaml(path.join(root, `.${ns.id}-project`, "project.yaml"));
   const taskDir = path.join(root, ns.tasksDir, taskId);
   const manifestFile = path.join(taskDir, "manifest.yaml");
@@ -89,7 +91,7 @@ export function loadTaskDashboard(cwd: string, taskId: string): TaskDashboard {
   if (runtime) validator.assertValid("task-runtime.schema.json", runtime, runtimeFile);
   if (runtime && runtime.task_id !== taskId) throw new CliError(`Task runtime identity mismatch: ${taskId}.`);
   const testingFile = taskTestingReportPath(root, ns, taskId);
-  const testing: any = fs.existsSync(testingFile) ? JSON.parse(fs.readFileSync(testingFile, "utf8")) : undefined;
+  const testing: any = fs.existsSync(testingFile) ? JSON.parse(readBoundedText(testingFile, MAX_REPOSITORY_TEXT_BYTES, "task-dashboard.ts input")) : undefined;
   if (testing) validator.assertValid("testing-report.schema.json", testing, testingFile);
   if (testing && testing.task.id !== taskId) throw new CliError(`Testing report identity mismatch: ${taskId}.`);
   return buildTaskDashboard(project, manifest, runtime, testing);

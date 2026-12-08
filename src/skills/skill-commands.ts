@@ -1,7 +1,8 @@
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 import * as fs from "node:fs";
-import { CliError, type Deps } from "../types/index.js";
+import { CliError, type Deps, type PlanEntry } from "../types/index.js";
+import { getAdapter } from "../adapters/registry.js";
 import { resolveManagedPath } from "../utils/filesystem.js";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
 import {
@@ -20,13 +21,13 @@ import { escapeTerminalControls, escapeTerminalField as field } from "./terminal
 export { escapeTerminalControls };
 import {
   applySkillMaterialization,
-  CODEX_POLICY_FILE,
   configuredAdapterIds,
   describeInvocationPolicy,
-  isReservedSkillFile,
   describePolicyConflict,
+  isSkillPolicyPath,
   nativeSkillRoot,
-  planCodexPolicyReconciliation,
+  planSkillPolicyReconciliation,
+  reservedSkillPolicy,
   planSkillMaterialization,
   planSkillRemovalMaterialization,
   pruneEmptyNativeSkillDirs,
@@ -186,11 +187,12 @@ export async function runSkillAddCommand(
 
   const importPath = opts.path ?? await prompts.path();
   const imported = readImportSource(importPath);
-  // Codex reads invocation policy from agents/openai.yaml; Poimen generates it from the
-  // explicit-only choice, so an imported copy could silently re-enable implicit invocation.
-  const reserved = Object.keys(imported.files).filter(isReservedSkillFile);
+  // An agent's skill policy file (Codex: agents/openai.yaml) is generated from the explicit-only
+  // choice, so an imported copy could silently re-enable implicit invocation.
+  const reserved = Object.keys(imported.files).flatMap((file) => { const binding = reservedSkillPolicy(file); return binding ? [{ file, binding }] : []; });
   if (reserved.length) {
-    throw new CliError(`Cannot import ${reserved.map((file) => `"${field(file)}"`).join(", ")}: ${CODEX_POLICY_FILE} is reserved for the Codex invocation policy Poimen generates from --allow-model-invocation. Remove it from the skill folder and try again. No files were changed.`);
+    const bindings = [...new Set(reserved.map((item) => item.binding))];
+    throw new CliError(`Cannot import ${reserved.map((item) => `"${field(item.file)}"`).join(", ")}: ${bindings.map((binding) => `${binding.file} is reserved for the ${binding.agent} invocation policy`).join("; ")} Poimen generates from --allow-model-invocation. Remove it from the skill folder and try again. No files were changed.`);
   }
   const name = opts.name ?? await prompts.name(imported.name);
   if (!name.trim()) throw new CliError("Skill name is required.");
@@ -245,17 +247,17 @@ export async function runSkillAddCommand(
   const effectiveNsForExisting = ns ?? resolveNamespace(root);
   if (existing) {
     if (skillsAreIdentical(existing, candidate)) {
-      // Skills stored before the Codex policy was generated lack agents/openai.yaml; restore it.
+      // Skills stored before an agent's policy file was generated (Codex: agents/openai.yaml) lack it; restore it.
       const adapters = effectiveNsForExisting ? configuredAdapterIds(root, effectiveNsForExisting) : [];
       const nativeRoot = nativeSkillRoot(scope, root, env);
       // A policy file belongs to the native skill folder, not merely to the canonical
       // Poimen skill. Re-check ownership of the complete native folder on retries: a
-      // foreign same-ID SKILL.md must make the whole Codex adapter all-or-nothing.
+      // foreign same-ID SKILL.md must make the whole adapter all-or-nothing.
       const ownershipEntries = effectiveNsForExisting
         ? planSkillMaterialization(nativeRoot, effectiveNsForExisting, existing, adapters)
         : [];
       const ownershipConflicts = ownershipEntries.filter((entry) =>
-        entry.action === "CONFLICT" && !entry.path.endsWith(CODEX_POLICY_FILE),
+        entry.action === "CONFLICT" && !isSkillPolicyPath(entry.path),
       );
       if (ownershipConflicts.length) {
         for (const entry of ownershipConflicts) {
@@ -264,18 +266,19 @@ export async function runSkillAddCommand(
         throw new CliError(`Skill "${id}" (${scope}) already exists, but its native skill folder is not owned by Poimen; its invocation policy was not changed.`);
       }
       const policyEntries = effectiveNsForExisting
-        ? planCodexPolicyReconciliation(nativeRoot, effectiveNsForExisting, existing, adapters)
+        ? planSkillPolicyReconciliation(nativeRoot, effectiveNsForExisting, existing, adapters)
         : [];
       const policyConflicts = policyEntries.filter((entry) => entry.action === "CONFLICT");
       const policyWrites = policyEntries.filter((entry) => entry.action === "CREATE" || entry.action === "UPDATE");
+      const policyAgents = (entries: PlanEntry[]) => [...new Set(entries.map((entry) => getAdapter(entry.owner)?.skillPolicy?.agent ?? entry.owner))].join(", ");
       for (const entry of policyConflicts) deps.out(describePolicyConflict({ ...entry, path: field(entry.path) }));
-      if (policyConflicts.length) throw new CliError(`Skill "${id}" (${scope}) already exists, but its Codex invocation policy file conflicts and was not changed.`);
+      if (policyConflicts.length) throw new CliError(`Skill "${id}" (${scope}) already exists, but its ${policyAgents(policyConflicts)} invocation policy file conflicts and was not changed.`);
       if (policyWrites.length) {
         for (const entry of policyWrites) deps.out(`  ${entry.action} ${field(entry.path)} (${entry.owner}): ${field(entry.reason)}`);
         if (opts.dryRun) { deps.out("Dry run: no files were changed."); return 0; }
-        if (!opts.yes && !await deps.confirm(`Restore the Codex invocation policy for "${id}" (${scope})?`)) { deps.out("Cancelled. No files were changed."); return 1; }
+        if (!opts.yes && !await deps.confirm(`Restore the ${policyAgents(policyWrites)} invocation policy for "${id}" (${scope})?`)) { deps.out("Cancelled. No files were changed."); return 1; }
         applySkillMaterialization(nativeRoot, policyWrites);
-        deps.out(`Skill "${id}" (${scope}) already exists with identical content; restored its Codex invocation policy.`);
+        deps.out(`Skill "${id}" (${scope}) already exists with identical content; restored its ${policyAgents(policyWrites)} invocation policy.`);
         return 0;
       }
       deps.out(`Skill "${id}" (${scope}) already exists with identical content. Nothing to do.`);

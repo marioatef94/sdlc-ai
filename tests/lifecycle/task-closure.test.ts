@@ -304,6 +304,69 @@ describe("approve command: manifest permissions", () => {
   });
 });
 
+// Review-4 N-1: an ambiguous review.md must block `poimen approve` end to end, also for a manifest without a
+// workflow selection, while the shipped template filled in normally (with a code snippet) still approves.
+describe("approve command: ambiguous review.md fails closed", () => {
+  it("refuses ambiguous or blocking reports and approves a normal filled template", async () => {
+    const root = makeRepo();
+    try {
+      expect(await runConfigCommand(root, { agent: ["claude-code"], dryRun: false, yes: false }, makeDeps().deps)).toBe(0);
+      const discovery = discoverNamespace(root);
+      if (discovery.status !== "configured") throw new Error("fixture namespace is not configured");
+      const taskDir = path.join(root, discovery.ns.tasksDir, "T-1");
+      const manifestFile = path.join(taskDir, "manifest.yaml");
+      fs.mkdirSync(taskDir, { recursive: true });
+      fs.writeFileSync(manifestFile, stringifyYaml(baseManifest()));
+      const template = fs.readFileSync(path.join(process.cwd(), "framework", "templates", "review.md"), "utf8");
+      const fill = (word: string, details: string) => template.replace("STATUS: PASS | WARN | BLOCKED", `STATUS: ${word}`).replace("DETAILS: …", `DETAILS: ${details}`);
+      const approve = async (report: string) => {
+        fs.writeFileSync(path.join(taskDir, "review.md"), report);
+        const { deps, output } = makeDeps();
+        const code = await runApproveCommand(root, { taskId: "T-1", disposition: "approve", decidedBy: "a.human", sourceReference: "ref-1", json: true }, deps);
+        return { code, reasons: (JSON.parse(output.join("\n")) as { reasons: string[] }).reasons.join("\n") };
+      };
+      const strayFence = await approve(fill("PASS", "see\n```\nlog"));
+      expect(strayFence.code).toBe(1);
+      expect(strayFence.reasons).toContain("review.md has no clear verdict (a code fence opened on line");
+      expect(strayFence.reasons).toContain("Close every code fence");
+      const hiddenBlocked = await approve(fill("BLOCKED", "see\n```js\nx\n```") + "\n## Notes\n```\nlog\n");
+      expect(hiddenBlocked.code).toBe(1);
+      expect(hiddenBlocked.reasons).toContain("review.md verdict is BLOCKED");
+      expect((await approve(`${fill("PASS", "ok")}\n## Notes\n\n\`\`\`\nSTATUS: BLOCKED\n\`\`\`\n`)).code).toBe(1);
+      expect(parseYaml(fs.readFileSync(manifestFile, "utf8")).approvals.human_review.status).toBe("pending");
+      const normal = await approve(fill("WARN", "one Low finding; repro:\n```js\nconst x = 1;\n```"));
+      expect(normal.code).toBe(0);
+      expect(parseYaml(fs.readFileSync(manifestFile, "utf8")).approvals.human_review.status).toBe("approved");
+    } finally {
+      cleanup(root);
+    }
+  });
+});
+
+describe("approve command: forbidden hand-written selection", () => {
+  it("refuses approval for a code change selected without independent AI review", async () => {
+    const root = makeRepo();
+    try {
+      expect(await runConfigCommand(root, { agent: ["claude-code"], dryRun: false, yes: false }, makeDeps().deps)).toBe(0);
+      const discovery = discoverNamespace(root);
+      if (discovery.status !== "configured") throw new Error("fixture namespace is not configured");
+      const manifestFile = path.join(root, discovery.ns.tasksDir, "T-1", "manifest.yaml");
+      fs.mkdirSync(path.dirname(manifestFile), { recursive: true });
+      const selected = ["requirements", "implementation", "human_review"];
+      const manifest = baseManifest();
+      manifest.lifecycle.workflow_selection = { kind: "custom", mode: "manual", selected, amendments: [],
+        status: { requirements: "completed", analysis: "skipped", clarification: "skipped", plan: "skipped", tasks: "skipped", implementation: "completed", testing: "skipped", ai_review: "skipped", human_review: "pending" } };
+      manifest.phases = { requirements: "passed", implementation: "passed", analysis: "skipped", clarification: "skipped", plan: "skipped", tasks: "skipped", testing: "skipped", ai_review: "skipped", readiness_validation: "skipped", human_review: "pending" };
+      fs.writeFileSync(manifestFile, stringifyYaml(manifest));
+      const code = await runApproveCommand(root, { taskId: "T-1", disposition: "approve", decidedBy: "a.human", sourceReference: "ref-1", json: true }, makeDeps().deps);
+      expect(code).toBe(1);
+      expect(parseYaml(fs.readFileSync(manifestFile, "utf8")).approvals.human_review.status).toBe("pending");
+    } finally {
+      cleanup(root);
+    }
+  });
+});
+
 // D-093: the closure record says where the human decided.
 describe("approve command: closure channel", () => {
   for (const [agentSession, expected] of [[true, "agent-session"], [false, "terminal"]] as const) {
@@ -339,5 +402,66 @@ describe("task manifest schema: closure channel", () => {
     expect(schemas.isValid("task-manifest.schema.json", manifest)).toBe(true);
     manifest.lifecycle.disposition.channel = "chat-bot";
     expect(schemas.isValid("task-manifest.schema.json", manifest)).toBe(false);
+  });
+});
+
+describe("approve command: normal manual task (N-03)", () => {
+  it("approves a task created from the template whose selected phases all passed, with the selection status left at its template default", async () => {
+    const root = makeRepo();
+    try {
+      expect(await runConfigCommand(root, { agent: ["claude-code"], dryRun: false, yes: false }, makeDeps().deps)).toBe(0);
+      const discovery = discoverNamespace(root);
+      if (discovery.status !== "configured") throw new Error("fixture namespace is not configured");
+      const ctx = loadFramework();
+      const manifest = parseYaml(ctx.readText("templates/task-manifest.yaml")) as any;
+      manifest.task = { id: "T-N03", title: "Normal manual task" };
+      manifest.lifecycle.current_phase = "human-review";
+      manifest.lifecycle.execution_mode = "manual";
+      manifest.lifecycle.workflow_selection.mode = "manual";
+      for (const phase of ["requirements", "analysis", "clarification", "plan", "tasks", "implementation", "testing", "ai_review", "readiness_validation"]) manifest.phases[phase] = "passed";
+      const statuses = Object.values(manifest.lifecycle.workflow_selection.status);
+      expect(statuses.every((s) => s === "pending")).toBe(true); // nothing in the manual flow rewrites these
+      const manifestFile = path.join(root, discovery.ns.tasksDir, "T-N03", "manifest.yaml");
+      fs.mkdirSync(path.dirname(manifestFile), { recursive: true });
+      fs.writeFileSync(manifestFile, stringifyYaml(manifest));
+      fs.writeFileSync(path.join(path.dirname(manifestFile), "review.md"), "## Verdict (M)\nSTATUS: PASS\n");
+      expect(await runApproveCommand(root, { taskId: "T-N03", disposition: "approve", decidedBy: "a.human", sourceReference: "ref-1", json: true }, makeDeps().deps)).toBe(0);
+      expect(parseYaml(fs.readFileSync(manifestFile, "utf8")).approvals.human_review.status).toBe("approved");
+      // An unfinished phase still blocks, even though the selection status looks the same.
+      manifest.phases.testing = "pending"; manifest.approvals.human_review.status = "pending"; delete manifest.lifecycle.disposition;
+      fs.writeFileSync(manifestFile, stringifyYaml(manifest));
+      expect(await runApproveCommand(root, { taskId: "T-N03", disposition: "approve", decidedBy: "a.human", sourceReference: "ref-1", json: true }, makeDeps().deps)).toBe(1);
+    } finally {
+      cleanup(root);
+    }
+  });
+});
+
+describe("approve command: newest review round is authoritative (P-01)", () => {
+  it("rejects a later blocking or unreadable round after an earlier pass, in either layout", async () => {
+    const root = makeRepo();
+    try {
+      const configured = await runConfigCommand(root, { agent: ["claude-code"], dryRun: false, yes: false }, makeDeps().deps);
+      expect(configured).toBe(0);
+      const discovery = discoverNamespace(root);
+      if (discovery.status !== "configured") throw new Error("fixture namespace is not configured");
+      const manifestFile = path.join(root, discovery.ns.tasksDir, "T-P01", "manifest.yaml");
+      fs.mkdirSync(path.dirname(manifestFile), { recursive: true });
+      const attempt = async (review: string) => {
+        const manifest = parseYaml(loadFramework().readText("templates/task-manifest.yaml")) as any;
+        manifest.task = { id: "T-P01", title: "Review order" };
+        manifest.lifecycle.current_phase = "human-review";
+        manifest.lifecycle.execution_mode = "manual";
+        manifest.lifecycle.workflow_selection.mode = "manual";
+        for (const phase of ["requirements", "analysis", "clarification", "plan", "tasks", "implementation", "testing", "ai_review", "readiness_validation"]) manifest.phases[phase] = "passed";
+        fs.writeFileSync(manifestFile, stringifyYaml(manifest));
+        fs.writeFileSync(path.join(path.dirname(manifestFile), "review.md"), review);
+        return runApproveCommand(root, { taskId: "T-P01", disposition: "approve", decidedBy: "a.human", sourceReference: "ref-1", json: true }, makeDeps().deps);
+      };
+      expect(await attempt("## Verdict\nSTATUS: PASS\n\n## STATUS\n\nBLOCKED\n")).toBe(1);
+      expect(await attempt("## Verdict\nSTATUS: PASS\n\n## STATUS\n\nAll good\n")).toBe(1);
+      expect(await attempt("## Verdict\nSTATUS: PASS\n\n## Verdict (rerun)\nSTATUS: PASS | WARN | BLOCKED\n")).toBe(1);
+      expect(await attempt("## STATUS\n\nBLOCKED\n\n## Verdict (rerun)\nSTATUS: PASS\n")).toBe(0);
+    } finally { cleanup(root); }
   });
 });

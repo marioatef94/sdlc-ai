@@ -6,7 +6,7 @@ import { validatePlannedContent } from "../materialization/planner.js";
 import { CLASSIFICATION_LABEL, ledgerPath, withLedgerEntry } from "../materialization/generation-ledger.js";
 import { CATEGORY_LABEL, planSmartMerge, type SmartProposal } from "../materialization/smart-merge.js";
 import { SchemaValidator } from "../validation/schema-validator.js";
-import { readTextIfExists } from "../utils/filesystem.js";
+import { readContainedTextIfExists } from "../utils/filesystem.js";
 import { diffStats, unifiedDiff } from "../utils/text-diff.js";
 import { sameText } from "../utils/eol.js";
 import type { MergeSummaryCounts, UpgradePrompts } from "../ui/upgrade-prompts.js";
@@ -164,7 +164,7 @@ export function reportConflict(entry: PlanEntry, root: string, proposal: SmartPr
   const label = entry.classification ? ` (${CLASSIFICATION_LABEL[entry.classification]})` : "";
   deps.err(`    ${entry.action} ${entry.path} [${entry.owner}]${label}: ${entry.reason}`);
   if (entry.proposedContent === undefined) return;
-  const local = readTextIfExists(path.join(root, entry.path)) ?? "";
+  const local = readContainedTextIfExists(root, entry.path) ?? "";
   const stats = diffStats(local, entry.proposedContent);
   deps.err(stats.lineEndingsOnly
     ? "      current render differs only in line endings"

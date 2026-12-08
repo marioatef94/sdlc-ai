@@ -6,12 +6,14 @@ import { buildPhaseEndDirective, buildPhaseSummary, renderPhaseSummaryMarkdown, 
 // D-093: the end-of-phase summary engineers see after every phase.
 const change = (path: string, extra: Record<string, unknown> = {}) => ({ repo_id: "web-app", change: "MODIFIED", path, authorization: "expected", responsibility: "repository", ...extra });
 
+const SELECTED = ["requirements", "plan", "implementation", "testing", "ai_review", "human_review"];
 function fixture(overrides: { phases?: Record<string, string>; review?: any[]; findings?: any[]; auto?: any; current?: string } = {}) {
   const manifest = {
     task: { id: "T-7", title: "Add reset button" },
     risk: { classification: "high", reasons: ["Touches checkout totals"], blast_radius: { material_unknowns: ["Legacy coupon path"] } },
     lifecycle: { current_phase: overrides.current ?? "implementation", execution_mode: "manual", auto_run: overrides.auto,
-      workflow_selection: { selected: ["requirements", "plan", "implementation", "testing", "ai_review", "human_review"] } },
+      workflow_selection: { kind: "custom", mode: "manual", selected: SELECTED,
+        status: Object.fromEntries(SELECTED.map((phase) => [phase, phase === "human_review" ? "pending" : overrides.current === "human-review" ? "completed" : "pending"])) } },
     phases: { requirements: "passed", plan: "passed", implementation: "passed", testing: "pending", ai_review: "pending", ...(overrides.phases ?? {}) },
     approvals: { requirements: { status: "approved", decided_by: "Dana Engineer", conditions: ["Only the counter page"] }, scope: { status: "pending" }, human_review: { status: "pending" } },
     source_control: { branch: "poimen-reset", repositories: [{ repo_id: "web-app", branch: "poimen-reset" }, { repo_id: "api", branch: "poimen-reset" }] },
@@ -72,21 +74,30 @@ describe("phase summary", () => {
     const blocked = build("## Verdict (M)\nSTATUS: BLOCKED\n");
     expect(blocked.attention.some((item) => item.severity === "critical")).toBe(true);
     expect(blocked.next_actions[0]!.label).toContain("Fix the blocking problem");
-    expect(build("## Verdict (M)\n```\nSTATUS: PASS | WARN | BLOCKED\n```\n").attention.map((item) => item.severity)).toEqual(["info"]);
+    // Fail closed: an unfilled verdict is not a pass; it is flagged and approval is not offered.
+    const unfilled = build("## Verdict (M)\n```\nSTATUS: PASS | WARN | BLOCKED\n```\n");
+    expect(unfilled.attention.map((item) => item.severity)).toEqual(["high", "info"]);
+    expect(unfilled.attention[0]!.text).toContain("has no clear AI review verdict");
+    expect(unfilled.next_actions.some((action) => action.label.includes("approve or abandon"))).toBe(false);
   });
 
   it("reads the verdict from the shipped review template, wherever the report put it", () => {
     const { manifest, runtime } = fixture({ current: "human-review", phases: { testing: "passed", ai_review: "passed" }, review: [{ phase: "review", status: "passed", changes: [] }] });
     const build = (reviewReport: string) => buildPhaseSummary({ manifest, runtime, reviewReport, enabledAgents: [], skillPrefix: "poimen" }).attention.map((item) => item.severity);
     const template = fs.readFileSync(path.join(process.cwd(), "framework", "templates", "review.md"), "utf8");
-    expect(build(template)).toEqual(["info"]);
+    expect(build(template.replace("STATUS: PASS | WARN | BLOCKED", "STATUS: PASS"))).toEqual(["info"]);
+    expect(build(template.replace("STATUS: PASS | WARN | BLOCKED", "STATUS: WARN"))).toContain("medium");
     expect(build(template.replace("STATUS: PASS | WARN | BLOCKED", "STATUS: BLOCKED"))).toContain("critical");
-    expect(build("## Verdict (M)\n\n## External Context Used (M)\nSTATUS: PASS\nSTATUS: WARN\n")).toContain("medium");
+    // Fail closed: the unfilled template and status lines outside the newest verdict section are not a verdict.
+    expect(build(template)).toEqual(["high", "info"]);
+    expect(build("## Verdict (M)\n\n## External Context Used (M)\nSTATUS: PASS\nSTATUS: WARN\n")).toEqual(["high", "info"]);
   });
 
   it("offers approve/abandon through the agent at human review", () => {
-    const { manifest, runtime } = fixture({ current: "human-review", phases: { testing: "passed", ai_review: "passed" }, review: [{ phase: "review", status: "passed", changes: [] }] });
-    const summary = buildPhaseSummary({ manifest, runtime, enabledAgents: ["claude-code"], skillPrefix: "poimen" });
+    // A full lifecycle needs every phase's evidence and a readable review verdict before approval is offered.
+    const passed = Object.fromEntries(["requirements", "plan", "readiness_validation", "implementation", "testing", "ai_review"].map((phase) => [phase, "passed"]));
+    const { manifest, runtime } = fixture({ current: "human-review", phases: passed, review: [{ phase: "review", status: "passed", changes: [] }] });
+    const summary = buildPhaseSummary({ manifest, runtime, reviewReport: "## Verdict (M)\nSTATUS: PASS\n", enabledAgents: ["claude-code"], skillPrefix: "poimen" });
     expect(summary.phase.id).toBe("ai_review");
     expect(summary.next.label).toBe("Human review");
     expect(summary.next_actions[0]!.label).toContain("approve or abandon");

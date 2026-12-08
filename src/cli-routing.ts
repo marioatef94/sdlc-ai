@@ -51,6 +51,7 @@ export class PoimenCommand {
   private handler?: Action;
   private parent?: PoimenCommand;
   private isHidden = false;
+  private groupName = "";
 
   name(value: string): this {
     this.commandName = value;
@@ -87,6 +88,18 @@ export class PoimenCommand {
   /** Runs normally but is left out of its parent's help: for commands agents call, not people. */
   hide(): this {
     this.isHidden = true;
+    return this;
+  }
+
+  commandNamed(name: string): PoimenCommand {
+    const child = this.children.get(name);
+    if (!child) throw new Error(`Unknown Poimen command: ${name}`);
+    return child;
+  }
+
+  /** Purpose group shown in the parent's help (Getting started, Daily operations, ...). */
+  group(name: string): this {
+    this.groupName = name;
     return this;
   }
 
@@ -134,8 +147,8 @@ export class PoimenCommand {
     return this;
   }
 
-  outputHelp(): void {
-    process.stdout.write(this.helpText());
+  outputHelp(showAll = false): void {
+    process.stdout.write(this.helpText(showAll));
   }
 
   pathNames(): string[] {
@@ -148,22 +161,34 @@ export class PoimenCommand {
     return names;
   }
 
-  private helpText(): string {
+  private helpText(showAll = false): string {
     const path = this.pathNames().join(" ");
     const positional = this.arguments.map((arg) => arg.required ? `<${arg.name}>` : `[${arg.name}]`).join(" ");
     const usageTail = this.children.size ? " <command>" : positional ? ` ${positional}` : "";
     const lines = [`Usage: ${path}${usageTail} [options]`, ""];
     if (this.summary) lines.push(this.summary, "");
     if (this.children.size) {
-      lines.push("Commands:");
-      const shown = [...this.children.values()].filter((child) => !child.isHidden);
-      const width = Math.max(...shown.map((child) => child.commandName.length));
-      for (const child of shown) lines.push(`  ${child.commandName.padEnd(width)}  ${child.summary}`);
+      const visible = [...this.children.values()].filter((child) => showAll || !child.isHidden);
+      const width = Math.max(...visible.map((child) => child.commandName.length));
+      const order = ["Getting started", "Daily operations", "Resource management", "Maintenance", "Advanced / internal"];
+      const groups = [...new Set(visible.map((child) => child.groupName))].sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
+      if (groups.length === 1 && !groups[0]) {
+        lines.push("Commands:");
+        for (const child of visible) lines.push(`  ${child.commandName.padEnd(width)}  ${child.summary}`);
+      } else {
+        for (const group of groups) {
+          lines.push(`${group || "Commands"}:`);
+          for (const child of visible.filter((candidate) => candidate.groupName === group)) lines.push(`  ${child.commandName.padEnd(width)}  ${child.summary}${child.isHidden ? " (internal)" : ""}`);
+          lines.push("");
+        }
+        lines.pop();
+      }
       lines.push("");
     }
     lines.push("Options:");
     const rows: Array<[string, string]> = [];
     if (!this.parent && this.versionValue) rows.push(["-V, --version", "output the version number"]);
+    if (!this.parent) rows.push(["--help-all", "also list advanced and internal agent commands"]);
     for (const option of this.options) {
       rows.push([`--${option.name}${option.valueLabel ? ` <${option.valueLabel}>` : ""}`, option.description]);
     }
@@ -181,6 +206,7 @@ export class PoimenCommand {
       return;
     }
 
+    if (args.length === 1 && args[0] === "--help-all") { this.outputHelp(true); return; }
     let command: PoimenCommand = this;
     let consumed = 0;
     while (consumed < args.length && !args[consumed]!.startsWith("-")) {

@@ -15,7 +15,7 @@ describe("review report details", () => {
 
   it("reads the latest review round and tolerates emphasis", () => {
     expect(reviewVerdict("## Verdict\nSTATUS: BLOCKED\n\n## Verdict (rerun)\nSTATUS: PASS\n")).toBe("PASS");
-    expect(reviewVerdict("## Verdict\n**STATUS:** PASS\n\n## Notes\nSTATUS: BLOCKED\n")).toBe("PASS");
+    expect(reviewVerdict("## Verdict\n**STATUS:** PASS\n\n## Notes\nSTATUS: BLOCKED\n")).toBe("BLOCKED");
     expect(reviewVerdict("## Verdict\nSTATUS: **WARN**\n")).toBe("WARN");
     expect(reviewVerdict("## Old\nSTATUS: BLOCKED\n## New\nSTATUS: PASS\n")).toBe("PASS");
     expect(reviewVerdict("## Verdict\nSTATUS: PASS | WARN | BLOCKED\n")).toBe(undefined);
@@ -56,5 +56,59 @@ describe("reviewVerdict STATUS heading", () => {
   });
   it("lets the latest round win", () => {
     expect(reviewVerdict("## STATUS\n\nBLOCKED\n\n## SUMMARY\nx\n\n## STATUS\n\nPASS\n\n## SUMMARY\ny\n")).toBe("PASS");
+  });
+});
+
+describe("reviewVerdict newest round across layouts (P-01)", () => {
+  it("lets a later heading-style block override an earlier Verdict pass", () => {
+    expect(reviewVerdict("## Verdict\nSTATUS: PASS\n\n## STATUS\n\nBLOCKED\n")).toBe("BLOCKED");
+    expect(reviewVerdict("## Verdict\n\nPASS\n\n## STATUS\n\nUNAVAILABLE\n\n## SUMMARY\nx\n")).toBe("UNAVAILABLE");
+  });
+  it("lets a later Verdict section override an earlier heading-style block", () => {
+    expect(reviewVerdict("## STATUS\n\nBLOCKED\n\n## Verdict (rerun)\nSTATUS: PASS\n")).toBe("PASS");
+    expect(reviewVerdict("## STATUS\n\nPASS\n\n## Verdict (rerun)\nSTATUS: BLOCKED\n")).toBe("BLOCKED");
+  });
+  it("treats an unreadable newest round as unresolved, not as the older verdict", () => {
+    expect(reviewVerdict("## Verdict\nSTATUS: PASS\n\n## Verdict (rerun)\nSTATUS: PASS | WARN | BLOCKED\n")).toBe(undefined);
+    expect(reviewVerdict("## Verdict\nSTATUS: PASS\n\n## STATUS\n\nAll good\n")).toBe(undefined);
+  });
+  it("does not treat unrelated headings that start with Status as verdicts", () => {
+    expect(reviewVerdict("## Verdict\nSTATUS: PASS\n\n## Status of tests\nall green\n")).toBe("PASS");
+  });
+});
+
+describe("reviewVerdict quoted text and other round layouts (R-05)", () => {
+  const fenced = (word: string) => `## Verdict (M)\n\n\`\`\`\nSTATUS: ${word}\nSUMMARY: s\nDETAILS: d\n\`\`\`\n`;
+  const template = fs.readFileSync(path.join(process.cwd(), "framework", "templates", "review.md"), "utf8");
+  const filled = (word: string) => template.replace("STATUS: PASS | WARN | BLOCKED", `STATUS: ${word}`);
+
+  it("keeps a normal filled template approvable and an unfilled one unresolved", () => {
+    for (const word of ["PASS", "WARN", "BLOCKED"]) {
+      expect(reviewVerdict(filled(word))).toBe(word);
+      expect(reviewVerdict(filled(word).replace(/\n/g, "\r\n"))).toBe(word);
+    }
+    expect(reviewVerdict(template)).toBe(undefined);
+    expect(reviewVerdict(`${fenced("BLOCKED")}\n## Verdict (round 2)\n\n\`\`\`\nSTATUS: PASS\n\`\`\`\n`)).toBe("PASS");
+  });
+
+  it("never hides a newer BLOCKED behind an older or quoted PASS", () => {
+    for (const report of [
+      `${fenced("PASS")}\n## Review round 2\n\n### Verdict\n\nSTATUS: BLOCKED\n`,
+      `${fenced("PASS")}\n## Review round 2\n\n### Verdict\n\nBLOCKED\n`,
+      `${fenced("PASS")}\n## Review round 2\n\n### Verdict\n\n\`\`\`\nSTATUS: BLOCKED\n\`\`\`\n`,
+      `${fenced("PASS")}\n## Round 2 findings\n\nSTATUS: BLOCKED\n`,
+      `${fenced("BLOCKED")}\n## Notes\n\n\`\`\`md\n## Verdict\nSTATUS: PASS\n\`\`\`\n`,
+      `${fenced("BLOCKED")}\n## Notes\n\n~~~~\n~~~\n## Verdict\nSTATUS: PASS\n~~~~\n`,
+      `${fenced("BLOCKED")}\n<!--\n## Verdict\nSTATUS: PASS\n-->\n`,
+      "## Verdict\n\nSTATUS: BLOCKED\nDETAILS: specialist said\n    STATUS: PASS\n",
+      "## Verdict\n\nSTATUS: BLOCKED\nDETAILS: specialist said\nSTATUS: PASS\n",
+      "## Verdict\n\nSTATUS: PASS\n\nSTATUS: BLOCKED\n",
+    ]) expect(reviewVerdict(report)).toBe("BLOCKED");
+  });
+
+  // Fail closed (review-4 N-1): an unclosed fence or comment is a problem, and blocking text inside it still counts.
+  it("reports BLOCKED and a problem for an unclosed fence or comment that holds a blocking status", () => {
+    expect(reviewVerdict(`${fenced("PASS")}\n\`\`\`\n## Verdict (round 2)\nSTATUS: BLOCKED\n`)).toBe("BLOCKED");
+    expect(reviewVerdict(`${fenced("PASS")}\n<!--\n## Verdict (round 2)\nSTATUS: BLOCKED\n`)).toBe("BLOCKED");
   });
 });

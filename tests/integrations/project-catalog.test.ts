@@ -21,26 +21,26 @@ function writeCatalog(value: unknown): string {
 describe("project-scoped custom integration catalogs", () => {
   it("merges multi-capability providers into one stable provider identity", () => {
     const ctx = loadFramework();
-    expect(ctx.integrationProviders.github.capabilities.sort())
+    expect(ctx.integrationProviders.github!.capabilities.sort())
       .toEqual(["issue-tracker", "source-control"]);
-    expect(ctx.integrationProviders.gitlab.capabilities.sort())
+    expect(ctx.integrationProviders.gitlab!.capabilities.sort())
       .toEqual(["issue-tracker", "source-control"]);
     expect(Object.keys(ctx.integrationProviders).filter((id) => id === "github")).toHaveLength(1);
-    expect(ctx.integrationProviders.bitbucket.capabilities).toEqual(["source-control"]);
-    expect(ctx.integrationProviders["azure-devops"].capabilities).toEqual(["issue-tracker"]);
+    expect(ctx.integrationProviders.bitbucket!.capabilities).toEqual(["source-control"]);
+    expect(ctx.integrationProviders["azure-devops"]!.capabilities).toEqual(["issue-tracker"]);
   });
 
   it("parses curated catalog additions with optional provenance/maturity, leaving older providers unbackfilled", () => {
     const ctx = loadFramework();
-    expect(ctx.integrationProviders.supabase.capabilities).toEqual(["database-backend"]);
-    expect(ctx.integrationProviders.supabase.provenance).toMatchObject({
+    expect(ctx.integrationProviders.supabase!.capabilities).toEqual(["database-backend"]);
+    expect(ctx.integrationProviders.supabase!.provenance).toMatchObject({
       publisher: "Supabase", type: "first-party",
     });
-    expect(ctx.integrationProviders.supabase.maturity).toBe("unverified");
-    expect(ctx.integrationProviders.grafana.capabilities).toEqual(["observability"]);
-    expect(ctx.integrationProviders.datadog.capabilities).toEqual(["observability"]);
-    expect(ctx.integrationProviders.notion.capabilities).toEqual(["documentation-knowledge"]);
-    expect(ctx.integrationProviders.context7.capabilities).toEqual(["documentation-knowledge"]);
+    expect(ctx.integrationProviders.supabase!.maturity).toBe("unverified");
+    expect(ctx.integrationProviders.grafana!.capabilities).toEqual(["observability"]);
+    expect(ctx.integrationProviders.datadog!.capabilities).toEqual(["observability"]);
+    expect(ctx.integrationProviders.notion!.capabilities).toEqual(["documentation-knowledge"]);
+    expect(ctx.integrationProviders.context7!.capabilities).toEqual(["documentation-knowledge"]);
     expect(ctx.integrationProviders.gitlab).toMatchObject({
       maturity: "Beta",
       supported_bindings: { "claude-code": ["mcp"], codex: ["mcp"], "gemini-cli": ["mcp"] },
@@ -52,13 +52,13 @@ describe("project-scoped custom integration catalogs", () => {
       provenance: { publisher: "Microsoft", type: "first-party", last_verified_at: "2026-08-26" },
     });
     // Older providers are untouched — no backfilled provenance/maturity fields.
-    expect(ctx.integrationProviders.aws.provenance).toBeUndefined();
-    expect(ctx.integrationProviders.aws.maturity).toBeUndefined();
+    expect(ctx.integrationProviders.aws!.provenance).toBeUndefined();
+    expect(ctx.integrationProviders.aws!.maturity).toBeUndefined();
   });
 
   it("unions atlassian across issue-tracker and documentation-knowledge into one provider identity", () => {
     const ctx = loadFramework();
-    expect(ctx.integrationProviders.atlassian.capabilities.sort())
+    expect(ctx.integrationProviders.atlassian!.capabilities.sort())
       .toEqual(["documentation-knowledge", "issue-tracker"]);
     expect(Object.keys(ctx.integrationProviders).filter((id) => id === "atlassian")).toHaveLength(1);
   });
@@ -68,7 +68,7 @@ describe("project-scoped custom integration catalogs", () => {
       "source-control": [{ id: "gitea", supported_transports: ["mcp", "api"] }],
     } });
     const ctx = withProjectIntegrationCatalog(loadFramework(), root, buildNamespaceContext("poimen"));
-    expect(ctx.integrationCatalog["source-control"].providers.map((p) => p.id)).toContain("gitea");
+    expect(ctx.integrationCatalog["source-control"]!.providers.map((p) => p.id)).toContain("gitea");
   });
 
   it("registers a fully declarative custom capability with pending-only verification", () => {

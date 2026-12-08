@@ -177,7 +177,7 @@ describe("governance, workspace, and presentation", () => {
       ["src/foo.ts", "code"], [".poimen-project/tasks/T-1/implementation.md", "record"],
       [".poimen-project/knowledge/api.md", "knowledge"], [".poimen-local/tasks/T-1/evidence/test.log", "raw"],
       ["package.json", "unexpected"],
-    ]) { fs.mkdirSync(path.dirname(path.join(target.root, file)), { recursive: true }); fs.writeFileSync(path.join(target.root, file), content); }
+    ] as [string, string][]) { fs.mkdirSync(path.dirname(path.join(target.root, file)), { recursive: true }); fs.writeFileSync(path.join(target.root, file), content); }
     const review = completePhaseChangeReview(baseline, [target], "conditionally-passed", "2026-08-26T10:01:00Z");
     expect(review.changes.map((change) => change.responsibility).sort()).toEqual(["lifecycle-artifact", "local-runtime", "project-knowledge", "repository", "repository"]);
     expect(review.changes.find((change) => change.path === "package.json")?.authorization).toBe("unexpected");

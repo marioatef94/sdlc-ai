@@ -126,6 +126,17 @@ automated pass. Do not add a validation-gap decision menu; retain the standard A
 Review later, and Request revisions choices. Human content approval never changes the automated validation result
 from `not run` to `passed`.
 
+## Adopted documents
+
+Documentation indexed in place by `poimen knowledge adopt` is approved per document, never
+through `onboarding.knowledge_approval`. Run
+`poimen knowledge approve-adopted [--repo <repo-id>] (--path <path>... | --all) --dry-run --json`,
+show the listed documents, content hashes and revision, and ask for explicit human approval
+with the same Yes/No gate as above. Only after the human chooses Yes, record it with
+`--agent-session --revision <revision> --decided-by <human> --source-reference <ref>`. Each
+approval covers one document's exact content; a changed, moved or deleted document is an
+unverified draft again. Never record an approval the human did not choose in this session.
+
 ## Artifact ownership
 
 The selected repository owns its detailed knowledge where placement permits. The control

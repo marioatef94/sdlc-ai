@@ -13,3 +13,4 @@ Do not open a public issue containing credentials, tokens, exploit details, sens
 - Poimen never stores or transmits provider credentials, API keys, or tokens. It generates local configuration files for AI coding agents.
 - Integration content (issue trackers, external documents, etc.) is treated as untrusted input by design; if you find a path where untrusted content can influence Poimen's own execution rather than just the content it renders, that is a vulnerability worth reporting.
 - Poimen never merges, pushes, deploys, or publishes on its own. If you find a code path that does, that is a vulnerability worth reporting.
+- Conversational approval (`poimen approve --agent-session`) records a human decision through agent attestation. It is not independently authenticated proof of identity. See `docs/governance-controls.md` for which controls are technically enforced, partially enforced or advisory.

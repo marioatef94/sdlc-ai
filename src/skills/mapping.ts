@@ -6,6 +6,7 @@ import { CliError } from "../types/index.js";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
 import { SkillScope } from "./types.js";
 import { readSkill, validateSkillId } from "./store.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
 
 export const DELIVERY_PHASES = ["requirements", "analysis", "clarification", "plan", "tasks", "implementation", "testing", "reviewer"] as const;
 export type DeliveryPhase = typeof DELIVERY_PHASES[number];
@@ -28,7 +29,7 @@ export function mappingFile(root: string): string {
 export function readMappings(root: string): SkillMapping[] {
   const file = mappingFile(root);
   if (!fs.existsSync(file)) return [];
-  const doc = parseYaml(fs.readFileSync(file, "utf8")) as any;
+  const doc = readBoundedYaml(file) as any;
   if (doc?.version !== 1 || !Array.isArray(doc.mappings)) throw new CliError(`Invalid skill mapping file: ${file}`);
   return doc.mappings.map((item: any) => validateMapping(item));
 }

@@ -1,4 +1,5 @@
 import { CliError } from "../types/index.js";
+import { registeredAdapterIds } from "../adapters/registry.js";
 
 /**
  * A first-configuration project namespace: controls the Poimen-owned
@@ -43,15 +44,12 @@ const NAMESPACE_SHAPE = /^[a-z][a-z0-9-]{1,31}$/;
  * repo conventions if used as a namespace.
  */
 export const RESERVED_NAMESPACES: ReadonlySet<string> = new Set([
+  // Every registered adapter id is reserved, so a new adapter needs no edit here.
+  ...registeredAdapterIds(),
   "claude",
-  "claude-code",
-  "codex",
   "openai",
   "gemini",
-  "gemini-cli",
   "antigravity",
-  "antigravity-cli",
-  "github-copilot",
   "google",
   "anthropic",
   "agents",

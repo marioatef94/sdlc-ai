@@ -3,7 +3,6 @@
   "compilerOptions": {
     "rootDir": ".",
     "outDir": ".test-dist",
-    "noCheck": true,
     "declaration": false,
     "sourceMap": false
   },

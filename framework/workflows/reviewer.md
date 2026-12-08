@@ -133,6 +133,29 @@ entries in the existing manifest synchronized with their reviewer artifacts so
 human-only closure and the read-only task dashboard can show the same finding
 status. This structured summary never counts as a human approval.
 
+**Review reruns** use one layout: keep every earlier verdict and append a new
+`## Verdict (round N)` section directly after the previous one, with the same fenced
+`STATUS`/`SUMMARY`/`DETAILS` block as the template. Do not use another heading or
+heading level for a new round. The newest round decides.
+
+**Verdict parsing fails closed.** `poimen approve` and the phase summary block approval
+whenever the verdict is ambiguous; a false block is accepted, a false pass is not:
+
+- The `STATUS:` line holds exactly one word: `PASS`, `WARN`, `BLOCKED` or `UNAVAILABLE`
+  (`STATUS: PASS (no findings)` is not readable; put the note in `SUMMARY`).
+- Any `STATUS: BLOCKED`/`UNAVAILABLE`, or a line that is only `BLOCKED`/`UNAVAILABLE`, at or
+  after the newest verdict heading blocks, even inside a code fence or HTML comment and
+  even when it quotes an earlier round. Do not repeat an old blocking status in a newer
+  round; write "round 1 findings are fixed" instead.
+- A new round is appended as `## Verdict (round N)` with a higher N. A second `## Verdict`
+  heading without that mark, including a quoted one, blocks approval.
+- Every code fence and `<!-- comment -->` must be closed, and `-->` must not appear on its
+  own. Code snippets in `DETAILS` are fine when each snippet's fence is closed; give the
+  snippet a language (```` ```js ````) or use `~~~` so it does not end the verdict fence.
+- If approval reports that `review.md` has no clear verdict, tidy it as described in the
+  message (close the fence or comment it names, or fill the newest `STATUS:` line) and
+  approve again. Never weaken the verdict to get past the check.
+
 Record the phase result so it matches the verdict: `PASS` → `phases.ai_review: passed`;
 `WARN` → `conditionally-passed` (valid for a completed auto run; human review still
 decides); `BLOCKED` or `UNAVAILABLE` → never a passing result.

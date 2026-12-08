@@ -12,7 +12,9 @@ import {
   type TaskClosureManifest,
   type ClosureDecision,
 } from "../lifecycle/task-closure.js";
-import { readReviewReport, reviewVerdict } from "../lifecycle/review-verdict.js";
+import { parseReviewVerdict, readReviewReport } from "../lifecycle/review-verdict.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
+import { agentSessionEnvironmentMarkers } from "../adapters/registry.js";
 
 export interface ApproveCommandOptions {
   taskId: string;
@@ -33,7 +35,7 @@ export interface ApproveCommandOptions {
  * Never deletes files, never touches git, never deploys/merges (PG-007/012/013).
  */
 /** Environment markers set by supported coding agents; their shells must not record human approval. */
-const AGENT_ENVIRONMENT_MARKERS = ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED", "CODEX_THREAD_ID", "GEMINI_CLI"];
+const AGENT_ENVIRONMENT_MARKERS = agentSessionEnvironmentMarkers();
 
 /**
  * Closure is always a human decision. Two channels record it (D-093):
@@ -50,11 +52,31 @@ export async function assertHumanClosureContext(
   env: NodeJS.ProcessEnv = process.env,
   agentSession = false,
 ): Promise<void> {
+  await assertHumanDecisionContext({ command: "poimen approve", decision: "approve or abandon the task", question: `Record the human closure decision for task "${taskId}"?` }, deps, env, agentSession);
+}
+
+/** What a human-only command records, for the shared gate's messages. */
+export interface HumanDecisionPrompt {
+  /** Command name in the "requires an interactive terminal" refusal. */
+  command: string;
+  /** What the agent asks the human to choose ("approve or abandon the task"). */
+  decision: string;
+  /** Terminal confirmation question. */
+  question: string;
+}
+
+/** The D-093 human-decision gate shared by every human-only record (task closure, adopted-document approval). */
+export async function assertHumanDecisionContext(
+  prompt: HumanDecisionPrompt,
+  deps: Pick<Deps, "isInteractive" | "confirm">,
+  env: NodeJS.ProcessEnv = process.env,
+  agentSession = false,
+): Promise<void> {
   const marker = AGENT_ENVIRONMENT_MARKERS.find((name) => env[name]);
   if (agentSession) return;
-  if (marker) throw new CliError(`This is a coding-agent session (${marker}). Ask your agent to approve or abandon the task for you: it asks you to choose first and records your choice with --agent-session. Or run this command yourself in a normal terminal.`);
-  if (!deps.isInteractive()) throw new CliError("poimen approve is human-only and requires an interactive terminal. No files were changed.");
-  if (!await deps.confirm(`Record the human closure decision for task "${taskId}"?`)) throw new CliError("Cancelled. No files were changed.");
+  if (marker) throw new CliError(`This is a coding-agent session (${marker}). Ask your agent to ${prompt.decision} for you: it asks you to choose first and records your choice with --agent-session. Or run this command yourself in a normal terminal.`);
+  if (!deps.isInteractive()) throw new CliError(`${prompt.command} is human-only and requires an interactive terminal. No files were changed.`);
+  if (!await deps.confirm(prompt.question)) throw new CliError("Cancelled. No files were changed.");
 }
 
 export async function runApproveCommand(cwd: string, options: ApproveCommandOptions, deps: Pick<Deps, "out" | "now">): Promise<number> {
@@ -72,7 +94,7 @@ export async function runApproveCommand(cwd: string, options: ApproveCommandOpti
   if (!fs.existsSync(manifestPath)) {
     throw new CliError(`No manifest found for task "${options.taskId}" at ${manifestRel}.`);
   }
-  const manifest = parseYaml(fs.readFileSync(manifestPath, "utf8")) as TaskClosureManifest;
+  const manifest = readBoundedYaml(manifestPath) as TaskClosureManifest;
   const humanReview = (manifest as any)?.approvals?.human_review;
   if (!humanReview || typeof humanReview !== "object") {
     throw new CliError(`Task "${options.taskId}" manifest is missing approvals.human_review; run poimen task dashboard --task ${options.taskId} to see the schema errors.`);
@@ -89,7 +111,8 @@ export async function runApproveCommand(cwd: string, options: ApproveCommandOpti
 
   if (options.disposition === "approve") {
     const review = readReviewReport(root, ns.tasksDir, options.taskId);
-    const eligibility = checkApproveEligibility(manifest, { verdict: reviewVerdict(review.text), unreadable: review.unreadable });
+    const parsed = parseReviewVerdict(review.text);
+    const eligibility = checkApproveEligibility(manifest, { verdict: parsed.verdict, problem: parsed.problem, unreadable: review.unreadable });
     if (!eligibility.eligible) {
       report(deps, options.json, { task_id: options.taskId, disposition: "approve", ok: false, reasons: eligibility.reasons });
       return 1;

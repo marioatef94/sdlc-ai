@@ -91,7 +91,7 @@ describe("semantic validation (layer 3)", () => {
       risk: "high",
       status: "active",
     });
-    expect(guardrail.rule).toContain("documentation and knowledge are reviewed and updated");
+    expect(guardrail!.rule).toContain("documentation and knowledge are reviewed and updated");
   });
 
   it("unknown agent, capability, provider, and profile all fail membership", () => {
@@ -278,6 +278,9 @@ describe("task lifecycle execution state", () => {
       }
       for (const phase of Object.keys(value.phases)) value.phases[phase] = "passed";
       value.phases.human_review = "pending";
+      for (const phase of value.lifecycle.workflow_selection.selected) {
+        if (phase !== "human_review") value.lifecycle.workflow_selection.status[phase] = "completed";
+      }
       return value;
     };
     expect(schemas.isValid("task-manifest.schema.json", awaitingReview())).toBe(true);

@@ -38,8 +38,8 @@ describe("worker catalog v2", () => {
       expect(["parent-execution", "blocked", "human-required"]).toContain(worker.fallback);
       expect(Object.values(worker.adapter_support).every((support) => support.runtime_verified === false)).toBe(true);
     }
-    expect(ctx.workerCatalog["task-structure-validator"]!.activation.tasks.mode).toBe("mandatory");
-    expect(ctx.workerCatalog["evidence-runner"]!.activation.testing.mode).toBe("mandatory");
+    expect((ctx.workerCatalog["task-structure-validator"] as any).activation.tasks.mode).toBe("mandatory");
+    expect((ctx.workerCatalog["evidence-runner"] as any).activation.testing.mode).toBe("mandatory");
   });
 });
 

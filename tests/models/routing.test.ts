@@ -77,8 +77,8 @@ describe("capability routing policy and native boundaries", () => {
     assert.equal(codex.tool, "spawn_agent"); assert.equal(codex.parameters.model, "local-balanced-engineering"); assert.equal(codex.parameters.fork_turns, "none");
     assert.equal(codex.parameters.agent_type, "lifecycle_phase_executor");
     assert.equal(prepareNativeDispatch(route(), "prompt", { ...prerequisites, effortParameterSupported: true }).parameters.reasoning_effort, "medium");
-    const claude = prepareNativeDispatch(route("claude-code"), "bounded envelope", prerequisites);
-    assert.equal(claude.tool, "Agent"); assert.deepEqual(claude.parameters, {subagent_type: "lifecycle-phase-executor", model: "local-balanced-engineering", prompt: "bounded envelope"});
+    const claude = prepareNativeDispatch({ ...route("claude-code"), requested_model: "sonnet" }, "bounded envelope", prerequisites);
+    assert.equal(claude.tool, "Agent"); assert.deepEqual(claude.parameters, {subagent_type: "lifecycle-phase-executor", model: "sonnet", prompt: "bounded envelope"});
     for (const override of [{ toolAvailable: false }, { modelParameterSupported: false }, { canNest: false }, { versionSupported: false }, { forcedModelPresent: true }, { definitionModel: "pinned" }, { definitionEffort: "high" }]) assert.equal(prepareNativeDispatch(route(), "prompt", { ...prerequisites, ...override }).status, "blocked");
   });
   it("distinguishes requested/observed execution and preserves unknown or mismatched work", () => {

@@ -4,6 +4,7 @@ import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { resolvePoimenHome } from "../framework/global-home.js";
 import { assertModelIdentifier, capabilityProfiles } from "./configuration.js";
 import { CliError } from "../types/index.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
 
 /** Machine-local, cross-project model defaults. No credentials or project knowledge. */
 export function globalModelFile(env: NodeJS.ProcessEnv = process.env): string {
@@ -22,7 +23,7 @@ export function readGlobalModels(env: NodeJS.ProcessEnv = process.env): GlobalMo
   const file = globalModelFile(env);
   if (!fs.existsSync(file)) return { schema_version: 1, agents: {} };
   if (fs.lstatSync(file).isSymbolicLink()) throw new CliError("Global model mappings cannot be a symlink.");
-  const doc = parseYaml(fs.readFileSync(file, "utf8")) as GlobalModelMappings;
+  const doc = readBoundedYaml(file) as GlobalModelMappings;
   validateGlobalModels(doc);
   return doc;
 }

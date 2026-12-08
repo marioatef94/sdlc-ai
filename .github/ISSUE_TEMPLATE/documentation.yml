@@ -1,0 +1,37 @@
+name: Documentation problem
+description: Report unclear, missing, outdated or broken documentation
+labels: [documentation]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Public-site content (the documentation website) is maintained in the separate `poimen-docs` repository.
+        Use this template for either, and say which one you mean.
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where is the problem?
+      options:
+        - Documentation website
+        - README / CONTRIBUTING / policy files
+        - docs/ folder
+        - CLI help text
+    validations:
+      required: true
+  - type: input
+    id: location
+    attributes:
+      label: Page, section or command
+      description: A link, heading, or the command whose help is wrong
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong or missing?
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Suggested fix (optional)

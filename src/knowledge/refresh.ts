@@ -8,6 +8,7 @@ import { applyStaged, assertNoSymlinkEscape, resolveManagedPath, writeContainedF
 import { currentSourceHead } from "./source-drift.js";
 import { KNOWLEDGE_CATEGORIES, validateKnowledgeRoot, type KnowledgeValidationResult } from "./validator.js";
 import type { KnowledgeValidationTarget } from "./target-resolver.js";
+import { MAX_REPOSITORY_TEXT_BYTES, readBoundedText } from "../utils/filesystem.js";
 
 export type RefreshRepositoryStatus = "refreshed" | "already-current" | "unavailable" | "failed";
 
@@ -52,6 +53,7 @@ interface RefreshBaseline {
 export function refreshRepositoryKnowledge(
   controlRoot: string,
   target: KnowledgeValidationTarget,
+  options: { dryRun?: boolean } = {},
 ): RefreshRepositoryResult {
   const repoId = target.targetRepositoryId;
   const validation = validateKnowledgeRoot(target.targetKnowledgeRoot, repoId, false);
@@ -93,6 +95,20 @@ export function refreshRepositoryKnowledge(
   const workspace = new KnowledgeWorkspace(target.targetRepositoryPath, target.targetKnowledgeRoot);
   const demoted = demoteChangedApprovedFiles(workspace, baseline, validation);
   if (demoted.length) recomputeAggregateStatuses(workspace, validation.layout);
+  if (options.dryRun) {
+    // Preview only: report what would be demoted and written, and change nothing.
+    return {
+      repository_id: repoId,
+      status: "refreshed",
+      reason: baseline ? "dry run: nothing was written" : "dry run: no prior refresh baseline; the current knowledge would be captured as the new baseline",
+      content_revision: validation.content_revision,
+      previous_content_revision: baseline?.content_revision ?? null,
+      demoted: demoted.map((d) => ({ relative_path: d.relativePath, from_status: d.fromStatus, to_status: "draft" })),
+      wrote_files: [],
+      errors: validation.errors,
+      warnings: validation.warnings,
+    };
+  }
   workspace.apply();
   const finalValidation = demoted.length ? recomputeAfterDemotion(target, repoId) : validation;
   writeBaseline(target.controlRoot, baselineFile, {
@@ -165,7 +181,7 @@ class KnowledgeWorkspace {
     const staged = this.pending.get(absolute);
     if (staged !== undefined) return staged;
     this.check(absolute);
-    return fs.readFileSync(absolute, "utf8");
+    return readBoundedText(absolute, MAX_REPOSITORY_TEXT_BYTES, "refresh.ts input");
   }
 
   write(absolute: string, content: string): void {
@@ -232,7 +248,7 @@ function baselinePath(controlRoot: string, target: KnowledgeValidationTarget): s
 function readBaseline(file: string): RefreshBaseline | null {
   if (!fs.existsSync(file)) return null;
   try {
-    return JSON.parse(fs.readFileSync(file, "utf8")) as RefreshBaseline;
+    return JSON.parse(readBoundedText(file, MAX_REPOSITORY_TEXT_BYTES, "refresh.ts input")) as RefreshBaseline;
   } catch {
     return null;
   }

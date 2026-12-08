@@ -217,7 +217,7 @@ such path and makes no Git or artifact changes. Ask the human to move those file
 choices 4 and 5.
 
 No choice is preselected or recommended. Perform the transaction with
-`poimen task branch --task <task-id> --branch <name> [--repo <repo-id>=<path> ...]
+`poimen task branch --task <task-id> --branch <name> [--repo-path <repo-id>=<path> ...]
 [--resolve <repo-id>=<carry|stage-and-carry|discard-and-switch|isolated-worktree|manual-clean> ...]
 [--confirm-discard <repo-id>]`: it exits 2 (`WAITING_FOR_HUMAN`) and prints the exact
 counts until every dirty repo has a human choice, and its `--json` output supplies the

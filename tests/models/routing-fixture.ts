@@ -13,18 +13,20 @@ import { makeDeps, makeRepo } from "../helpers.js";
 export const ctx = loadFramework();
 export const project = { ai_agents: { codex: { enabled: true }, "claude-code": { enabled: true } } };
 export const state = () => ({ installed: true, available: true, verification_status: "passed", model_mapping: Object.fromEntries(capabilityProfiles.map(c => [c, `local-${c}`])), model_mapping_verification: Object.fromEntries(capabilityProfiles.map(c => [c, { status: "passed", verified_at: "2026-10-04T00:00:00Z" }])) });
+/** Claude Code's Agent tool takes model aliases per invocation, so its fixture maps capabilities to aliases. */
+export const claudeState = () => ({ ...state(), model_mapping: Object.fromEntries(capabilityProfiles.map(c => [c, c === "fast-bounded-worker" ? "haiku" : c === "balanced-engineering" ? "sonnet" : "opus"])) });
 export const local = () => ({ agents: { codex: state(), "claude-code": state() } });
 /** Temporary repositories created by `fixture`; each test file cleans them up in its own afterEach. */
 export const dirs: string[] = [];
 
-export async function fixture(mode: "auto" | "manual" = "auto", createTask = true) {
+export async function fixture(mode: "auto" | "manual" = "auto", createTask = true, agent: "codex" | "claude-code" = "codex") {
   const root = makeRepo(); dirs.push(root);
   assert.equal(spawnSync("git", ["init", "-q", "-b", "master"], {cwd:root}).status, 0);
   const t = makeDeps({ probeVersion: () => ({ ok: true, output: "codex 0.145.0" }) });
-  assert.equal(await runConfigCommand(root, { agent: ["codex"], taskHistory: "tracked", dryRun: false, yes: true }, t.deps), 0, JSON.stringify({ errors: t.errors, conflicts: t.output.filter(line => /CONFLICT/.test(line)) }));
+  assert.equal(await runConfigCommand(root, { agent: [agent], taskHistory: "tracked", dryRun: false, yes: true }, t.deps), 0, JSON.stringify({ errors: t.errors, conflicts: t.output.filter(line => /CONFLICT/.test(line)) }));
   const write = (rel: string, value: any) => { const file = path.join(root, rel); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, stringify(value)); };
   const lp = ".poimen-local/config.yaml";
-  const l = parse(fs.readFileSync(path.join(root, lp), "utf8")); l.agents.codex = state(); write(lp, l);
+  const l = parse(fs.readFileSync(path.join(root, lp), "utf8")); l.agents[agent] = agent === "claude-code" ? claudeState() : state(); write(lp, l);
   const manifest = parse(ctx.readText(".poimen/templates/task-manifest.yaml"));
   const configuredProject = parse(fs.readFileSync(path.join(root, ".poimen-project/project.yaml"), "utf8"));
   manifest.repos.primary = configuredProject.repo.id;
@@ -37,7 +39,7 @@ export async function fixture(mode: "auto" | "manual" = "auto", createTask = tru
   manifest.repository_knowledge_impact = { required: false, affected_documents: [], reason: "fixture" };
   if (createTask) write(".poimen-project/tasks/ROUTE-1/manifest.yaml", manifest);
   // Configured render path must remove native effort pins before dispatch.
-  assert.equal(await runConfigCommand(root, { agent: ["codex"], taskHistory: "tracked", dryRun: false, yes: true }, t.deps), 0, JSON.stringify({ errors: t.errors, conflicts: t.output.filter(line => /CONFLICT/.test(line)) }));
+  assert.equal(await runConfigCommand(root, { agent: [agent], taskHistory: "tracked", dryRun: false, yes: true }, t.deps), 0, JSON.stringify({ errors: t.errors, conflicts: t.output.filter(line => /CONFLICT/.test(line)) }));
   return { root, t, write, manifest, configuredProject };
 }
 

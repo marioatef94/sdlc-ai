@@ -1,3 +1,4 @@
+import * as os from "node:os";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse as parseYaml } from "yaml";
@@ -16,6 +17,7 @@ import {
   probeRepo,
   type RepoProbe,
 } from "./repo-binding.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
 
 export const repoTypeChoices = [
   { value: "service", label: "Backend service" },
@@ -80,7 +82,7 @@ export function inferRepoRegistrationDefaults(
   // workspace registration agree on the stable repo ID.
   let known: string | undefined;
   try {
-    const project = parseYaml(fs.readFileSync(path.join(resolvedPath, ".poimen-project", "project.yaml"), "utf8")) as any;
+    const project = readBoundedYaml(path.join(resolvedPath, ".poimen-project", "project.yaml")) as any;
     known = inferRepoId(resolvedPath, project)?.value;
   } catch {
     known = inferRepoId(resolvedPath)?.value;
@@ -287,4 +289,36 @@ function documentEntry(
     reason,
     ...(action === "NO_CHANGE" ? { desiredContent: undefined } : { desiredContent }),
   };
+}
+
+/** Expand a leading `~` (quoted shell arguments and prompt answers are not expanded by the shell). */
+export function expandHomePath(value: string): string {
+  const trimmed = value.trim();
+  if (trimmed === "~") return os.homedir();
+  if (/^~[\\/]/.test(trimmed)) return path.join(os.homedir(), trimmed.slice(2));
+  return trimmed;
+}
+
+/**
+ * Split a typed list of repository paths. A comma separates paths, except where consecutive pieces
+ * together name an existing directory (a path that contains a comma); that path is kept whole.
+ * Relative pieces are resolved against `baseDir`, the control root registration also uses.
+ */
+export function splitRepoPathList(raw: string, baseDir: string): string[] {
+  const pieces = raw.split(",");
+  const result: string[] = [];
+  for (let start = 0; start < pieces.length;) {
+    let end = pieces.length;
+    while (end > start + 1 && !isExistingDirectory(baseDir, expandHomePath(pieces.slice(start, end).join(",")))) end -= 1;
+    const value = expandHomePath(pieces.slice(start, end).join(","));
+    if (value) result.push(value);
+    start = end;
+  }
+  return result;
+}
+
+function isExistingDirectory(baseDir: string, value: string): boolean {
+  if (!value) return false;
+  // Not path.resolve: it would collapse "a, ../b" into "b" and swallow the separator.
+  try { return fs.statSync(path.isAbsolute(value) ? value : `${baseDir}${path.sep}${value}`).isDirectory(); } catch { return false; }
 }

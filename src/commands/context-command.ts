@@ -18,7 +18,10 @@ import { generateWorkerEnvelope, validateEnvelopePersistence } from "../workers/
 import { matchMappings } from "../skills/mapping.js";
 import { selectExternalSources } from "../knowledge/external-sources.js";
 import { resolveTaskRouting } from "../models/runtime.js";
+import { parseHostCapabilities } from "../adapters/registry.js";
 import { canonicalPhase } from "../models/routing.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
+import { MAX_REPOSITORY_TEXT_BYTES, readBoundedText } from "../utils/filesystem.js";
 
 export interface ContextResolveOptions {
   task: string;
@@ -35,6 +38,8 @@ export interface ContextResolveOptions {
   json: boolean;
   activeAgent?: string;
   acceptRoutingEscalation?: boolean;
+  /** Host spawn-tool capabilities, e.g. `agent-type=false,effort=true`. */
+  hostCapability?: string;
   sourceInput?: "file" | "pasted" | "external";
 }
 
@@ -63,13 +68,13 @@ export function runContextResolveCommand(cwd: string, opts: ContextResolveOption
   const taskManifestRel = `${ns.tasksDir}/${opts.task}/manifest.yaml`;
   const taskManifestFile = path.join(root, taskManifestRel);
   if (!fs.existsSync(taskManifestFile)) throw new CliError(`Task manifest not found: ${taskManifestRel}`);
-  const project = parseYaml(fs.readFileSync(path.join(root, projectPath(ns, "project.yaml")), "utf8")) as any;
+  const project = readBoundedYaml(path.join(root, projectPath(ns, "project.yaml"))) as any;
   const localFile = path.join(root, localPath(ns, "config.yaml"));
-  const local = fs.existsSync(localFile) ? parseYaml(fs.readFileSync(localFile, "utf8")) as any : {};
-  const manifestSource = fs.readFileSync(taskManifestFile, "utf8");
+  const local = fs.existsSync(localFile) ? readBoundedYaml(localFile) as any : {};
+  const manifestSource = readBoundedText(taskManifestFile, MAX_REPOSITORY_TEXT_BYTES, "context-command.ts input");
   const manifest = parseYaml(manifestSource) as any;
   const runtimeFile = path.join(root, localPath(ns, `tasks/${opts.task}/runtime.yaml`));
-  const taskRuntime = fs.existsSync(runtimeFile) ? parseYaml(fs.readFileSync(runtimeFile, "utf8")) as any : undefined;
+  const taskRuntime = fs.existsSync(runtimeFile) ? readBoundedYaml(runtimeFile) as any : undefined;
   const ctx = loadFramework();
   if (taskRuntime) {
     new SchemaValidator(ctx).assertValid("task-runtime.schema.json", taskRuntime, `${ns.localDir}/tasks/${opts.task}/runtime.yaml`);
@@ -85,7 +90,7 @@ export function runContextResolveCommand(cwd: string, opts: ContextResolveOption
   if (!phase || phase === "done" || phase === "human-review") throw new CliError("Context resolution requires an active semantic lifecycle phase.");
   const supporting = manifest.repos?.supporting ?? (manifest.repos?.affected ?? []).map((repo: any) => repo.name).filter((id: string) => id !== manifest.repos?.primary);
   const now = deps.now();
-  const routing = resolveTaskRouting(root, opts.task, phase, opts.worker, opts.activeAgent, opts.acceptRoutingEscalation, opts.sourceInput);
+  const routing = resolveTaskRouting(root, opts.task, phase, opts.worker, opts.activeAgent, opts.acceptRoutingEscalation, opts.sourceInput, parseHostCapabilities(opts.hostCapability));
   if (routing.status === "blocked") {
     deps.out(JSON.stringify({ status: "blocked", task_id: opts.task, phase, model_routing: routing }, null, 2));
     return 1;
@@ -119,7 +124,7 @@ export function runContextResolveCommand(cwd: string, opts: ContextResolveOption
   const telemetryFile = path.join(root, telemetryRel);
   const writes = [
     { relPath: taskManifestRel, content: serializeManifestUpdate(manifestSource, persisted) },
-    { relPath: telemetryRel, content: (fs.existsSync(telemetryFile) ? fs.readFileSync(telemetryFile, "utf8") : "") + serializeContextTelemetry(result.telemetry) },
+    { relPath: telemetryRel, content: (fs.existsSync(telemetryFile) ? readBoundedText(telemetryFile, MAX_REPOSITORY_TEXT_BYTES, "context-command.ts input") : "") + serializeContextTelemetry(result.telemetry) },
   ];
   let envelopePath: string | undefined;
   const routedWorker = opts.worker ?? (routing.status === "configured" ? "lifecycle-phase-executor" : undefined);

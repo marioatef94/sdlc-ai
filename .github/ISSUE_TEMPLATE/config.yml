@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/marioatef94/sdlc-ai/security/policy
+    about: Do not open a public issue for a suspected vulnerability. Follow SECURITY.md.
+  - name: Usage questions and support
+    url: https://github.com/marioatef94/sdlc-ai/blob/dev/SUPPORT.md
+    about: See SUPPORT.md for where questions and help requests go.

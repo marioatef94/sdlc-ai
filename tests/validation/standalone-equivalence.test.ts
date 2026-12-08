@@ -33,8 +33,8 @@ function outcome(validate: Validate, value: unknown) {
 
 describe("Ajv standalone validator equivalence", () => {
   const ctx = loadFramework();
-  const dynamic = new Ajv2020({ allErrors: true, strict: false });
-  addFormats(dynamic);
+  const dynamic = new (Ajv2020 as any)({ allErrors: true, strict: false });
+  (addFormats as any)(dynamic);
   for (const [name, schema] of Object.entries(ctx.schemas)) dynamic.addSchema(schema, name);
 
   const baseProject = parseYaml(ctx.readText("templates/project.yaml")) as any;
@@ -75,15 +75,15 @@ describe("Ajv standalone validator equivalence", () => {
     { feature: "$ref and $defs", schema: "project.schema.json", value: workspaceProject },
     { feature: "patternProperties", schema: "integration-extension-catalog.schema.json", value: extensionCatalog },
     { feature: "additionalProperties", schema: "integration-extension-catalog.schema.json", value: { ...clone(extensionCatalog), extra: true } },
-    { feature: "ajv-formats URI", schema: "integration-extension-catalog.schema.json", value: (() => { const v = clone(extensionCatalog); v.providers.example[0].provenance.official_source = "not a uri"; return v; })() },
-    { feature: "ajv-formats date", schema: "integration-extension-catalog.schema.json", value: (() => { const v = clone(extensionCatalog); v.providers.example[0].provenance.last_verified_at = "2026-99-99"; return v; })() },
+    { feature: "ajv-formats URI", schema: "integration-extension-catalog.schema.json", value: (() => { const v = clone(extensionCatalog); v.providers.example[0]!.provenance!.official_source = "not a uri"; return v; })() },
+    { feature: "ajv-formats date", schema: "integration-extension-catalog.schema.json", value: (() => { const v = clone(extensionCatalog); v.providers.example[0]!.provenance!.last_verified_at = "2026-99-99"; return v; })() },
   ];
 
   for (const fixture of fixtures) {
     it(`matches runtime compilation for ${fixture.feature}`, () => {
       const compiled = dynamic.getSchema(fixture.schema) as Validate;
       const generated = standalone[exportName(fixture.schema)];
-      expect(outcome(generated, fixture.value)).toEqual(outcome(compiled, fixture.value));
+      expect(outcome(generated!, fixture.value)).toEqual(outcome(compiled!, fixture.value));
     });
   }
 });

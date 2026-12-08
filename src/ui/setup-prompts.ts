@@ -5,6 +5,8 @@ import { DEFAULT_NAMESPACE_ID } from "../framework/namespace.js";
 export interface SetupChoice { value: string; name: string; checked?: boolean; }
 export interface SetupPrompts {
   readonly navigation?: boolean;
+  /** Quick Setup (defaults) or Advanced Setup (full configuration); absent means Advanced. */
+  experience?(): Promise<"quick" | "advanced">;
   agents(choices: SetupChoice[]): Promise<string[]>;
   useDefaultNamespace?(initial: boolean): Promise<boolean>;
   namespace(initial: string): Promise<string>;
@@ -16,6 +18,15 @@ export interface SetupPrompts {
 
 export const interactiveSetupPrompts: SetupPrompts = {
   navigation: true,
+  experience: () => select({
+    message: selection("Choose a setup experience"),
+    default: "quick" as const,
+    choices: [
+      { value: "quick" as const, name: "Quick Setup — recommended: default namespace, pick your agents and repos" },
+      { value: "advanced" as const, name: "Advanced Setup — custom namespace, workspace details, integrations" },
+    ],
+    theme: poimenPromptTheme,
+  }),
   agents: (choices) => checkbox({
     message: selection("Select the AI coding agents to configure"),
     choices,

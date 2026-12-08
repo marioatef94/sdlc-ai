@@ -45,6 +45,9 @@
     "build": "tsc -p tsconfig.json",
     "postbuild": "node scripts/finalize-build.mjs",
     "prepack": "npm run build",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "lint": "node scripts/lint.mjs",
+    "test:coverage": "node scripts/build-tests.mjs && POIMEN_COVERAGE=1 node scripts/run-tests.mjs",
     "test:package": "node scripts/package-smoke.mjs",
     "pretest": "npm run build",
     "test": "node scripts/build-tests.mjs && node scripts/run-tests.mjs"

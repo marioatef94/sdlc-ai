@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { CliError } from "../types/index.js";
 import { normalizeEol } from "../utils/eol.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
 
 /**
  * The installed package's reusable framework assets. Never resolved via the
@@ -40,7 +41,7 @@ function readFrameworkVersion(frameworkRoot: string): string {
   const abs = path.join(frameworkRoot, "poimen.yaml");
   if (!fs.existsSync(abs)) return "0.0.0";
   try {
-    const doc = parseYaml(fs.readFileSync(abs, "utf8")) as Record<string, any>;
+    const doc = readBoundedYaml(abs) as Record<string, any>;
     return String(doc?.poimen?.version ?? "0.0.0");
   } catch {
     return "0.0.0";

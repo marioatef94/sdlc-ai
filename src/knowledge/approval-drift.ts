@@ -3,6 +3,7 @@ import * as path from "node:path";
 import { parse as parseYaml } from "yaml";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
 import { validateKnowledgeRoot } from "./validator.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
 
 export type KnowledgeApprovalState = "matches-approved" | "changed-since-approval" | "not-approved" | "unknown";
 
@@ -21,7 +22,7 @@ export function knowledgeApprovalState(repoRoot: string, knowledgeRoot: string, 
     if (discovery.status !== "configured") return "unknown";
     let project: any;
     try {
-      project = parseYaml(fs.readFileSync(path.join(repoRoot, discovery.ns.projectDir, "project.yaml"), "utf8"));
+      project = readBoundedYaml(path.join(repoRoot, discovery.ns.projectDir, "project.yaml"));
     } catch (error) {
       return (error as NodeJS.ErrnoException).code === "ENOENT" ? "not-approved" : "unknown";
     }

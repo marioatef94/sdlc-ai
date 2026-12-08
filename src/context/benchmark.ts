@@ -4,6 +4,7 @@ import { parseIndexReferences } from "./index-reader.js";
 import { resolveTaskContext } from "./resolver.js";
 import { resolveRepositoryFile, resolveRepositoryRoutes } from "./repository-router.js";
 import type { ContextResolutionInput } from "./types.js";
+import { MAX_REPOSITORY_TEXT_BYTES, readBoundedText } from "../utils/filesystem.js";
 
 export interface ContextBenchmarkResult {
   fixture_name: string;
@@ -25,7 +26,7 @@ export function runContextBenchmark(fixtureName: string, input: ContextResolutio
   for (const route of routes) {
     const indexFile = resolveRepositoryFile(route.root, route.indexRelativePath);
     if (!fs.existsSync(indexFile)) continue;
-    const index = fs.readFileSync(indexFile, "utf8");
+    const index = readBoundedText(indexFile, MAX_REPOSITORY_TEXT_BYTES, "benchmark.ts input");
     eagerBytes += Buffer.byteLength(index, "utf8");
     const root = path.dirname(indexFile);
     for (const reference of parseIndexReferences(index)) {

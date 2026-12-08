@@ -1,14 +1,17 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse as parseYaml } from "yaml";
+import { getAdapter } from "../adapters/registry.js";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
 import { localPath } from "../framework/paths.js";
 import { CliError } from "../types/index.js";
 import { safeDisplayText } from "../utils/public-text.js";
-import { openFindingSeverities, readReviewReport, reviewVerdict } from "../lifecycle/review-verdict.js";
+import { openFindingSeverities, parseReviewVerdict, readReviewReport } from "../lifecycle/review-verdict.js";
 import { auroraText, type AuroraTone } from "../ui/aurora.js";
 import { checkAbandonEligibility, checkApproveEligibility, isTaskTerminal } from "../lifecycle/task-closure.js";
 import { taskTestingReportPath } from "./task-testing-report.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
+import { MAX_REPOSITORY_TEXT_BYTES, readBoundedText } from "../utils/filesystem.js";
 
 /**
  * End-of-phase summary (D-093). A deterministic, read-only view built only from the task's own
@@ -57,12 +60,6 @@ const GATE: Record<string, { gate: string; label: string }> = {
   plan: { gate: "plan", label: "the plan" },
 };
 
-const AGENTS: Record<string, { label: string; prefix: string }> = {
-  "claude-code": { label: "Claude Code", prefix: "/" },
-  codex: { label: "Codex", prefix: "$" },
-  "gemini-cli": { label: "Gemini CLI", prefix: "/" },
-};
-
 /** Finding states that no longer need the engineer; anything else (e.g. "open", "WARN") is still open. */
 const SETTLED = new Set(["pass", "passed", "fixed", "resolved", "closed", "accepted", "accepted-by-human", "dismissed"]);
 
@@ -93,9 +90,10 @@ export function phaseSummaryAgents(project: { ai_agents?: Record<string, { enabl
 }
 
 function commandsForPhase(command: string, enabledAgents: string[], skillPrefix: string): Array<{ agent: string; command: string }> {
-  return enabledAgents.filter(agent => Object.hasOwn(AGENTS, agent)).map(agent => ({
-    agent: AGENTS[agent]!.label, command: `${AGENTS[agent]!.prefix}${skillPrefix}-${command}`,
-  }));
+  return enabledAgents.flatMap(agent => {
+    const surface = getAdapter(agent)?.commandSurface;
+    return surface ? [{ agent: surface.label, command: `${surface.prefix}${skillPrefix}-${command}` }] : [];
+  });
 }
 
 function blockingAttention(attention: PhaseSummary["attention"]) {
@@ -238,10 +236,15 @@ export function buildPhaseSummary(input: {
   if (runtime?.active_phase_change) attention.push({ severity: "medium", text: "A phase change review is still open (the phase did not record its end)" });
   const atHumanReview = !cancelled && currentPhase?.key === "human_review";
   const reviewPath = input.reviewPath ?? "review.md";
-  const verdict = phase.key === "ai_review" || atHumanReview ? reviewVerdict(input.reviewReport) : undefined;
+  const parsedReview = phase.key === "ai_review" || atHumanReview ? parseReviewVerdict(input.reviewReport) : {};
+  const verdict = parsedReview.verdict;
+  const reviewProblem = input.reviewUnreadable ? undefined : parsedReview.problem;
   const open = findings.filter((finding) => String(finding?.status).toUpperCase() !== "BLOCKED" && !SETTLED.has(String(finding?.status).toLowerCase()));
   if (input.reviewUnreadable && (phase.key === "ai_review" || atHumanReview)) {
     attention.push({ severity: "high", text: `${reviewPath} could not be read safely (too large, or not a regular file); open it${closed ? " to check the review" : " before approving"}` });
+  }
+  if (reviewProblem) {
+    attention.push({ severity: "high", text: `${reviewPath} has no clear AI review verdict (${safeDisplayText(reviewProblem)}). Close every code fence and comment and give the newest "## Verdict" section one STATUS line${closed ? "" : "; approval stays blocked until then"}` });
   }
   if (verdict === "BLOCKED") attention.push({ severity: "critical", text: `AI review verdict is BLOCKED; read ${reviewPath} for the reason` });
   if (open.length || verdict === "WARN" || verdict === "UNAVAILABLE") {
@@ -303,7 +306,7 @@ export function buildPhaseSummary(input: {
   const testingEvidenceApplies = phase.key === "testing" || phase.key === "ai_review" || atHumanReview;
   const reviewEvidenceApplies = phase.key === "ai_review" || atHumanReview;
   const hasBlocker = phases[phase.key] === "failed" || phases[phase.key] === "blocked"
-    || (testingEvidenceApplies && failing.length > 0) || (reviewEvidenceApplies && (blocked.length > 0 || verdict === "BLOCKED"));
+    || (testingEvidenceApplies && failing.length > 0) || (reviewEvidenceApplies && (blocked.length > 0 || verdict === "BLOCKED" || reviewProblem !== undefined));
   const endBlocker = input.phaseEnd && manifest?.lifecycle?.execution_mode === "auto" && blockingAttention(attention);
   const continuing = manifest?.lifecycle?.execution_mode === "auto" && auto?.status === "running"
     && nextPhase?.command && currentPhase?.key === nextPhase.key
@@ -323,7 +326,7 @@ export function buildPhaseSummary(input: {
   } else if (returning && !endBlocker) {
     nextActions.push({ label: `Returning automatically to ${currentPhase.label}`, commands: [] });
   } else if (atHumanReview && checkAbandonEligibility(manifest).eligible) {
-    const canApprove = !hasBlocker && manifest?.approvals?.human_review && checkApproveEligibility(manifest, { verdict, unreadable: input.reviewUnreadable }).eligible;
+    const canApprove = !hasBlocker && manifest?.approvals?.human_review && checkApproveEligibility(manifest, { verdict, problem: reviewProblem, unreadable: input.reviewUnreadable }).eligible;
     const command = `poimen approve --task ${manifest.task.id} --${canApprove ? "approve" : "abandon"} --decided-by "<your name>" --source-reference "<PR or ticket>"`;
     nextActions.push({
       label: canApprove ? "Review the change, then tell your agent: approve or abandon this task" : "Abandon this task",
@@ -350,7 +353,7 @@ export function buildPhaseSummary(input: {
 }
 
 const TASK_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
-const readYaml = (file: string) => parseYaml(fs.readFileSync(file, "utf8"));
+const readYaml = (file: string) => readBoundedYaml(file);
 
 function latestActiveTask(tasksRoot: string): string {
   const candidates = fs.existsSync(tasksRoot) ? fs.readdirSync(tasksRoot, { withFileTypes: true })
@@ -391,7 +394,7 @@ export function loadPhaseSummary(cwd: string, taskId: string | undefined, option
   }
   const testingFile = taskTestingReportPath(root, ns, taskId);
   let testing: any;
-  try { testing = fs.existsSync(testingFile) ? JSON.parse(fs.readFileSync(testingFile, "utf8")) : undefined; } catch { testing = undefined; }
+  try { testing = fs.existsSync(testingFile) ? JSON.parse(readBoundedText(testingFile, MAX_REPOSITORY_TEXT_BYTES, "phase-summary.ts input")) : undefined; } catch { testing = undefined; }
   let enabledAgents: string[] = [];
   try {
     const project: any = readYaml(path.join(root, ns.projectDir, "project.yaml"));
