@@ -47,7 +47,7 @@ Common cases:
 |---|---|
 | An unfinished task exists when a new task starts | See section 3 |
 | Repository knowledge is missing or invalid | Initialize or repair knowledge now (run the knowledge workflow, then resume this request) · Continue without approved knowledge (recorded as a risk; context is reduced) · Stop |
-| Uncommitted changes in a repository that will change | The dirty-repository choices of `poimen task branch` (carry, stage and carry, discard with backup, isolated worktree, clean manually) |
+| Uncommitted changes in a repository that will change | The dirty-repository choices of `poimen task branch` (carry, stage and carry, discard with backup, clean manually) |
 | Git metadata is not writable in the agent sandbox | Ask the engineer to approve the branch command · Stop and explain the sandbox setting |
 | A file Poimen manages is a symbolic link | Replace it with a regular file now (show the exact change and ask first) · Stop |
 

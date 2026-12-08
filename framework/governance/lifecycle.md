@@ -128,11 +128,9 @@ This intentionally makes workspace task history machine-local and therefore unav
 on another machine through Git. External work items and the task branch remain the
 durable shared references.
 
-When Requirements resolves a repository to an isolated linked worktree, the committed
-manifest records only the branch/base/outcome and `dirty_resolution`; the namespace-
-relative execution path lives in the machine-local task `runtime.yaml -> worktrees` list.
-Analysis, Clarification, Plan, Tasks, Implementation, Testing, and Review resolve that
-mapping before the ordinary local repository binding and verify the recorded branch.
+Poimen no longer creates separate task worktrees. A task recorded by an earlier version
+may map a repository to one in its machine-local `runtime.yaml -> worktrees` list; every
+phase still resolves that mapping first and verifies the recorded branch.
 Absolute machine paths never enter committed task artifacts.
 
 ## Selected-repository knowledge preflight
@@ -210,7 +208,7 @@ Escalation guidance per phase: see `{{paths.runtime}}/governance/model-routing.m
   ordinary worktree switches, and explicitly selected linked-worktree creation—not fetch,
   pull, push, tracking, publication, PR creation, commit, stash, reset, clean, merge, or
   remote mutation. A dirty target enters `WAITING_FOR_HUMAN` for an explicit per-repository
-  carry, isolated-worktree, or manual-clean decision. All decisions and the complete plan
+  carry, stage-and-carry, discard-and-switch, or manual-clean decision. All decisions and the complete plan
   are validated before any mutation; incomplete repository resolution still blocks.
 
 ## Interactive question & approval resolution
@@ -359,7 +357,7 @@ final review to derive cumulative state without copying whole baselines.
 Normalized change types are exactly `ADDED | MODIFIED | DELETED | RENAMED`. A rename is
 reported only for an unambiguous one-to-one before/after content identity; otherwise it is
 honestly rendered as `DELETED` plus `ADDED`. Multi-repo identity is `(repo_id, relative
-path)`, so equal paths in two repos remain distinct. Isolated worktrees are resolved from
+path)`, so equal paths in two repos remain distinct. Worktrees recorded by earlier versions are resolved from
 the existing machine-local task routing before capture and completion.
 
 Every actual mutation is checked against the workflow's `Allowed writes`, locked scope,

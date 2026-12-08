@@ -60,7 +60,7 @@ Poimen separates governed lifecycle commands from standalone skills. `/workspace
 
 ### Task branches and uncommitted changes
 
-Requirements creates a local task branch with `poimen task branch`. If a repository has uncommitted changes it stops with `WAITING_FOR_HUMAN` (exit 2) and lists the choices — none is preselected: carry changes, stage everything and move, discard tracked changes and switch (destructive; needs `--confirm-discard <repo-id>`, and the discarded changes are first saved as a patch under `.poimen-local/discarded/`), use an isolated Git worktree (optional), or clean manually. Poimen never commits, stashes, pushes or deletes untracked files.
+Requirements creates a local task branch with `poimen task branch`. If a repository has uncommitted changes it stops with `WAITING_FOR_HUMAN` (exit 2) and lists the choices — none is preselected: carry changes, stage everything and move, discard tracked changes and switch (destructive; needs `--confirm-discard <repo-id>`, and the discarded changes are first saved as a patch under `.poimen-local/discarded/`), or clean manually. Poimen never commits, stashes, pushes or deletes untracked files.
 
 ## Model routing
 
