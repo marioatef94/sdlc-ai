@@ -181,7 +181,7 @@ describe("poimen config", () => {
     expect(requirementsSkill).toContain("disable-model-invocation: true");
     const requirementsContract = fs.readFileSync(path.join(r, ".poimen/workflows/requirements.md"), "utf8");
     expect(requirementsContract).toContain("`WAITING_FOR_HUMAN` condition, not terminal");
-    expect(requirementsContract).toContain("Use an isolated Git worktree (optional)");
+    expect(requirementsContract).not.toContain("isolated Git worktree");
     expect(requirementsContract).toContain("pressing Enter selects nothing");
     const tasksSkill = fs.readFileSync(path.join(r, ".claude/skills/poimen-tasks/SKILL.md"), "utf8");
     expect(tasksSkill).toContain("Load `.poimen/workflows/tasks.md` at startup");

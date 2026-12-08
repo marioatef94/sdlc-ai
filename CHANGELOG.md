@@ -7,6 +7,12 @@ dist-tag until 1.0.
 
 ## Unreleased — release candidate for 0.1.0-beta.1
 
+### Removed
+
+- Removed the "isolated Git worktree" choice from `poimen task branch` and the Requirements workflow. A dirty
+  repository now offers carry, stage and carry, discard with backup, or clean manually. Tasks that already use a
+  worktree keep working.
+
 ### Added
 
 - `status`, `agent list`, `repo list` and `model list` accept `--json` for scripts. The commands stay read-only,

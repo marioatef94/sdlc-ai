@@ -5,8 +5,6 @@ import { discoverNamespace } from "../framework/namespace-discovery.js";
 import { localPath, projectPath } from "../framework/paths.js";
 import {
   applyBranchProvisioningPlan,
-  branchResultsForManifest,
-  branchResultsForRuntime,
   formatDirtyWorktreePrompt,
   planTaskBranchProvisioning,
   type BranchTarget,
@@ -27,7 +25,7 @@ export interface TaskBranchOptions {
   json: boolean;
 }
 
-const CHOICES: readonly DirtyRepositoryChoice[] = ["carry", "stage-and-carry", "discard-and-switch", "isolated-worktree", "manual-clean"];
+const CHOICES: readonly DirtyRepositoryChoice[] = ["carry", "stage-and-carry", "discard-and-switch", "manual-clean"];
 
 function parsePairs(values: readonly string[], label: string): Array<[string, string]> {
   return values.map((value) => {
@@ -77,8 +75,6 @@ export function runTaskBranchCommand(cwd: string, opts: TaskBranchOptions, deps:
 
   const plan = planTaskBranchProvisioning(opts.branch, targets, {
     taskId: opts.task,
-    worktreeRoot: path.resolve(root, localPath(ns, "worktrees")),
-    runtimeWorktreeRoot: localPath(ns, "worktrees"),
     resolutions,
     discardConfirmed: opts.confirmDiscard,
     discardBackupDir: path.resolve(root, localPath(ns, `discarded/${opts.task}`)),
@@ -100,7 +96,7 @@ export function runTaskBranchCommand(cwd: string, opts: TaskBranchOptions, deps:
     return 0;
   }
   const results = applyBranchProvisioningPlan(plan);
-  const report = { status: "APPLIED", branch: plan.branch, repositories: branchResultsForManifest(results), runtime_worktrees: branchResultsForRuntime(results) };
+  const report = { status: "APPLIED", branch: plan.branch, repositories: results };
   deps.out(opts.json ? JSON.stringify(report, null, 2) : `Task branch ${plan.branch} ready in ${results.length} repo(s): ${results.map((r) => `${r.repo_id} (${r.outcome}, ${r.dirty_resolution})`).join(", ")}.`);
   return 0;
 }

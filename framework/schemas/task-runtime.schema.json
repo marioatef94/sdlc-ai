@@ -156,7 +156,7 @@
     },
     "worktrees": {
       "type": "array",
-      "description": "Optional for records created before isolated-worktree routing. Machine-local namespace-relative execution paths only.",
+      "description": "Written only by earlier versions that could create task worktrees; still honoured. Machine-local namespace-relative execution paths only.",
       "items": {
         "type": "object",
         "additionalProperties": false,

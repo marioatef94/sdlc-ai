@@ -24,7 +24,7 @@ describe("new Requirements administrative bootstrap before routed normalization"
     const source="Title: Route requirements\nRepository: "+configuredProject.repo.id+"\nUnnormalized source.";
     const title=sourceKind==="external"?"Route requirements":source.split("\n")[0]!.slice(7);
     const branch=deriveRequirementsBranchName({namespace:"poimen",title});
-    const opts={taskId:"ROUTE-1",worktreeRoot:path.join(root,".poimen-local/worktrees"),runtimeWorktreeRoot:".poimen-local/worktrees"};
+    const opts={taskId:"ROUTE-1"};
     assert.throws(()=>planTaskBranchProvisioning(branch,[],opts),/changing repository/);assert.ok(!fs.existsSync(path.join(root,manifestRel)));
     assert.throws(()=>planTaskBranchProvisioning(branch,[{repoId:configuredProject.repo.id,path:root,baseBranch:"missing-base"}],opts));assert.ok(!fs.existsSync(path.join(root,manifestRel)));
     fs.writeFileSync(path.join(root,"dirty.txt"),"preserve");const targets=[{repoId:configuredProject.repo.id,path:root,baseBranch:"master"}];

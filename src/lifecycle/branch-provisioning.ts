@@ -8,8 +8,8 @@ import { CliError } from "../types/index.js";
 export const DEFAULT_BASE_BRANCH = "master";
 export const MAX_TASK_BRANCH_LENGTH = 48;
 
-export type DirtyResolution = "none" | "carried-to-task-branch" | "staged-and-carried" | "discarded-before-switch" | "isolated-worktree";
-export type DirtyRepositoryChoice = "carry" | "stage-and-carry" | "discard-and-switch" | "isolated-worktree" | "manual-clean";
+export type DirtyResolution = "none" | "carried-to-task-branch" | "staged-and-carried" | "discarded-before-switch";
+export type DirtyRepositoryChoice = "carry" | "stage-and-carry" | "discard-and-switch" | "manual-clean";
 
 export interface BranchNameInput {
   namespace: string;
@@ -38,16 +38,10 @@ export interface BranchProvisionResult {
   base_revision: string;
   outcome: "created" | "reused";
   dirty_resolution: DirtyResolution;
-  /** Machine-local only. Never serialize this field into the committed task manifest. */
-  worktree_path?: string;
 }
 
 export interface BranchProvisionOptions {
   taskId: string;
-  /** Absolute or cwd-relative physical root for Poimen-managed linked worktrees. */
-  worktreeRoot: string;
-  /** Namespace-relative local runtime root persisted in runtime.yaml. */
-  runtimeWorktreeRoot: string;
   resolutions?: Readonly<Record<string, DirtyRepositoryChoice>>;
   /**
    * Repo IDs for which the human typed the exact discard confirmation. "discard-and-switch" is
@@ -85,8 +79,6 @@ interface PreparedTarget {
   changes: WorktreeChangeSummary;
   action: "create" | "reuse-local" | "reuse-remote";
   dirtyResolution: DirtyResolution;
-  worktreePath?: string;
-  runtimeWorktreePath?: string;
 }
 
 export interface BranchProvisioningPlan {
@@ -109,10 +101,10 @@ export class DirtyWorktreeResolutionRequired extends CliError {
 }
 
 export class CarryChangesError extends CliError {
-  public readonly alternatives = ["isolated-worktree", "manual-clean"] as const;
+  public readonly alternatives = ["manual-clean"] as const;
 
   constructor(repoId: string, detail: string) {
-    super(`Could not carry uncommitted changes for "${repoId}" safely: ${detail}. Choose isolated-worktree or manual-clean.`);
+    super(`Could not carry uncommitted changes for "${repoId}" safely: ${detail}. Choose manual-clean.`);
     this.name = "CarryChangesError";
   }
 }
@@ -124,7 +116,7 @@ export class CarryChangesError extends CliError {
  */
 export class SwitchObstructedError extends CliError {
   constructor(public readonly repoId: string, public readonly paths: readonly string[], branch: string, source: string) {
-    super(`BLOCKED: switching "${repoId}" to ${branch} would overwrite untracked or ignored files at paths tracked by ${source}: ${paths.join(", ")}. No Git or task-artifact changes were made. Move or remove these files, or choose isolated-worktree or manual-clean.`);
+    super(`BLOCKED: switching "${repoId}" to ${branch} would overwrite untracked or ignored files at paths tracked by ${source}: ${paths.join(", ")}. No Git or task-artifact changes were made. Move or remove these files, or choose manual-clean.`);
     this.name = "SwitchObstructedError";
   }
 }
@@ -163,11 +155,7 @@ export function formatDirtyWorktreePrompt(prompt: BranchProvisioningPrompt): str
     "   the switch is refused if one occupies a path the target branch tracks.",
     "   Requires explicit confirmation: --confirm-discard <repository-id>.",
     "",
-    "4. Use an isolated Git worktree (optional)",
-    `   Leave ${prompt.current_branch ?? "detached HEAD"} and its changes exactly where they are and`,
-    `   create ${prompt.target_branch} in a separate Poimen-managed worktree.`,
-    "",
-    "5. Clean manually and retry",
+    "4. Clean manually and retry",
     "   Make no branch or artifact changes. Wait until the repository",
     "   has been cleaned.",
     "",
@@ -325,8 +313,6 @@ export function planTaskBranchProvisioning(
     }
 
     let dirtyResolution: DirtyResolution = "none";
-    let worktreePath: string | undefined;
-    let runtimeWorktreePath: string | undefined;
     if (dirty) {
       const selected = options.resolutions?.[target.repoId] ?? null;
       const carryDisabledReason = unsafeCarryReason(target, runner);
@@ -352,19 +338,12 @@ export function planTaskBranchProvisioning(
         }
         if (carryDisabledReason) waitingReason ??= "carry-unavailable";
         else dirtyResolution = "discarded-before-switch";
-      } else {
-        dirtyResolution = "isolated-worktree";
-        worktreePath = path.resolve(options.worktreeRoot, options.taskId, target.repoId);
-        runtimeWorktreePath = joinRuntimePath(options.runtimeWorktreeRoot, options.taskId, target.repoId);
-        if (fs.existsSync(worktreePath)) {
-          throw new CliError(`Poimen-managed worktree path already exists for "${target.repoId}": ${worktreePath}`);
-        }
       }
     }
 
     const item: PreparedTarget = {
       target, canonicalPath, baseBranch, baseRef, baseRevision, originalBranch, originalRevision,
-      statusSnapshot, changes, dirtyResolution, worktreePath, runtimeWorktreePath,
+      statusSnapshot, changes, dirtyResolution,
       action: hasLocal ? "reuse-local" : hasRemote ? "reuse-remote" : "create",
     };
     const switchesInPlace = dirty
@@ -397,45 +376,37 @@ export function applyBranchProvisioningPlan(
   try {
     const results: BranchProvisionResult[] = [];
     for (const item of plan.prepared) {
-      if (item.dirtyResolution === "isolated-worktree") {
-        fs.mkdirSync(path.dirname(item.worktreePath!), { recursive: true });
-        const args = worktreeAddArgs(plan.branch, item);
-        const result = runner(item.target.path, args);
-        if (result.status !== 0) throw new CliError(`Git worktree add failed for "${item.target.repoId}": ${gitFailure(result)}`);
-        changed.push({ item, kind: "worktree", createdAt: createdRevision(item, plan.branch, runner) });
-      } else {
-        let discardPatch: string | undefined;
-        if (item.dirtyResolution === "discarded-before-switch") {
-          discardPatch = saveDiscardPatch(plan, item, runner);
-        }
-        // Copy the index before the switch touches it, so rollback can put back this exact file: staged,
-        // intent-to-add, assume-unchanged and skip-worktree entries included. A discard is meant to lose them.
-        const index = item.dirtyResolution === "discarded-before-switch" ? undefined : backupIndex(item, runner);
-        const args = switchArgs(plan.branch, item, item.dirtyResolution === "discarded-before-switch");
-        const result = runner(item.target.path, args);
-        if (result.status !== 0) {
-          if (item.dirtyResolution === "carried-to-task-branch") {
-            ensureCarryFailureDidNotMutate(item, plan.branch, index, runner);
-            removeIndexBackup(index);
-            throw new CarryChangesError(item.target.repoId, gitFailure(result));
-          }
-          // A switch can fail after moving HEAD (for example a failing post-checkout hook): roll that back too.
-          const head = runner(item.target.path, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
-          if (head.status === 0 && head.stdout.trim() === plan.branch && item.originalBranch !== plan.branch) {
-            changed.push({ item, kind: "switched", createdAt: createdRevision(item, plan.branch, runner), index, staging: stagingSnapshot(item, runner) });
-          } else removeIndexBackup(index);
-          throw new CliError(`Git switch failed for "${item.target.repoId}": ${gitFailure(result)}`);
-        }
-        const entry: ChangedTarget = { item, kind: "switched", createdAt: createdRevision(item, plan.branch, runner), index, staging: stagingSnapshot(item, runner) };
-        changed.push(entry);
-        if (item.dirtyResolution === "staged-and-carried") {
-          const staged = runner(item.target.path, ["add", "-A"]);
-          // Even a failed add may have written the index; the snapshot follows this attempt's last write.
-          entry.staging = stagingSnapshot(item, runner);
-          if (staged.status !== 0) throw new CliError(`Staging changes failed for "${item.target.repoId}": ${gitFailure(staged)}`);
-        }
-        void discardPatch;
+      let discardPatch: string | undefined;
+      if (item.dirtyResolution === "discarded-before-switch") {
+        discardPatch = saveDiscardPatch(plan, item, runner);
       }
+      // Copy the index before the switch touches it, so rollback can put back this exact file: staged,
+      // intent-to-add, assume-unchanged and skip-worktree entries included. A discard is meant to lose them.
+      const index = item.dirtyResolution === "discarded-before-switch" ? undefined : backupIndex(item, runner);
+      const args = switchArgs(plan.branch, item, item.dirtyResolution === "discarded-before-switch");
+      const result = runner(item.target.path, args);
+      if (result.status !== 0) {
+        if (item.dirtyResolution === "carried-to-task-branch") {
+          ensureCarryFailureDidNotMutate(item, plan.branch, index, runner);
+          removeIndexBackup(index);
+          throw new CarryChangesError(item.target.repoId, gitFailure(result));
+        }
+        // A switch can fail after moving HEAD (for example a failing post-checkout hook): roll that back too.
+        const head = runner(item.target.path, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+        if (head.status === 0 && head.stdout.trim() === plan.branch && item.originalBranch !== plan.branch) {
+          changed.push({ item, createdAt: createdRevision(item, plan.branch, runner), index, staging: stagingSnapshot(item, runner) });
+        } else removeIndexBackup(index);
+        throw new CliError(`Git switch failed for "${item.target.repoId}": ${gitFailure(result)}`);
+      }
+      const entry: ChangedTarget = { item, createdAt: createdRevision(item, plan.branch, runner), index, staging: stagingSnapshot(item, runner) };
+      changed.push(entry);
+      if (item.dirtyResolution === "staged-and-carried") {
+        const staged = runner(item.target.path, ["add", "-A"]);
+        // Even a failed add may have written the index; the snapshot follows this attempt's last write.
+        entry.staging = stagingSnapshot(item, runner);
+        if (staged.status !== 0) throw new CliError(`Staging changes failed for "${item.target.repoId}": ${gitFailure(staged)}`);
+      }
+      void discardPatch;
       results.push({
         repo_id: item.target.repoId,
         branch: plan.branch,
@@ -443,7 +414,6 @@ export function applyBranchProvisioningPlan(
         base_revision: item.baseRevision,
         outcome: item.action === "create" ? "created" : "reused",
         dirty_resolution: item.dirtyResolution,
-        ...(item.runtimeWorktreePath ? { worktree_path: item.runtimeWorktreePath } : {}),
       });
     }
     for (const change of changed) removeIndexBackup(change.index);
@@ -465,22 +435,8 @@ export function provisionTaskBranches(
 ): BranchProvisionResult[] {
   const plan = planTaskBranchProvisioning(branch, targets, {
     taskId: branch,
-    worktreeRoot: path.resolve(".poimen-local", "worktrees"),
-    runtimeWorktreeRoot: ".poimen-local/worktrees",
   }, runner);
   return applyBranchProvisioningPlan(plan, runner);
-}
-
-/** Strip machine-local worktree paths before writing source_control.repositories. */
-export function branchResultsForManifest(results: readonly BranchProvisionResult[]): Array<Omit<BranchProvisionResult, "worktree_path">> {
-  return results.map(({ worktree_path: _worktreePath, ...entry }) => entry);
-}
-
-/** Build the machine-local runtime mapping used by later lifecycle sessions. */
-export function branchResultsForRuntime(results: readonly BranchProvisionResult[]): Array<{ repo_id: string; branch: string; path: string }> {
-  return results.flatMap((entry) => entry.worktree_path
-    ? [{ repo_id: entry.repo_id, branch: entry.branch, path: entry.worktree_path }]
-    : []);
 }
 
 /** Build the committed/local documents that Requirements writes only after provisioning succeeds. */
@@ -492,8 +448,8 @@ export function recordBranchProvisioning(
   if (results.length === 0) throw new CliError("Cannot record an empty branch-provisioning result.");
   const branches = new Set(results.map((entry) => entry.branch));
   if (branches.size !== 1) throw new CliError("Branch-provisioning results do not share one task branch.");
-  const mappings = branchResultsForRuntime(results);
   const replacedRepoIds = new Set(results.map((entry) => entry.repo_id));
+  // Tasks recorded by earlier versions may map a repository to a separate worktree; keep the other mappings.
   const priorMappings = Array.isArray(runtime?.worktrees)
     ? runtime.worktrees.filter((entry: any) => !replacedRepoIds.has(entry?.repo_id))
     : [];
@@ -502,13 +458,13 @@ export function recordBranchProvisioning(
       ...manifest,
       source_control: {
         branch: results[0]!.branch,
-        repositories: branchResultsForManifest(results),
+        repositories: [...results],
       },
     },
     runtime: {
       schema_version: runtime?.schema_version ?? 1,
       task_id: runtime?.task_id ?? manifest?.task?.id ?? "",
-      worktrees: [...priorMappings, ...mappings],
+      worktrees: priorMappings,
       phase_executions: runtime?.phase_executions ?? [],
     },
   };
@@ -588,12 +544,6 @@ const RECOVERY_DIFF = [
   "--src-prefix=a/", "--dst-prefix=b/",
 ] as const;
 
-function worktreeAddArgs(branch: string, item: PreparedTarget): string[] {
-  if (item.action === "reuse-local") return ["worktree", "add", item.worktreePath!, branch];
-  const start = item.action === "reuse-remote" ? `refs/remotes/origin/${branch}` : item.baseRef;
-  return ["worktree", "add", "--no-track", "-b", branch, item.worktreePath!, start];
-}
-
 function revalidatePlan(plan: BranchProvisioningPlan, runner: GitRunner): void {
   for (const item of plan.prepared) {
     const status = git(item.target, ["status", "--porcelain=v1", "--untracked-files=normal"], runner);
@@ -604,11 +554,8 @@ function revalidatePlan(plan: BranchProvisioningPlan, runner: GitRunner): void {
     if (status !== item.statusSnapshot || revision !== item.originalRevision || currentBranch !== item.originalBranch || baseRevision !== item.baseRevision) {
       throw new CliError(`Repository "${item.target.repoId}" changed after preflight; the complete provisioning plan must be rebuilt.`);
     }
-    if (item.worktreePath && fs.existsSync(item.worktreePath)) {
-      throw new CliError(`Poimen-managed worktree path appeared after preflight for "${item.target.repoId}"; no changes were made.`);
-    }
     // Ignored files are invisible to the status snapshot, so obstructions are rechecked.
-    if (item.dirtyResolution !== "isolated-worktree") assertSwitchUnobstructed(plan.branch, item, runner);
+    assertSwitchUnobstructed(plan.branch, item, runner);
   }
 }
 
@@ -707,7 +654,6 @@ interface IndexBackup {
 
 interface ChangedTarget {
   item: PreparedTarget;
-  kind: "switched" | "worktree";
   /** The revision of the task branch this attempt created; rollback deletes it only while it still points there. */
   createdAt?: string;
   index?: IndexBackup;
@@ -789,19 +735,7 @@ function rollback(
   for (const change of changed.reverse()) {
     const { item } = change;
     let restored = true;
-    if (change.kind === "worktree") {
-      const status = runner(item.worktreePath!, ["status", "--porcelain=v1", "--untracked-files=normal"]);
-      if (status.status !== 0 || status.stdout.trim()) {
-        errors.push(`${item.target.repoId}: created worktree is not clean and was preserved`);
-        restored = false;
-      } else {
-        const remove = runner(item.target.path, ["worktree", "remove", item.worktreePath!]);
-        if (remove.status !== 0) {
-          errors.push(`${item.target.repoId}: worktree cleanup failed`);
-          restored = false;
-        }
-      }
-    } else if (change.staging !== undefined && stagingSnapshot(item, runner) !== change.staging) {
+    if (change.staging !== undefined && stagingSnapshot(item, runner) !== change.staging) {
       // Another Git command changed the index after this attempt's last write (for example a concurrent `git add`).
       // Switching back and restoring the saved index would discard that staging, so this repository is left as it is.
       errors.push(`${item.target.repoId}: the Git index changed after the switch to "${branch}" (another Git command staged or changed entries), so nothing was rolled back here to keep that staging; you are on "${branch}", review git status and switch back to ${item.originalBranch ? `"${item.originalBranch}"` : `revision ${item.originalRevision}`} yourself${indexRecovery(change.index)}`);

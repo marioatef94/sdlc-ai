@@ -202,26 +202,21 @@ selection; pressing Enter selects nothing. The choices are:
    and unstaged changes under `{{paths.local}}/discarded/<task-id>/<repo-id>.patch`, then
    switch with `--discard-changes`. Untracked and ignored files are never touched. Never
    offer this choice as a default and never select it on the human's behalf.
-4. **Use an isolated Git worktree (optional).** Create the task branch from the resolved
-   base revision in a linked Git worktree under
-   `{{paths.local}}/worktrees/<task-id>/<repo-id>/`. Leave the original branch, index,
-   unstaged changes, and untracked files unchanged. Continue Requirements and every later
-   phase in this resolved worktree. This is an option, not a recommendation.
-5. **Clean manually and retry.** Make no Git, worktree, manifest, requirements, or other
+4. **Clean manually and retry.** Make no Git, worktree, manifest, requirements, or other
    lifecycle-artifact writes. Stay `WAITING_FOR_HUMAN`; after confirmation rerun the
    complete preflight and present the choices again if the repository remains dirty.
 
 Before any in-place switch (choices 1-3, or a clean repository), if an untracked or ignored
 file occupies a path the target branch tracks, the transaction is `BLOCKED`: it names every
 such path and makes no Git or artifact changes. Ask the human to move those files, or offer
-choices 4 and 5.
+choice 4.
 
 No choice is preselected or recommended. Perform the transaction with
 `poimen task branch --task <task-id> --branch <name> [--repo-path <repo-id>=<path> ...]
-[--resolve <repo-id>=<carry|stage-and-carry|discard-and-switch|isolated-worktree|manual-clean> ...]
+[--resolve <repo-id>=<carry|stage-and-carry|discard-and-switch|manual-clean> ...]
 [--confirm-discard <repo-id>]`: it exits 2 (`WAITING_FOR_HUMAN`) and prints the exact
 counts until every dirty repo has a human choice, and its `--json` output supplies the
-`source_control.repositories` and runtime worktree records. Do not run `git switch`,
+`source_control.repositories` records. Do not run `git switch`,
 `git worktree`, `git add`, or `git checkout` for this purpose yourself.
 
 Collect a separate decision for every dirty target before applying any decision. Auto
@@ -230,21 +225,18 @@ Mode pauses for the same explicit choices. In the manifest this uses the canonic
 is reported as `WAITING_FOR_HUMAN`, avoiding a competing persisted status vocabulary.
 
 After every preflight and every required human choice is validated, create the same local
-branch independently in every repo or its selected isolated worktree. Use `--no-track`
+branch independently in every repo. Use `--no-track`
 for an origin ref. Reuse an existing local/origin branch only when the current task
 manifest at `{{paths.tasks}}/<task-id>/manifest.yaml` already records the same source,
 branch, and repo mapping. In workspace mode, never inspect or fall back to
 `{{paths.project}}/tasks`; legacy tracked workspace task files are not task state. On any
 mid-transaction failure, restore working directories switched by this attempt, preserve
-their exact dirty state, and remove only clean worktrees and uncommitted local branches
-created by this attempt using normal non-force Git operations. Never remove a pre-existing
-or dirty linked worktree. An incomplete rollback is CRITICAL and reports exact repo state.
+their exact dirty state, and remove only uncommitted local branches created by this attempt
+using normal non-force Git operations. An incomplete rollback is CRITICAL and reports exact repo state.
 Record branch, repo ID, base, base revision, `created | reused`, and
-`none | carried-to-task-branch | staged-and-carried | discarded-before-switch | isolated-worktree` in `manifest.yaml -> source_control`.
-Record the namespace-relative isolated execution path only in
-`{{paths.local}}/tasks/<task-id>/runtime.yaml -> worktrees`; never put an absolute or
-machine-specific path in committed task artifacts. No source or implementation write may
-begin until every repo is on the recorded branch at its resolved execution path.
+`none | carried-to-task-branch | staged-and-carried | discarded-before-switch` in `manifest.yaml -> source_control`.
+Never put an absolute or machine-specific path in committed task artifacts. No source or
+implementation write may begin until every repo is on the recorded branch.
 
 This authorization is local-only. Never fetch, pull, push, publish, create a PR, configure
 tracking, merge, commit, stash, reset, clean, delete a user branch, or mutate a remote. The only
