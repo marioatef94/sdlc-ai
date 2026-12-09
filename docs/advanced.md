@@ -74,7 +74,10 @@ with a "push the must-know, pull the rest" model. None of them writes, runs a mo
   `last_validated_commit`, `reasons` and `sections` (matching section ids). A section matches when its heading mentions a
   topic (the query's or a matched trigger) or its own text names a changed path. When no section matches, `outline` lists
   every section id so one can be pulled. Section text is returned only with `--with-sections`. Repeat `--paths` and
-  `--topics` for several values. Task-based use (`--task ...`) is unchanged.
+  `--topics` for several values. Every result carries an `approval` report (`state` plus a one-line `hint`: why approved
+  labels were or were not trusted) and each document an `approval` of `verified`, `demoted` or `none`. `--min-trust approved`
+  returns only human-approved knowledge (`draft` also keeps drafts; default `any`), and `excluded_by_min_trust` counts what
+  was left out; pull those on demand with `knowledge read`. `min_trust` is the same switch in the MCP tool. Task-based use (`--task ...`) is unchanged.
 - `poimen knowledge read <doc-id-or-path> [--section <heading-id>] [--json]` returns the frontmatter and either the whole
   body or one section.
 - `poimen mcp` serves `knowledge_index` (frontmatter-derived summary), `knowledge_resolve` (arguments `paths`, `topics`,

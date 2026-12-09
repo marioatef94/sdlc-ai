@@ -228,3 +228,36 @@ describe("review regressions", () => {
     expect(Date.now() - started).toBeLessThan(2000);
   });
 });
+
+describe("approval report and min trust", () => {
+  it("reports why approved labels are trusted or demoted", () => {
+    const { source } = standard();
+    const ok = loadKnowledgeStore(source);
+    expect(ok.approval.state).toBe("matches-approved");
+    expect(ok.documents.find((entry) => entry.id === "refunds")!.approval).toBe("verified");
+    expect(ok.documents.find((entry) => entry.id === "draft-refunds")!.approval).toBe("none");
+    const bad = loadKnowledgeStore({ ...source, io: { ...source.io!, approvalState: () => "not-approved" } });
+    expect(bad.approval.state).toBe("not-approved");
+    expect(bad.approval.hint).toContain("human must approve");
+    const result = resolveKnowledge(bad, { topics: ["refunds"] });
+    expect(result.approval.state).toBe("not-approved");
+    expect(result.documents.find((entry) => entry.id === "refunds")).toMatchObject({ status: "draft", approval: "demoted" });
+    expect(summarizeKnowledgeIndex(bad).approval.state).toBe("not-approved");
+  });
+
+  it("filters by min trust and counts what it left out", () => {
+    const { source } = standard();
+    const store = loadKnowledgeStore(source);
+    const any = resolveKnowledge(store, { topics: ["refunds"] });
+    expect(any.documents.map((entry) => entry.id)).toEqual(["refunds", "draft-refunds"]);
+    const approved = resolveKnowledge(store, { topics: ["refunds"], minTrust: "approved" });
+    expect(approved.documents.map((entry) => entry.id)).toEqual(["refunds"]);
+    expect(approved.excluded_by_min_trust).toBe(1);
+    expect(approved.min_trust).toBe("approved");
+    expect(resolveKnowledge(store, { topics: ["refunds"], minTrust: "draft" }).documents).toHaveLength(2);
+    // Demoted knowledge is not approved, so min trust approved returns nothing.
+    const demoted = loadKnowledgeStore({ ...source, io: { ...source.io!, approvalState: () => "changed-since-approval" } });
+    expect(resolveKnowledge(demoted, { topics: ["refunds"], minTrust: "approved" }).documents).toEqual([]);
+    expect(() => resolveKnowledge(store, { topics: ["refunds"], minTrust: "bogus" as any })).toThrow(/Invalid min trust/);
+  });
+});

@@ -46,7 +46,25 @@ export interface KnowledgeSource {
   io?: ContextResolverIo;
 }
 
+/** Why approved labels are, or are not, trusted. Approval itself stays a human-only action. */
+export interface KnowledgeApprovalReport {
+  state: "matches-approved" | "changed-since-approval" | "not-approved" | "unknown" | "not-checked";
+  hint: string;
+}
+
+const APPROVAL_HINTS: Record<KnowledgeApprovalReport["state"], string> = {
+  "matches-approved": "Approved documents match the recorded human approval.",
+  "changed-since-approval": "Knowledge changed after it was approved; approved labels were demoted to draft. A human must re-approve (knowledge-approve).",
+  "not-approved": "Documents claim approval but no human approval record exists; labels were demoted to draft. A human must approve (knowledge-approve).",
+  unknown: "The approval record could not be verified; approved labels were demoted to draft. Run poimen knowledge validate.",
+  "not-checked": "No document claims approval, so no approval check was needed.",
+};
+
+export type MinTrust = "any" | "draft" | "approved";
+
 export interface KnowledgeDocumentInfo {
+  /** `verified`: claims approval and a matching human approval backs it; `demoted`: claims approval but is treated as draft; `none`: claims none. */
+  approval: "verified" | "demoted" | "none";
   id: string;
   /** Relative to the knowledge root, `/`-separated. */
   path: string;
@@ -70,6 +88,7 @@ export interface KnowledgeStore {
   indexMetadata: Record<string, unknown> | null;
   documents: StoreDocument[];
   diagnostics: ContextDiagnostic[];
+  approval: KnowledgeApprovalReport;
 }
 
 /** Resolves the knowledge root for the configured repository (or a registered member by id). */
@@ -105,14 +124,16 @@ export function loadKnowledgeStore(source: KnowledgeSource): KnowledgeStore {
 
   let approvalChecked = false;
   let drifted = false;
+  let approvalState: KnowledgeApprovalReport["state"] = "not-checked";
   const approvalDrift = (): boolean => {
     if (approvalChecked) return drifted;
     approvalChecked = true;
     // Same rule as the task resolver: anything but a verified match fails closed to draft. Absent IO hook = no check.
     try {
       const state = io.approvalState?.(source.repoRoot, root, source.repoId, source.approvalRecordProvider ? source.approvalRecordProvider() : source.approvalRecord);
+      if (state !== undefined) approvalState = state;
       drifted = state !== undefined && state !== "matches-approved";
-    } catch { drifted = true; }
+    } catch { drifted = true; approvalState = "unknown"; }
     if (drifted) diagnostics.push({ state: "stale", repo_id: source.repoId, reasons: ["approved labels are treated as draft: no matching human approval record for the current knowledge content"] });
     return drifted;
   };
@@ -141,6 +162,7 @@ export function loadKnowledgeStore(source: KnowledgeSource): KnowledgeStore {
     const claimedTrust = normalizeTrust(metadata.trust, claimedStatus);
     const claimsApproval = claimedStatus === "approved" || claimedTrust === "approved" || claimedTrust === "verified";
     const demote = claimsApproval && approvalDrift();
+    const approval: KnowledgeDocumentInfo["approval"] = !claimsApproval ? "none" : demote ? "demoted" : "verified";
     const status = demote && claimedStatus === "approved" ? "draft" : claimedStatus;
     const trust = demote && (claimedTrust === "approved" || claimedTrust === "verified") ? "draft" : claimedTrust;
     const id = stringValue(metadata.feature) ?? stringValue(metadata.id) ?? path.basename(reference, ".md");
@@ -148,18 +170,18 @@ export function loadKnowledgeStore(source: KnowledgeSource): KnowledgeStore {
     const pathTriggers = stringArray(metadata.path_triggers);
     const category = reference.split("/")[0] ?? "system";
     documents.push({
-      id, path: reference, status, trust,
+      id, path: reference, status, trust, approval,
       classification: stringValue(metadata.classification) ?? stringValue(metadata.category) ?? category,
       last_validated_commit: stringValue(metadata.last_validated_commit) ?? null,
       absolutePath, metadata, topicTriggers, pathTriggers,
       candidate: { repoId: source.repoId, knowledgeId: id, category, relativePath: reference, absolutePath, indexRevision, status, trust, reasons: [], metadataBytes },
     });
   }
-  return { source, indexRevision, indexMetadata, documents, diagnostics };
+  return { source, indexRevision, indexMetadata, documents, diagnostics, approval: { state: approvalState, hint: APPROVAL_HINTS[approvalState] } };
 }
 
 function publicInfo(doc: StoreDocument): KnowledgeDocumentInfo {
-  return { id: doc.id, path: doc.path, status: doc.status, trust: doc.trust, classification: doc.classification, last_validated_commit: doc.last_validated_commit };
+  return { id: doc.id, path: doc.path, status: doc.status, trust: doc.trust, approval: doc.approval, classification: doc.classification, last_validated_commit: doc.last_validated_commit };
 }
 
 function checkList(name: string, values: string[], maxItems: number): string[] {
@@ -202,13 +224,25 @@ export interface KnowledgeResolveResult {
   status: "resolved";
   repo_id: string;
   index_revision: string;
+  approval: KnowledgeApprovalReport;
+  min_trust: MinTrust;
+  /** Documents that matched but were left out by min_trust (pull them with knowledge_read if needed). */
+  excluded_by_min_trust: number;
   documents: ResolvedDocument[];
   diagnostics: ContextDiagnostic[];
   truncated: boolean;
   limits: { max_documents: number; max_text_bytes: number };
 }
 
-export interface KnowledgeResolveInput { paths?: string[]; topics?: string[]; withSections?: boolean }
+export interface KnowledgeResolveInput { paths?: string[]; topics?: string[]; withSections?: boolean; minTrust?: MinTrust }
+
+/** approved: status approved and trust approved/verified; draft: also drafts; any: everything selectable (stale too). */
+function meetsMinTrust(doc: KnowledgeDocumentInfo, minTrust: MinTrust): boolean {
+  if (minTrust === "any") return true;
+  const approved = doc.status === "approved" && (doc.trust === "approved" || doc.trust === "verified");
+  if (minTrust === "approved") return approved;
+  return approved || (doc.status === "draft" && doc.trust === "draft");
+}
 
 /** True when `text` names `file` as a complete path reference (not a prefix of a longer name). */
 function namesPath(text: string, file: string): boolean {
@@ -234,8 +268,12 @@ export function resolveKnowledge(store: KnowledgeStore, input: KnowledgeResolveI
     if (reason.startsWith("no topic")) continue; // not a finding: the document simply does not apply
     diagnostics.push({ state: candidate.status === "conflicted" || candidate.trust === "conflicted" ? "conflicted" : "rejected", repo_id: candidate.repoId, knowledge_id: candidate.knowledgeId, relative_path: candidate.relativePath, reasons: [reason, ...candidate.reasons] });
   }
-  const chosen = decision.selected.slice(0, KNOWLEDGE_QUERY_LIMITS.maxDocuments);
-  let truncated = decision.selected.length > chosen.length;
+  const minTrust: MinTrust = input.minTrust ?? "any";
+  if (!["any", "draft", "approved"].includes(minTrust)) throw new CliError(`Invalid min trust "${String(minTrust)}"; use approved, draft or any.`);
+  const eligible = decision.selected.filter((candidate) => meetsMinTrust(publicInfo(byPath.get(candidate.relativePath)!), minTrust));
+  const excludedByMinTrust = decision.selected.length - eligible.length;
+  const chosen = eligible.slice(0, KNOWLEDGE_QUERY_LIMITS.maxDocuments);
+  let truncated = eligible.length > chosen.length;
   let remaining: number = KNOWLEDGE_QUERY_LIMITS.maxResolveTextBytes;
   const changed = paths.map(normalizePathText).filter(Boolean);
   const documents: ResolvedDocument[] = [];
@@ -283,7 +321,7 @@ export function resolveKnowledge(store: KnowledgeStore, input: KnowledgeResolveI
     });
   }
   return {
-    status: "resolved", repo_id: store.source.repoId, index_revision: store.indexRevision, documents, diagnostics, truncated,
+    status: "resolved", repo_id: store.source.repoId, index_revision: store.indexRevision, approval: store.approval, min_trust: minTrust, excluded_by_min_trust: excludedByMinTrust, documents, diagnostics, truncated,
     limits: { max_documents: KNOWLEDGE_QUERY_LIMITS.maxDocuments, max_text_bytes: KNOWLEDGE_QUERY_LIMITS.maxResolveTextBytes },
   };
 }
@@ -340,6 +378,7 @@ export interface KnowledgeIndexResult {
   repo_id: string;
   index_revision: string;
   index_frontmatter: Record<string, unknown> | null;
+  approval: KnowledgeApprovalReport;
   document_count: number;
   documents: Array<KnowledgeDocumentInfo & { topic_triggers: string[]; path_triggers: string[] }>;
   diagnostics: ContextDiagnostic[];
@@ -350,7 +389,7 @@ export interface KnowledgeIndexResult {
 export function summarizeKnowledgeIndex(store: KnowledgeStore): KnowledgeIndexResult {
   const shown = store.documents.slice(0, KNOWLEDGE_QUERY_LIMITS.maxIndexEntries);
   return {
-    repo_id: store.source.repoId, index_revision: store.indexRevision, index_frontmatter: store.indexMetadata,
+    repo_id: store.source.repoId, index_revision: store.indexRevision, index_frontmatter: store.indexMetadata, approval: store.approval,
     document_count: store.documents.length,
     documents: shown.map((doc) => ({ ...publicInfo(doc), topic_triggers: doc.topicTriggers, path_triggers: doc.pathTriggers })),
     diagnostics: store.diagnostics, truncated: store.documents.length > shown.length,

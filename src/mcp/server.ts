@@ -25,6 +25,12 @@ function asStrings(value: unknown, name: string): string[] {
   return value as string[];
 }
 
+function minTrust(value: unknown): "approved" | "draft" | "any" | undefined {
+  if (value === undefined) return undefined;
+  if (value === "approved" || value === "draft" || value === "any") return value;
+  throw new CliError('"min_trust" must be "approved", "draft" or "any".');
+}
+
 export function buildTools(source: KnowledgeSource): Tool[] {
   // Loaded per call so edits and approvals are always current; the store only reads.
   const store = () => loadKnowledgeStore(source);
@@ -40,9 +46,9 @@ export function buildTools(source: KnowledgeSource): Tool[] {
       description: "Deterministic match of changed file paths and topics against knowledge path/topic triggers. Returns documents with match reasons and matching section ids; section text only when with_sections is true.",
       inputSchema: {
         type: "object", additionalProperties: false,
-        properties: { paths: stringList("Repository-relative changed file paths."), topics: stringList("Topics to match against topic triggers."), with_sections: { type: "boolean", description: "Include the text of matching sections." } },
+        properties: { paths: stringList("Repository-relative changed file paths."), topics: stringList("Topics to match against topic triggers."), with_sections: { type: "boolean", description: "Include the text of matching sections." }, min_trust: { type: "string", enum: ["approved", "draft", "any"], description: "Lowest trust to return (default any). Use approved to push only human-approved knowledge." } },
       },
-      call: (args) => resolveKnowledge(store(), { paths: asStrings(args.paths, "paths"), topics: asStrings(args.topics, "topics"), withSections: args.with_sections === true }),
+      call: (args) => resolveKnowledge(store(), { paths: asStrings(args.paths, "paths"), topics: asStrings(args.topics, "topics"), withSections: args.with_sections === true, minTrust: minTrust(args.min_trust) }),
     },
     {
       name: "knowledge_read",

@@ -21,6 +21,8 @@ dist-tag until 1.0.
   `knowledge_resolve` and `knowledge_read`. Reads are jailed to the knowledge root and size-limited. The MCP server is a
   minimal built-in JSON-RPC implementation, so there is no new runtime dependency. Task-based `context resolve` is
   unchanged. See `docs/advanced.md`.
+  Results report an `approval` state with a hint, and `--min-trust approved|draft|any` lets a caller push only
+  human-approved knowledge. Approval itself stays human-only.
 - `status`, `agent list`, `repo list` and `model list` accept `--json` for scripts. The commands stay read-only,
   keep their exit codes, and redact credential-like values.
 - `knowledge approve-adopted` records a human approval of documents indexed by `knowledge adopt`, and

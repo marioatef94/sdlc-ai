@@ -39,6 +39,9 @@ describe("task-less context resolve, knowledge read and poimen mcp (CLI)", () =>
     expect(plain.documents[0].status).toBe("draft");
     expect(plain.documents[0].sections.map((section: any) => section.id)).toEqual(["rules"]);
     expect(plain.documents[0].sections[0].text).toBeUndefined();
+    expect(plain.approval.state).toBe("not-approved");
+    expect(JSON.parse(run(["context", "resolve", "--paths", "src/payments/a.ts", "--min-trust", "approved", "--json"], root).stdout).documents).toEqual([]);
+    expect(run(["context", "resolve", "--task", "T-1", "--min-trust", "approved"], root).stderr).toContain("task-less form");
     const withText = JSON.parse(run(["context", "resolve", "--paths", "src/payments/a.ts", "--with-sections", "--json"], root).stdout);
     expect(withText.documents[0].sections[0].text).toContain("Rule text");
     expect(fs.readdirSync(root, { recursive: true }).map(String).sort()).toEqual(before);

@@ -64,6 +64,14 @@ describe("MCP knowledge server", () => {
     expect(call(tools, "knowledge_read", { doc: 5 }).isError).toBe(true);
   });
 
+  it("passes min_trust through knowledge_resolve and validates it", () => {
+    const tools = buildTools(source());
+    const result = JSON.parse(call(tools, "knowledge_resolve", { topics: ["refunds"], min_trust: "approved" }).text);
+    expect(result.min_trust).toBe("approved");
+    expect(result.approval.state).toBe("matches-approved");
+    expect(call(tools, "knowledge_resolve", { topics: ["refunds"], min_trust: "high" }).isError).toBe(true);
+  });
+
   it("rejects non-string tool names and bounds the serialized response", () => {
     const tools = buildTools(source());
     expect((handleMessage({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: { toString: 1 } } }, tools) as any).error.code).toBe(-32602);

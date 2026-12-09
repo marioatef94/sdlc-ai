@@ -664,6 +664,7 @@ context.command("resolve")
   .option("--task <task-id>", "active task ID (omit for the task-less, read-only form)")
   .option("--paths <path>", "task-less: changed file path to match against path triggers; repeatable", (value: string, previous: string[]) => [...previous, value], [])
   .option("--topics <topic>", "task-less: topic to match against topic triggers; repeatable", (value: string, previous: string[]) => [...previous, value], [])
+  .option("--min-trust <approved|draft|any>", "task-less: lowest trust to return; approved keeps only human-approved knowledge (default any)")
   .option("--with-sections", "task-less: include the text of matching sections (size-limited)", false)
   .option("--repo <registered-repository-id>", "task-less: resolve a registered workspace member's knowledge by stable ID")
   .option("--active-agent <agent-id>", "current native coding agent for routing; never selects another agent")
@@ -688,14 +689,14 @@ with the same deterministic rules, and lists the matching section ids (heading s
 omitted unless --with-sections is given. Task-only options are refused in the task-less form.`)
   .action((opts) => {
     if (opts.task) {
-      if (opts.paths.length || opts.topics.length || opts.withSections || opts.repo) throw new CliError("--paths, --topics, --with-sections and --repo belong to the task-less form; with --task use --topic and --changed-path.");
+      if (opts.paths.length || opts.topics.length || opts.withSections || opts.repo || opts.minTrust) throw new CliError("--paths, --topics, --with-sections, --min-trust and --repo belong to the task-less form; with --task use --topic and --changed-path.");
       process.exitCode = runContextResolveCommand(process.cwd(), opts, deps);
       return;
     }
     if (!opts.paths.length && !opts.topics.length) throw new CliError("Provide --task <task-id>, or at least one --paths/--topics for the task-less form. Run: context resolve --help");
     const taskOnly = ["phase", "worker", "objective", "artifact", "role", "agentContext", "activeAgent", "hostCapability", "sourceInput", "topic", "changedPath", "read", "write"].filter((key) => { const value = (opts as any)[key]; return Array.isArray(value) ? value.length : Boolean(value); });
     if (taskOnly.length || opts.acceptRoutingEscalation) throw new CliError("These options need --task and are not valid in the task-less form: " + [...taskOnly, ...(opts.acceptRoutingEscalation ? ["acceptRoutingEscalation"] : [])].join(", "));
-    process.exitCode = runContextResolvePathsCommand(process.cwd(), { paths: opts.paths, topics: opts.topics, withSections: opts.withSections, repo: opts.repo, json: opts.json }, deps);
+    process.exitCode = runContextResolvePathsCommand(process.cwd(), { paths: opts.paths, topics: opts.topics, withSections: opts.withSections, minTrust: opts.minTrust, repo: opts.repo, json: opts.json }, deps);
   });
 context.command("phase-start")
   .description("Capture the machine-local pre-write baseline for one lifecycle phase execution")
