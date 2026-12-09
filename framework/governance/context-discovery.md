@@ -29,7 +29,9 @@ Task repository scope
 â†’ bounded worker envelope, when a worker is invoked
 ```
 
-The preflight is `poimen context resolve --task <task-id> --phase <phase> --json`.
+The preflight is `poimen context resolve --task <task-id> --phase <phase> --json`. Tools outside a Poimen task can use the same
+index-first matching without a task through `poimen context resolve --paths <file> --json`, `poimen knowledge read` and `poimen mcp`
+(read-only; see `docs/advanced.md`).
 It resolves and persists context only; it never executes, advances, or chains a phase.
 
 ## Mandatory context

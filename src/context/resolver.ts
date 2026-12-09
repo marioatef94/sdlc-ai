@@ -5,6 +5,7 @@ import { CliError } from "../types/index.js";
 import { selectCandidates, type RankedCandidate } from "./candidate-ranker.js";
 import { defaultContextResolverIo, parseIndexReferences } from "./index-reader.js";
 import { resolveRepositoryFile, resolveRepositoryRoutes } from "./repository-router.js";
+import { assertKnowledgeDocumentFile } from "./knowledge-document.js";
 import { matchTriggers } from "./trigger-matcher.js";
 import { adoptionIndexRelative, readAdoptionIndex } from "../knowledge/adoption.js";
 import { readAdoptionApprovals, type AdoptedApprovalRecord } from "../knowledge/adoption-approval.js";
@@ -15,7 +16,7 @@ const STATUSES = new Set<KnowledgeStatus>(["draft", "approved", "stale", "confli
 const TRUST = new Set<KnowledgeTrust>(["verified", "approved", "draft", "stale", "conflicted", "external-untrusted"]);
 
 /** The authoritative approval record a route's knowledge is compared against, when the control project holds it. */
-function approvalRecordFor(project: any, repoId: string): unknown {
+export function approvalRecordFor(project: any, repoId: string): unknown {
   const member = (project?.workspace?.repos ?? []).find((repo: any) => repo?.id === repoId);
   if (member) return member.knowledge?.approval ?? null;
   return undefined;
@@ -130,21 +131,7 @@ export function resolveTaskContext(input: ContextResolutionInput): ContextResolu
     telemetry.candidate_index_entries_inspected += references.length;
     for (const reference of references) {
       let absolutePath: string;
-      try {
-        absolutePath = resolveRepositoryFile(knowledgeRoot, reference);
-        // Only regular Markdown files are hashed into the approved content revision, so only those
-        // may be selected as knowledge: an indexed link (even inside the knowledge root) or a
-        // non-Markdown target could change without changing the approved revision.
-        const declared = path.resolve(knowledgeRoot, reference);
-        const leaf = fs.lstatSync(declared, { throwIfNoEntry: false });
-        if (leaf?.isSymbolicLink()) throw new Error(`Knowledge document is a symlink and cannot be trusted: ${reference}`);
-        if (leaf && (!leaf.isFile() || path.extname(reference) !== ".md")) throw new Error(`Knowledge document must be a regular .md file: ${reference}`);
-        // On case-insensitive filesystems "a.md" can open "a.MD", which the validator does not hash.
-        // Require the exact on-disk name so selected content is always inside the approved revision.
-        if (leaf && !fs.readdirSync(path.dirname(declared)).includes(path.basename(declared))) {
-          throw new Error(`Knowledge document name does not match the file on disk exactly: ${reference}`);
-        }
-      }
+      try { absolutePath = assertKnowledgeDocumentFile(knowledgeRoot, reference); }
       catch (error) {
         diagnostics.push({ state: "blocked", repo_id: route.repoId, relative_path: reference, reasons: [error instanceof Error ? error.message : String(error)] });
         continue;
@@ -216,16 +203,16 @@ export function resolveTaskContext(input: ContextResolutionInput): ContextResolu
   };
 }
 
-function normalizeStatus(value: unknown): KnowledgeStatus {
+export function normalizeStatus(value: unknown): KnowledgeStatus {
   if (typeof value === "string" && STATUSES.has(value as KnowledgeStatus)) return value as KnowledgeStatus;
   return "draft";
 }
-function normalizeTrust(value: unknown, status: KnowledgeStatus): KnowledgeTrust {
+export function normalizeTrust(value: unknown, status: KnowledgeStatus): KnowledgeTrust {
   if (typeof value === "string" && TRUST.has(value as KnowledgeTrust)) return value as KnowledgeTrust;
   return status;
 }
-function stringArray(value: unknown): string[] { return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : []; }
-function stringValue(value: unknown): string | undefined { return typeof value === "string" && value.trim() ? value.trim() : undefined; }
+export function stringArray(value: unknown): string[] { return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : []; }
+export function stringValue(value: unknown): string | undefined { return typeof value === "string" && value.trim() ? value.trim() : undefined; }
 
 export function assertContextResolved(result: ContextResolutionResult): void {
   if (result.status !== "resolved") {

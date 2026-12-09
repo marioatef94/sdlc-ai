@@ -24,7 +24,7 @@ export interface KnowledgeValidationResult {
   warnings: string[];
 }
 
-interface ParsedKnowledgeFile {
+export interface ParsedKnowledgeFile {
   relativePath: string;
   absolutePath: string;
   text: string;
@@ -434,7 +434,7 @@ function validateLinks(files: ParsedKnowledgeFile[], knowledgeRoot: string, erro
   }
 }
 
-function parseKnowledgeFile(root: string, absolutePath: string, errors: string[], budget: ReadBudget): ParsedKnowledgeFile {
+export function parseKnowledgeFile(root: string, absolutePath: string, errors: string[], budget: ReadBudget): ParsedKnowledgeFile {
   const text = readBoundedText(absolutePath, MAX_REPOSITORY_TEXT_BYTES, `Knowledge document ${path.basename(absolutePath)}`, { noFollow: true, budget }).replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
   const relativePath = path.relative(root, absolutePath).replaceAll("\\", "/");
   if (!text.startsWith("---\n")) return { relativePath, absolutePath, text, body: text, metadata: null };

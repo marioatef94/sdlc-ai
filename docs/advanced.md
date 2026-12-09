@@ -62,6 +62,37 @@ Poimen separates governed lifecycle commands from standalone skills. `/workspace
 
 Requirements creates a local task branch with `poimen task branch`. If a repository has uncommitted changes it stops with `WAITING_FOR_HUMAN` (exit 2) and lists the choices — none is preselected: carry changes, stage everything and move, discard tracked changes and switch (destructive; needs `--confirm-discard <repo-id>`, and the discarded changes are first saved as a patch under `.poimen-local/discarded/`), or clean manually. Poimen never commits, stashes, pushes or deletes untracked files.
 
+## Knowledge for external tools: task-less resolve, section reads and MCP
+
+Three read-only commands let a tool that is not a Poimen task (for example a code-review app) use the knowledge index
+with a "push the must-know, pull the rest" model. None of them writes, runs a model, or approves anything.
+
+- `poimen context resolve --paths <file> [--paths <file>...] [--topics <t>...] [--with-sections] [--repo <id>] --json`
+  matches changed paths against each document's `path_triggers` and topics against `topic_triggers`/`context_triggers`,
+  using the same ranking and approval-drift rules as the task-based resolve. Without `--task` nothing is persisted. Per
+  document it returns `id`, `path` (relative to the knowledge root), `status`, `trust`, `classification`,
+  `last_validated_commit`, `reasons` and `sections` (matching section ids). A section matches when its heading mentions a
+  topic (the query's or a matched trigger) or its own text names a changed path. When no section matches, `outline` lists
+  every section id so one can be pulled. Section text is returned only with `--with-sections`. Repeat `--paths` and
+  `--topics` for several values. Task-based use (`--task ...`) is unchanged.
+- `poimen knowledge read <doc-id-or-path> [--section <heading-id>] [--json]` returns the frontmatter and either the whole
+  body or one section.
+- `poimen mcp` serves `knowledge_index` (frontmatter-derived summary), `knowledge_resolve` (arguments `paths`, `topics`,
+  `with_sections`) and `knowledge_read` (arguments `doc`, `section`) over stdio. Run it from the repository, or the workspace
+  control repository (with `--repo <id>`), whose knowledge should be served.
+
+**Section ids.** The slug of the heading text: inline links keep their text, backticks are dropped, the text is lower-cased,
+every character that is not a letter, digit, space or hyphen is removed, runs of spaces/hyphens become one `-`, and an
+empty result is `section`. Repeated slugs in one document get `-2`, `-3`, ... in document order. A section is its heading
+plus everything up to the next heading of the same or a higher level (sub-sections included); headings inside code fences
+are ignored.
+
+**Security and limits.** Every read is jailed to the resolved knowledge root: absolute paths, `..`, symlinked files or
+directories that leave the root, non-regular files and non-Markdown files are refused, and only documents listed in
+`index.md` can be read. The MCP server has no write tools, no shell and no network code. Limits: 500 paths, 100 topics,
+1,024 characters per argument, 50 documents and 96 KiB of section text per resolve, 64 KiB per read (truncated with
+`truncated: true` and the outline), 1,000 index entries, 256 KiB per MCP request line and 512 KiB per MCP response.
+
 ## Model routing
 
 `poimen model set` configures existing machine-local per-agent capability mappings. `poimen model resolve --task <id> --agent <active-agent> --phase <phase> --json` prepares native intent; `context resolve --active-agent <id>` integrates it with bounded local worker envelopes. Zero mappings retain native inheritance with a warning; partial or unverified mappings block required work. Parents dispatch configured work through native Claude Agent or Codex spawn_agent, await artifacts, and record trustworthy observed metadata using `poimen model record`. Unknown or substituted models preserve work and pause before PASS. Attestation, rendering and tests never prove a live model ran. V1 stays inside the active adapter; core manifests remain capability-neutral. See [`framework/governance/model-routing.md`](../framework/governance/model-routing.md).

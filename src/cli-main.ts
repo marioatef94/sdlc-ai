@@ -51,6 +51,9 @@ import { runKnowledgeSourcesCommand } from "./commands/knowledge-sources-command
 import { runStatusCommand } from "./commands/status-command.js";
 import { runWorkspaceReadinessCommand, runTaskDashboardCommand } from "./commands/task-view-command.js";
 import { runContextResolveCommand } from "./commands/context-command.js";
+import { runContextResolvePathsCommand } from "./commands/context-paths-command.js";
+import { runKnowledgeReadCommand } from "./commands/knowledge-read-command.js";
+import { runMcpCommand } from "./commands/mcp-command.js";
 import { resolveTaskRouting, recordTaskRouting } from "./models/runtime.js";
 import { parseHostCapabilities } from "./adapters/registry.js";
 import { runPhaseChangeEndCommand, runPhaseChangeStartCommand } from "./commands/phase-change-command.js";
@@ -615,6 +618,24 @@ knowledge.command("revoke-adopted")
     process.exitCode = await runKnowledgeRevokeAdoptedCommand(process.cwd(), { repositoryId: opts.repo, paths: opts.path, all: opts.all, dryRun: opts.dryRun, yes: opts.yes, json: opts.json }, opts.json ? { ...deps, confirm: stderrConfirm, isInteractive: stderrIsInteractive } : deps);
   });
 
+knowledge.command("read")
+  .description("Read one knowledge document (frontmatter plus whole body or one section); read-only")
+  .argument("<doc-id-or-path>")
+  .option("--section <heading-id>", "return only this section (the slug of its heading)")
+  .option("--repo <registered-repository-id>", "read a registered workspace member's knowledge by stable ID")
+  .option("--json", "emit a stable machine-readable result", false)
+  .addHelpText("after", `
+<doc-id-or-path> is a document id (frontmatter feature/id, else the file name) or a path relative to
+the knowledge root. Absolute paths, "..", and symlinks that leave the root are refused. Only indexed
+documents are readable. Output is limited to 64 KiB; a larger document is truncated (read a section).
+
+Section ids are slugs of the heading text: inline links keep their text, backticks are dropped,
+text is lower-cased, anything that is not a letter, digit, space or hyphen is removed, runs of
+spaces/hyphens become one "-", and an empty result is "section". Repeated slugs in one document get
+-2, -3, ... in document order. A section is its heading and everything up to the next heading of the
+same or higher level (sub-sections included). Headings inside code fences are ignored.`)
+  .action((doc: string, opts: { section?: string; repo?: string; json: boolean }) => { process.exitCode = runKnowledgeReadCommand(process.cwd(), doc, opts, deps); });
+
 knowledge.command("sources")
   .description("Show which registered external sources of truth apply to each repository, without contacting providers")
   .option("--repo <registered-repository-id>", "report a single registered repository by stable ID")
@@ -628,10 +649,23 @@ live through its logical connection; a recorded baseline is never a cached copy.
     process.exitCode = runKnowledgeSourcesCommand(process.cwd(), { repositoryId: opts.repo, all: opts.all, json: opts.json }, deps);
   });
 
+program.command("mcp")
+  .description("Serve read-only knowledge tools over MCP (stdio): knowledge_index, knowledge_resolve, knowledge_read")
+  .option("--repo <registered-repository-id>", "serve a registered workspace member's knowledge by stable ID")
+  .addHelpText("after", `
+Read-only: no write tools, no shell, no network. Every read is jailed to the resolved knowledge root
+and responses are size-limited. Run it from the repository (or workspace control repository) whose
+knowledge should be served; stdout carries protocol messages only.`)
+  .action(async (opts: { repo?: string }) => { process.exitCode = await runMcpCommand(process.cwd(), opts); });
+
 const context = program.command("context").description("Resolve deterministic task context without executing a lifecycle phase");
 context.command("resolve")
-  .description("Resolve and persist index-selected context for one active task phase")
-  .requiredOption("--task <task-id>", "active task ID")
+  .description("Resolve and persist index-selected context for one active task phase, or (without --task) read-only knowledge sections for --paths/--topics")
+  .option("--task <task-id>", "active task ID (omit for the task-less, read-only form)")
+  .option("--paths <path>", "task-less: changed file path to match against path triggers; repeatable", (value: string, previous: string[]) => [...previous, value], [])
+  .option("--topics <topic>", "task-less: topic to match against topic triggers; repeatable", (value: string, previous: string[]) => [...previous, value], [])
+  .option("--with-sections", "task-less: include the text of matching sections (size-limited)", false)
+  .option("--repo <registered-repository-id>", "task-less: resolve a registered workspace member's knowledge by stable ID")
   .option("--active-agent <agent-id>", "current native coding agent for routing; never selects another agent")
   .option("--accept-routing-escalation", "deliberately accept the deterministic task-risk capability recommendation", false)
   .option("--host-capability <list>", "what the host's native spawn tool exposes: agent-type=<true|false>,effort=<true|false> (unset keeps the adapter default)")
@@ -647,7 +681,22 @@ context.command("resolve")
   .option("--read <path>", "allowed worker read path; repeatable", (value: string, previous: string[]) => [...previous, value], [])
   .option("--write <path>", "allowed worker write path; repeatable", (value: string, previous: string[]) => [...previous, value], [])
   .option("--json", "emit stable machine-readable output", false)
-  .action((opts) => { process.exitCode = runContextResolveCommand(process.cwd(), opts, deps); });
+  .addHelpText("after", `
+Without --task nothing is written: no manifest, telemetry or envelope. The task-less form matches
+--paths against path triggers and --topics against topic triggers of the knowledge index, ranks
+with the same deterministic rules, and lists the matching section ids (heading slugs). Bodies are
+omitted unless --with-sections is given. Task-only options are refused in the task-less form.`)
+  .action((opts) => {
+    if (opts.task) {
+      if (opts.paths.length || opts.topics.length || opts.withSections || opts.repo) throw new CliError("--paths, --topics, --with-sections and --repo belong to the task-less form; with --task use --topic and --changed-path.");
+      process.exitCode = runContextResolveCommand(process.cwd(), opts, deps);
+      return;
+    }
+    if (!opts.paths.length && !opts.topics.length) throw new CliError("Provide --task <task-id>, or at least one --paths/--topics for the task-less form. Run: context resolve --help");
+    const taskOnly = ["phase", "worker", "objective", "artifact", "role", "agentContext", "activeAgent", "hostCapability", "sourceInput", "topic", "changedPath", "read", "write"].filter((key) => { const value = (opts as any)[key]; return Array.isArray(value) ? value.length : Boolean(value); });
+    if (taskOnly.length || opts.acceptRoutingEscalation) throw new CliError("These options need --task and are not valid in the task-less form: " + [...taskOnly, ...(opts.acceptRoutingEscalation ? ["acceptRoutingEscalation"] : [])].join(", "));
+    process.exitCode = runContextResolvePathsCommand(process.cwd(), { paths: opts.paths, topics: opts.topics, withSections: opts.withSections, repo: opts.repo, json: opts.json }, deps);
+  });
 context.command("phase-start")
   .description("Capture the machine-local pre-write baseline for one lifecycle phase execution")
   .requiredOption("--task <task-id>", "active task ID")
@@ -741,7 +790,7 @@ const COMMAND_GROUPS: Record<string, string> = {
   repo: "Resource management", agent: "Resource management", integration: "Resource management",
   model: "Resource management", profile: "Resource management", skill: "Resource management",
   upgrade: "Maintenance", uninstall: "Maintenance",
-  lifecycle: "Advanced / internal", workspace: "Advanced / internal", context: "Advanced / internal",
+  mcp: "Daily operations", lifecycle: "Advanced / internal", workspace: "Advanced / internal", context: "Advanced / internal",
 };
 for (const [name, group] of Object.entries(COMMAND_GROUPS)) {
   const command = program.commandNamed(name);

@@ -15,6 +15,12 @@ dist-tag until 1.0.
 
 ### Added
 
+- Read-only knowledge access for external tools: `poimen context resolve --paths/--topics` (no task needed; returns
+  matching documents and section ids, section text only with `--with-sections`), `poimen knowledge read
+  <doc-id-or-path> [--section <heading-id>]`, and `poimen mcp`, a read-only stdio MCP server with `knowledge_index`,
+  `knowledge_resolve` and `knowledge_read`. Reads are jailed to the knowledge root and size-limited. The MCP server is a
+  minimal built-in JSON-RPC implementation, so there is no new runtime dependency. Task-based `context resolve` is
+  unchanged. See `docs/advanced.md`.
 - `status`, `agent list`, `repo list` and `model list` accept `--json` for scripts. The commands stay read-only,
   keep their exit codes, and redact credential-like values.
 - `knowledge approve-adopted` records a human approval of documents indexed by `knowledge adopt`, and

@@ -1,0 +1,338 @@
+import * as path from "node:path";
+import { selectCandidates, type RankedCandidate } from "../context/candidate-ranker.js";
+import { defaultContextResolverIo, parseIndexReferences } from "../context/index-reader.js";
+import { assertKnowledgeDocumentFile } from "../context/knowledge-document.js";
+import { approvalRecordFor, normalizeStatus, normalizeTrust, stringArray, stringValue } from "../context/resolver.js";
+import { matchTriggers } from "../context/trigger-matcher.js";
+import type { ContextDiagnostic, ContextResolverIo, KnowledgeStatus, KnowledgeTrust } from "../context/types.js";
+import { discoverNamespace } from "../framework/namespace-discovery.js";
+import { projectPath } from "../framework/paths.js";
+import { CliError } from "../types/index.js";
+import { createReadBudget } from "../utils/filesystem.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
+import { sha256 } from "../utils/hashing.js";
+import { parseKnowledgeFile } from "./validator.js";
+import { bodyLines, parseSections, sectionOwnText, sectionText, slugifyHeading, type KnowledgeSection } from "./sections.js";
+import { resolveKnowledgeValidationTarget } from "./target-resolver.js";
+
+/**
+ * Read-only, deterministic knowledge queries shared by the CLI and the MCP server. Everything
+ * here reuses the resolver's index parsing, trigger matching, ranking, approval-drift check and
+ * document-file safety check; nothing writes, and nothing interprets meaning.
+ */
+
+/** Hard limits that bound every response and every request. */
+export const KNOWLEDGE_QUERY_LIMITS = {
+  maxPaths: 500,
+  maxTopics: 100,
+  maxArgumentChars: 1024,
+  maxDocuments: 50,
+  maxIndexEntries: 1000,
+  /** Bytes of section text one resolve response may carry. */
+  maxResolveTextBytes: 96 * 1024,
+  /** Bytes of document or section text one read response may carry. */
+  maxReadBytes: 64 * 1024,
+} as const;
+
+export interface KnowledgeSource {
+  knowledgeRoot: string;
+  repoRoot: string;
+  repoId: string;
+  /** Authoritative human-approval record when the control repo holds it (a workspace member). */
+  approvalRecord?: unknown;
+  io?: ContextResolverIo;
+}
+
+export interface KnowledgeDocumentInfo {
+  id: string;
+  /** Relative to the knowledge root, `/`-separated. */
+  path: string;
+  status: KnowledgeStatus;
+  trust: KnowledgeTrust;
+  classification: string;
+  last_validated_commit: string | null;
+}
+
+interface StoreDocument extends KnowledgeDocumentInfo {
+  absolutePath: string;
+  metadata: Record<string, unknown>;
+  topicTriggers: string[];
+  pathTriggers: string[];
+  candidate: RankedCandidate;
+}
+
+export interface KnowledgeStore {
+  source: KnowledgeSource;
+  indexRevision: string;
+  indexMetadata: Record<string, unknown> | null;
+  documents: StoreDocument[];
+  diagnostics: ContextDiagnostic[];
+}
+
+/** Resolves the knowledge root for the configured repository (or a registered member by id). */
+export function resolveKnowledgeSource(cwd: string, repositoryId?: string): KnowledgeSource {
+  const target = resolveKnowledgeValidationTarget(cwd, repositoryId);
+  let approvalRecord: unknown;
+  if (target.selectedByRepositoryId) {
+    const discovery = discoverNamespace(path.resolve(cwd));
+    if (discovery.status === "configured") {
+      const project = readBoundedYaml(path.join(target.controlRoot, projectPath(discovery.ns, "project.yaml"))) as any;
+      approvalRecord = approvalRecordFor(project, target.targetRepositoryId);
+    }
+  }
+  return { knowledgeRoot: target.targetKnowledgeRoot, repoRoot: target.targetRepositoryPath, repoId: target.targetRepositoryId, approvalRecord };
+}
+
+/** Reads the index and every indexed document's frontmatter (never bodies). */
+export function loadKnowledgeStore(source: KnowledgeSource): KnowledgeStore {
+  const io = source.io ?? defaultContextResolverIo();
+  const root = source.knowledgeRoot;
+  const diagnostics: ContextDiagnostic[] = [];
+  let indexFile: string;
+  try { indexFile = assertKnowledgeDocumentFile(root, "index.md"); }
+  catch (error) { throw new CliError(`Knowledge index is not usable: ${error instanceof Error ? error.message : String(error)}`); }
+  if (!io.exists(indexFile)) throw new CliError("The knowledge index (index.md) is missing.");
+  const indexText = io.readIndex(indexFile);
+  const indexRevision = `sha256:${sha256(indexText)}`;
+  let indexMetadata: Record<string, unknown> | null = null;
+  try { indexMetadata = io.readFrontmatter(indexFile).metadata; } catch { indexMetadata = null; }
+
+  let approvalChecked = false;
+  let drifted = false;
+  const approvalDrift = (): boolean => {
+    if (approvalChecked) return drifted;
+    approvalChecked = true;
+    // Same rule as the task resolver: anything but a verified match fails closed to draft. Absent IO hook = no check.
+    try {
+      const state = io.approvalState?.(source.repoRoot, root, source.repoId, source.approvalRecord);
+      drifted = state !== undefined && state !== "matches-approved";
+    } catch { drifted = true; }
+    if (drifted) diagnostics.push({ state: "stale", repo_id: source.repoId, reasons: ["approved labels are treated as draft: no matching human approval record for the current knowledge content"] });
+    return drifted;
+  };
+
+  const documents: StoreDocument[] = [];
+  for (const reference of parseIndexReferences(indexText)) {
+    let absolutePath: string;
+    try {
+      absolutePath = assertKnowledgeDocumentFile(root, reference);
+      if (!io.exists(absolutePath)) { diagnostics.push({ state: "unavailable", repo_id: source.repoId, relative_path: reference, reasons: ["indexed knowledge document is missing"] }); continue; }
+    } catch (error) {
+      diagnostics.push({ state: "blocked", repo_id: source.repoId, relative_path: reference, reasons: [error instanceof Error ? error.message : String(error)] });
+      continue;
+    }
+    let metadata: Record<string, unknown>;
+    let metadataBytes: number;
+    try {
+      const frontmatter = io.readFrontmatter(absolutePath);
+      metadata = frontmatter.metadata && typeof frontmatter.metadata === "object" ? frontmatter.metadata : {};
+      metadataBytes = frontmatter.bytesRead;
+    } catch (error) {
+      diagnostics.push({ state: "blocked", repo_id: source.repoId, relative_path: reference, reasons: [`unreadable frontmatter: ${error instanceof Error ? error.message : String(error)}`] });
+      continue;
+    }
+    const claimedStatus = normalizeStatus(metadata.status);
+    const claimedTrust = normalizeTrust(metadata.trust, claimedStatus);
+    const claimsApproval = claimedStatus === "approved" || claimedTrust === "approved" || claimedTrust === "verified";
+    const demote = claimsApproval && approvalDrift();
+    const status = demote && claimedStatus === "approved" ? "draft" : claimedStatus;
+    const trust = demote && (claimedTrust === "approved" || claimedTrust === "verified") ? "draft" : claimedTrust;
+    const id = stringValue(metadata.feature) ?? stringValue(metadata.id) ?? path.basename(reference, ".md");
+    const topicTriggers = stringArray(metadata.topic_triggers ?? metadata.context_triggers);
+    const pathTriggers = stringArray(metadata.path_triggers);
+    const category = reference.split("/")[0] ?? "system";
+    documents.push({
+      id, path: reference, status, trust,
+      classification: stringValue(metadata.classification) ?? stringValue(metadata.category) ?? category,
+      last_validated_commit: stringValue(metadata.last_validated_commit) ?? null,
+      absolutePath, metadata, topicTriggers, pathTriggers,
+      candidate: { repoId: source.repoId, knowledgeId: id, category, relativePath: reference, absolutePath, indexRevision, status, trust, reasons: [], metadataBytes },
+    });
+  }
+  return { source, indexRevision, indexMetadata, documents, diagnostics };
+}
+
+function publicInfo(doc: StoreDocument): KnowledgeDocumentInfo {
+  return { id: doc.id, path: doc.path, status: doc.status, trust: doc.trust, classification: doc.classification, last_validated_commit: doc.last_validated_commit };
+}
+
+function checkList(name: string, values: string[], maxItems: number): string[] {
+  if (values.length > maxItems) throw new CliError(`Too many ${name}: ${values.length} (limit ${maxItems}).`);
+  for (const value of values) {
+    if (typeof value !== "string" || !value.trim()) throw new CliError(`Each ${name} entry must be a non-empty string.`);
+    if (value.length > KNOWLEDGE_QUERY_LIMITS.maxArgumentChars || value.includes("\0")) throw new CliError(`A ${name} entry is too long or contains a NUL byte.`);
+  }
+  return values;
+}
+
+/** Truncates to a byte budget on a character boundary. */
+function truncateUtf8(text: string, maxBytes: number): { text: string; truncated: boolean } {
+  const buffer = Buffer.from(text, "utf8");
+  if (buffer.length <= maxBytes) return { text, truncated: false };
+  let end = maxBytes;
+  while (end > 0 && (buffer[end]! & 0xc0) === 0x80) end -= 1;
+  return { text: buffer.subarray(0, end).toString("utf8"), truncated: true };
+}
+
+interface LoadedBody { lines: string[]; sections: KnowledgeSection[]; }
+
+function loadBody(store: KnowledgeStore, doc: StoreDocument): LoadedBody {
+  const errors: string[] = [];
+  const parsed = parseKnowledgeFile(store.source.knowledgeRoot, doc.absolutePath, errors, createReadBudget(16 * 1024 * 1024, "Knowledge read"));
+  if (errors.length) throw new CliError(errors.join("; "));
+  const lines = bodyLines(parsed.body);
+  return { lines, sections: parseSections(lines) };
+}
+
+export interface ResolvedSection { id: string; title: string; level: number; text?: string; truncated?: boolean; omitted?: boolean }
+export interface ResolvedDocument extends KnowledgeDocumentInfo {
+  reasons: string[];
+  /** Sections whose heading mentions a topic or whose own text names a changed path. */
+  sections: ResolvedSection[];
+  /** Every section id and title, only when no section matched (so callers can pull one). */
+  outline?: Array<{ id: string; title: string; level: number }>;
+}
+export interface KnowledgeResolveResult {
+  status: "resolved";
+  repo_id: string;
+  index_revision: string;
+  documents: ResolvedDocument[];
+  diagnostics: ContextDiagnostic[];
+  truncated: boolean;
+  limits: { max_documents: number; max_text_bytes: number };
+}
+
+export interface KnowledgeResolveInput { paths?: string[]; topics?: string[]; withSections?: boolean }
+
+const normalizePathText = (value: string): string => value.trim().replaceAll("\\", "/").replace(/^\.\//, "");
+
+/** Task-less resolve: path/topic triggers -> ranked docs -> matching sections. */
+export function resolveKnowledge(store: KnowledgeStore, input: KnowledgeResolveInput): KnowledgeResolveResult {
+  const paths = checkList("path", input.paths ?? [], KNOWLEDGE_QUERY_LIMITS.maxPaths);
+  const topics = checkList("topic", input.topics ?? [], KNOWLEDGE_QUERY_LIMITS.maxTopics);
+  if (!paths.length && !topics.length) throw new CliError("Provide at least one path or topic to resolve.");
+  const candidates = store.documents.map((doc) => ({
+    ...doc.candidate,
+    reasons: matchTriggers({ topics, changedPaths: paths, topicTriggers: doc.topicTriggers, pathTriggers: doc.pathTriggers }),
+  }));
+  const decision = selectCandidates(candidates, "knowledge-aware");
+  const byPath = new Map(store.documents.map((doc) => [doc.path, doc]));
+  const diagnostics = [...store.diagnostics];
+  for (const { candidate, reason } of decision.rejected) {
+    if (reason.startsWith("no topic")) continue; // not a finding: the document simply does not apply
+    diagnostics.push({ state: candidate.status === "conflicted" || candidate.trust === "conflicted" ? "conflicted" : "rejected", repo_id: candidate.repoId, knowledge_id: candidate.knowledgeId, relative_path: candidate.relativePath, reasons: [reason, ...candidate.reasons] });
+  }
+  const chosen = decision.selected.slice(0, KNOWLEDGE_QUERY_LIMITS.maxDocuments);
+  let truncated = decision.selected.length > chosen.length;
+  let remaining: number = KNOWLEDGE_QUERY_LIMITS.maxResolveTextBytes;
+  const changed = paths.map(normalizePathText).filter(Boolean);
+  const documents: ResolvedDocument[] = [];
+  for (const candidate of chosen) {
+    const doc = byPath.get(candidate.relativePath)!;
+    const matchedTopics = candidate.reasons.filter((reason) => reason.startsWith("topic:")).map((reason) => reason.slice(6));
+    const queryTopics = [...topics.map((topic) => topic.trim().toLocaleLowerCase("en-US").replace(/\s+/g, " ")), ...matchedTopics].filter(Boolean);
+    let body: LoadedBody;
+    try { body = loadBody(store, doc); }
+    catch (error) {
+      diagnostics.push({ state: "blocked", repo_id: candidate.repoId, knowledge_id: doc.id, relative_path: doc.path, reasons: [error instanceof Error ? error.message : String(error)] });
+      continue;
+    }
+    const matched = body.sections.filter((section) => {
+      const heading = section.title.toLocaleLowerCase("en-US");
+      const headingSlug = slugifyHeading(section.title);
+      if (queryTopics.some((topic) => heading.includes(topic) || headingSlug === slugifyHeading(topic))) return true;
+      const own = sectionOwnText(body.lines, section).replaceAll("\\", "/");
+      return changed.some((file) => own.includes(file));
+    });
+    // Sections nest: when an ancestor is already selected its text covers the descendant.
+    const outer = matched.filter((section) => !matched.some((other) => other !== section && other.startLine <= section.startLine && other.endLine >= section.endLine && (other.startLine < section.startLine || other.endLine > section.endLine)));
+    const sections: ResolvedSection[] = outer.map((section) => {
+      const entry: ResolvedSection = { id: section.id, title: section.title, level: section.level };
+      if (input.withSections) {
+        if (remaining <= 0) { entry.omitted = true; truncated = true; }
+        else {
+          const cut = truncateUtf8(sectionText(body.lines, section), remaining);
+          entry.text = cut.text;
+          remaining -= Buffer.byteLength(cut.text, "utf8");
+          if (cut.truncated) { entry.truncated = true; truncated = true; }
+        }
+      }
+      return entry;
+    });
+    documents.push({
+      ...publicInfo(doc), reasons: candidate.reasons, sections,
+      ...(sections.length ? {} : { outline: body.sections.map((section) => ({ id: section.id, title: section.title, level: section.level })) }),
+    });
+  }
+  return {
+    status: "resolved", repo_id: store.source.repoId, index_revision: store.indexRevision, documents, diagnostics, truncated,
+    limits: { max_documents: KNOWLEDGE_QUERY_LIMITS.maxDocuments, max_text_bytes: KNOWLEDGE_QUERY_LIMITS.maxResolveTextBytes },
+  };
+}
+
+export interface KnowledgeReadResult extends KnowledgeDocumentInfo {
+  frontmatter: Record<string, unknown>;
+  section: { id: string; title: string; level: number } | null;
+  /** Section ids of the document, so a truncated or whole read can be followed by a section read. */
+  outline: Array<{ id: string; title: string; level: number }>;
+  content: string;
+  truncated: boolean;
+  total_bytes: number;
+}
+
+function findDocument(store: KnowledgeStore, reference: string): StoreDocument {
+  const text = reference.trim();
+  if (!text || text.length > KNOWLEDGE_QUERY_LIMITS.maxArgumentChars || text.includes("\0")) throw new CliError("Provide a document id or a knowledge-relative path (at most 1024 characters).");
+  if (text.includes("/") || text.includes("\\") || text.endsWith(".md")) {
+    const relative = normalizePathText(text);
+    if (/^[A-Za-z]:/.test(relative)) throw new CliError(`Absolute paths are not allowed: ${reference}`);
+    // The jail: absolute paths, `..`, symlinks leaving the root and non-regular files are refused here.
+    try { assertKnowledgeDocumentFile(store.source.knowledgeRoot, relative); }
+    catch (error) { throw new CliError(`Path refused: ${error instanceof Error ? error.message : String(error)}`); }
+    const found = store.documents.find((doc) => doc.path === relative);
+    if (!found) throw new CliError(`Not an indexed knowledge document: ${reference}`);
+    return found;
+  }
+  const matches = store.documents.filter((doc) => doc.id === text);
+  if (!matches.length) throw new CliError(`No indexed knowledge document has id "${text}".`);
+  if (matches.length > 1) throw new CliError(`Document id "${text}" is ambiguous; use one of the paths: ${matches.map((doc) => doc.path).join(", ")}`);
+  return matches[0]!;
+}
+
+/** Frontmatter plus the whole body or one section (by slug id), bounded by `maxReadBytes`. */
+export function readKnowledge(store: KnowledgeStore, reference: string, sectionId?: string): KnowledgeReadResult {
+  const doc = findDocument(store, reference);
+  const body = loadBody(store, doc);
+  const outline = body.sections.map((section) => ({ id: section.id, title: section.title, level: section.level }));
+  let content: string;
+  let section: KnowledgeReadResult["section"] = null;
+  if (sectionId !== undefined) {
+    const found = body.sections.find((candidate) => candidate.id === sectionId);
+    if (!found) throw new CliError(`No section "${sectionId}" in ${doc.path}. Available: ${outline.map((entry) => entry.id).join(", ") || "(no headings)"}`);
+    content = sectionText(body.lines, found);
+    section = { id: found.id, title: found.title, level: found.level };
+  } else content = body.lines.join("\n");
+  const cut = truncateUtf8(content, KNOWLEDGE_QUERY_LIMITS.maxReadBytes);
+  return { ...publicInfo(doc), frontmatter: doc.metadata, section, outline, content: cut.text, truncated: cut.truncated, total_bytes: Buffer.byteLength(content, "utf8") };
+}
+
+export interface KnowledgeIndexResult {
+  repo_id: string;
+  index_revision: string;
+  index_frontmatter: Record<string, unknown> | null;
+  document_count: number;
+  documents: Array<KnowledgeDocumentInfo & { topic_triggers: string[]; path_triggers: string[] }>;
+  diagnostics: ContextDiagnostic[];
+  truncated: boolean;
+}
+
+/** Index summary: frontmatter-derived fields only, never bodies. */
+export function summarizeKnowledgeIndex(store: KnowledgeStore): KnowledgeIndexResult {
+  const shown = store.documents.slice(0, KNOWLEDGE_QUERY_LIMITS.maxIndexEntries);
+  return {
+    repo_id: store.source.repoId, index_revision: store.indexRevision, index_frontmatter: store.indexMetadata,
+    document_count: store.documents.length,
+    documents: shown.map((doc) => ({ ...publicInfo(doc), topic_triggers: doc.topicTriggers, path_triggers: doc.pathTriggers })),
+    diagnostics: store.diagnostics, truncated: store.documents.length > shown.length,
+  };
+}
