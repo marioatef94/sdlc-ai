@@ -191,3 +191,40 @@ describe("path jail", () => {
     expect(() => readKnowledge(loadKnowledgeStore(source), "business/hidden.md")).toThrow(/Not an indexed/);
   });
 });
+
+describe("review regressions", () => {
+  it("reads CRLF documents, ids that contain a slash, and a fence closed only by a bare marker", () => {
+    const crlf = doc("payments/refunds", { topics: ["refunds"], body: "# Top\nText\n" }).replaceAll("\n", "\r\n");
+    const { source } = fixture({ "business/crlf.md": crlf });
+    const store = loadKnowledgeStore(source);
+    expect(store.documents.map((entry) => entry.id)).toEqual(["payments/refunds"]);
+    expect(readKnowledge(store, "payments/refunds").frontmatter.feature).toBe("payments/refunds");
+    expect(readKnowledge(store, "business/crlf.md").path).toBe("business/crlf.md");
+    const lines = bodyLines("# A\n```md\n```js\n# fake\n```\n# real\n");
+    expect(parseSections(lines).map((section) => section.id)).toEqual(["a", "real"]);
+  });
+
+  it("matches changed paths only as complete references", () => {
+    const body = "# Doc\n## One\nSee src/payments/a.tsx only.\n## Two\nSee `src/payments/a.ts`.\n";
+    const { source } = fixture({ "business/d.md": doc("d", { paths: ["src/**"], body }) });
+    const result = resolveKnowledge(loadKnowledgeStore(source), { paths: ["src/payments/a.ts"] });
+    expect(result.documents[0]!.sections.map((section) => section.id)).toEqual(["two"]);
+  });
+
+  it("re-reads the approval record on every load", () => {
+    const { source } = standard();
+    let state: "matches-approved" | "not-approved" = "matches-approved";
+    const live: KnowledgeSource = { ...source, approvalRecordProvider: () => state, io: { ...source.io!, approvalState: (_r, _k, _i, record) => (record === "matches-approved" ? "matches-approved" : "not-approved") } };
+    expect(loadKnowledgeStore(live).documents.find((entry) => entry.id === "refunds")!.status).toBe("approved");
+    state = "not-approved";
+    expect(loadKnowledgeStore(live).documents.find((entry) => entry.id === "refunds")!.status).toBe("draft");
+  });
+
+  it("handles thousands of duplicate headings without stalling", () => {
+    const body = Array.from({ length: 5000 }, () => "## Same\ntext").join("\n");
+    const started = Date.now();
+    const ids = parseSections(bodyLines(body)).map((section) => section.id);
+    expect(new Set(ids).size).toBe(5000);
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+});

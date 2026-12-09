@@ -2,6 +2,7 @@ import * as path from "node:path";
 import { selectCandidates, type RankedCandidate } from "../context/candidate-ranker.js";
 import { defaultContextResolverIo, parseIndexReferences } from "../context/index-reader.js";
 import { assertKnowledgeDocumentFile } from "../context/knowledge-document.js";
+import { resolveRepositoryFile } from "../context/repository-router.js";
 import { approvalRecordFor, normalizeStatus, normalizeTrust, stringArray, stringValue } from "../context/resolver.js";
 import { matchTriggers } from "../context/trigger-matcher.js";
 import type { ContextDiagnostic, ContextResolverIo, KnowledgeStatus, KnowledgeTrust } from "../context/types.js";
@@ -40,6 +41,8 @@ export interface KnowledgeSource {
   repoId: string;
   /** Authoritative human-approval record when the control repo holds it (a workspace member). */
   approvalRecord?: unknown;
+  /** Re-reads the approval record on every load, so a revoked approval is never served from a stale copy. */
+  approvalRecordProvider?: () => unknown;
   io?: ContextResolverIo;
 }
 
@@ -72,15 +75,18 @@ export interface KnowledgeStore {
 /** Resolves the knowledge root for the configured repository (or a registered member by id). */
 export function resolveKnowledgeSource(cwd: string, repositoryId?: string): KnowledgeSource {
   const target = resolveKnowledgeValidationTarget(cwd, repositoryId);
-  let approvalRecord: unknown;
+  // Anchor the jail to the configured knowledge directory itself, never to wherever index.md resolves.
+  const knowledgeRel = target.selectedByRepositoryId ? "knowledge" : `${target.projectDir}/knowledge`;
+  const knowledgeRoot = resolveRepositoryFile(target.targetRepositoryPath, knowledgeRel);
+  let approvalRecordProvider: (() => unknown) | undefined;
   if (target.selectedByRepositoryId) {
     const discovery = discoverNamespace(path.resolve(cwd));
     if (discovery.status === "configured") {
-      const project = readBoundedYaml(path.join(target.controlRoot, projectPath(discovery.ns, "project.yaml"))) as any;
-      approvalRecord = approvalRecordFor(project, target.targetRepositoryId);
+      const projectFile = path.join(target.controlRoot, projectPath(discovery.ns, "project.yaml"));
+      approvalRecordProvider = () => approvalRecordFor(readBoundedYaml(projectFile) as any, target.targetRepositoryId);
     }
   }
-  return { knowledgeRoot: target.targetKnowledgeRoot, repoRoot: target.targetRepositoryPath, repoId: target.targetRepositoryId, approvalRecord };
+  return { knowledgeRoot, repoRoot: target.targetRepositoryPath, repoId: target.targetRepositoryId, approvalRecordProvider };
 }
 
 /** Reads the index and every indexed document's frontmatter (never bodies). */
@@ -104,7 +110,7 @@ export function loadKnowledgeStore(source: KnowledgeSource): KnowledgeStore {
     approvalChecked = true;
     // Same rule as the task resolver: anything but a verified match fails closed to draft. Absent IO hook = no check.
     try {
-      const state = io.approvalState?.(source.repoRoot, root, source.repoId, source.approvalRecord);
+      const state = io.approvalState?.(source.repoRoot, root, source.repoId, source.approvalRecordProvider ? source.approvalRecordProvider() : source.approvalRecord);
       drifted = state !== undefined && state !== "matches-approved";
     } catch { drifted = true; }
     if (drifted) diagnostics.push({ state: "stale", repo_id: source.repoId, reasons: ["approved labels are treated as draft: no matching human approval record for the current knowledge content"] });
@@ -204,6 +210,12 @@ export interface KnowledgeResolveResult {
 
 export interface KnowledgeResolveInput { paths?: string[]; topics?: string[]; withSections?: boolean }
 
+/** True when `text` names `file` as a complete path reference (not a prefix of a longer name). */
+function namesPath(text: string, file: string): boolean {
+  const escaped = file.replace(/[\\^$+?.()|{}\[\]*]/g, "\\$&");
+  return new RegExp(`(?<![\\w./-])${escaped}(?![\\w-])(?!\\.\\w)`).test(text);
+}
+
 const normalizePathText = (value: string): string => value.trim().replaceAll("\\", "/").replace(/^\.\//, "");
 
 /** Task-less resolve: path/topic triggers -> ranked docs -> matching sections. */
@@ -242,10 +254,16 @@ export function resolveKnowledge(store: KnowledgeStore, input: KnowledgeResolveI
       const headingSlug = slugifyHeading(section.title);
       if (queryTopics.some((topic) => heading.includes(topic) || headingSlug === slugifyHeading(topic))) return true;
       const own = sectionOwnText(body.lines, section).replaceAll("\\", "/");
-      return changed.some((file) => own.includes(file));
+      return changed.some((file) => namesPath(own, file));
     });
     // Sections nest: when an ancestor is already selected its text covers the descendant.
-    const outer = matched.filter((section) => !matched.some((other) => other !== section && other.startLine <= section.startLine && other.endLine >= section.endLine && (other.startLine < section.startLine || other.endLine > section.endLine)));
+    const outer: KnowledgeSection[] = [];
+    let coveredUntil = -1;
+    for (const section of matched) { // document order; sections nest, so a start inside the covered range is a descendant
+      if (section.startLine < coveredUntil) continue;
+      outer.push(section);
+      coveredUntil = section.endLine;
+    }
     const sections: ResolvedSection[] = outer.map((section) => {
       const entry: ResolvedSection = { id: section.id, title: section.title, level: section.level };
       if (input.withSections) {
@@ -283,7 +301,9 @@ export interface KnowledgeReadResult extends KnowledgeDocumentInfo {
 function findDocument(store: KnowledgeStore, reference: string): StoreDocument {
   const text = reference.trim();
   if (!text || text.length > KNOWLEDGE_QUERY_LIMITS.maxArgumentChars || text.includes("\0")) throw new CliError("Provide a document id or a knowledge-relative path (at most 1024 characters).");
-  if (text.includes("/") || text.includes("\\") || text.endsWith(".md")) {
+  const exact = store.documents.filter((doc) => doc.id === text);
+  if (exact.length === 1) return exact[0]!;
+  if (!exact.length && (text.includes("/") || text.includes("\\") || text.endsWith(".md"))) {
     const relative = normalizePathText(text);
     if (/^[A-Za-z]:/.test(relative)) throw new CliError(`Absolute paths are not allowed: ${reference}`);
     // The jail: absolute paths, `..`, symlinks leaving the root and non-regular files are refused here.
@@ -293,7 +313,7 @@ function findDocument(store: KnowledgeStore, reference: string): StoreDocument {
     if (!found) throw new CliError(`Not an indexed knowledge document: ${reference}`);
     return found;
   }
-  const matches = store.documents.filter((doc) => doc.id === text);
+  const matches = exact;
   if (!matches.length) throw new CliError(`No indexed knowledge document has id "${text}".`);
   if (matches.length > 1) throw new CliError(`Document id "${text}" is ambiguous; use one of the paths: ${matches.map((doc) => doc.path).join(", ")}`);
   return matches[0]!;

@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { PassThrough } from "node:stream";
 import { defaultContextResolverIo } from "../../src/context/index-reader.js";
-import { buildTools, handleMessage, serveMcp, MCP_MAX_REQUEST_BYTES } from "../../src/mcp/server.js";
+import { buildTools, handleMessage, serveMcp, MCP_MAX_REQUEST_BYTES, MCP_MAX_RESPONSE_BYTES } from "../../src/mcp/server.js";
 import type { KnowledgeSource } from "../../src/knowledge/query.js";
 
 const roots: string[] = [];
@@ -62,6 +62,15 @@ describe("MCP knowledge server", () => {
     expect(call(tools, "knowledge_resolve", {}).isError).toBe(true);
     expect(call(tools, "knowledge_resolve", { paths: "src/a.ts" }).isError).toBe(true);
     expect(call(tools, "knowledge_read", { doc: 5 }).isError).toBe(true);
+  });
+
+  it("rejects non-string tool names and bounds the serialized response", () => {
+    const tools = buildTools(source());
+    expect((handleMessage({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: { toString: 1 } } }, tools) as any).error.code).toBe(-32602);
+    const huge: any = { name: "x", description: "", inputSchema: {}, call: () => ({ text: '"\\'.repeat(MCP_MAX_RESPONSE_BYTES) }) };
+    const response: any = handleMessage({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "x" } }, [huge]);
+    expect(response.error.code).toBe(-32603);
+    expect(response.id).toBe(9);
   });
 
   it("speaks newline-delimited JSON-RPC over a stream and rejects malformed and oversized lines", async () => {

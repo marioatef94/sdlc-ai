@@ -29,7 +29,8 @@ export function readFrontmatterOnly(file: string): { metadata: Record<string, un
       const count = fs.readSync(handle, buffer, total, 1, total);
       if (!count) break;
       total += count;
-      if (total === 4 && buffer.subarray(0, 4).toString("utf8") !== "---\n") return { metadata: null, bytesRead: total };
+      if (total === 4 && buffer.subarray(0, 4).toString("utf8") !== "---\n" && buffer.subarray(0, 4).toString("utf8") !== "---\r") return { metadata: null, bytesRead: total };
+      if (total === 5 && buffer[3] === 0x0d && buffer[4] !== 0x0a) return { metadata: null, bytesRead: total };
       const lfClosed = total >= 5 && buffer.subarray(total - 5, total).toString("utf8") === "\n---\n";
       const crlfClosed = total >= 7 && buffer.subarray(total - 7, total).toString("utf8") === "\r\n---\r\n";
       if (lfClosed || crlfClosed) {

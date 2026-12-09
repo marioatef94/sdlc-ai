@@ -62,8 +62,16 @@ export function buildTools(source: KnowledgeSource): Tool[] {
 
 const rpcError = (id: unknown, code: number, message: string): Json => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
 
-/** Handles one parsed JSON-RPC message; returns the response, or undefined for notifications. */
+/** Handles one parsed JSON-RPC message; returns the response, or undefined for notifications. The serialized line is bounded. */
 export function handleMessage(message: unknown, tools: Tool[]): Json | undefined {
+  const response = dispatch(message, tools);
+  if (response && Buffer.byteLength(JSON.stringify(response), "utf8") > MCP_MAX_RESPONSE_BYTES) {
+    return rpcError(response.id, -32603, `Response exceeds the ${MCP_MAX_RESPONSE_BYTES} byte limit; narrow the request.`);
+  }
+  return response;
+}
+
+function dispatch(message: unknown, tools: Tool[]): Json | undefined {
   if (!message || typeof message !== "object" || Array.isArray(message)) return rpcError(null, -32600, "Invalid Request");
   const request = message as Json;
   const hasId = Object.hasOwn(request, "id");
@@ -85,12 +93,12 @@ export function handleMessage(message: unknown, tools: Tool[]): Json | undefined
     case "ping": return { jsonrpc: "2.0", id, result: {} };
     case "tools/list": return { jsonrpc: "2.0", id, result: { tools: tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false } })) } };
     case "tools/call": {
+      if (typeof params.name !== "string") return rpcError(id, -32602, "Invalid params: tool name must be a string");
       const tool = tools.find((candidate) => candidate.name === params.name);
-      if (!tool) return rpcError(id, -32602, `Unknown tool: ${String(params.name)}`);
+      if (!tool) return rpcError(id, -32602, `Unknown tool: ${params.name.slice(0, 100)}`);
       const args = (params.arguments && typeof params.arguments === "object" && !Array.isArray(params.arguments) ? params.arguments : {}) as Json;
       try {
         const text = JSON.stringify(tool.call(args));
-        if (Buffer.byteLength(text, "utf8") > MCP_MAX_RESPONSE_BYTES) throw new CliError(`Result exceeds the ${MCP_MAX_RESPONSE_BYTES} byte response limit; narrow the request.`);
         return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text }], isError: false } };
       } catch (error) {
         // Tool failures are results, not protocol errors, so the model can read and adjust.

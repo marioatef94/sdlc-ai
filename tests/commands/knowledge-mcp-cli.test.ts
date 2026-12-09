@@ -69,6 +69,21 @@ describe("task-less context resolve, knowledge read and poimen mcp (CLI)", () =>
     }
   });
 
+  it("refuses a knowledge index that is a symlink to another directory", async () => {
+    const root = await repoWithKnowledge();
+    const discovery = discoverNamespace(root);
+    if (discovery.status !== "configured") throw new Error("not configured");
+    const knowledge = path.join(root, discovery.ns.projectDir, "knowledge");
+    const other = path.join(root, "other-knowledge");
+    fs.mkdirSync(other);
+    fs.writeFileSync(path.join(other, "index.md"), "- [x](x.md)\n");
+    fs.rmSync(path.join(knowledge, "index.md"));
+    fs.symlinkSync(path.join(other, "index.md"), path.join(knowledge, "index.md"));
+    const result = run(["knowledge", "read", "refunds", "--json"], root);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("index");
+  });
+
   it("serves the three tools over stdio and exits when stdin closes", async () => {
     const root = await repoWithKnowledge();
     const lines = [

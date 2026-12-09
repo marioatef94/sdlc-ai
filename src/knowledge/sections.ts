@@ -41,7 +41,7 @@ export function slugifyHeading(title: string): string {
 }
 
 const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
-const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 
 /** Splits a body into lines using `\n` (callers normalise CRLF first). */
 export function bodyLines(body: string): string[] { return body.split("\n"); }
@@ -50,21 +50,25 @@ export function parseSections(lines: string[]): KnowledgeSection[] {
   const headings: Array<{ level: number; title: string; line: number }> = [];
   let fence: string | null = null;
   lines.forEach((line, index) => {
-    const marker = FENCE.exec(line)?.[1];
-    if (marker) {
-      if (fence === null) fence = marker[0]!.repeat(marker.length);
-      else if (marker[0] === fence[0] && marker.length >= fence.length) fence = null;
-      return;
+    const fenceMatch = FENCE.exec(line);
+    if (fenceMatch) {
+      const marker = fenceMatch[1]!;
+      if (fence === null) { fence = marker; return; }
+      // A closing fence uses the same character, is at least as long, and has nothing after it.
+      if (marker[0] === fence[0] && marker.length >= fence.length && !fenceMatch[2]!.trim()) { fence = null; return; }
     }
     if (fence !== null) return;
     const match = HEADING.exec(line);
     if (match) headings.push({ level: match[1]!.length, title: match[2]!.trim(), line: index });
   });
   const used = new Set<string>();
+  const nextSuffix = new Map<string, number>();
   return headings.map((heading, position) => {
     const base = slugifyHeading(heading.title);
     let id = base;
-    for (let suffix = 2; used.has(id); suffix += 1) id = `${base}-${suffix}`;
+    let suffix = nextSuffix.get(base) ?? 2;
+    for (; used.has(id); suffix += 1) id = `${base}-${suffix}`;
+    nextSuffix.set(base, suffix);
     used.add(id);
     let endLine = lines.length;
     for (let next = position + 1; next < headings.length; next += 1) {
