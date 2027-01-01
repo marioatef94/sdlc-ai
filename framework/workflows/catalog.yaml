@@ -57,6 +57,13 @@ workflows:
     claude_invocation: "/{{commands.skill_prefix}}-goal"
     codex_invocation: "${{commands.skill_prefix}}-goal"
 
+  iterate:
+    kind: utility
+    contract: .poimen/workflows/iterate.md
+    neutral_command: "<native-iterate> <request>"
+    claude_invocation: "/{{commands.skill_prefix}}-iterate"
+    codex_invocation: "${{commands.skill_prefix}}-iterate"
+
   standalone-test:
     kind: utility
     contract: .poimen/workflows/standalone-test.md

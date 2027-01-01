@@ -48,7 +48,7 @@ describe("standalone testing", () => {
   it("routes only explicit catalog-backed lifecycle commands", () => {
     for (const command of WORKSPACE_LIFECYCLE_COMMANDS) expect(parseWorkspaceLifecycleArgs([command]).command).toBe(command);
     expect(parseWorkspaceLifecycleArgs(["testing", "--resume"])).toEqual({ command: "testing", args: ["--resume"] });
-    for (const command of [[], ["test", "smoke"], ["goal"], ["not-a-phase"]]) expect(() => parseWorkspaceLifecycleArgs(command)).toThrow();
+    for (const command of [[], ["test", "smoke"], ["goal"], ["iterate"], ["not-a-phase"]]) expect(() => parseWorkspaceLifecycleArgs(command)).toThrow();
   });
 
   it("renders a distinct report with unavailable evidence and escaped content", async () => {

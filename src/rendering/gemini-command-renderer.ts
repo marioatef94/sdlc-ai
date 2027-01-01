@@ -11,7 +11,12 @@ export function renderGeminiCommand(ctx: FrameworkContext, ns: NamespaceContext,
   const commandName = renderTokens(catalogEntry.codex_invocation, ns, `workflow catalog ${workflowId}.codex_invocation`).replace(/^\$/, "");
   const skillPath = `.agents/skills/${commandName}/SKILL.md`;
   const description = `${ns.displayName} ${workflowId}: ${firstSentence(getSection(contract, "Purpose"))}`;
-  const prompt = [
+  const prompt = workflowId === "iterate" ? [
+    "POIMEN_ITERATE_START {{args}}",
+    `The human invoked /${commandName}. If the first line contains no request after the marker, show /${commandName} <request> and stop.`,
+    "Before any other tool, run exactly poimen iterate probe --token <token> using this turn's prompt hook token. Stop before changes if missing or unsuccessful.",
+    `After success load ${skillPath} and the authoritative contract ${runtimePath(ns, sourceContract.replace(/^\.poimen\//, ""))}. Follow it without starting any other workflow.`,
+  ].join("\n") : [
     `Run the ${ns.displayName} ${workflowId} workflow only because the human invoked /${commandName}.`,
     ...(workflowId === "workspace-knowledge" ? ["The scan mode defaults to full when --scan is omitted. A missing target, invalid --scan value, or missing required mode option still blocks before analysis. Show the effective full scope for human approval."] : []),
     ...(workflowId === "requirements" ? ["Accept --phase full (default) or --phase custom with either --mode manual or --mode auto. Custom selection is interactive and must be confirmed before task creation."] : []),

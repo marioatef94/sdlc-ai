@@ -127,6 +127,41 @@ poimen approve --task <task-id> --approve --decided-by "Your Name" --source-refe
 
 Poimen does not commit, push or merge. You do that the way you always do.
 
+## Iterate on small changes
+
+Use Iterate for related edits in one conversation. For a new project, complete setup
+and create valid indexed knowledge in step 3 first. Draft knowledge is allowed with
+a warning. Check draft claims against source. Reconcile stale or conflicting facts
+or rescan with the knowledge workflow, then run `poimen knowledge validate`.
+Enable a missing agent with `poimen agent add codex` (or the corresponding agent ID).
+Run `poimen upgrade` for missing or outdated generated files.
+
+1. In the project root, run `poimen iterate setup --agent codex`. Substitute
+   `claude-code` or `gemini-cli` for the other clients. Gemini ACP is unsupported.
+2. Review and trust the project hooks in your client, enable them and restart.
+   Run `poimen iterate check --agent codex` with the same agent ID. This checks
+   project settings only.
+3. Start a prompt with `$poimen-iterate Keep the Save button disabled until the form changes`
+   in Codex or `/poimen-iterate Keep the Save button disabled until the form changes`
+   in Claude Code or Gemini CLI. If the client consumes that command before the hook
+   sees it, send `POIMEN_ITERATE_START Keep the Save button disabled until the form changes`
+   as a plain message yourself. A missing first-line request stops activation.
+4. Follow up naturally, for example “Disable it again after saving.” Say “End Iterate”
+   for a final review of the cumulative changes. Start another session explicitly.
+
+Each turn requires a fresh prompt token and a successful shell probe before edits.
+The probe confirms only that shell event. Tool hooks must also run. Disabled or
+bypassed hooks cannot protect a session. If the launcher cannot find `poimen`,
+it requests a block. Restore the client’s PATH or remove just the Iterate entries
+from `.codex/hooks.json`, `.claude/settings.json` or `.gemini/settings.json` and restart.
+
+Before editing, the agent runs `poimen iterate status` with `--paths` for each target,
+including both sides of a move. This saves the paths reviewed this turn.
+The agent makes focused changes and records verification
+and proposed knowledge in `.poimen-local/iterate/`. Review proposals before promoting
+them through the knowledge workflow. Iterate never starts lifecycle tasks, pushes,
+merges or deploys. Take risky or broad changes to Requirements.
+
 ## Manual or Auto mode
 
 | | Manual (default) | Auto |

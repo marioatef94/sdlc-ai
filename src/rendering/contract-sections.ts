@@ -78,6 +78,7 @@ export function renderThinWorkflowSkillBody(
 ): string[] {
   const contractUsage = getOptionalSection(contract, "Usage");
   const contextStrategy = getOptionalSection(contract, "Context strategy");
+  const beforeStartup = getOptionalSection(contract, "Before startup");
   if (options.lifecycleRouter) return [
     `# ${options.heading}`, "", "## Purpose", "", firstSentence(getSection(contract, "Purpose")),
     "", "## Invocation ownership", "", getSection(contract, "Invocation ownership"),
@@ -98,6 +99,7 @@ export function renderThinWorkflowSkillBody(
   return [
     `# ${options.heading}`,
     "",
+    ...(beforeStartup ? ["## Before startup", "", beforeStartup, ""] : []),
     "## Purpose",
     "",
     firstSentence(getSection(contract, "Purpose")),
