@@ -34,9 +34,12 @@ contracts, or public documentation, so the change can be agreed before you build
 
 ## Development Setup
 
+Use `poimen-cli` for the local checkout. The GitHub repository is `sdlc-ai` and
+the installed command is `poimen`.
+
 ```sh
-git clone https://github.com/marioatef94/sdlc-ai.git poimen
-cd poimen
+git clone https://github.com/marioatef94/sdlc-ai.git poimen-cli
+cd poimen-cli
 npm ci
 ```
 
@@ -48,6 +51,9 @@ node dist/cli.js --help
 ```
 
 ## Repository Structure
+
+The [project overview](docs/project-overview.md) traces a task through the CLI,
+the generated files in a user's repository, and the agent that performs the work.
 
 - `src/` — CLI implementation (commands, config, rendering, materialization, workers,
   workflows, etc.)
@@ -133,10 +139,13 @@ behaviour lives in the registry (`src/adapters/registry.ts`), never in shared li
 User-facing documentation lives in the separate `poimen-docs` repository (static site;
 `npm test` there validates anchors, navigation, search targets and CLI synchronization).
 For a change to CLI commands or flags, update the command data **and** the rendered
-reference there, and run its CLI-sync check against your build:
+reference there. With the two checkouts side by side, run the following from
+`poimen-cli` to check the site against the local build.
 
 ```sh
-POIMEN_CLI_ROOT=/path/to/your/poimen/checkout npm test
+npm run build
+cd ../poimen-docs
+POIMEN_CLI_ROOT=../poimen-cli npm test
 ```
 
 Markdown under `docs/` and the policy files in this repository are edited here.
@@ -173,7 +182,8 @@ Keep that distinction intact in any documentation or CLI-output change.
 
 ## Submitting a Pull Request
 
-1. Branch from `dev` (or the base branch maintainers specify).
+1. Fetch `origin` and create a branch from `origin/dev` in the existing checkout.
+   Open the CLI pull request against `dev`.
 2. Keep scope focused — do not silently expand it.
 3. Add or update tests for behavior changes.
 4. Declare `Documentation impact: YES` or `Documentation impact: NO`; for **YES**, identify

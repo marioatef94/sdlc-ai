@@ -3,6 +3,8 @@
 .poimen-local/
 # poimen:managed:end
 
+.DS_Store
+
 # Package and pilot artifacts
 *.tgz
 *.zip
