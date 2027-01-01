@@ -3,6 +3,7 @@ import * as path from "node:path";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
 import { buildNamespaceContext, type NamespaceContext } from "../framework/namespace.js";
 import { knowledgeRoleOf, knowledgeRootRelative } from "../knowledge/placement.js";
+import { removeIterateEntries } from "../iterate/setup.js";
 import { POIMEN_SUMMARY_HOOK_ENTRY } from "../rendering/claude-settings-renderer.js";
 import { hashManagedMarkers, localPath, managedMarkers, projectPath, runtimePath } from "../framework/paths.js";
 import { findSection } from "../materialization/managed-sections.js";
@@ -102,19 +103,24 @@ function isPoimenKnowledgeFile(root: string, rel: string, knowledgeRoot: string)
   } catch { return false; }
 }
 
-/** Remove only the Poimen-owned hook (and an untouched empty Poimen permissions key) from `.claude/settings.json`; undefined when nothing changes. */
-function withoutPoimenHook(text: string): { remaining: string | null } | undefined {
+/** Remove only exact Poimen registrations. A shared group may contain user commands. */
+function withoutPoimenHook(file: string, text: string): { remaining: string | null } | undefined {
   let parsed: any;
   try { parsed = JSON.parse(text); } catch { return undefined; }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
+  let changed = removeIterateEntries(file, parsed);
   const list = parsed.hooks?.PostToolUse;
-  if (!Array.isArray(list)) return undefined;
-  const entry = JSON.stringify(POIMEN_SUMMARY_HOOK_ENTRY);
-  const next = list.filter((item: unknown) => JSON.stringify(item) !== entry);
-  if (next.length === list.length) return undefined;
-  if (next.length) parsed.hooks.PostToolUse = next; else delete parsed.hooks.PostToolUse;
-  if (!Object.keys(parsed.hooks).length) delete parsed.hooks;
-  if (Array.isArray(parsed.permissions?.deny) && !parsed.permissions.deny.length && Object.keys(parsed.permissions).length === 1) delete parsed.permissions;
+  if (file === ".claude/settings.json" && Array.isArray(list)) {
+    const entry = JSON.stringify(POIMEN_SUMMARY_HOOK_ENTRY);
+    const next = list.filter((item: unknown) => JSON.stringify(item) !== entry);
+    if (next.length !== list.length) {
+      changed = true;
+      if (next.length) parsed.hooks.PostToolUse = next; else delete parsed.hooks.PostToolUse;
+      if (!Object.keys(parsed.hooks).length) delete parsed.hooks;
+      if (Array.isArray(parsed.permissions?.deny) && !parsed.permissions.deny.length && Object.keys(parsed.permissions).length === 1) delete parsed.permissions;
+    }
+  }
+  if (!changed) return undefined;
   return { remaining: Object.keys(parsed).length ? `${JSON.stringify(parsed, null, 2)}\n` : null };
 }
 
@@ -144,6 +150,10 @@ export async function runUninstallCommand(cwd: string, options: UninstallOptions
   const actions: Action[] = []; const kept: Kept[] = [];
   const consider = (rel: string, type: Action["type"], reason: string) => actions.push({ path: rel, type, reason });
   const safe = (rel: string): boolean => { try { assertNoSymlinkEscape(rootReal, path.join(rootReal, rel), rel); return true; } catch { return false; } };
+
+  const safeSettings = (rel: string) => safe(rel)
+    && !fs.lstatSync(path.join(root, path.dirname(rel)), { throwIfNoEntry: false })?.isSymbolicLink()
+    && isRegularFile(root, rel);
 
   // 1. Generated files that still match the ledger.
   const ledger: LedgerState = dataOnly ? { status: "absent", files: {} } : readLedger(root, ns);
@@ -213,15 +223,16 @@ export async function runUninstallCommand(cwd: string, options: UninstallOptions
     else if (state.kind === "malformed") kept.push({ path: rel, reason: `managed markers are malformed (${state.reason}); left untouched` });
     else if (state.kind === "present") consider(rel, "section", "remove only the Poimen-managed section; your content is kept");
   }
-  for (const rel of dataOnly ? [] : [".claude/settings.json", ".gemini/settings.json", ".agents/mcp_config.json"]) {
+  for (const rel of dataOnly ? [] : [".claude/settings.json", ".gemini/settings.json", ".codex/hooks.json", ".agents/mcp_config.json"]) {
+    if (!safeSettings(rel)) continue;
     const text = readTextIfExists(path.join(root, rel));
     if (text === undefined) continue;
-    if (rel === ".claude/settings.json" && isRegularFile(root, rel) && safe(rel) && withoutPoimenHook(text)) consider(rel, "hook", "remove only Poimen's own hook; your settings are kept");
+    if (withoutPoimenHook(rel, text)) consider(rel, "hook", "remove only Poimen's own hook; your settings are kept");
     else kept.push({ path: rel, reason: "shared agent settings; may contain your own configuration" });
   }
 
   const selectedAll = [...actions, ...dataActions];
-  const summary = { removals: selectedAll.filter((a) => a.type === "delete").map((a) => a.path), sections: selectedAll.filter((a) => a.type === "section").map((a) => a.path), preserved: kept, preserved_project_data: unselected, dry_run: options.dryRun };
+  const summary = { removals: selectedAll.filter((a) => a.type === "delete").map((a) => a.path), sections: selectedAll.filter((a) => a.type === "section" || a.type === "hook").map((a) => a.path), preserved: kept, preserved_project_data: unselected, dry_run: options.dryRun };
   const describe = (): string[] => [
     `Uninstall preview for namespace "${ns.id}":`,
     `  Remove ${summary.removals.length} Poimen-owned file(s) and the managed section in ${summary.sections.length} shared file(s).`,
@@ -264,7 +275,8 @@ export async function runUninstallCommand(cwd: string, options: UninstallOptions
   for (const action of selectedAll) {
     if (action.type === "delete") { if (isRegularFile(root, action.path)) removeFile(action.path); continue; }
     if (action.type === "hook") {
-      const current = readTextIfExists(path.join(root, action.path)); const change = current === undefined ? undefined : withoutPoimenHook(current);
+      if (!safeSettings(action.path)) continue;
+      const current = readTextIfExists(path.join(root, action.path)); const change = current === undefined ? undefined : withoutPoimenHook(action.path, current);
       if (!change) continue;
       if (change.remaining === null) removeFile(action.path); else { applyStaged(root, [{ relPath: action.path, content: change.remaining }]); removed += 1; }
       continue;

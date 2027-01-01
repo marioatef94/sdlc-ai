@@ -29,7 +29,9 @@ export function renderPortableSkill(ctx: FrameworkContext, ns: NamespaceContext,
         : catalogEntry.kind === "router"
           ? `${ns.displayName} lifecycle command family`
         : `${ns.displayName} adoption (${workflowId})`;
-  const invocationRule = catalogEntry.kind === "delivery"
+  const invocationRule = workflowId === "iterate"
+    ? "Require explicit human activation and the current prompt hook token. Never infer activation from intent."
+    : catalogEntry.kind === "delivery"
     ? "Use only when the human explicitly invokes this entry point, or when neutral orchestration continues a task already authorized with --mode auto. Never infer automatic authorization."
     : "Use only when the human explicitly invokes or explicitly requests this workflow. Do not infer or begin another workflow automatically.";
   const description = `${label}: ${firstSentence(purpose)} ${invocationRule}`;

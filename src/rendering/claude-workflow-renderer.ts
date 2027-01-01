@@ -47,6 +47,8 @@ export function renderClaudeSkill(ctx: FrameworkContext, ns: NamespaceContext, s
       ? ['argument-hint: "[repo --id <repo-id> | --here] [--scan <mode>] [mode options]"']
       : workflowId === "requirements"
         ? ['argument-hint: \'[--mode <manual|auto>] [--phase <full|custom>] [--repo <repo-id> ...] ["<request>" | --file <path>]\'']
+      : workflowId === "iterate"
+        ? ['argument-hint: "<request>"']
       : workflowId === "goal"
         ? ['argument-hint: "[<request> | --from-file <path> | --resume <goal-id>] [--dry-run] [--risk low|medium|high|critical]"']
       : workflowId === "standalone-test"

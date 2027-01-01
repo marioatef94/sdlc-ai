@@ -1,3 +1,4 @@
+import { registerIterate } from "./commands/iterate-command.js";
 import { phaseSummaryHook } from "./commands/summary-hook.js";
 import { readBoundedInput } from "./commands/summary-hook-input.js";
 import { PoimenCommand } from "./cli-routing.js";
@@ -147,6 +148,8 @@ program
       process.cwd(), opts, deps, undefined, undefined, undefined, undefined, interactiveIntegrationPrompts,
     );
   });
+
+registerIterate(program);
 
 program.command("uninstall")
   .description("Remove Poimen's framework files from this repository; project data is kept unless you select it")
@@ -787,7 +790,7 @@ function renderFirstRun(): void {
 
 const COMMAND_GROUPS: Record<string, string> = {
   setup: "Getting started", status: "Getting started", config: "Getting started",
-  task: "Daily operations", knowledge: "Daily operations", approve: "Daily operations",
+  task: "Daily operations", iterate: "Daily operations", knowledge: "Daily operations", approve: "Daily operations",
   repo: "Resource management", agent: "Resource management", integration: "Resource management",
   model: "Resource management", profile: "Resource management", skill: "Resource management",
   upgrade: "Maintenance", uninstall: "Maintenance",
