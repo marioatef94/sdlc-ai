@@ -1,4 +1,3 @@
-import * as fs from "node:fs";
 import * as path from "node:path";
 import { sha256 } from "../utils/hashing.js";
 import { CliError } from "../types/index.js";
@@ -7,8 +6,7 @@ import { defaultContextResolverIo, parseIndexReferences } from "./index-reader.j
 import { resolveRepositoryFile, resolveRepositoryRoutes } from "./repository-router.js";
 import { assertKnowledgeDocumentFile } from "./knowledge-document.js";
 import { matchTriggers } from "./trigger-matcher.js";
-import { adoptionIndexRelative, readAdoptionIndex } from "../knowledge/adoption.js";
-import { readAdoptionApprovals, type AdoptedApprovalRecord } from "../knowledge/adoption-approval.js";
+import { adoptedReferences } from "../knowledge/references.js";
 import { projectDirFor } from "../knowledge/placement.js";
 import type { ContextDiagnostic, ContextResolutionInput, ContextResolutionResult, KnowledgeStatus, KnowledgeTrust, SelectedContextEntry } from "./types.js";
 
@@ -50,37 +48,20 @@ export function resolveTaskContext(input: ContextResolutionInput): ContextResolu
     }
     // Existing documentation indexed in place (Task 07): unverified drafts unless a human approved the
     // exact content (F-06); selected by trigger like any other.
-    let adoptedAny = false;
-    try {
-      const adoption = readAdoptionIndex(input.controlRoot, projectDirFor(input.namespace), route.repoId);
-      let approvals = new Map<string, AdoptedApprovalRecord>();
-      if (adoption) {
-        try { approvals = new Map((readAdoptionApprovals(input.controlRoot, projectDirFor(input.namespace), route.repoId)?.approvals ?? []).map((record) => [record.path, record])); }
-        catch (error) { diagnostics.push({ state: "stale", repo_id: route.repoId, reasons: [`${error instanceof Error ? error.message : String(error)} Adopted documents are treated as unverified drafts.`] }); }
-      }
-      for (const entry of adoption?.entries ?? []) {
-        if (entry.duplicate_of) continue;
-        telemetry.candidate_index_entries_inspected += 1;
-        adoptedAny = true;
-        try {
-          const absolutePath = resolveRepositoryFile(route.root, entry.path);
-          const leaf = fs.lstatSync(path.resolve(route.root, entry.path), { throwIfNoEntry: false });
-          if (!leaf) { diagnostics.push({ state: "unavailable", repo_id: route.repoId, relative_path: entry.path, reasons: ["adopted document was deleted or moved since it was indexed; re-run knowledge adopt"] }); continue; }
-          if (leaf.isSymbolicLink() || !leaf.isFile()) throw new Error(`Adopted document must be a regular file: ${entry.path}`);
-          telemetry.candidate_documents_identified += 1;
-          // Approved only while the indexed content is the content the human approved; the body is checked again when it is loaded.
-          const record = approvals.get(entry.path);
-          const approved = record !== undefined && record.sha256 === entry.sha256;
-          if (record && !approved) diagnostics.push({ state: "stale", repo_id: route.repoId, relative_path: entry.path, reasons: ["adopted document changed since a human approved it; treated as an unverified draft until it is approved again"] });
-          candidates.push({
-            repoId: route.repoId, knowledgeId: entry.title, category: entry.category, relativePath: entry.path, absolutePath,
-            indexRevision: `adopted:${entry.sha256}`, status: approved ? "approved" : "draft", trust: approved ? "approved" : "draft", // a shared title is only a warning; it never blocks selection
-            reasons: matchTriggers({ topics: input.topics ?? [], changedPaths: input.changedPaths ?? [], topicTriggers: entry.topic_triggers, pathTriggers: [] }),
-            metadataBytes: 0, adoptedSha: entry.sha256,
-          });
-        } catch (error) { diagnostics.push({ state: "blocked", repo_id: route.repoId, relative_path: entry.path, reasons: [error instanceof Error ? error.message : String(error)] }); }
-      }
-    } catch (error) { diagnostics.push({ state: "blocked", repo_id: route.repoId, relative_path: adoptionIndexRelative(projectDirFor(input.namespace), route.repoId), reasons: [error instanceof Error ? error.message : String(error)] }); }
+    const referencesInPlace = adoptedReferences({
+      controlRoot: input.controlRoot, projectDir: projectDirFor(input.namespace), repoRoot: route.root,
+      repoId: route.repoId, knowledgeRoot: path.dirname(path.join(route.root, route.indexRelativePath)),
+    }, diagnostics);
+    for (const { entry, file, approved } of referencesInPlace) {
+      telemetry.candidate_index_entries_inspected += 1;
+      telemetry.candidate_documents_identified += 1;
+      candidates.push({
+        repoId: route.repoId, knowledgeId: entry.title, category: entry.category, relativePath: entry.path, absolutePath: file,
+        indexRevision: `adopted:${entry.sha256}`, status: approved ? "approved" : "draft", trust: approved ? "approved" : "draft",
+        reasons: matchTriggers({ topics: input.topics ?? [], changedPaths: input.changedPaths ?? [], topicTriggers: entry.topic_triggers, pathTriggers: [] }),
+        metadataBytes: 0, adoptedSha: entry.sha256,
+      });
+    }
     let indexFile: string;
     try { indexFile = resolveRepositoryFile(route.root, route.indexRelativePath); }
     catch (error) {
@@ -89,7 +70,7 @@ export function resolveTaskContext(input: ContextResolutionInput): ContextResolu
       continue;
     }
     if (!io.exists(indexFile)) {
-      if (adoptedAny) continue; // adopted documentation stands in for a missing canonical index
+      if (referencesInPlace.length) continue; // adopted documentation stands in for a missing canonical index
       telemetry.unavailable_repositories.push(route.repoId);
       diagnostics.push({ state: "unavailable", repo_id: route.repoId, relative_path: route.indexRelativePath, reasons: ["managed repository knowledge index is missing"] });
       continue;
@@ -111,7 +92,7 @@ export function resolveTaskContext(input: ContextResolutionInput): ContextResolu
       approvalChecked = true;
       let reason = "knowledge changed since human approval; approved labels are treated as draft until it is re-approved";
       try {
-        const state = io.approvalState?.(route.root, knowledgeRoot, route.repoId, approvalRecordFor(input.project, route.repoId));
+        const state = io.approvalState?.(route.root, knowledgeRoot, route.repoId, approvalRecordFor(input.project, route.repoId)) ?? "unknown";
         if (state === "changed-since-approval") approvalDrifted = true;
         else if (state === "not-approved" || state === "unknown") {
           // A document may only claim approval when a verifiable human approval record backs it (F04).

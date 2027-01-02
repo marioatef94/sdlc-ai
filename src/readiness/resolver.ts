@@ -1,7 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { checkGitPrerequisite } from "../utils/git-prerequisite.js";
-import { parse as parseYaml } from "yaml";
 import { loadAdapterDescriptor, loadFramework } from "../config/framework-loader.js";
 import { readNormalizedOperatingIdentity } from "../config/scope.js";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
@@ -9,7 +8,7 @@ import type { NamespaceContext } from "../framework/namespace.js";
 import { localPath, projectPath, renderTokens } from "../framework/paths.js";
 import { withProjectIntegrationCatalog } from "../integrations/project-catalog.js";
 import { isTaskTerminal } from "../lifecycle/task-closure.js";
-import { validateKnowledgeRoot } from "../knowledge/validator.js";
+import { assessTarget, type KnowledgeAccess } from "../knowledge/access.js";
 import { RepositoryRouteError, resolveRepositoryFile, resolveRepositoryTarget } from "../context/repository-router.js";
 import { sameCanonicalPath } from "../workspace/repo-binding.js";
 import { SchemaValidator } from "../validation/schema-validator.js";
@@ -17,7 +16,6 @@ import type { FrameworkContext } from "../types/index.js";
 import { nativeWorkspaceKnowledgeCommand } from "../ui/native-handoff.js";
 import { validateConfigurationState, type ConfigurationFinding } from "../commands/resource-commands.js";
 import { readBoundedYaml } from "../utils/yaml-files.js";
-import { MAX_REPOSITORY_TEXT_BYTES, readBoundedText } from "../utils/filesystem.js";
 
 export type KnowledgeReadinessState = "absent" | "partial" | "draft" | "approved" | "stale" | "conflicted" | "invalid" | "unavailable";
 
@@ -158,8 +156,13 @@ function repositoryReadinessFromRoute(root: string, ns: NamespaceContext, projec
     if (route.placement === "reference-only") {
       return { id: repoId, registration: "ready", binding: "ready", ...(configuredPath ? { bindingPath: configuredPath } : {}), knowledge: "unavailable", knowledgeLabel: "Reference only", detail: "Persistent knowledge is not stored in this repository." };
     }
-    const knowledgeRoot = path.dirname(resolveRepositoryFile(route.root, route.indexRelativePath));
-    return { ...knowledgeForRoot(repoId, knowledgeRoot, sameCanonicalPath(route.root, fs.realpathSync.native(root)) ? "not-applicable" : "ready"), ...(configuredPath ? { bindingPath: configuredPath } : {}) };
+    const knowledgeRoot = resolveRepositoryFile(route.root, path.dirname(route.indexRelativePath));
+    const access = assessTarget({
+      controlRoot: root, projectDir: ns.projectDir, workspaceId: project.workspace?.id ?? null,
+      controlRepositoryId: project.repo.id, selectedByRepositoryId: repoId !== project.repo.id,
+      targetRepositoryId: repoId, targetRepositoryPath: route.root, targetKnowledgeRoot: knowledgeRoot,
+    });
+    return { ...knowledgeForRoot(repoId, access, sameCanonicalPath(route.root, fs.realpathSync.native(root)) ? "not-applicable" : "ready"), ...(configuredPath ? { bindingPath: configuredPath } : {}) };
   } catch (error) {
     if (error instanceof RepositoryRouteError) {
       const disabled = error.code === "disabled";
@@ -180,30 +183,15 @@ function repositoryReadinessFromRoute(root: string, ns: NamespaceContext, projec
 
 const COMPLETE_COVERAGE = /^(complete|full)(?![\p{L}\p{N}_-])/iu;
 
-function knowledgeForRoot(id: string, knowledgeRoot: string, binding: RepositoryReadiness["binding"]): RepositoryReadiness {
-  if (!fs.existsSync(knowledgeRoot)) return { id, registration: "ready", binding, knowledge: "absent", knowledgeLabel: "Not initialized" };
-  const validation = validateKnowledgeRoot(knowledgeRoot, id, false);
-  const metadata = readKnowledgeMetadata(path.join(knowledgeRoot, "index.md"));
-  const persisted = String(metadata?.status ?? "draft") as KnowledgeReadinessState;
+function knowledgeForRoot(id: string, access: KnowledgeAccess, binding: RepositoryReadiness["binding"]): RepositoryReadiness {
+  const { validation, status, warnings, errors } = access;
   const coverage = validation.coverage ?? undefined;
-  if (validation.status === "invalid") return { id, registration: "ready", binding, knowledge: "invalid", knowledgeLabel: "Invalid", coverage, detail: validation.errors[0] };
-  if (persisted === "conflicted") return { id, registration: "ready", binding, knowledge: "conflicted", knowledgeLabel: "Conflicted", coverage };
-  if (persisted === "stale") return { id, registration: "ready", binding, knowledge: "stale", knowledgeLabel: "Stale", coverage };
-  // Complete-repo coverage is recorded as `full` or `complete`, optionally followed by a
-  // precise detail (`Full — all 5 tracked files inspected (...)`); see the Workspace Knowledge
-  // coverage rules. Bounded scans must never start with either word.
-  const bounded = validation.scan_mode !== "full" || !COMPLETE_COVERAGE.test(coverage ?? "");
-  if (bounded) return { id, registration: "ready", binding, knowledge: "partial", knowledgeLabel: `Partially initialized (${persisted})`, coverage: coverage ?? `${validation.scan_mode ?? "bounded"} scan` };
-  const label = persisted === "approved" ? "Approved" : "Draft";
-  return { id, registration: "ready", binding, knowledge: ["approved", "stale"].includes(persisted) ? persisted : "draft", knowledgeLabel: label, coverage };
-}
-
-function readKnowledgeMetadata(file: string): any {
-  if (!fs.existsSync(file)) return undefined;
-  const text = readBoundedText(file, MAX_REPOSITORY_TEXT_BYTES, "resolver.ts input");
-  const match = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
-  if (!match) return undefined;
-  try { return parseYaml(match[1]!); } catch { return undefined; }
+  const base = { id, registration: "ready" as const, binding, coverage, detail: [...errors, ...warnings].join(" ") || undefined };
+  if (status === "absent") return { ...base, knowledge: status, knowledgeLabel: "Not initialized" };
+  if ((status === "draft" || status === "approved") && (validation.scan_mode !== "full" || !COMPLETE_COVERAGE.test(coverage ?? ""))) {
+    return { ...base, knowledge: "partial", knowledgeLabel: `Partially initialized (${status})`, coverage: coverage ?? `${validation.scan_mode ?? "bounded"} scan` };
+  }
+  return { ...base, knowledge: status, knowledgeLabel: status.charAt(0).toUpperCase() + status.slice(1) };
 }
 
 function readActiveTasks(root: string, ns: NamespaceContext, ctx: FrameworkContext): { tasks: ActiveTaskReadiness[]; blockers: string[] } {

@@ -132,7 +132,7 @@ Every requirement covered by stable high-level workstreams · durable-test actio
 for every materially changed behavior, with every `add | update | remove` authorized by
 approved expected behavior or evidence-backed defective-test correction · architecture, contracts,
 affected components, risks, recovery, knowledge impact, sequence, and validation strategy
-recorded · plan sufficient for direct implementation when Tasks is skipped · readiness
+recorded · plan sufficient for direct implementation when Tasks is skipped (record `phases.tasks: skipped` and `lifecycle.tasks_skip_reason`) · readiness
 validation passed · plan approval recorded · `risk.classification` and `risk.blast_radius`
 confirmed with no unresolved material unknown carried past this phase · required reviewer
 coverage for the confirmed risk level identified.

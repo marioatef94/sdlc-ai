@@ -25,6 +25,7 @@ export interface Session {
   targets: Record<string, string>;
   reviewed: string[];
   interrupted?: boolean;
+  paused?: { exitRequested: boolean };
   revision: string;
   snapshot: Record<string, string>;
   pending: string[];
@@ -36,51 +37,9 @@ export interface Session {
 }
 
 function git(root: string, args: string[]) {
-  return spawnSync("git", ["--no-optional-locks", "-C", root, ...args], {
+  return spawnSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-C", root, ...args], {
     encoding: "utf8", timeout: 5000, maxBuffer: 1024 * 1024,
   });
-}
-
-function fingerprint(file: string): string {
-  const stat = fs.lstatSync(file, { bigint: true, throwIfNoEntry: false });
-  return stat ? [stat.ino, stat.size, stat.mtimeNs, stat.mode].join("/") : "deleted";
-}
-
-// Native edits expose their targets even for ignored files absent from Git status.
-export function watchTargets(root: string, session: Session, paths: string[]): void {
-  const targets = new Map(Object.entries(session.targets));
-  for (const file of paths) {
-    if (!targets.has(file)) targets.set(file, fingerprint(resolveManagedPath(root, file)));
-  }
-  session.targets = Object.fromEntries(targets);
-}
-
-// Git lists only dirty entries. Include file identity so another edit to an
-// already dirty file is visible without copying any source into the journal.
-export function snapshot(root: string): Record<string, string> {
-  const status = git(root, ["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"]);
-  if (status.status !== 0) throw new CliError("Cannot establish a bounded Git working tree baseline.");
-  const entries = status.stdout.split("\0").filter(Boolean);
-  if (entries.length > 5000) throw new CliError("Too many dirty paths to track. Check ignored build output.");
-  return Object.fromEntries(entries.map(entry => {
-    const file = entry.slice(3);
-    return [file, entry.slice(0, 2) + fingerprint(path.join(root, file))];
-  }));
-}
-
-export function observe(root: string, session: Session): boolean {
-  const current = snapshot(root);
-  const paths = new Set([...Object.keys(current), ...Object.keys(session.snapshot)]);
-  const changes = [...paths].filter(file => current[file] !== session.snapshot[file]);
-  for (const [file, prior] of Object.entries(session.targets)) {
-    const updated = fingerprint(resolveManagedPath(root, file));
-    if (updated !== prior) changes.push(file);
-    session.targets[file] = updated;
-  }
-  session.pending = [...new Set([...session.pending, ...changes])];
-  session.changed ||= changes.length > 0;
-  session.snapshot = current;
-  return changes.length > 0;
 }
 
 const limit = 2 * 1024 * 1024;

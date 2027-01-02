@@ -156,6 +156,7 @@
           ]
         },
         "execution_mode": { "enum": ["manual", "auto"] },
+        "tasks_skip_reason": { "type": "string", "pattern": "\\S", "description": "Why the approved plan is small and explicit enough to proceed directly to implementation when selected Tasks is skipped." },
         "workflow_selection": {
           "type": "object",
           "description": "Optional for pre-selection manifests. The selection is confirmed before task creation; amendments require human decision records.",

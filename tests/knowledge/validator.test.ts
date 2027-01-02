@@ -1,3 +1,4 @@
+import { loadKnowledgeStore, readKnowledge } from "../../src/knowledge/query.js";
 import { afterEach, describe, expect, it } from "../test-api.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -80,6 +81,31 @@ describe("knowledge validator", () => {
     expect(result.layout).toBe("repo-feature-oriented");
     expect(result.errors).toEqual([]);
     expect(Object.keys(result.artifact_hashes)).toHaveLength(9);
+  });
+
+  it("uses the same angle-bracket index links for validation and retrieval", () => {
+    const root = canonicalFixture();
+    replaceAll(root, "(./data/main.md)", "(<data/main.md>)");
+    expect(validate(root, true).status).toBe("valid");
+    const store = loadKnowledgeStore({ repoRoot: root, repoId: "api", knowledgeRoot: path.join(root, ".acme-project/knowledge") });
+    expect(store.documents).toHaveLength(6);
+    expect(readKnowledge(store, "main-data").path).toBe("data/main.md");
+  });
+
+  it("excludes migrated copies from the canonical revision", () => {
+    const root = canonicalFixture();
+    const before = validate(root, true);
+    write(root, ".acme-project/knowledge/adopted/docs/shipments.md", "# Unverified reference");
+    expect(validate(root, true)).toEqual(before);
+  });
+
+  it("allows structural inspection but refuses approval or retrieval of stale facts", () => {
+    const root = canonicalFixture();
+    replaceAll(root, ": draft", ": stale");
+    expect(validate(root).status).toBe("valid");
+    expect(validate(root, true).errors.join(" ")).toContain("stale");
+    const store = loadKnowledgeStore({ repoRoot: root, repoId: "api", knowledgeRoot: path.join(root, ".acme-project/knowledge") });
+    expect(() => readKnowledge(store, "main-data")).toThrow(/Stale/);
   });
 
   it("refuses an over-deep directory chain with a clear error instead of recursing without bound", () => {

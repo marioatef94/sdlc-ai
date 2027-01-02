@@ -15,6 +15,16 @@ Neutral source contract for the future implementation skill (Claude Code
 `/{{commands.skill_prefix}}-implement`, Codex `${{commands.skill_prefix}}-implement`). Lifecycle authority:
 `{{paths.runtime}}/governance/lifecycle.md`.
 
+## Before startup
+
+This workflow requires an isolated Guarded launch. In a native conversation, show these steps for the human's separate terminal and stop before using tools. Never edit the checkout or run shell commands here. Hooks and Auto Mode cannot grant this permission.
+
+1. Register locally once with `poimen setup --local`. Choose `codex`, `claude-code` or `gemini-cli`.
+2. Start with `poimen iterate start --agent <id> --scope <path> --intent "<intent>"`, or use the existing session and its current generation.
+3. Use `poimen launch --workflow implementation --session <session> --generation <n> --agent <id> --task <task-id> --image sha256:<trusted-local-image-id> --request "<request>"`. Append `--edit` only for an explicitly authorized proposal in a read-write affected repository. Each scope must fit the approved `expected_areas`.
+
+Inside the isolated worker, use only the session interface for scoped reads and draft proposals. All subsequent instructions are subject to this limit. Report unavailable checks and missing prerequisites. Never execute project code, claim an unperformed transition or bypass a blocked action.
+
 ## Purpose
 
 Execute every pending task by default or an explicitly selected task set, resolving

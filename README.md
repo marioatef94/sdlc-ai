@@ -129,38 +129,89 @@ Poimen does not commit, push or merge. You do that the way you always do.
 
 ## Iterate on small changes
 
-Use Iterate for related edits in one conversation. For a new project, complete setup
-and create valid indexed knowledge in step 3 first. Draft knowledge is allowed with
-a warning. Check draft claims against source. Reconcile stale or conflicting facts
-or rescan with the knowledge workflow, then run `poimen knowledge validate`.
-Enable a missing agent with `poimen agent add codex` (or the corresponding agent ID).
-Run `poimen upgrade` for missing or outdated generated files.
+Use `$poimen-iterate` in Codex or `/poimen-iterate` in Claude Code and Gemini CLI
+for a handoff to a private session. You can also start directly in a separate
+terminal. Each launch handles one request. Other conversations stay independent.
 
-1. In the project root, run `poimen iterate setup --agent codex`. Substitute
-   `claude-code` or `gemini-cli` for the other clients. Gemini ACP is unsupported.
-2. Review and trust the project hooks in your client, enable them and restart.
-   Run `poimen iterate check --agent codex` with the same agent ID. This checks
-   project settings only.
-3. Start a prompt with `$poimen-iterate Keep the Save button disabled until the form changes`
-   in Codex or `/poimen-iterate Keep the Save button disabled until the form changes`
-   in Claude Code or Gemini CLI. If the client consumes that command before the hook
-   sees it, send `POIMEN_ITERATE_START Keep the Save button disabled until the form changes`
-   as a plain message yourself. A missing first-line request stops activation.
-4. Follow up naturally, for example “Disable it again after saving.” Say “End Iterate”
-   for a final review of the cumulative changes. Start another session explicitly.
+Review the recipes in this CLI checkout. Build on a trusted local Docker daemon
+from standard input so the project stays out of the build context.
 
-Each turn requires a fresh prompt token and a successful shell probe before edits.
-The probe confirms only that shell event. Tool hooks must also run. Disabled or
-bypassed hooks cannot protect a session. If the launcher cannot find `poimen`,
-it requests a block. Restore the client’s PATH or remove just the Iterate entries
-from `.codex/hooks.json`, `.claude/settings.json` or `.gemini/settings.json` and restart.
+```sh
+docker build -t poimen-worker - < framework/guarded/Dockerfile
+IMAGE_ID=$(docker image inspect --format '{{.Id}}' poimen-worker)
+```
 
-Before editing, the agent runs `poimen iterate status` with `--paths` for each target,
-including both sides of a move. This saves the paths reviewed this turn.
-The agent makes focused changes and records verification
-and proposed knowledge in `.poimen-local/iterate/`. Review proposals before promoting
-them through the knowledge workflow. Iterate never starts lifecycle tasks, pushes,
-merges or deploys. Take risky or broad changes to Requirements.
+Set the provider key on the host. Use `OPENAI_API_KEY` for `codex`,
+`ANTHROPIC_API_KEY` for `claude-code` or `GEMINI_API_KEY` for `gemini-cli`.
+Existing desktop sign-ins and personal settings stay separate. The provider
+may receive the request, policy, knowledge, task evidence and scoped source.
+Use a trusted local image without credentials. The guest has no project mounts
+or external network. On the CLI route Codex relies on the container boundary
+for scratch commands. MCP is the default.
+
+In a Git repository with a committed base, run
+
+```sh
+poimen setup --local
+poimen iterate start --agent codex --intent "Disable Save until the form changes" --scope src
+poimen iterate list
+```
+
+Local setup stores a registration outside the checkout. Repeat `--agent` to
+enable a subset. Use `poimen upgrade --local --dry-run` to inspect an upgrade.
+Fresh projects can use bundled guardrails before indexing. Verify shared
+knowledge against the scoped source. Checkpoint summaries remain drafts.
+
+The baseline is the locally known default branch tip, excluding uncommitted
+changes. Use `--branch` to identify a local base if needed. Repeat `--scope`
+for each allowed directory or file. Set `SESSION` and `GENERATION` from status.
+
+```sh
+poimen launch --agent codex --session "$SESSION" --generation "$GENERATION" --image "$IMAGE_ID" --request "Explain the current Save behavior"
+poimen launch --agent codex --session "$SESSION" --generation "$GENERATION" --image "$IMAGE_ID" --edit --request "Disable Save until the form changes"
+poimen iterate review --session "$SESSION"
+```
+
+Repeat launch for follow-ups. Add `--cli` for the alternate transport.
+Both routes enforce scope, ownership, policy and a fresh read of every target
+before a proposal. Review business rules and semantic dependencies yourself.
+Legacy hooks can redirect or support recovery. They cannot authorize writes.
+
+Implementation requires `--workflow implementation --task <id>` and current
+approvals, readiness and writable areas. Goal requires `--workflow goal --goal <id>`
+with an eligible in-progress Goal. Testing and standalone testing are read-only
+for source. A launch cannot approve, transition or finish a task.
+
+### Check, accept and publish
+
+- Preview static HTML with `poimen iterate preview --session "$SESSION" --entry src/index.html`.
+- For npm checks, include `--scope package.json` and the required sources in the
+  session. Prepare dependencies under `/opt/node_modules` in a trusted image.
+  Run `poimen iterate verify --session "$SESSION" --generation "$GENERATION" --image "$IMAGE_ID" --script test`.
+  The offline snapshot supports up to 512 text files totaling 8 MiB, each up to
+  256 KiB. Hidden files, links and local dependency trees stay out.
+- For an app, use the separate renderer recipe with the same dependency layout.
+  Build with `docker build -t poimen-preview - < framework/guarded/Preview.Dockerfile`.
+  Set `PREVIEW_ID=$(docker image inspect --format '{{.Id}}' poimen-preview)`.
+  Run `poimen iterate preview --session "$SESSION" --image "$PREVIEW_ID" --script dev --port 5173`
+  for an app listening on port 5173 in the guest. Its browser sends image frames
+  to a local viewer. Reload behavior depends on the app. Keep the URL private,
+  never enter credentials and stop with Ctrl+C.
+- Use `pause`, `resume` or `transfer` to revoke a generation. Use `checkpoint`,
+  `undo` and `restore` for pending work. Repeat `--paths` to select the same subset
+  for review and acceptance. Supply the digest from review in a human terminal.
+
+```sh
+poimen iterate accept --session "$SESSION" --generation "$GENERATION" --digest "$DIGEST"
+poimen iterate review --session "$SESSION" --milestone "$MILESTONE"
+poimen iterate publish --session "$SESSION" --generation "$GENERATION" --milestone "$MILESTONE" --digest "$PUBLICATION_DIGEST"
+poimen iterate sync --session "$SESSION" --milestone "$MILESTONE"
+```
+
+Use the milestone ID returned by acceptance and the **new** digest from milestone
+review. Publication creates a local review branch. Earlier milestones must be
+integrated into the base first. Sync only reports readiness. Choose a quiet
+moment to integrate the reviewed branch after saving open buffers.
 
 ## Manual or Auto mode
 

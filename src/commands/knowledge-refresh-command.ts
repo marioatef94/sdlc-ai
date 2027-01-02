@@ -93,7 +93,7 @@ function unavailableReport(repositoryId: string, reason: string): RepositoryRefr
 
 function aggregateStatus(statuses: string[]): "OK" | "PARTIAL" | "FAILED" {
   if (!statuses.length) return "FAILED";
-  const ok = statuses.filter((status) => status === "refreshed" || status === "already-current");
+  const ok = statuses.filter((status) => status === "refreshed" || status === "already-current" || status === "review-needed");
   const bad = statuses.filter((status) => status === "unavailable" || status === "failed");
   if (bad.length === 0) return "OK";
   if (ok.length === 0) return "FAILED";
@@ -108,6 +108,7 @@ function render(result: KnowledgeRefreshCommandResult, json: boolean, out: (line
   out(`Knowledge refresh: ${result.overall_status}${dryRun ? " (dry run: nothing was written)" : ""}`);
   for (const entry of result.repositories) {
     out(`- ${entry.repository_id}: ${entry.status.toUpperCase()}${entry.reason ? ` (${entry.reason})` : ""}`);
+    for (const warning of entry.warnings) out(`  Warning: ${warning}`);
     for (const demotion of entry.demoted) out(`  ${dryRun ? "Would demote" : "Demoted"} ${demotion.relative_path}: ${demotion.from_status} -> ${demotion.to_status}`);
     if (entry.content_revision) out(`  Content revision: ${entry.content_revision}`);
   }

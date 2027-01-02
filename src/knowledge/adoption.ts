@@ -164,7 +164,11 @@ export function readAdoptionIndex(root: string, projectDir: string, repoId: stri
   const file = path.join(root, adoptionIndexRelative(projectDir, repoId));
   if (!fs.existsSync(file)) return undefined;
   const value = readBoundedYaml(file, adoptionIndexRelative(projectDir, repoId));
-  if (!value || value.schema_version !== 1 || !Array.isArray(value.entries)) throw new CliError(`${adoptionIndexRelative(projectDir, repoId)} is not a valid adoption index. Remove it and re-run "poimen knowledge adopt".`);
+  if (!value || value.schema_version !== 1 || value.repo_id !== repoId ||
+      !Array.isArray(value.sources) || !value.sources.every((item: unknown) => typeof item === "string") ||
+      !Array.isArray(value.entries) || !value.entries.every((entry: AdoptedEntry) => entry && typeof entry.path === "string" &&
+        typeof entry.title === "string" && typeof entry.category === "string" && typeof entry.sha256 === "string" &&
+        /^[a-f0-9]{64}$/.test(entry.sha256) && Array.isArray(entry.topic_triggers) && entry.topic_triggers.every(trigger => typeof trigger === "string"))) throw new CliError(`${adoptionIndexRelative(projectDir, repoId)} is not a valid adoption index. Remove it and re-run "poimen knowledge adopt".`);
   return value as AdoptionIndex;
 }
 export const renderAdoptionIndex = (index: AdoptionIndex) => `# Managed by Poimen: index of existing documentation. Documents are not modified or verified by this file.\n${stringifyYaml(index)}`;

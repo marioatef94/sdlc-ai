@@ -1,3 +1,5 @@
+import { registerGuarded } from "./commands/guarded-command.js";
+import { registerLaunch } from "./commands/launch-command.js";
 import { registerIterate } from "./commands/iterate-command.js";
 import { phaseSummaryHook } from "./commands/summary-hook.js";
 import { readBoundedInput } from "./commands/summary-hook-input.js";
@@ -142,14 +144,25 @@ program
   .command("setup")
   .description("Initial setup for the current repository (interactive); use config for existing configuration")
   .option("--dry-run", "preview the complete setup without writing", false)
+  .option("--local", "register private Guarded sessions without editing the checkout", false)
+  .option("--agent <id>", "local agent to enable (repeatable, defaults to all three)", (value, previous = []) => [...previous, value])
   .option("--quick", "use Quick Setup (default namespace) without asking which experience to use", false)
-  .action(async (opts: { dryRun: boolean; quick: boolean }) => {
+  .action(async (opts: { dryRun: boolean; quick: boolean; local: boolean; agent: string[] }) => {
+    if (opts.local) {
+      if (opts.quick) throw new CliError("Use --local or --quick separately.");
+      const { localSetup } = await import("./guarded/local.js");
+      console.log(JSON.stringify(localSetup(process.cwd(), opts)));
+      return;
+    }
+    if (opts.agent?.length) throw new CliError("Use --agent with --local or poimen config.");
     process.exitCode = await runSetupCommand(
       process.cwd(), opts, deps, undefined, undefined, undefined, undefined, interactiveIntegrationPrompts,
     );
   });
 
 registerIterate(program);
+registerGuarded(program, deps);
+registerLaunch(program);
 
 program.command("uninstall")
   .description("Remove Poimen's framework files from this repository; project data is kept unless you select it")
@@ -171,6 +184,7 @@ Examples:
   });
 
 program.command("upgrade")
+  .option("--local", "refresh this private local installation without editing project settings", false)
   .description("Discover configured workspaces, show versions, and upgrade selected workspaces safely")
   .option("--workspace <path>", "upgrade exactly one workspace")
   .option("--root <directory>", "discover direct child workspaces in this directory")
@@ -197,7 +211,15 @@ program.command("upgrade")
     "originals backed up. With --dry-run, --yes, or no terminal, nothing is prompted;",
     "use --strategy smart (verified merges only) or --resolve instead.",
   ].join("\n"))
-  .action(async (opts: { workspace?: string; root?: string; all: boolean; dryRun: boolean; yes: boolean; diff: boolean; resolve?: string[]; strategy?: string; recover: boolean }) => {
+  .action(async (opts: { local: boolean; workspace?: string; root?: string; all: boolean; dryRun: boolean; yes: boolean; diff: boolean; resolve?: string[]; strategy?: string; recover: boolean }) => {
+    if (opts.local) {
+      if (opts.workspace || opts.root || opts.all || opts.diff || opts.resolve?.length || opts.strategy || opts.recover) {
+        throw new CliError("Use --local in the target repository without workspace or merge options.");
+      }
+      const { localSetup } = await import("./guarded/local.js");
+      console.log(JSON.stringify(localSetup(process.cwd(), opts, true)));
+      return;
+    }
     process.exitCode = await runUpgradeCommand(process.cwd(), opts, deps, interactiveUpgradePrompts);
   });
 
@@ -790,7 +812,7 @@ function renderFirstRun(): void {
 
 const COMMAND_GROUPS: Record<string, string> = {
   setup: "Getting started", status: "Getting started", config: "Getting started",
-  task: "Daily operations", iterate: "Daily operations", knowledge: "Daily operations", approve: "Daily operations",
+  launch: "Daily operations", task: "Daily operations", iterate: "Daily operations", knowledge: "Daily operations", approve: "Daily operations",
   repo: "Resource management", agent: "Resource management", integration: "Resource management",
   model: "Resource management", profile: "Resource management", skill: "Resource management",
   upgrade: "Maintenance", uninstall: "Maintenance",

@@ -11,10 +11,10 @@ function fixture(overrides: { phases?: Record<string, string>; review?: any[]; f
   const manifest = {
     task: { id: "T-7", title: "Add reset button" },
     risk: { classification: "high", reasons: ["Touches checkout totals"], blast_radius: { material_unknowns: ["Legacy coupon path"] } },
-    lifecycle: { current_phase: overrides.current ?? "implementation", execution_mode: "manual", auto_run: overrides.auto,
-      workflow_selection: { kind: "custom", mode: "manual", selected: SELECTED,
+    lifecycle: { tasks_skip_reason: "Plan covers one explicit change", current_phase: overrides.current ?? "implementation", execution_mode: "manual", auto_run: overrides.auto,
+      workflow_selection: { kind: "custom", mode: "manual", selected: [...SELECTED],
         status: Object.fromEntries(SELECTED.map((phase) => [phase, phase === "human_review" ? "pending" : overrides.current === "human-review" ? "completed" : "pending"])) } },
-    phases: { requirements: "passed", plan: "passed", implementation: "passed", testing: "pending", ai_review: "pending", ...(overrides.phases ?? {}) },
+    phases: { requirements: "passed", plan: "passed", readiness_validation: "passed", implementation: "passed", testing: "pending", ai_review: "pending", ...(overrides.phases ?? {}) },
     approvals: { requirements: { status: "approved", decided_by: "Dana Engineer", conditions: ["Only the counter page"] }, scope: { status: "pending" }, human_review: { status: "pending" } },
     source_control: { branch: "poimen-reset", repositories: [{ repo_id: "web-app", branch: "poimen-reset" }, { repo_id: "api", branch: "poimen-reset" }] },
     review_findings: overrides.findings ?? [],
@@ -125,6 +125,7 @@ describe("phase summary", () => {
       auto: { status: "running" },
     });
     manifest.lifecycle.execution_mode = "auto";
+    manifest.risk.classification = "low";
     const testing = { test_cases: [{ id: "TC-1", status: "EXECUTED-FAIL" }] };
     const summary = buildPhaseSummary({ manifest, runtime, testing, enabledAgents: ["codex"], skillPrefix: "poimen" });
     expect(summary.attention.some(item => item.text.includes("TC-1"))).toBe(true);
@@ -139,6 +140,7 @@ describe("phase summary", () => {
       auto: { status: "running" },
     });
     manifest.lifecycle.execution_mode = "auto";
+    manifest.risk.classification = "low";
     manifest.lifecycle.workflow_selection.selected.splice(2, 0, "tasks");
     const summary = buildPhaseSummary({ manifest, runtime, enabledAgents: ["codex"], skillPrefix: "poimen" });
     expect(summary.progress.find(phase => phase.phase === "tasks")?.status).toBe("skipped");
@@ -153,6 +155,7 @@ describe("phase summary", () => {
       auto: { status: "completed" },
     });
     manifest.lifecycle.execution_mode = "auto";
+    manifest.risk.classification = "low";
     manifest.lifecycle.workflow_selection.selected = ["requirements"];
     const summary = buildPhaseSummary({ manifest, runtime, enabledAgents: ["codex"], skillPrefix: "poimen" });
     expect(summary.next.label).toBe("Done");
@@ -166,6 +169,7 @@ describe("phase summary", () => {
       auto: { status: "cancelled" },
     });
     manifest.lifecycle.execution_mode = "auto";
+    manifest.risk.classification = "low";
     const summary = buildPhaseSummary({ manifest, runtime, enabledAgents: ["codex"], skillPrefix: "poimen" });
     expect(summary.next).toEqual({ phase: null, label: "Cancelled" });
     expect(summary.next_actions).toEqual([{ label: "Lifecycle cancelled", commands: [] }]);
@@ -204,6 +208,7 @@ describe("phase summary", () => {
       auto: { status: "running" },
     });
     manifest.lifecycle.execution_mode = "auto";
+    manifest.risk.classification = "low";
     const summary = buildPhaseSummary({ manifest, runtime, enabledAgents: ["codex"], skillPrefix: "poimen" });
     expect(summary.next).toEqual({ phase: "implementation", label: "Implementation" });
     expect(summary.next_actions).toEqual([{ label: "Returning automatically to Implementation", commands: [] }]);
@@ -245,6 +250,7 @@ describe("phase-end directive", () => {
       ...overrides,
     });
     data.manifest.lifecycle.execution_mode = "auto";
+    data.manifest.risk.classification = "low";
     const input = { ...data, phase, enabledAgents: ["claude-code", "codex", "gemini-cli"], skillPrefix: "acme" };
     return { ...input, summary: buildPhaseSummary(input) };
   }
@@ -269,6 +275,22 @@ describe("phase-end directive", () => {
     const summary = buildPhaseSummary(input);
     expect(buildPhaseEndDirective({ ...input, summary })).toContain("NEXT (auto): continue now with Implementation");
     expect(summary.next_actions[0]!.label).toBe("Continuing automatically to Implementation");
+  });
+
+  it("pauses both the summary and handoff when risk, readiness or the phase-end result blocks implementation", () => {
+    for (const problem of ["high", "critical", "failed", "pending", "conflict", "no reason"]) {
+      const input = directiveFixture({
+        current: "implementation", phases: { tasks: "skipped", implementation: "pending" },
+        review: [{ phase: "plan", status: problem === "conflict" ? "failed" : "passed", changes: [] }],
+      }, "plan");
+      input.manifest.lifecycle.workflow_selection.selected.splice(2, 0, "tasks");
+      if (problem === "high" || problem === "critical") input.manifest.risk.classification = problem;
+      if (problem === "failed" || problem === "pending") input.manifest.phases.readiness_validation = problem;
+      if (problem === "no reason") input.manifest.lifecycle.tasks_skip_reason = " ";
+      const summary = buildPhaseSummary({ ...input, phaseEnd: true });
+      expect(summary.next_actions.map(action => action.label)).toEqual(["Pause here"]);
+      expect(buildPhaseEndDirective({ ...input, summary })).toMatch(/^NEXT \(auto, paused\)/);
+    }
   });
 
   it("continues a completed Auto Mode phase using every enabled native command", () => {

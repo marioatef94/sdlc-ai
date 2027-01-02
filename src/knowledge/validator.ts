@@ -1,3 +1,4 @@
+import { indexReferences } from "./index-references.js";
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -20,6 +21,8 @@ export interface KnowledgeValidationResult {
   coverage: string | null;
   content_revision: string;
   artifact_hashes: Record<string, string>;
+  semantic_hashes?: Record<string, string>;
+  declared_status?: KnowledgeStatus;
   errors: string[];
   warnings: string[];
 }
@@ -73,7 +76,7 @@ export function validateKnowledgeRoot(
   repoId: string,
   approvalReady = false,
   rootLabel = "knowledge",
-  options: { aggregateLimitBytes?: number } = {},
+  options: { aggregateLimitBytes?: number; staged?: ReadonlyMap<string, string> } = {},
 ): KnowledgeValidationResult {
   const knowledgeRoot = path.resolve(resolvedKnowledgeRoot);
   const budget = createReadBudget(options.aggregateLimitBytes ?? KNOWLEDGE_AGGREGATE_LIMIT_BYTES, "Knowledge validation");
@@ -90,7 +93,7 @@ export function validateKnowledgeRoot(
   }
 
   const files = walkMarkdown(knowledgeRoot, errors).map((absolutePath) =>
-    parseKnowledgeFile(knowledgeRoot, absolutePath, errors, budget));
+    parseKnowledgeFile(knowledgeRoot, absolutePath, errors, budget, options.staged?.get(absolutePath)));
   const rootIndex = files.find((file) => file.relativePath === "index.md");
   if (!rootIndex) {
     errors.push(`${rootLabel}/index.md: root knowledge index missing`);
@@ -162,8 +165,10 @@ export function validateKnowledgeRoot(
     validateAggregateStatuses(rootMeta, files, serviceDirs, errors);
   }
   validateLinks(files, knowledgeRoot, errors);
-  if (approvalReady && files.some((file) => file.metadata?.status === "conflicted")) {
-    errors.push("knowledge: unresolved conflicted items block approval-ready validation");
+  for (const status of ["stale", "conflicted"]) {
+    if (files.some((file) => file.metadata?.status === status)) {
+      (approvalReady ? errors : warnings).push(`knowledge: unresolved ${status} items block approval-ready validation`);
+    }
   }
 
   return finish(repoId, layout, scanMode, coverage, files, errors, warnings);
@@ -197,9 +202,10 @@ function validateRepoFeatures(
 
   validateCategoryCoverage("knowledge/index.md", rootMeta, documentsByCategory, scanMode, errors, warnings);
   const rootBody = files.find((candidate) => candidate.relativePath === "index.md")?.body ?? "";
+  const references = indexReferences(rootBody);
   for (const documents of documentsByCategory.values()) {
     for (const file of documents) {
-      const referenceCount = countRootReferences(rootBody, file.relativePath);
+      const referenceCount = references.filter((reference) => reference === file.relativePath).length;
       if (referenceCount === 0) errors.push(`knowledge/index.md: feature document \"${file.relativePath}\" is not indexed`);
       if (referenceCount > 1) errors.push(`knowledge/index.md: feature document \"${file.relativePath}\" is indexed more than once`);
     }
@@ -246,16 +252,6 @@ function validateCategoryCoverage(
       if (entry.status === "unknown") warnings.push(`${indexLabel}: category \"${entry.category}\" remains unknown`);
     }
   }
-}
-
-function countRootReferences(indexBody: string, relativePath: string): number {
-  let count = 0;
-  for (const match of indexBody.matchAll(/(?:\[[^\]]*\]\(([^)]+)\)|`([^`]+\.md)`)/g)) {
-    const raw = (match[1] ?? match[2] ?? "").trim().replace(/^<|>$/g, "").split("#")[0]!
-      .replaceAll("\\", "/").replace(/^\.\//, "");
-    if (raw === relativePath || raw.endsWith(`/knowledge/${relativePath}`)) count += 1;
-  }
-  return count;
 }
 
 function validateService(
@@ -373,7 +369,7 @@ function validateDocumentMetadata(
 function validateStatusTrust(label: string, metadata: Record<string, any>, errors: string[]): void {
   const status = metadata.status as KnowledgeStatus;
   const trust = stringValue(metadata.trust);
-  if (!(status in STATUS_WEIGHT)) {
+  if (!Object.hasOwn(STATUS_WEIGHT, status)) {
     errors.push(`${label}: invalid status \"${metadata.status ?? "missing"}\"`);
     return;
   }
@@ -397,7 +393,7 @@ function validateAggregateStatuses(
       .map((file) => file.metadata?.status)
       .filter(isKnowledgeStatus);
     const expected = worstStatus(featureStatuses);
-    if (expected && serviceIndex?.metadata?.status !== expected) {
+    if (expected && !matchesAggregate(serviceIndex?.metadata?.status, expected)) {
       errors.push(`knowledge/${prefix}index.md: aggregate status must be \"${expected}\"`);
     }
     if (isKnowledgeStatus(serviceIndex?.metadata?.status)) serviceStatuses.push(serviceIndex.metadata.status);
@@ -413,7 +409,7 @@ function validateAggregateStatuses(
       .filter(isKnowledgeStatus)
     : [];
   const expectedRoot = worstStatus([...serviceStatuses, ...systemStatuses, ...repoFeatureStatuses]);
-  if (expectedRoot && rootMeta.status !== expectedRoot) {
+  if (expectedRoot && !matchesAggregate(rootMeta.status, expectedRoot)) {
     errors.push(`knowledge/index.md: aggregate status must be \"${expectedRoot}\"`);
   }
 }
@@ -434,8 +430,8 @@ function validateLinks(files: ParsedKnowledgeFile[], knowledgeRoot: string, erro
   }
 }
 
-export function parseKnowledgeFile(root: string, absolutePath: string, errors: string[], budget: ReadBudget): ParsedKnowledgeFile {
-  const text = readBoundedText(absolutePath, MAX_REPOSITORY_TEXT_BYTES, `Knowledge document ${path.basename(absolutePath)}`, { noFollow: true, budget }).replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
+export function parseKnowledgeFile(root: string, absolutePath: string, errors: string[], budget: ReadBudget, staged?: string): ParsedKnowledgeFile {
+  const text = (staged ?? readBoundedText(absolutePath, MAX_REPOSITORY_TEXT_BYTES, `Knowledge document ${path.basename(absolutePath)}`, { noFollow: true, budget })).replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
   const relativePath = path.relative(root, absolutePath).replaceAll("\\", "/");
   if (!text.startsWith("---\n")) return { relativePath, absolutePath, text, body: text, metadata: null };
   const end = text.indexOf("\n---\n", 4);
@@ -463,9 +459,12 @@ function finish(
 ): KnowledgeValidationResult {
   const artifactHashes: Record<string, string> = {};
   const semanticParts: string[] = [];
+  const semanticHashes: Record<string, string> = {};
   for (const file of [...files].sort((a, b) => a.relativePath.localeCompare(b.relativePath))) {
     artifactHashes[file.relativePath] = `sha256:${sha256(file.text)}`;
-    semanticParts.push(`${file.relativePath}\n${semanticFile(file)}`);
+    const semantic = semanticFile(file);
+    semanticHashes[file.relativePath] = `sha256:${sha256(semantic)}`;
+    semanticParts.push(`${file.relativePath}\n${semantic}`);
   }
   return {
     status: errors.length ? "invalid" : "valid",
@@ -475,6 +474,8 @@ function finish(
     coverage: coverage ?? null,
     content_revision: `sha256:${sha256(semanticParts.join("\n\u0000\n"))}`,
     artifact_hashes: artifactHashes,
+    semantic_hashes: semanticHashes,
+    declared_status: files.find((file) => file.relativePath === "index.md")?.metadata?.status,
     errors: [...new Set(errors)].sort(),
     warnings: [...new Set(warnings)].sort(),
   };
@@ -511,6 +512,8 @@ function walkMarkdown(root: string, errors: string[]): string[] {
     }
     for (const entry of fs.readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       const absolute = path.join(directory, entry.name);
+      // Migration snapshots are independent references, never canonical approval inputs.
+      if (depth === 0 && entry.isDirectory() && entry.name === "adopted") continue;
       if (entry.isDirectory()) walk(absolute, depth + 1);
       else if (entry.isFile() && entry.name.endsWith(".md")) files.push(absolute);
     }
@@ -519,12 +522,17 @@ function walkMarkdown(root: string, errors: string[]): string[] {
   return files;
 }
 
+// An edited index may itself require human review even when all its children are approved.
+function matchesAggregate(status: unknown, expected: KnowledgeStatus): boolean {
+  return status === expected || (status === "draft" && expected === "approved");
+}
+
 function worstStatus(statuses: KnowledgeStatus[]): KnowledgeStatus | undefined {
   return [...statuses].sort((a, b) => STATUS_WEIGHT[b] - STATUS_WEIGHT[a])[0];
 }
 
 function isKnowledgeStatus(value: unknown): value is KnowledgeStatus {
-  return typeof value === "string" && value in STATUS_WEIGHT;
+  return typeof value === "string" && Object.hasOwn(STATUS_WEIGHT, value);
 }
 
 function stringValue(value: unknown): string | null {

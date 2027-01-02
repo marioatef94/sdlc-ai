@@ -4,9 +4,9 @@ import { checkIterate, setupIterate } from "../iterate/setup.js";
 import { CliError } from "../types/index.js";
 
 const agentHelp = "codex, claude-code or gemini-cli";
-const trust = "Review the commands, trust the project and approve the hooks in your client, then restart it and run Iterate's live probe.";
+const trust = "Legacy hooks redirect to private sessions. Use poimen setup --local, poimen iterate start and poimen launch for changes.";
 const recovery = "If the launcher is missing, restore poimen on PATH or manually remove only the Poimen Iterate groups from this file and restart.";
-const scope = "Static project and hook checks only. Verify trust in the client. The probe confirms one shell event.";
+const scope = "Static registration check only. Hooks cannot authorize edits or shell commands.";
 
 function configure(action: string, { agent, json }: { agent: string; json: boolean }): void {
   const cwd = process.cwd();
@@ -25,10 +25,10 @@ function configure(action: string, { agent, json }: { agent: string; json: boole
 }
 
 export function registerIterate(program: PoimenCommand): void {
-  const iterate = program.command("iterate").description("Install and inspect opt-in Iterate hooks");
+  const iterate = program.command("iterate").description("Manage private Guarded sessions and opt-in Iterate hooks");
   for (const action of ["setup", "check"]) {
     iterate.command(action)
-      .description(action === "setup" ? "Install project hooks without granting trust" : "Inspect project hook registrations without changing files")
+      .description(action === "setup" ? "Install legacy handoff hooks without granting edit access" : "Inspect project hook registrations without changing files")
       .requiredOption("--agent <id>", agentHelp)
       .option("--json", "emit JSON")
       .action(options => configure(action, options));
@@ -41,8 +41,13 @@ export function registerIterate(program: PoimenCommand): void {
     });
   const append = (value: string, previous: string[]) => [...previous, value];
   for (const action of ["probe", "status", "record", "end"]) {
-    const command = iterate.command(action).description(`Iterate session ${action} (JSON)`)
-      .requiredOption("--token <token>", "session token supplied by the prompt hook");
+    const command = iterate.command(action).description(`Iterate session ${action} (JSON)`);
+    if (action === "status" || action === "end") {
+      command.option("--token <token>", "session token supplied by the prompt hook")
+        .option("--session <id>", "private Guarded session ID")
+        .option("--json", "emit JSON (default)");
+      if (action === "end") command.option("--generation <number>", "current Guarded ownership generation");
+    } else command.hide().requiredOption("--token <token>", "legacy session token");
     if (action === "status") {
       command.option("--paths <path>", "workspace path (repeatable)", append)
         .option("--topics <topic>", "knowledge topic (repeatable)", append);
@@ -54,6 +59,16 @@ export function registerIterate(program: PoimenCommand): void {
     }
     if (action === "record" || action === "end") command.option("--review <text>", "review findings");
     command.action(async ({ token, ...options }) => {
+      if (options.session) {
+        if (token || options.review || options.paths?.length || options.topics?.length) {
+          throw new CliError("Use --session separately from hook options.");
+        }
+        if (action === "end" && !options.generation) throw new CliError("Supply --generation to end a private session.");
+        const { guardedAction } = await import("./guarded-command.js");
+        console.log(JSON.stringify(await guardedAction(process.cwd(), action === "end" ? "end" : "status", options)));
+        return;
+      }
+      if (!token || options.generation) throw new CliError("Specify --session for a private session or --token for the hook runtime.");
       const { runIterateAction } = await import("../iterate/runtime.js");
       console.log(JSON.stringify(runIterateAction(process.cwd(), action, token, options)));
     });

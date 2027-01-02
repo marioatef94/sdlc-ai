@@ -117,11 +117,20 @@ describe("post-setup resource management", () => {
     expect(await runModelRemoveCommand(root, "codex", "deep-reasoning", { dryRun: false, yes: true }, approved.deps)).toBe(0);
   });
 
-  it("profile recommendation is read-only and activation changes only tracked profile state", async () => {
+  it("profile recommendation is read-only and activation installs the runtime policy and repairs missing files", async () => {
     const root = await configured(); fs.writeFileSync(path.join(root, "cdk.json"), "{}\n"); fs.writeFileSync(path.join(root, "tsconfig.json"), "{}\n"); fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ dependencies: { "aws-cdk-lib": "2.0.0" } }));
     const before = snapshot(root); const readOnly = makeDeps(); expect(runProfileRecommendCommand(root, readOnly.deps)).toBe(0); expect(readOnly.output.join("\n")).toContain("aws-typescript-cdk"); expect(snapshotsEqual(before, snapshot(root))).toBe(true);
+    const profile = path.join(root, ".poimen", "profiles", "aws-typescript-cdk");
+    expect(await runProfileStateCommand(root, "aws-typescript-cdk", true, { dryRun: true, yes: true }, readOnly.deps)).toBe(0);
+    expect(snapshotsEqual(before, snapshot(root))).toBe(true);
     const localBefore = fs.readFileSync(path.join(root, ".poimen-local", "config.yaml"), "utf8"); expect(await runProfileStateCommand(root, "aws-typescript-cdk", true, { dryRun: false, yes: true }, readOnly.deps)).toBe(0);
     expect(fs.readFileSync(path.join(root, ".poimen-local", "config.yaml"), "utf8")).toBe(localBefore);
+    expect(fs.readdirSync(profile).sort()).toEqual(["guardrails.md", "profile.md", "testing.md"]);
+    fs.unlinkSync(path.join(profile, "testing.md"));
+    fs.appendFileSync(path.join(profile, "profile.md"), "local notes");
+    expect(await runProfileStateCommand(root, "aws-typescript-cdk", true, { dryRun: false, yes: true }, readOnly.deps)).toBe(0);
+    expect(fs.existsSync(path.join(profile, "testing.md"))).toBe(true);
+    expect(fs.readFileSync(path.join(profile, "profile.md"), "utf8")).toContain("local notes");
     expect(await runProfileStateCommand(root, "aws-typescript-cdk", false, { dryRun: false, yes: true }, readOnly.deps)).toBe(0);
   });
 

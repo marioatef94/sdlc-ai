@@ -8,7 +8,7 @@ import { CliError } from "../types/index.js";
 import { safeDisplayText } from "../utils/public-text.js";
 import { openFindingSeverities, parseReviewVerdict, readReviewReport } from "../lifecycle/review-verdict.js";
 import { auroraText, type AuroraTone } from "../ui/aurora.js";
-import { checkAbandonEligibility, checkApproveEligibility, isTaskTerminal } from "../lifecycle/task-closure.js";
+import { checkAbandonEligibility, checkApproveEligibility, hasReasonedTasksSkip, isTaskTerminal } from "../lifecycle/task-closure.js";
 import { taskTestingReportPath } from "./task-testing-report.js";
 import { readBoundedYaml } from "../utils/yaml-files.js";
 import { MAX_REPOSITORY_TEXT_BYTES, readBoundedText } from "../utils/filesystem.js";
@@ -100,6 +100,26 @@ function blockingAttention(attention: PhaseSummary["attention"]) {
   return attention.find(item => item.severity === "critical") ?? attention.find(item => item.severity === "high");
 }
 
+/** A saved running flag cannot override the required checks at a phase boundary. */
+function autoPauseReason(manifest: any, phase: string, reported?: string): string | undefined {
+  const phases = manifest?.phases ?? {};
+  const risk = manifest?.risk?.classification;
+  const current = phaseFor(manifest?.lifecycle?.current_phase)?.key;
+  if (reported && phases[phase] && reported !== phases[phase]) {
+    return `Phase end reported ${reported} but phases.${phase} is ${phases[phase]}; reconcile these results before continuing`;
+  }
+  if (risk === "high" || risk === "critical") return `Risk is ${risk}; review the risk before continuing`;
+  if (phases.readiness_validation === "failed" || (["tasks", "implementation"].includes(current ?? "") && !DONE.has(phases.readiness_validation))) {
+    return `Independent readiness validation is ${phases.readiness_validation ?? "unavailable"}; resolve it before continuing`;
+  }
+  const selection = manifest?.lifecycle?.workflow_selection;
+  if (current === "implementation" && selection?.selected?.includes("tasks") && (phases.tasks === "skipped" || selection.status?.tasks === "skipped")
+    && !hasReasonedTasksSkip(manifest)) {
+    return "Record phases.tasks as skipped and explain the explicit plan in lifecycle.tasks_skip_reason before continuing";
+  }
+  return undefined;
+}
+
 /** Decide the handoff from persisted lifecycle state after the phase's final write. */
 export function buildPhaseEndDirective(input: {
   manifest: any;
@@ -145,6 +165,8 @@ export function buildPhaseEndDirective(input: {
   if (automatic && (auto?.status === "paused" || attention)) {
     return paused(pauseReason || attention?.text || "Auto mode is paused; an answer from you is needed");
   }
+  const blocker = automatic && auto?.status === "running" && phase && autoPauseReason(manifest, phase.key);
+  if (blocker) return paused(blocker);
   if (completed && next?.key === "human_review" && current === next) {
     return `NEXT (human review): all phases done. ${showSummary}${then} the engineer to approve or abandon (record with poimen approve --agent-session after they choose).`;
   }
@@ -211,6 +233,8 @@ export function buildPhaseSummary(input: {
   const gate = GATE[phase.key];
   // A running Auto Mode chain has no routine approval gates: a real one pauses the run first.
   const autoRunning = manifest?.lifecycle?.execution_mode === "auto" && auto?.status === "running";
+  const mandatoryPause = autoRunning && autoPauseReason(manifest, phase.key, review?.status);
+  if (mandatoryPause) attention.push({ severity: "high", text: safeDisplayText(mandatoryPause) });
   const awaitingApproval = Boolean(!closed && !autoRunning && gate && review && manifest?.approvals?.[gate.gate]?.status === "pending");
   if (awaitingApproval) attention.push({ severity: "medium", text: `Your approval of ${gate!.label} is needed before the next phase` });
   else if (autoRunning && gate && review && manifest?.approvals?.[gate.gate]?.status === "pending") {
@@ -307,7 +331,7 @@ export function buildPhaseSummary(input: {
   const reviewEvidenceApplies = phase.key === "ai_review" || atHumanReview;
   const hasBlocker = phases[phase.key] === "failed" || phases[phase.key] === "blocked"
     || (testingEvidenceApplies && failing.length > 0) || (reviewEvidenceApplies && (blocked.length > 0 || verdict === "BLOCKED" || reviewProblem !== undefined));
-  const endBlocker = input.phaseEnd && manifest?.lifecycle?.execution_mode === "auto" && blockingAttention(attention);
+  const endBlocker = mandatoryPause || (input.phaseEnd && manifest?.lifecycle?.execution_mode === "auto" && blockingAttention(attention));
   const continuing = manifest?.lifecycle?.execution_mode === "auto" && auto?.status === "running"
     && nextPhase?.command && currentPhase?.key === nextPhase.key
     && (DONE.has(phases[phase.key]) || (phase.key === "tasks" && phases.tasks === "skipped")) && !awaitingApproval && !hasBlocker && !unexpected.length && !endBlocker;
@@ -385,6 +409,7 @@ export function loadPhaseSummary(cwd: string, taskId: string | undefined, option
   if (manifest?.task?.id !== taskId) throw new CliError(`Task manifest identity mismatch: ${taskId}.`);
   const runtimeFile = path.join(root, localPath(ns, `tasks/${taskId}/runtime.yaml`));
   const runtime: any = fs.existsSync(runtimeFile) ? readYaml(runtimeFile) : undefined;
+  if (runtime && runtime.task_id !== taskId) throw new CliError(`Task runtime identity mismatch: ${taskId}.`);
   if (recoverLast) {
     const phase = Array.isArray(runtime?.phase_change_reviews)
       ? runtime.phase_change_reviews.findLast((review: any) => phaseFor(review?.phase))?.phase
@@ -395,6 +420,7 @@ export function loadPhaseSummary(cwd: string, taskId: string | undefined, option
   const testingFile = taskTestingReportPath(root, ns, taskId);
   let testing: any;
   try { testing = fs.existsSync(testingFile) ? JSON.parse(readBoundedText(testingFile, MAX_REPOSITORY_TEXT_BYTES, "phase-summary.ts input")) : undefined; } catch { testing = undefined; }
+  if (testing && testing.task?.id !== taskId) throw new CliError(`Testing report identity mismatch: ${taskId}.`);
   let enabledAgents: string[] = [];
   try {
     const project: any = readYaml(path.join(root, ns.projectDir, "project.yaml"));

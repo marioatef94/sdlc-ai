@@ -87,11 +87,13 @@ function loadPhaseContext(cwd: string, task: string, phase: string, repoArgs: re
   const local = fs.existsSync(localFile) ? readBoundedYaml(localFile) as any : {};
   const manifestFile = path.join(root, ns.tasksDir, task, "manifest.yaml");
   const manifest = fs.existsSync(manifestFile) ? readBoundedYaml(manifestFile) as any : undefined;
+  if (manifest !== undefined && manifest?.task?.id !== task) throw new CliError(`Task manifest identity mismatch: ${task}.`);
   const runtimeRel = localPath(ns, `tasks/${task}/runtime.yaml`);
   const runtimeFile = path.join(root, runtimeRel);
   const runtime = fs.existsSync(runtimeFile)
     ? readBoundedYaml(runtimeFile) as any
     : { schema_version: 1, task_id: task, worktrees: [], phase_executions: [], phase_change_reviews: [] };
+  if (runtime?.task_id !== task) throw new CliError(`Task runtime identity mismatch: ${task}.`);
   const supplied = parseRepoArgs(repoArgs);
   let resolved = supplied;
   if (!resolved.length) {

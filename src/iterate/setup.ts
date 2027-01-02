@@ -78,7 +78,7 @@ export function setupIterate(cwd: string, agent: string): { changed: boolean; pa
   return { changed: !!missing.length, path: file };
 }
 
-/** Static project registration only. Native trust and actual delivery require a live probe. */
+/** Static project registration only. Legacy hooks cannot authorize code changes. */
 export function checkIterate(cwd: string, agent: string): { ok: boolean; problems: string[] } {
   try {
     const { missing, problems } = inspect(cwd, agent);

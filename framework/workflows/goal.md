@@ -1,5 +1,15 @@
 # Goal — bounded outcome workflow
 
+## Before startup
+
+This workflow requires an isolated Guarded launch. In a native conversation, show these steps for the human's separate terminal and stop before using tools. Never edit the checkout or run shell commands here. Hooks and Auto Mode cannot grant this permission.
+
+1. Register locally once with `poimen setup --local`. Choose `codex`, `claude-code` or `gemini-cli`.
+2. Start with `poimen iterate start --agent <id> --scope <path> --intent "<intent>"`, or use the existing session and its current generation.
+3. Select an existing eligible Goal in `in_progress` status with an in-progress start time recorded in its history, remaining budget and the current guardrail catalog. Use `poimen launch --workflow goal --session <session> --generation <n> --agent <id> --goal <goal-id> --image sha256:<trusted-local-image-id> --request "<request>"`. Append `--edit` only for an explicitly authorized proposal.
+
+Inside the isolated worker, use only the session interface for scoped reads and draft proposals. All subsequent instructions are subject to this limit. Report unavailable checks and missing prerequisites. Never execute project code, claim an unperformed transition or bypass a blocked action.
+
 ## Purpose
 
 Deliver one focused, verifiable repository outcome without entering or advancing the formal delivery lifecycle. Goal is suitable for bounded bug fixes, refactors, documentation changes, test repairs, UI corrections, and dependency maintenance; it is not a shortcut around requirements, scope, plan, review, deployment, or merge gates.

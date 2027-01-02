@@ -1,3 +1,4 @@
+import { validateKnowledgeRoot } from "../../src/knowledge/validator.js";
 import { afterEach, describe, expect, it } from "../test-api.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -45,8 +46,20 @@ function addWorkspaceRepo(root: string, id: string, binding?: string): void {
   fs.writeFileSync(localFile, serializeLocalConfig(local));
 }
 
+function recordApproval(control: string, base: string, repoId: string): void {
+  const file = path.join(control, ".poimen-project", "project.yaml");
+  const project = parseYaml(fs.readFileSync(file, "utf8"));
+  const { content_revision, artifact_hashes, coverage } = validateKnowledgeRoot(base, repoId, true);
+  const approval = { repo_id: repoId, approved_at: "2026-11-29T00:00:00Z", actor_type: "human", content_revision, artifact_hashes, approved_coverage: coverage };
+  if (project.repo.id === repoId) project.onboarding.knowledge_approval = approval;
+  else project.workspace.repos.find((repo: any) => repo.id === repoId).knowledge.approval = approval;
+  fs.writeFileSync(file, serializeProjectConfig(project));
+}
+
 function writeKnowledge(root: string, repoId: string, status: "draft" | "approved", coverage = "business-only", fullScan = coverage === "complete"): void {
-  writeKnowledgeAt(path.join(root, ".poimen-project", "knowledge"), repoId, status, coverage, fullScan);
+  const base = path.join(root, ".poimen-project", "knowledge");
+  writeKnowledgeAt(base, repoId, status, coverage, fullScan);
+  if (status === "approved") recordApproval(root, base, repoId);
 }
 
 function writeKnowledgeAt(base: string, repoId: string, status: "draft" | "approved", coverage = "business-only", fullScan = coverage === "complete"): void {
@@ -118,6 +131,8 @@ describe("poimen status readiness", () => {
     const source = makeRepo(); dirs.push(source); spawnSync("git", ["init", "-q", source], { shell: false });
     addWorkspaceRepo(root, "api-service", source);
     writeKnowledgeAt(path.join(source, "knowledge"), "api-service", "approved", "complete");
+    expect(resolvePoimenReadiness(root).repositories[0]!.knowledge).toBe("draft");
+    recordApproval(root, path.join(source, "knowledge"), "api-service");
     const report = resolvePoimenReadiness(root);
     expect(report.repositories[0]!.knowledge).toBe("approved");
     expect(report.next.kind).toBe("requirements");
@@ -152,6 +167,17 @@ describe("poimen status readiness", () => {
     report = resolvePoimenReadiness(root);
     expect(report.repositories[0]!.knowledge).toBe("approved");
     expect(report.next.kind).toBe("requirements");
+  });
+
+  it("downgrades edited approved knowledge and warns before requirements", async () => {
+    const root = await configured();
+    const project = parseYaml(fs.readFileSync(path.join(root, ".poimen-project/project.yaml"), "utf8"));
+    writeKnowledge(root, project.repo.id, "approved", "complete");
+    fs.appendFileSync(path.join(root, ".poimen-project/knowledge/data/feature.md"), "Changed fact");
+    const report = resolvePoimenReadiness(root);
+    expect(report.repositories[0]!.knowledge).toBe("draft");
+    expect(report.repositories[0]!.detail).toContain("changed-since-approval");
+    expect(report.next.kind).toBe("review-knowledge");
   });
 
   it("treats agent-written full coverage with precise detail as complete, and bounded text as partial", async () => {

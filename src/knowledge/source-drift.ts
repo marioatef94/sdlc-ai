@@ -1,3 +1,4 @@
+import type { NamespaceContext } from "../framework/namespace.js";
 import { spawnSync } from "node:child_process";
 
 /** Paths written by Poimen and the coding agents; changes there never make knowledge stale. */
@@ -14,20 +15,24 @@ export function currentSourceHead(repoRoot: string): string | null {
   return git(repoRoot, ["rev-parse", "--verify", "HEAD"])?.trim() || null;
 }
 
-function isManaged(file: string): boolean {
+function isManaged(file: string, prefixes: string[]): boolean {
   if (MANAGED_FILES.has(file)) return true;
-  return MANAGED_PREFIXES.some((prefix) => file === prefix || file.startsWith(`${prefix}/`));
+  return prefixes.some((prefix) => file === prefix || file.startsWith(`${prefix}/`));
 }
 
 /**
  * Source files that differ from the commit the knowledge baseline was captured at
- * (commits since then plus uncommitted tracked changes). Returns null when the
+ * (commits since then plus staged, unstaged and untracked non-ignored changes). Returns null when the
  * comparison cannot be made (no Git, unknown commit); never throws and never writes.
  */
-export function sourceChangesSince(repoRoot: string, baselineHead: string): string[] | null {
+export function sourceChangesSince(repoRoot: string, baselineHead: string, ns?: NamespaceContext, knowledgeRoot?: string): string[] | null {
   if (!/^[0-9a-f]{7,64}$/i.test(baselineHead)) return null;
   if (git(repoRoot, ["cat-file", "-e", `${baselineHead}^{commit}`]) === undefined) return null;
-  const changed = git(repoRoot, ["diff", "--name-only", baselineHead]);
-  if (changed === undefined) return null;
-  return changed.split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !isManaged(line));
+  const changed = git(repoRoot, ["diff", "--no-renames", "--name-only", "-z", baselineHead, "--"]);
+  const untracked = git(repoRoot, ["ls-files", "--others", "--exclude-standard", "-z"]);
+  if (changed === undefined || untracked === undefined) return null;
+  const prefixes = [...MANAGED_PREFIXES];
+  if (ns) prefixes.push(ns.runtimeDir, ns.projectDir, ns.localDir, ns.tasksDir);
+  if (knowledgeRoot) prefixes.push(knowledgeRoot.replaceAll("\\", "/"));
+  return [...new Set([...changed.split("\0"), ...untracked.split("\0")])].filter(file => file && !isManaged(file, prefixes)).sort();
 }
