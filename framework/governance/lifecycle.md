@@ -192,7 +192,7 @@ Escalation guidance per phase: see `{{paths.runtime}}/governance/model-routing.m
 - Tasks is optional but recommended. Manual execution may invoke Tasks after Plan or
   proceed directly to Implementation. Auto runs Tasks by default and may skip it only for
   a small, sufficiently explicit plan, recording `phases.tasks: skipped` and the
-  reason; skipping Tasks creates no new approval gate.
+  reason in `lifecycle.tasks_skip_reason`; skipping Tasks creates no new approval gate.
 - Return to earlier phases when:
   - Analysis/clarification reveals wrong requirements → back to Requirements.
   - Planning uncovers unknown scope → back to Clarification.

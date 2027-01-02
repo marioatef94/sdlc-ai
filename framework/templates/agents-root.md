@@ -25,6 +25,11 @@ task; this never authorizes source writes before Implementation or any remote Gi
 
 ## Global boundaries
 
+- For Implementation, Testing, Goal, standalone tests and Iterate, stop at the
+  isolated launch instructions in the workflow contract. A human uses
+  `poimen setup --local`, `poimen iterate start` and `poimen launch` in a separate
+  terminal. Auto Mode and hooks never authorize direct checkout edits or shell
+  access for these workflows.
 - Delivery defaults to manual: each phase is human-invoked and stops. Only a human
   requirements invocation with `--mode auto` authorizes conditional task-local
   continuation under the pause policy (PG-001; `{{paths.runtime}}/governance/automatic-execution.md`).

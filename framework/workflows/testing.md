@@ -17,6 +17,16 @@ Neutral source contract for the future testing skill (Claude Code `/{{commands.s
 Codex `${{commands.skill_prefix}}-test`). Lifecycle authority: `{{paths.runtime}}/governance/lifecycle.md`;
 evidence authority: `{{paths.runtime}}/governance/evidence-policy.md`.
 
+## Before startup
+
+This workflow requires an isolated Guarded launch. In a native conversation, show these steps for the human's separate terminal and stop before using tools. Never edit the checkout or run shell commands here. Hooks and Auto Mode cannot grant this permission.
+
+1. Register locally once with `poimen setup --local`. Choose `codex`, `claude-code` or `gemini-cli`.
+2. Start with `poimen iterate start --agent <id> --scope <path> --intent "<intent>"`, or use the existing session and its current generation.
+3. Use `poimen launch --workflow testing --session <session> --generation <n> --agent <id> --task <task-id> --image sha256:<trusted-local-image-id> --request "<request>"`. This launch is read-only. Never pass `--edit`.
+
+Inside the isolated worker, use only the session interface for scoped reads. Never propose changes. All subsequent instructions are subject to this limit. Report unavailable checks and missing prerequisites. Never execute project code, claim an unperformed transition or bypass a blocked action.
+
 ## Purpose
 
 Build the complete test matrix, reconcile Plan's durable-test decisions with

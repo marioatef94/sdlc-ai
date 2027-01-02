@@ -100,6 +100,15 @@ function execute(root: string, repositoryId?: string, approvalReady = false) {
 }
 
 describe("knowledge validation target resolution", () => {
+  it("routes a configured member locally to the same canonical knowledge tree", () => {
+    const fixture = workspaceFixture();
+    write(fixture.member, ".acme/manifest.yaml", manifest("survey-satisfaction-cdk", "workspace", "iris", "member"));
+    write(fixture.member, ".acme-project/project.yaml", "mode: workspace\nrepo: { id: survey-satisfaction-cdk }\nworkspace: { id: iris, role: member }\n");
+    const local = execute(fixture.member);
+    expect(local.result.status).toBe("valid");
+    expect(local.result.target_knowledge_root).toBe(execute(fixture.control, "survey-satisfaction-cdk").result.target_knowledge_root);
+  });
+
   it("preserves standalone and control current-repository behavior without a selector", () => {
     const standalone = standaloneFixture();
     expect(resolveKnowledgeValidationTarget(standalone)).toMatchObject({

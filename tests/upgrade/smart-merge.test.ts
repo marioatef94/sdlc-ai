@@ -336,15 +336,16 @@ describe("interactive Smart Merge", () => {
     return { planCurrent, analysisCurrent };
   }
 
-  /** Delivery skills as a pre-ledger workspace has them: missing only the routing block Poimen now adds. */
+  /** Simulate a pre-ledger workspace missing the final routing or Guarded startup section. */
   function legacyDeliverySkills(root: string, limit = Infinity): Map<string, string> {
     const currents = new Map<string, string>();
     for (const rel of Object.keys(ledgerFiles(root))) {
       if (currents.size >= limit) break;
       const current = read(root, rel);
-      if (!current.includes(ROUTING)) continue;
+      const guarded = current.includes("poimen launch --workflow implementation ") || current.includes("poimen launch --workflow testing ");
+      if (!current.includes(ROUTING) && !(guarded && current.includes("\n## Startup action"))) continue;
       currents.set(rel, current);
-      write(root, rel, olderRender(current));
+      write(root, rel, guarded ? current.slice(0, current.indexOf("\n## Startup action") + 1) : olderRender(current));
     }
     setLedger(root, files => { for (const rel of currents.keys()) delete files[rel]; });
     return currents;

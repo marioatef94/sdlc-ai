@@ -1,3 +1,6 @@
+import { iterateContext } from "../../src/iterate/context.js";
+import { buildNamespaceContext } from "../../src/framework/namespace.js";
+import { loadKnowledgeStore, resolveKnowledge, resolveKnowledgeSource, readKnowledge } from "../../src/knowledge/query.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
@@ -118,6 +121,57 @@ test("F-06: human approval of adopted documents", async (t) => {
     // Idempotent: approving unchanged content again records nothing new.
     assert.equal(await runKnowledgeApproveAdoptedCommand(ws.control, approve(), ws.deps, NO_AGENT_ENV), 0);
     assert.deepEqual(ws.last().already_approved, ["docs/guide.md"]);
+  });
+
+  await t.test("Guarded reads adopted-only references, binds their approvals and never probes checkout drift", async () => {
+    const ws = await workspace();
+    const ns = buildNamespaceContext("poimen");
+    const read = (topic = "guide") => iterateContext(ws.control, ns, [], [topic], true);
+    write(ws.control, ".poimen-local/knowledge-refresh/control-repo.json", JSON.stringify({ source_head: "abcdef0", content_revision: "old" }));
+    write(ws.control, "private-file.ts", "not in session");
+    const marker = path.join(ws.control, "git-probed");
+    const previous = process.env.PATH;
+    write(ws.control, "bin/git", "#!/bin/sh\ntouch '" + marker + "'\nexit 1\n");
+    fs.chmodSync(path.join(ws.control, "bin/git"), 0o755);
+    process.env.PATH = path.join(ws.control, "bin") + path.delimiter + previous;
+    try {
+      const draft = read();
+      assert.equal(draft.knowledge[0]?.trust, "draft");
+      assert.match(draft.warnings.join(" "), /Source freshness unverified/);
+      assert.doesNotMatch(draft.warnings.join(" "), /private-file/);
+      assert.equal(fs.existsSync(marker), false);
+      assert.equal(read("payments").revision, draft.revision);
+    } finally { process.env.PATH = previous; }
+    assert.equal(await approveViaAgent(ws), 0);
+    const approved = read();
+    assert.equal(approved.knowledge[0]?.trust, "approved");
+    const record = recordFile(ws.control);
+    fs.writeFileSync(record, fs.readFileSync(record, "utf8").replace("Maria Human", "Another Human"));
+    assert.notEqual(read().revision, approved.revision);
+    fs.unlinkSync(record);
+    assert.notEqual(read().revision, approved.revision);
+    assert.equal(read().knowledge[0]?.trust, "draft");
+    write(ws.control, "docs/guide.md", "# Guide\nUnindexed change");
+    assert.notEqual(read().revision, approved.revision);
+    assert.deepEqual(read().knowledge, []);
+  });
+
+  await t.test("an empty re-index withdraws the last approval even if identical bytes return", async () => {
+    const ws = await workspace();
+    assert.equal(await approveViaAgent(ws), 0);
+    const store = loadKnowledgeStore(resolveKnowledgeSource(ws.control));
+    const guide = resolveKnowledge(store, { topics: ["guide"], minTrust: "approved" }).documents[0]!;
+    assert.equal(guide.provenance, "adopted");
+    assert.equal(guide.source_path, "docs/guide.md");
+    assert.match(readKnowledge(store, guide.path).content, /guide works/);
+    fs.unlinkSync(path.join(ws.control, "docs/guide.md"));
+    fs.unlinkSync(path.join(ws.control, "docs/payments.md"));
+    fs.rmdirSync(path.join(ws.control, "docs"));
+    assert.equal(await runKnowledgeAdoptCommand(ws.control, adoptBase, ws.deps), 0);
+    assert.deepEqual(ws.last().approvals_withdrawn, ["docs/guide.md"]);
+    write(ws.control, "docs/guide.md", "# Guide\nhow the guide works\n");
+    assert.equal(await runKnowledgeAdoptCommand(ws.control, adoptBase, ws.deps), 0);
+    assert.equal(context(ws, ["guide"]).selected_context[0]?.trust, "draft");
   });
 
   await t.test("a change demotes the document immediately and re-adopting drops the stale approval", async () => {

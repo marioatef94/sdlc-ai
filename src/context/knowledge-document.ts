@@ -11,6 +11,7 @@ import { resolveRepositoryFile } from "./repository-router.js";
  */
 export function assertKnowledgeDocumentFile(knowledgeRoot: string, reference: string): string {
   const absolutePath = resolveRepositoryFile(knowledgeRoot, reference);
+  if (/^adopted(?:[\\/]|$)/i.test(path.relative(fs.realpathSync.native(knowledgeRoot), absolutePath))) throw new Error("Migrated references cannot be used as canonical knowledge.");
   const declared = path.resolve(knowledgeRoot, reference);
   const leaf = fs.lstatSync(declared, { throwIfNoEntry: false });
   if (leaf?.isSymbolicLink()) throw new Error(`Knowledge document is a symlink and cannot be trusted: ${reference}`);

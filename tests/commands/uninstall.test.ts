@@ -1,4 +1,6 @@
 import test from "node:test";
+import { parse, stringify } from "yaml";
+import { contentHash } from "../../src/materialization/generation-ledger.js";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -55,6 +57,74 @@ test("poimen uninstall", async (t) => {
     assert.equal(fs.existsSync(path.join(root, ".poimen/manifest.yaml")), false);
     assert.equal(fs.existsSync(path.join(root, ".codex/agents")), false);
     assert.ok(fs.readFileSync(path.join(root, ".gitignore"), "utf8").includes(".poimen-local/"), "machine-local ignore stays while local state remains");
+  });
+
+  await t.test("preserves adopted and merged edits even when the written hash matches", async () => {
+    const { root, h } = await configured();
+    const ledgerFile = path.join(root, ".poimen/generated-files.yaml");
+    const ledger = parse(fs.readFileSync(ledgerFile, "utf8"));
+    const paths = [".claude/skills/poimen-plan/SKILL.md", ".claude/agents/core/code-reviewer.md"];
+    for (const [i, rel] of paths.entries()) {
+      const file = path.join(root, rel);
+      fs.appendFileSync(file, "\nTeam instructions\n");
+      ledger.files[rel].provenance = i ? "merge" : "adopted";
+      ledger.files[rel].written_sha256 = contentHash(fs.readFileSync(file, "utf8"));
+    }
+    fs.writeFileSync(ledgerFile, stringify(ledger));
+    await runUninstallCommand(root, { ...opts, yes: true }, deps(h));
+    for (const rel of paths) assert.match(fs.readFileSync(path.join(root, rel), "utf8"), /Team instructions/);
+  });
+
+  await t.test("rechecks previewed content after confirmation", async () => {
+    const { root, h } = await configured();
+    const rel = ".claude/skills/poimen-plan/SKILL.md";
+    const file = path.join(root, rel);
+    await runUninstallCommand(root, { ...opts, json: false, menuAnswered: true }, {
+      ...deps(h, true), confirm: async () => {
+        assert.match(h.output.at(-1)!, /remove .claude\/skills\/poimen-plan\/SKILL.md/);
+        fs.appendFileSync(file, "\nTeam instructions\n");
+        return true;
+      },
+    });
+    assert.match(fs.readFileSync(file, "utf8"), /Team instructions/);
+    assert.match(h.output.at(-1)!, /changed or unavailable since preview/);
+  });
+
+  for (const change of ["edit", "create"]) {
+    await t.test(`keeps ignoring local data after a concurrent ${change} during confirmation`, async () => {
+      const { root, h } = await configured("acme");
+      const ignore = path.join(root, ".gitignore");
+      const before = fs.readFileSync(ignore, "utf8");
+      const rel = change === "edit" ? ".acme-local/config.yaml" : ".acme-local/new.json";
+      await runUninstallCommand(root, { ...opts, json: false, menuAnswered: true, includeData: ["local-state"] }, {
+        ...deps(h, true), confirm: async () => {
+          assert.match(h.output.at(-1)!, /update \.gitignore/);
+          fs.writeFileSync(path.join(root, rel), "private");
+          return true;
+        },
+      });
+      assert.equal(fs.readFileSync(path.join(root, rel), "utf8"), "private");
+      assert.equal(fs.readFileSync(ignore, "utf8"), before);
+      assert.equal(spawnSync("git", ["check-ignore", "--", rel], { cwd: root }).status, 0);
+      assert.match(h.output.at(-1)!, /kept \.gitignore .*machine-local state/);
+    });
+  }
+
+  await t.test("previews the ledger and manifest and emits one JSON document with selected data", async () => {
+    const { root, h } = await configured();
+    const rel = ".poimen-project/knowledge/example.md";
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, rel), "example");
+    const run = async (dryRun: boolean) => {
+      h.output.length = 0;
+      await runUninstallCommand(root, { ...opts, yes: true, dryRun, includeData: ["knowledge"] }, deps(h));
+      return JSON.parse(h.output.join("\n"));
+    };
+    const preview = await run(true);
+    for (const file of [rel, ".poimen/generated-files.yaml", ".poimen/manifest.yaml"]) assert.ok(preview.removals.includes(file));
+    const actual = await run(false);
+    assert.deepEqual(actual.removals, preview.removals);
+    assert.equal(actual.removed, preview.removals.length + preview.sections.length);
   });
 
   await t.test("repeat runs are safe and report nothing to do", async () => {

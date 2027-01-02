@@ -393,3 +393,46 @@ describe("knowledge status — workspace member approval drift", () => {
     expect(status(control, { repositoryId: "member-a" }).result.repositories[0].approval.state).toBe("changed-since-approval");
   });
 });
+
+describe("knowledge trust and freshness regressions", () => {
+  it("keeps a changed index draft when all children remain approved and refuses invalid baselines", () => {
+    const root = standaloneFixture();
+    installKnowledge(root, ".acme-project/knowledge", "standalone-api", "approved");
+    run(root, {});
+    const index = path.join(root, ".acme-project/knowledge/index.md");
+    fs.appendFileSync(index, "\nChanged index\n");
+    expect(run(root, {}).exitCode).toBe(0);
+    expect(fs.readFileSync(index, "utf8")).toContain("status: draft\ntrust: draft");
+    const file = path.join(root, ".acme-local/knowledge-refresh/standalone-api.json");
+    const baseline = fs.readFileSync(file, "utf8");
+    fs.writeFileSync(index, fs.readFileSync(index, "utf8").replace("trust: draft", "trust: approved"));
+    for (let i = 0; i < 2; i++) {
+      expect(run(root, {}).result.overall_status).toBe("FAILED");
+      expect(fs.readFileSync(file, "utf8")).toBe(baseline);
+    }
+  });
+
+  it("ignores approval-only edits and demotes only the changed CRLF feature plus its ancestor", () => {
+    const root = standaloneFixture();
+    run(root, {});
+    installKnowledge(root, ".acme-project/knowledge", "standalone-api", "approved");
+    const file = path.join(root, ".acme-project/knowledge/business/main.md");
+    fs.writeFileSync(file, (fs.readFileSync(file, "utf8").replaceAll(": approved", ': "approved" # comment') + "New fact\n").replaceAll("\n", "\r\n"));
+    const result = run(root, {});
+    expect(result.exitCode).toBe(0);
+    expect(result.result.repositories[0].demoted.map((item: any) => item.relative_path)).toEqual(["business/main.md"]);
+    expect(fs.readFileSync(file, "utf8")).toContain("status: draft # comment\r\ntrust: draft # comment\r\n");
+  });
+
+  it("counts untracked source, excludes custom namespace state and preserves source advice on refresh", () => {
+    const root = standaloneFixture();
+    const commit = spawnSync("git", ["-c", "user.name=Tester", "-c", "user.email=test@example.org", "commit", "--allow-empty", "-m", "baseline"], { cwd: root });
+    expect(commit.status).toBe(0);
+    run(root, {});
+    write(root, ".acme-project/guardrails.md", "rules");
+    expect(status(root, {}).result.repositories[0].recommendation).toBe("not-recommended");
+    write(root, "src/payment.ts", "change");
+    expect(status(root, {}).result.repositories[0].reason).toContain("src/payment.ts");
+    expect(run(root, {}).result.repositories[0].reason).toContain("Reconcile");
+  });
+});

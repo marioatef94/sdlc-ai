@@ -1,3 +1,5 @@
+import { parseDocument, isScalar } from "yaml";
+import { assessTarget } from "./access.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
@@ -6,11 +8,11 @@ import { assertRepoId } from "../config/scope.js";
 import { CliError } from "../types/index.js";
 import { applyStaged, assertNoSymlinkEscape, resolveManagedPath, writeContainedFile } from "../utils/filesystem.js";
 import { currentSourceHead } from "./source-drift.js";
-import { KNOWLEDGE_CATEGORIES, validateKnowledgeRoot, type KnowledgeValidationResult } from "./validator.js";
+import { validateKnowledgeRoot, type KnowledgeValidationResult } from "./validator.js";
 import type { KnowledgeValidationTarget } from "./target-resolver.js";
 import { MAX_REPOSITORY_TEXT_BYTES, readBoundedText } from "../utils/filesystem.js";
 
-export type RefreshRepositoryStatus = "refreshed" | "already-current" | "unavailable" | "failed";
+export type RefreshRepositoryStatus = "refreshed" | "already-current" | "review-needed" | "unavailable" | "failed";
 
 export interface RefreshDemotion {
   relative_path: string;
@@ -35,6 +37,7 @@ interface RefreshBaseline {
   source_head?: string | null;
   content_revision: string;
   artifact_hashes: Record<string, string>;
+  semantic_hashes?: Record<string, string>;
 }
 
 /**
@@ -58,10 +61,10 @@ export function refreshRepositoryKnowledge(
   const repoId = target.targetRepositoryId;
   const validation = validateKnowledgeRoot(target.targetKnowledgeRoot, repoId, false);
 
-  if (validation.status === "invalid" && !fs.existsSync(target.targetKnowledgeRoot)) {
+  if (validation.status === "invalid") {
     return {
       repository_id: repoId,
-      status: "unavailable",
+      status: fs.existsSync(target.targetKnowledgeRoot) ? "failed" : "unavailable",
       reason: validation.errors[0] ?? "knowledge root is unavailable",
       content_revision: null,
       previous_content_revision: null,
@@ -75,17 +78,19 @@ export function refreshRepositoryKnowledge(
   const baselineFile = baselinePath(controlRoot, target);
   const baseline = readBaseline(baselineFile);
 
-  if (baseline && baseline.content_revision === validation.content_revision) {
+  const access = assessTarget(target, validation);
+  const needsReview = Boolean(access.sourceChanges?.length) || ["stale", "conflicted"].includes(access.status);
+  if (baseline && baseline.content_revision === validation.content_revision && baseline.semantic_hashes) {
     return {
       repository_id: repoId,
-      status: "already-current",
-      reason: null,
+      status: needsReview ? "review-needed" : "already-current",
+      reason: needsReview ? "Knowledge files unchanged. Reconcile outstanding source or freshness changes before relying on them." : null,
       content_revision: validation.content_revision,
       previous_content_revision: baseline.content_revision,
       demoted: [],
       wrote_files: [],
       errors: validation.errors,
-      warnings: validation.warnings,
+      warnings: access.warnings,
     };
   }
 
@@ -94,7 +99,25 @@ export function refreshRepositoryKnowledge(
   // ancestor redirected outside the repository is refused before anything changes.
   const workspace = new KnowledgeWorkspace(target.targetRepositoryPath, target.targetKnowledgeRoot);
   const demoted = demoteChangedApprovedFiles(workspace, baseline, validation);
-  if (demoted.length) recomputeAggregateStatuses(workspace, validation.layout);
+  // Input is already structurally valid. A demotion can only lower approved ancestors
+  // to draft, never raise a draft index or change unrelated services.
+  if (demoted.length) {
+    const indexes = new Set(["index.md"]);
+    for (const item of demoted) {
+      const service = /^services\/([^/]+)\//.exec(item.relativePath);
+      if (service) indexes.add(`services/${service[1]}/index.md`);
+    }
+    for (const index of indexes) {
+      const file = path.join(workspace.root, index);
+      const text = demoteApprovedFrontmatter(workspace.read(file));
+      if (text !== null) workspace.write(file, text);
+    }
+  }
+  const planned = demoted.length ? workspace.validate(repoId) : validation;
+  if (planned.status === "invalid" || planned.content_revision !== validation.content_revision) {
+    throw new CliError("Refusing invalid refresh or substantive edits: " + planned.errors.join("; "));
+  }
+  const written = workspace.paths();
   if (options.dryRun) {
     // Preview only: report what would be demoted and written, and change nothing.
     return {
@@ -110,9 +133,14 @@ export function refreshRepositoryKnowledge(
     };
   }
   workspace.apply();
-  const finalValidation = demoted.length ? recomputeAfterDemotion(target, repoId) : validation;
+  const finalValidation = validateKnowledgeRoot(target.targetKnowledgeRoot, repoId);
+  if (finalValidation.status === "invalid" || finalValidation.content_revision !== planned.content_revision) {
+    throw new CliError("Knowledge changed or became invalid during refresh. Baseline preserved. " + finalValidation.errors.join("; "));
+  }
   writeBaseline(target.controlRoot, baselineFile, {
-    source_head: currentSourceHead(target.targetRepositoryPath),
+    // Refreshing metadata alone is not evidence that source changes were reviewed.
+    source_head: baseline?.content_revision === finalValidation.content_revision ? baseline.source_head ?? null : currentSourceHead(target.targetRepositoryPath),
+    semantic_hashes: finalValidation.semantic_hashes,
     content_revision: finalValidation.content_revision,
     artifact_hashes: finalValidation.artifact_hashes,
   });
@@ -124,14 +152,10 @@ export function refreshRepositoryKnowledge(
     content_revision: finalValidation.content_revision,
     previous_content_revision: baseline?.content_revision ?? null,
     demoted: demoted.map((d) => ({ relative_path: d.relativePath, from_status: d.fromStatus, to_status: "draft" })),
-    wrote_files: [baselineFile, ...demoted.map((d) => d.absolutePath)].map(portablePath),
+    wrote_files: [baselineFile, ...written].map(portablePath),
     errors: finalValidation.errors,
     warnings: finalValidation.warnings,
   };
-}
-
-function recomputeAfterDemotion(target: KnowledgeValidationTarget, repoId: string): KnowledgeValidationResult {
-  return validateKnowledgeRoot(target.targetKnowledgeRoot, repoId, false);
 }
 
 /**
@@ -189,6 +213,12 @@ class KnowledgeWorkspace {
     this.pending.set(absolute, content);
   }
 
+  validate(repoId: string): KnowledgeValidationResult {
+    return validateKnowledgeRoot(this.root, repoId, false, "knowledge", { staged: this.pending });
+  }
+
+  paths(): string[] { return [...this.pending.keys()].map(file => this.reportedPath(file)); }
+
   apply(): void {
     if (!this.pending.size) return;
     const writes = [...this.pending].map(([absolute, content]) => ({ relPath: path.relative(this.repoReal, absolute), content }));
@@ -202,12 +232,13 @@ function demoteChangedApprovedFiles(
   workspace: KnowledgeWorkspace,
   baseline: RefreshBaseline | null,
   validation: KnowledgeValidationResult,
-): Array<{ relativePath: string; absolutePath: string; fromStatus: string }> {
-  if (!baseline) return [];
-  const demoted: Array<{ relativePath: string; absolutePath: string; fromStatus: string }> = [];
-  for (const [relativePath, hash] of Object.entries(validation.artifact_hashes)) {
-    const previousHash = baseline.artifact_hashes[relativePath];
-    if (previousHash === hash) continue; // unchanged file — never touched
+): Array<{ relativePath: string; fromStatus: string }> {
+  if (!baseline || baseline.content_revision === validation.content_revision) return [];
+  const demoted: Array<{ relativePath: string; fromStatus: string }> = [];
+  for (const [relativePath, hash] of Object.entries(validation.semantic_hashes ?? {})) {
+    if (baseline.semantic_hashes
+      ? baseline.semantic_hashes[relativePath] === hash
+      : baseline.artifact_hashes[relativePath] === validation.artifact_hashes[relativePath]) continue; // unchanged file — never touched
     if (path.isAbsolute(relativePath) || relativePath.split(/[\\/]/).includes("..")) {
       throw new CliError(`Refusing unsafe knowledge path: ${relativePath}`);
     }
@@ -217,23 +248,32 @@ function demoteChangedApprovedFiles(
     const demotedText = demoteApprovedFrontmatter(text);
     if (demotedText === null) continue; // not currently approved — nothing to demote
     workspace.write(absolutePath, demotedText);
-    demoted.push({ relativePath, absolutePath: workspace.reportedPath(absolutePath), fromStatus: "approved" });
+    demoted.push({ relativePath, fromStatus: "approved" });
   }
   return demoted;
 }
 
-/** Flip `status: approved` (and matching `trust`) to `draft` in frontmatter only; returns null if not approved. */
+/** Edit only YAML scalar tokens, retaining quoting-independent semantics, comments, BOM and line endings. */
+function frontmatter(text: string) {
+  const match = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(text);
+  if (!match) return null;
+  const doc = parseDocument(match[1]!);
+  if (doc.errors.length) throw new CliError(doc.errors[0]!.message);
+  return { doc, offset: text.indexOf("\n") + 1 };
+}
+
 function demoteApprovedFrontmatter(text: string): string | null {
-  const normalized = text.replace(/^﻿/, "");
-  if (!normalized.startsWith("---\n")) return null;
-  const end = normalized.indexOf("\n---\n", 4);
-  if (end === -1) return null;
-  const frontmatter = normalized.slice(4, end);
-  if (!/^status:\s*approved\s*$/m.test(frontmatter)) return null;
-  const updated = frontmatter
-    .replace(/^status:\s*approved\s*$/m, "status: draft")
-    .replace(/^trust:\s*(approved|verified)\s*$/m, "trust: draft");
-  return `---\n${updated}\n---\n${normalized.slice(end + 5)}`;
+  const parsed = frontmatter(text);
+  if (!parsed || parsed.doc.get("status") !== "approved") return null;
+  const edits = ["status", "trust"].map(key => {
+    const node = parsed.doc.get(key, true);
+    if (!isScalar(node) || !node.range || node.anchor) throw new CliError(`Cannot safely demote YAML ${key}. Use a plain scalar.`);
+    return node.range;
+  });
+  for (const [start, end] of edits.sort((a, b) => b[0] - a[0])) {
+    text = text.slice(0, parsed.offset + start) + "draft" + text.slice(parsed.offset + end);
+  }
+  return text;
 }
 
 function baselinePath(controlRoot: string, target: KnowledgeValidationTarget): string {
@@ -260,93 +300,4 @@ function writeBaseline(controlRoot: string, file: string, baseline: RefreshBasel
 
 function portablePath(value: string): string {
   return value.replaceAll("\\", "/");
-}
-
-const STATUS_WEIGHT: Record<string, number> = { approved: 0, draft: 1, stale: 2, conflicted: 3 };
-
-function readStatus(workspace: KnowledgeWorkspace, absolutePath: string): string | null {
-  if (!workspace.exists(absolutePath)) return null;
-  const text = workspace.read(absolutePath);
-  if (!text.startsWith("---\n")) return null;
-  const end = text.indexOf("\n---\n", 4);
-  if (end === -1) return null;
-  const match = text.slice(4, end).match(/^status:\s*(\S+)\s*$/m);
-  return match ? match[1]! : null;
-}
-
-function setIndexStatus(workspace: KnowledgeWorkspace, absolutePath: string, status: string): void {
-  if (!workspace.exists(absolutePath)) return;
-  const text = workspace.read(absolutePath);
-  if (!text.startsWith("---\n")) return;
-  const end = text.indexOf("\n---\n", 4);
-  if (end === -1) return;
-  let frontmatter = text.slice(4, end);
-  frontmatter = /^status:\s*\S+\s*$/m.test(frontmatter)
-    ? frontmatter.replace(/^status:\s*\S+\s*$/m, `status: ${status}`)
-    : `${frontmatter}\nstatus: ${status}`;
-  if (status === "draft") {
-    frontmatter = /^trust:\s*\S+\s*$/m.test(frontmatter)
-      ? frontmatter.replace(/^trust:\s*\S+\s*$/m, "trust: draft")
-      : `${frontmatter}\ntrust: draft`;
-  }
-  workspace.write(absolutePath, `---\n${frontmatter}\n---\n${text.slice(end + 5)}`);
-}
-
-function worstStatus(statuses: (string | null)[]): string | undefined {
-  const known = statuses.filter((value): value is string => value !== null && value in STATUS_WEIGHT);
-  if (!known.length) return undefined;
-  return known.reduce((a, b) => (STATUS_WEIGHT[b]! > STATUS_WEIGHT[a]! ? b : a));
-}
-
-function walkMarkdown(dir: string): string[] {
-  const out: string[] = [];
-  const walk = (directory: string) => {
-    if (!fs.existsSync(directory)) return;
-    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
-      const absolute = path.join(directory, entry.name);
-      if (entry.isDirectory()) walk(absolute);
-      else if (entry.isFile() && entry.name.endsWith(".md")) out.push(absolute);
-    }
-  };
-  walk(dir);
-  return out;
-}
-
-/**
- * Recompute ancestor aggregate `status` fields (service index, root index)
- * to the worst status among their children, mirroring
- * `validateAggregateStatuses` in `validator.ts`. Only invoked after a
- * demotion, and only ever moves a status to a worse (higher-weight) value,
- * so a demoted repo never regains a stale "approved" aggregate silently.
- */
-function recomputeAggregateStatuses(workspace: KnowledgeWorkspace, layout: string | null): void {
-  const knowledgeRoot = workspace.root;
-  const readStatusOf = (file: string) => readStatus(workspace, file);
-  if (layout === "repo-feature-oriented") {
-    const rootIndex = path.join(knowledgeRoot, "index.md");
-    const children: string[] = [];
-    for (const category of KNOWLEDGE_CATEGORIES) children.push(...walkMarkdown(path.join(knowledgeRoot, category)));
-    children.push(...walkMarkdown(path.join(knowledgeRoot, "system")));
-    const aggregate = worstStatus(children.map(readStatusOf));
-    if (aggregate && readStatusOf(rootIndex) !== aggregate) setIndexStatus(workspace, rootIndex, aggregate);
-    return;
-  }
-  if (layout === "feature-oriented") {
-    const servicesDir = path.join(knowledgeRoot, "services");
-    if (!fs.existsSync(servicesDir)) return;
-    const serviceStatuses: string[] = [];
-    for (const entry of fs.readdirSync(servicesDir, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
-      const serviceIndex = path.join(servicesDir, entry.name, "index.md");
-      const children = walkMarkdown(path.join(servicesDir, entry.name)).filter((file) => file !== serviceIndex);
-      const aggregate = worstStatus(children.map(readStatusOf));
-      if (aggregate && readStatusOf(serviceIndex) !== aggregate) setIndexStatus(workspace, serviceIndex, aggregate);
-      const status = readStatusOf(serviceIndex);
-      if (status) serviceStatuses.push(status);
-    }
-    const systemStatuses = walkMarkdown(path.join(knowledgeRoot, "system")).map(readStatusOf);
-    const rootAggregate = worstStatus([...serviceStatuses, ...systemStatuses]);
-    const rootIndex = path.join(knowledgeRoot, "index.md");
-    if (rootAggregate && readStatusOf(rootIndex) !== rootAggregate) setIndexStatus(workspace, rootIndex, rootAggregate);
-  }
 }

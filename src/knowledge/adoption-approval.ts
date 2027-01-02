@@ -1,3 +1,4 @@
+import { knowledgeRoleOf } from "./placement.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { stringify as stringifyYaml } from "yaml";
@@ -125,7 +126,7 @@ export function resolveAdoptionTarget(cwd: string, repositoryId?: string): Adopt
   const project = readBoundedYaml(path.join(controlRoot, projectPath(discovery.ns, "project.yaml")));
   const controlId: string | undefined = project?.repo?.id;
   if (!controlId) throw new CliError("The project configuration does not declare repo.id.");
-  const role = discovery.manifest.identity?.mode === "workspace" ? "control" : "standalone";
+  const role = knowledgeRoleOf(discovery.manifest.identity);
   if (!repositoryId || repositoryId === controlId) return { controlRoot, projectDir, repoId: controlId, root: controlRoot, role, policy: "target-repo" };
   const localFile = path.join(controlRoot, localPath(discovery.ns, "config.yaml"));
   const local = fs.existsSync(localFile) ? readBoundedYaml(localFile) : {};

@@ -96,6 +96,8 @@ test("Iterate CLI setup, inspection, bounded hooks and uninstall work together",
     assert.equal(JSON.parse(missing.stdout).ok, false);
     const setup = run(["setup", ...options]);
     assert.equal(setup.status, 0, setup.stderr);
+    assert.match(setup.stdout, /poimen setup --local/);
+    assert.doesNotMatch(setup.stdout, /live probe/);
     const file = path.join(cwd, JSON.parse(setup.stdout).path);
     files.push(file);
     assert.equal(JSON.parse(run(["check", ...options]).stdout).ok, true);

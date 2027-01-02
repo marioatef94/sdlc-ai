@@ -1,15 +1,15 @@
+import { adoptedReferences, referenceFile, type ReferenceSource } from "./references.js";
 import * as path from "node:path";
 import { selectCandidates, type RankedCandidate } from "../context/candidate-ranker.js";
 import { defaultContextResolverIo, parseIndexReferences } from "../context/index-reader.js";
 import { assertKnowledgeDocumentFile } from "../context/knowledge-document.js";
-import { resolveRepositoryFile } from "../context/repository-router.js";
 import { approvalRecordFor, normalizeStatus, normalizeTrust, stringArray, stringValue } from "../context/resolver.js";
 import { matchTriggers } from "../context/trigger-matcher.js";
 import type { ContextDiagnostic, ContextResolverIo, KnowledgeStatus, KnowledgeTrust } from "../context/types.js";
 import { discoverNamespace } from "../framework/namespace-discovery.js";
 import { projectPath } from "../framework/paths.js";
 import { CliError } from "../types/index.js";
-import { createReadBudget } from "../utils/filesystem.js";
+import { createReadBudget, readBoundedText } from "../utils/filesystem.js";
 import { readBoundedYaml } from "../utils/yaml-files.js";
 import { sha256 } from "../utils/hashing.js";
 import { parseKnowledgeFile } from "./validator.js";
@@ -44,6 +44,7 @@ export interface KnowledgeSource {
   /** Re-reads the approval record on every load, so a revoked approval is never served from a stale copy. */
   approvalRecordProvider?: () => unknown;
   io?: ContextResolverIo;
+  references?: ReferenceSource;
 }
 
 /** Why approved labels are, or are not, trusted. Approval itself stays a human-only action. */
@@ -71,6 +72,8 @@ export interface KnowledgeDocumentInfo {
   status: KnowledgeStatus;
   trust: KnowledgeTrust;
   classification: string;
+  provenance?: "adopted";
+  source_path?: string;
   last_validated_commit: string | null;
 }
 
@@ -80,6 +83,8 @@ interface StoreDocument extends KnowledgeDocumentInfo {
   topicTriggers: string[];
   pathTriggers: string[];
   candidate: RankedCandidate;
+  directories?: string[];
+  referenceRevision?: string;
 }
 
 export interface KnowledgeStore {
@@ -95,24 +100,48 @@ export interface KnowledgeStore {
 export function resolveKnowledgeSource(cwd: string, repositoryId?: string): KnowledgeSource {
   const target = resolveKnowledgeValidationTarget(cwd, repositoryId);
   // Anchor the jail to the configured knowledge directory itself, never to wherever index.md resolves.
-  const knowledgeRel = target.selectedByRepositoryId ? "knowledge" : `${target.projectDir}/knowledge`;
-  const knowledgeRoot = resolveRepositoryFile(target.targetRepositoryPath, knowledgeRel);
+  const knowledgeRoot = target.targetKnowledgeRoot;
   let approvalRecordProvider: (() => unknown) | undefined;
   if (target.selectedByRepositoryId) {
     const discovery = discoverNamespace(path.resolve(cwd));
     if (discovery.status === "configured") {
       const projectFile = path.join(target.controlRoot, projectPath(discovery.ns, "project.yaml"));
-      approvalRecordProvider = () => approvalRecordFor(readBoundedYaml(projectFile) as any, target.targetRepositoryId);
+      approvalRecordProvider = () => approvalRecordFor(readBoundedYaml(projectFile) as any, target.targetRepositoryId) ?? null;
     }
   }
-  return { knowledgeRoot, repoRoot: target.targetRepositoryPath, repoId: target.targetRepositoryId, approvalRecordProvider };
+  const location = { knowledgeRoot, repoRoot: target.targetRepositoryPath, repoId: target.targetRepositoryId };
+  return { ...location, approvalRecordProvider, references: { ...location, controlRoot: target.controlRoot, projectDir: target.projectDir } };
 }
 
-/** Reads the index and every indexed document's frontmatter (never bodies). */
-export function loadKnowledgeStore(source: KnowledgeSource): KnowledgeStore {
+/** Index-first selection. Verify adopted approvals against the original bytes before exposing them. */
+export function loadKnowledgeStore(source: KnowledgeSource, options: { allowEmpty?: boolean } = {}): KnowledgeStore {
   const io = source.io ?? defaultContextResolverIo();
   const root = source.knowledgeRoot;
   const diagnostics: ContextDiagnostic[] = [];
+  const documents: StoreDocument[] = [];
+  const referenceBudget = createReadBudget(64 * 1024 * 1024, "Adopted reference verification");
+  for (const { entry, file, approved, approval, directories } of source.references ? adoptedReferences(source.references, diagnostics) : []) {
+    const relativePath = `adopted/${entry.path}`;
+    const status = approved ? "approved" : "draft";
+    // A separate human approval is meaningful only while the indexed bytes still match.
+    const hash = sha256(readBoundedText(file, 1024 * 1024, entry.path, { noFollow: true, budget: referenceBudget }));
+    if (hash !== entry.sha256) {
+      diagnostics.push({ state: "stale", repo_id: source.repoId, relative_path: relativePath, reasons: ["Adopted reference changed. Re-index before use."] });
+      continue;
+    }
+    documents.push({
+      id: relativePath, path: relativePath, status, trust: status, approval: approved ? "verified" : "none",
+      provenance: "adopted", source_path: entry.path, classification: "adopted-reference", last_validated_commit: null,
+      absolutePath: file, metadata: {}, topicTriggers: entry.topic_triggers, pathTriggers: [], directories,
+      referenceRevision: sha256(JSON.stringify([source.repoId, entry.path, hash, status, approval, entry.topic_triggers])),
+      candidate: { repoId: source.repoId, knowledgeId: relativePath, category: entry.category, relativePath, absolutePath: file,
+        indexRevision: `adopted:${entry.sha256}`, status, trust: status, reasons: [], metadataBytes: 0, adoptedSha: entry.sha256 },
+    });
+  }
+  if ((documents.length || options.allowEmpty) && !io.exists(path.join(root, "index.md"))) {
+    return { source, indexRevision: `adopted:${sha256(JSON.stringify(documents.map(doc => doc.candidate.indexRevision)))}`, indexMetadata: null,
+      documents, diagnostics, approval: { state: "not-checked", hint: documents.length ? "Only independently indexed references are available." : "No repository knowledge." } };
+  }
   let indexFile: string;
   try { indexFile = assertKnowledgeDocumentFile(root, "index.md"); }
   catch (error) { throw new CliError(`Knowledge index is not usable: ${error instanceof Error ? error.message : String(error)}`); }
@@ -128,17 +157,17 @@ export function loadKnowledgeStore(source: KnowledgeSource): KnowledgeStore {
   const approvalDrift = (): boolean => {
     if (approvalChecked) return drifted;
     approvalChecked = true;
-    // Same rule as the task resolver: anything but a verified match fails closed to draft. Absent IO hook = no check.
+    // Only a verified match can retain approved trust.
     try {
       const state = io.approvalState?.(source.repoRoot, root, source.repoId, source.approvalRecordProvider ? source.approvalRecordProvider() : source.approvalRecord);
-      if (state !== undefined) approvalState = state;
-      drifted = state !== undefined && state !== "matches-approved";
+      approvalState = state ?? "unknown";
+      drifted = state !== "matches-approved";
     } catch { drifted = true; approvalState = "unknown"; }
     if (drifted) diagnostics.push({ state: "stale", repo_id: source.repoId, reasons: ["approved labels are treated as draft: no matching human approval record for the current knowledge content"] });
     return drifted;
   };
 
-  const documents: StoreDocument[] = [];
+  if (indexMetadata?.status === "approved" && approvalDrift()) indexMetadata = { ...indexMetadata, status: "draft", trust: "draft" };
   for (const reference of parseIndexReferences(indexText)) {
     let absolutePath: string;
     try {
@@ -173,7 +202,7 @@ export function loadKnowledgeStore(source: KnowledgeSource): KnowledgeStore {
       id, path: reference, status, trust, approval,
       classification: stringValue(metadata.classification) ?? stringValue(metadata.category) ?? category,
       last_validated_commit: stringValue(metadata.last_validated_commit) ?? null,
-      absolutePath, metadata, topicTriggers, pathTriggers,
+      absolutePath, metadata: { ...metadata, status, trust }, topicTriggers, pathTriggers,
       candidate: { repoId: source.repoId, knowledgeId: id, category, relativePath: reference, absolutePath, indexRevision, status, trust, reasons: [], metadataBytes },
     });
   }
@@ -181,7 +210,7 @@ export function loadKnowledgeStore(source: KnowledgeSource): KnowledgeStore {
 }
 
 function publicInfo(doc: StoreDocument): KnowledgeDocumentInfo {
-  return { id: doc.id, path: doc.path, status: doc.status, trust: doc.trust, approval: doc.approval, classification: doc.classification, last_validated_commit: doc.last_validated_commit };
+  return { ...(doc.provenance ? { provenance: doc.provenance, source_path: doc.source_path } : {}), id: doc.id, path: doc.path, status: doc.status, trust: doc.trust, approval: doc.approval, classification: doc.classification, last_validated_commit: doc.last_validated_commit };
 }
 
 function checkList(name: string, values: string[], maxItems: number): string[] {
@@ -205,6 +234,17 @@ function truncateUtf8(text: string, maxBytes: number): { text: string; truncated
 interface LoadedBody { lines: string[]; sections: KnowledgeSection[]; }
 
 function loadBody(store: KnowledgeStore, doc: StoreDocument): LoadedBody {
+  if (!doc.provenance && [store.indexMetadata?.status, store.indexMetadata?.trust].some(value => value === "stale" || value === "conflicted" || value === "contradicted")) {
+    throw new CliError("Stale or conflicted knowledge must be reconciled before use.");
+  }
+  if (doc.status === "stale" || doc.status === "conflicted" || doc.trust === "conflicted" || doc.trust === "stale") throw new CliError("Stale or conflicted knowledge must be reconciled before use.");
+  if (doc.provenance === "adopted") {
+    const file = referenceFile(store.source.references!, doc.source_path!, doc.directories!);
+    const text = readBoundedText(file, 1024 * 1024, doc.path, { noFollow: true });
+    if (sha256(text) !== doc.candidate.adoptedSha) throw new CliError("Adopted reference changed. Re-index before use.");
+    const lines = bodyLines(text);
+    return { lines, sections: parseSections(lines) };
+  }
   const errors: string[] = [];
   const parsed = parseKnowledgeFile(store.source.knowledgeRoot, doc.absolutePath, errors, createReadBudget(16 * 1024 * 1024, "Knowledge read"));
   if (errors.length) throw new CliError(errors.join("; "));
@@ -236,7 +276,7 @@ export interface KnowledgeResolveResult {
 
 export interface KnowledgeResolveInput { paths?: string[]; topics?: string[]; withSections?: boolean; minTrust?: MinTrust }
 
-/** approved: status approved and trust approved/verified; draft: also drafts; any: everything selectable (stale too). */
+/** approved: status approved and trust approved/verified; draft: also drafts; any: all selectable references. */
 function meetsMinTrust(doc: KnowledgeDocumentInfo, minTrust: MinTrust): boolean {
   if (minTrust === "any") return true;
   const approved = doc.status === "approved" && (doc.trust === "approved" || doc.trust === "verified");

@@ -92,7 +92,10 @@ describe("capability routing policy and native boundaries", () => {
   it("renders reachable startup and neutral native definitions without concrete identifiers", () => {
     const ns = buildNamespaceContext("poimen");
     for (const renderer of [renderPortableSkill, renderClaudeSkill]) {
-      const text = renderer(ctx, ns, ".poimen/workflows/implementation.md");
+      const handoff = renderer(ctx, ns, ".poimen/workflows/implementation.md");
+      assert.ok(handoff.includes("poimen launch --workflow implementation"));
+      assert.ok(!handoff.includes("Invoke spawn_agent"));
+      const text = renderer(ctx, ns, ".poimen/workflows/analysis.md");
       for (const needle of ["STOP semantic work", "spawn_agent", "Agent", "Await", "model record", "--active-agent"]) assert.ok(text.includes(needle));
     }
     const text = renderCodexWorker(ctx, ns, ".poimen/workers/readiness-validator.md", { project, local: local() });

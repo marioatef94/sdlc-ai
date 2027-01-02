@@ -8,7 +8,7 @@ import { localPath, projectPath } from "../framework/paths.js";
 import { CliError } from "../types/index.js";
 import { resolveManagedPath } from "../utils/filesystem.js";
 import { readBoundedYaml } from "../utils/yaml-files.js";
-import { knowledgeRootRelative } from "./placement.js";
+import { knowledgeRoleOf, knowledgeRootRelative } from "./placement.js";
 
 export interface KnowledgeValidationTarget {
   controlRoot: string;
@@ -50,7 +50,7 @@ export function resolveKnowledgeValidationTarget(
   if (!repositoryId) {
     // Anchor the knowledge root to the repository (R05): a namespace or knowledge directory
     // redirected through a symlink outside the repository is refused, never followed.
-    const knowledgeRel = knowledgeRootRelative("control", discovery.ns.projectDir)!;
+    const knowledgeRel = knowledgeRootRelative(knowledgeRoleOf(manifestIdentity), discovery.ns.projectDir)!;
     resolveManagedPath(controlRoot, knowledgeRel);
     return {
       controlRoot,
@@ -89,8 +89,7 @@ export function resolveKnowledgeValidationTarget(
   }
   // Every existing component (not only an existing index file) must stay inside the member.
   resolveManagedPath(route.root, route.indexRelativePath);
-  const indexFile = resolveRepositoryFile(route.root, route.indexRelativePath);
-  const knowledgeRoot = path.dirname(indexFile);
+  const knowledgeRoot = resolveRepositoryFile(route.root, path.dirname(route.indexRelativePath));
   if (!fs.existsSync(knowledgeRoot)) {
     throw new CliError(`Repository "${repositoryId}" knowledge root does not exist: ${knowledgeRoot}`);
   }

@@ -54,6 +54,11 @@ function planFrameworkFile(ctx: FrameworkContext, target: TargetRepoContext, ns:
   return { path: outRel, owner: "core", action: existing === undefined ? "CREATE" : "UPDATE", reason, desiredContent: rendered };
 }
 
+export function planProfileSnapshot(ctx: FrameworkContext, target: TargetRepoContext, ns: NamespaceContext, profileId: string): PlanEntry[] {
+  return listFrameworkFiles(ctx, `profiles/${profileId}`).map(relFile =>
+    planFrameworkFile(ctx, target, ns, relFile, `runtime snapshot (enabled profile ${profileId}): ${relFile}`));
+}
+
 /**
  * Plan the compact runtime snapshot under `.<namespace>/`: the runtime
  * manifest plus every file declared in the runtime-inventory contract, plus
@@ -89,9 +94,7 @@ export function planRuntimeSnapshot(
     entries.push(planFrameworkFile(ctx, target, ns, relFile, `runtime snapshot: ${relFile}`));
   }
   for (const profileId of enabledProfiles) {
-    for (const relFile of listFrameworkFiles(ctx, `profiles/${profileId}`)) {
-      entries.push(planFrameworkFile(ctx, target, ns, relFile, `runtime snapshot (enabled profile ${profileId}): ${relFile}`));
-    }
+    entries.push(...planProfileSnapshot(ctx, target, ns, profileId));
   }
   for (const adapterId of enabledAdapters) {
     for (const relFile of listFrameworkFiles(ctx, `adapters/${adapterId}`)) {

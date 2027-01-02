@@ -79,5 +79,5 @@ export function renderClaudeSkill(ctx: FrameworkContext, ns: NamespaceContext, s
       lifecycleRouter: catalogEntry.kind === "router",
     }),
   ];
-  return renderTokens(lines.join("\n") + (catalogEntry.kind === "delivery" ? "\n" + routingStartup : ""), ns, sourceContract);
+  return renderTokens(lines.join("\n") + (catalogEntry.kind === "delivery" && !contract.sections.has("Before startup") ? "\n" + routingStartup : ""), ns, sourceContract);
 }

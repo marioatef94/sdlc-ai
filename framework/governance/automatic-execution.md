@@ -77,7 +77,7 @@ only when the environment cannot satisfy that requirement safely or another mand
 pause condition applies. The first routine human hand-off is final human review.
 
 Auto runs Tasks by default in a full workflow. A skip must be persisted before Implementation with the
-reason and `phases.tasks: skipped`; it is not an approval and does not waive plan
+reason in `lifecycle.tasks_skip_reason` and `phases.tasks: skipped`; it is not an approval and does not waive plan
 readiness or the plan gate. Manual mode offers Tasks as the recommended next phase while
 still allowing a human to invoke Implementation directly.
 

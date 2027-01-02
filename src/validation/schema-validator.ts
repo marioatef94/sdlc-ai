@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import { FrameworkContext, ValidationFailure } from "../types/index.js";
 import { DELIVERY_PHASES, validateSelection } from "../lifecycle/selection.js";
-import { isAiIdentity } from "../lifecycle/task-closure.js";
+import { hasReasonedTasksSkip, isAiIdentity } from "../lifecycle/task-closure.js";
 
 interface StandaloneError {
   instancePath?: string;
@@ -65,7 +65,7 @@ function taskSelectionProblems(manifest: any): string[] {
   if (selection.kind === "full" && selection.selected.join(",") !== DELIVERY_PHASES.join(",")) problems.push("full workflow must select every lifecycle phase");
   for (const phase of DELIVERY_PHASES) {
     const selected = selection.selected.includes(phase);
-    if (selected && selection.status[phase] === "skipped") problems.push(`selected phase ${phase} cannot be skipped`);
+    if (selected && selection.status[phase] === "skipped" && !(phase === "tasks" && hasReasonedTasksSkip(manifest))) problems.push(`selected phase ${phase} cannot be skipped`);
     if (!selected && selection.status[phase] !== "skipped") problems.push(`omitted phase ${phase} must be skipped`);
     if (!selected && manifest.phases?.[phase] !== "skipped") problems.push(`omitted phase ${phase} must have skipped phase result`);
   }

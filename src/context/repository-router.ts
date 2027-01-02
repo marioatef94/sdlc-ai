@@ -87,7 +87,7 @@ export function resolveRepositoryTarget(input: RepositoryRouteInput, repoId: str
       repoId,
       root: canonicalDirectory(input.controlRoot, repoId),
       placement: "target-repo",
-      indexRelativePath: knowledgeIndexRelative("control", projectDirFor(input.namespace))!,
+      indexRelativePath: knowledgeIndexRelative(input.project.workspace?.role === "member" ? "member" : "control", projectDirFor(input.namespace))!,
       relationships: [],
     };
   }

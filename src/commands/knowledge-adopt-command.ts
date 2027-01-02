@@ -35,11 +35,17 @@ export async function runKnowledgeAdoptCommand(cwd: string, options: KnowledgeAd
   // and migrated copies live under `<root>/adopted` (otherwise each migrate would copy the previous copies).
   const knowledgeRoot = knowledgeRootRelative(role, projectDir, policy)!;
   const excluded = role === "member" ? [knowledgeRoot] : [`${knowledgeRoot}/adopted`];
-  const candidates = discoverCandidateDirectories(root, sources, excluded);
+  if (role === "member" && sources.some(dir => dir === knowledgeRoot || dir.startsWith(knowledgeRoot + "/"))) {
+    throw new CliError("Member knowledge cannot be adopted as an independent reference.");
+  }
+  // A previously indexed directory can disappear along with its last document. Preserve
+  // its name for future scans, but never skip the withdrawal pass or walk a missing path.
+  const present = sources.filter(dir => fs.existsSync(path.join(root, dir)));
+  const candidates = discoverCandidateDirectories(root, present, excluded);
   const selected = sources.length ? sources : candidates.map((candidate) => candidate.path);
   const emit = (value: Record<string, unknown>, lines: string[]) => deps.out(options.json ? JSON.stringify(value, null, 2) : lines.join("\n"));
 
-  if (!candidates.length) {
+  if (!candidates.length && !existing?.entries.length) {
     emit({ repository_id: repoId, candidates: [], adopted: false }, [`No existing documentation found in ${CANDIDATE_LABEL}. Use --dir <path> to point at a custom directory.`]);
     return 0;
   }
@@ -48,13 +54,13 @@ export async function runKnowledgeAdoptCommand(cwd: string, options: KnowledgeAd
   const header = [`Existing documentation for ${repoId}:`, ...candidates.map((candidate) => `  ${candidate.path}/  ${candidate.documents} document(s)${candidate.truncated ? " (scan limit reached)" : ""}`)];
   if (!mode) {
     if (!deps.isInteractive()) throw new CliError("Choose how to adopt existing documentation with --mode index|migrate (index in place is recommended), or --mode cancel.");
-    deps.out([...header, "", "1) Index existing knowledge in place (recommended, changes no documents)", "2) Migrate to Poimen's canonical structure (copies documents; originals are kept)", "3) Cancel"].join("\n"));
+    deps.out([...header, "", "1) Index existing knowledge in place (recommended, changes no documents)", "2) Save independent reference copies (copies documents; originals are kept)", "3) Cancel"].join("\n"));
     const { select } = await import("@inquirer/prompts");
-    mode = await select({ message: "How should Poimen adopt it?", choices: [{ name: "Index in place (recommended)", value: "index" }, { name: "Migrate to canonical structure", value: "migrate" }, { name: "Cancel", value: "cancel" }] }) as typeof MODES[number];
+    mode = await select({ message: "How should Poimen adopt it?", choices: [{ name: "Index in place (recommended)", value: "index" }, { name: "Save independent reference copies", value: "migrate" }, { name: "Cancel", value: "cancel" }] }) as typeof MODES[number];
   }
   if (mode === "cancel") { emit({ repository_id: repoId, adopted: false, cancelled: true }, ["Cancelled. Nothing was changed."]); return 0; }
 
-  const built = buildAdoptionEntries(root, selected, excluded);
+  const built = buildAdoptionEntries(root, sources.length ? present : selected, excluded);
   const diff = diffAdoption(existing, built.entries);
   const index: AdoptionIndex = {
     schema_version: 1, repo_id: repoId, mode: mode as AdoptionMode, enrich_authorized: false,

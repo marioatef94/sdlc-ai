@@ -54,6 +54,7 @@ export interface ReviewFinding {
 
 /** The minimal manifest shape task-closure logic depends on. Unknown fields pass through untouched. */
 export interface TaskClosureManifest {
+  task?: { id?: string; [key: string]: unknown };
   lifecycle: {
     current_phase: string;
     execution_mode: "manual" | "auto";
@@ -116,6 +117,11 @@ function ambiguousReviewReason(problem: string): string {
   return `review.md has no clear verdict (${problem}). Close every code fence and <!-- comment -->, and make the newest "## Verdict" section hold one line "STATUS: PASS", "STATUS: WARN" or "STATUS: BLOCKED"; then approve again`;
 }
 
+export function hasReasonedTasksSkip(manifest: TaskClosureManifest): boolean {
+  const reason = manifest.lifecycle.tasks_skip_reason;
+  return manifest.phases.tasks === "skipped" && typeof reason === "string" && reason.trim().length > 0;
+}
+
 function lifecycleEvidenceReasons(manifest: TaskClosureManifest, review: ReviewContext): string[] {
   const reasons: string[] = [];
   const selection = manifest.lifecycle.workflow_selection as { kind?: unknown; mode?: unknown; selected?: unknown; status?: unknown } | undefined;
@@ -148,6 +154,7 @@ function lifecycleEvidenceReasons(manifest: TaskClosureManifest, review: ReviewC
     // `workflow_selection.status` is advisory bookkeeping that nothing in the manual flow is required to write, so a
     // stale "pending" or "in-progress" must not block a task whose selected phases all passed. It can only contradict.
     for (const phase of selected) {
+      if (phase === "tasks" && recorded.tasks === "skipped" && hasReasonedTasksSkip(manifest)) continue;
       if (phase !== "human_review" && (recorded[phase] === "blocked" || recorded[phase] === "skipped")) reasons.push(`workflow_selection.status.${phase} is "${String(recorded[phase])}" although the phase is selected`);
     }
     if (selection.kind === "full" && selected.length !== all.length) reasons.push("workflow_selection.kind is \"full\" but not every lifecycle phase is selected");
@@ -156,6 +163,10 @@ function lifecycleEvidenceReasons(manifest: TaskClosureManifest, review: ReviewC
   const results = manifest.phases as Record<string, unknown>;
   for (const phase of selected) {
     if (phase === "human_review") continue;
+    if (phase === "tasks" && results.tasks === "skipped") {
+      if (!hasReasonedTasksSkip(manifest)) reasons.push("phases.tasks is skipped without a lifecycle.tasks_skip_reason");
+      continue;
+    }
     if (!hasPassed(results[phase])) reasons.push(`phases.${phase} is "${String(results[phase])}", not passed or conditionally-passed`);
   }
   if (selected.includes("plan") && !hasPassed(results.readiness_validation)) {

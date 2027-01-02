@@ -34,7 +34,7 @@ choices when the directive calls for an engineer decision.
 
 Manual mode is human-invoked and stops after this phase. In auto mode, neutral
 orchestration runs Tasks by default after Plan; it may skip Tasks only when the approved
-plan is sufficiently small and explicit for safe direct implementation, recording the skip.
+plan is sufficiently small and explicit for safe direct implementation, recording `phases.tasks: skipped` and the reason in `lifecycle.tasks_skip_reason`.
 
 ## Preconditions
 

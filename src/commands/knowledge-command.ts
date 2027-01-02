@@ -1,3 +1,4 @@
+import { assessTarget, type AccessStatus } from "../knowledge/access.js";
 import {
   validateKnowledgeRoot,
   type KnowledgeValidationResult,
@@ -15,6 +16,8 @@ export interface KnowledgeValidateOptions {
 }
 
 export interface KnowledgeValidateCommandResult extends KnowledgeValidationResult {
+  access?: AccessStatus;
+  approval?: { state: string };
   workspace_id: string | null;
   control_repository_id: string | null;
   target_repository_id: string;
@@ -38,8 +41,10 @@ export function runKnowledgeValidateCommand(
       target.targetRepositoryId,
       options.approvalReady,
     );
+    const access = assessTarget(target, validation);
     result = {
       ...validation,
+      access: access.status, approval: { state: access.approval },
       workspace_id: target.workspaceId,
       control_repository_id: target.controlRepositoryId,
       target_repository_id: target.targetRepositoryId,
@@ -71,6 +76,7 @@ function renderHuman(
   if (result.target_knowledge_root) out(`Knowledge root: ${result.target_knowledge_root}`);
   out(`Automated validation: ${result.validation_ran ? "ran" : "not run"}`);
   out(`Layout: ${result.layout ?? "unknown"}  Scan: ${result.scan_mode ?? "unknown"}  Coverage: ${result.coverage ?? "unknown"}`);
+  if (result.access) out(`Access: ${result.access} (approval: ${result.approval?.state})`);
   out(`Content revision: ${result.content_revision}`);
   for (const error of result.errors) out(`ERROR: ${error}`);
   for (const warning of result.warnings) out(`WARNING: ${warning}`);

@@ -79,6 +79,31 @@ export function renderThinWorkflowSkillBody(
   const contractUsage = getOptionalSection(contract, "Usage");
   const contextStrategy = getOptionalSection(contract, "Context strategy");
   const beforeStartup = getOptionalSection(contract, "Before startup");
+  // A native handoff must not also instruct the agent to start host-side
+  // phase commands, delegate work, or write task artifacts in this checkout.
+  if (beforeStartup) return [
+    `# ${options.heading}`, "", "## Before startup", "", beforeStartup,
+    "", "## Purpose", "", firstSentence(getSection(contract, "Purpose")),
+    "", "## Invocation ownership", "", getSection(contract, "Invocation ownership"),
+    "", "## Usage", "", ...options.invocation.map(value => `- \`${value}\``),
+    ...(contractUsage ? ["", contractUsage] : []),
+    "", "## Authoritative workflow", "",
+    `The isolated workflow follows \`${options.authoritativeContractPath}\` within its granted capabilities.`,
+    "", "## Startup action", "",
+    "Show the human the launch instructions above and stop. Never start the worker from this native conversation.",
+    "", "## Critical precondition summary", "",
+    "Inside the worker, apply the effective guardrail set and every mandatory check block. Stop when required evidence or scope is unavailable.",
+    "", "## Output artifact", "",
+    "Only the private draft may change. Report missing artifacts, verification gaps and unresolved decisions.",
+    "", "## Stop condition", "",
+    ...(options.automaticEligible ? [
+      "The human-controlled lifecycle still requires poimen context phase-start and poimen context phase-end evidence before a transition.",
+      "Follow \`SHOW\`: paste the Markdown phase summary unchanged when supplied. Obey the final \`NEXT\` line.",
+      "If that evidence is unavailable, leave the phase pending. Never run these commands from the native handoff or private worker.",
+    ] : ["After the handoff, recommend—never start—another workflow."]),
+    "", "## Failure behavior", "",
+    "If the isolated launch is unavailable, preserve the session and stop. Never switch to direct edits or shell execution.", "",
+  ];
   if (options.lifecycleRouter) return [
     `# ${options.heading}`, "", "## Purpose", "", firstSentence(getSection(contract, "Purpose")),
     "", "## Invocation ownership", "", getSection(contract, "Invocation ownership"),
@@ -99,7 +124,6 @@ export function renderThinWorkflowSkillBody(
   return [
     `# ${options.heading}`,
     "",
-    ...(beforeStartup ? ["## Before startup", "", beforeStartup, ""] : []),
     "## Purpose",
     "",
     firstSentence(getSection(contract, "Purpose")),

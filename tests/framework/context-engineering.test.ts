@@ -124,6 +124,10 @@ describe("context-engineering conformance", () => {
     const ns = buildNamespaceContext("acme");
     for (const entry of Object.values(ctx.workflowCatalog)) {
       const command = renderGeminiCommand(ctx, ns, entry.contract).replaceAll("{{args}}", "");
+      if (entry.kind === "delivery") {
+        expect(command).toContain("With no arguments, follow the workflow");
+        expect(command).not.toContain("missing or invalid");
+      }
       expect(command, entry.contract).not.toMatch(/{{[^}]+}}/);
     }
     for (const entry of Object.values(ctx.workerCatalog)) {

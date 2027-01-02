@@ -30,7 +30,7 @@ export function renderPortableSkill(ctx: FrameworkContext, ns: NamespaceContext,
           ? `${ns.displayName} lifecycle command family`
         : `${ns.displayName} adoption (${workflowId})`;
   const invocationRule = workflowId === "iterate"
-    ? "Require explicit human activation and the current prompt hook token. Never infer activation from intent."
+    ? "Require explicit human activation and an isolated Guarded launch. Never infer activation from intent."
     : catalogEntry.kind === "delivery"
     ? "Use only when the human explicitly invokes this entry point, or when neutral orchestration continues a task already authorized with --mode auto. Never infer automatic authorization."
     : "Use only when the human explicitly invokes or explicitly requests this workflow. Do not infer or begin another workflow automatically.";
@@ -77,7 +77,7 @@ export function renderPortableSkill(ctx: FrameworkContext, ns: NamespaceContext,
       lifecycleRouter: catalogEntry.kind === "router",
     }),
   ];
-  return renderTokens(lines.join("\n") + (catalogEntry.kind === "delivery" ? "\n" + routingStartup : ""), ns, sourceContract);
+  return renderTokens(lines.join("\n") + (catalogEntry.kind === "delivery" && !contract.sections.has("Before startup") ? "\n" + routingStartup : ""), ns, sourceContract);
 }
 
 export function portableSkillPath(ctx: FrameworkContext, ns: NamespaceContext, sourceContract: string): string {

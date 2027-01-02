@@ -63,6 +63,7 @@ export interface HumanDecisionPrompt {
   decision: string;
   /** Terminal confirmation question. */
   question: string;
+  terminalOnly?: boolean;
 }
 
 /** The D-093 human-decision gate shared by every human-only record (task closure, adopted-document approval). */
@@ -73,6 +74,7 @@ export async function assertHumanDecisionContext(
   agentSession = false,
 ): Promise<void> {
   const marker = AGENT_ENVIRONMENT_MARKERS.find((name) => env[name]);
+  if (prompt.terminalOnly && (agentSession || marker)) throw new CliError(prompt.command + " is human-only. Run it in a separate interactive terminal outside the coding-agent session.");
   if (agentSession) return;
   if (marker) throw new CliError(`This is a coding-agent session (${marker}). Ask your agent to ${prompt.decision} for you: it asks you to choose first and records your choice with --agent-session. Or run this command yourself in a normal terminal.`);
   if (!deps.isInteractive()) throw new CliError(`${prompt.command} is human-only and requires an interactive terminal. No files were changed.`);
@@ -95,6 +97,9 @@ export async function runApproveCommand(cwd: string, options: ApproveCommandOpti
     throw new CliError(`No manifest found for task "${options.taskId}" at ${manifestRel}.`);
   }
   const manifest = readBoundedYaml(manifestPath) as TaskClosureManifest;
+  if (manifest?.task?.id !== options.taskId) {
+    throw new CliError(`Task manifest identity mismatch: ${options.taskId}.`);
+  }
   const humanReview = (manifest as any)?.approvals?.human_review;
   if (!humanReview || typeof humanReview !== "object") {
     throw new CliError(`Task "${options.taskId}" manifest is missing approvals.human_review; run poimen task dashboard --task ${options.taskId} to see the schema errors.`);

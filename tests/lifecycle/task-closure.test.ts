@@ -25,6 +25,7 @@ import {
 
 function baseManifest(overrides: Partial<TaskClosureManifest> = {}): TaskClosureManifest {
   return {
+    task: { id: "T-1" },
     lifecycle: {
       current_phase: "human-review",
       execution_mode: "manual",
@@ -53,6 +54,27 @@ function baseManifest(overrides: Partial<TaskClosureManifest> = {}): TaskClosure
 const decision = { decidedBy: "alex.reviewer", decidedAt: "2026-08-11T12:00:00Z", sourceReference: "conversation-123" };
 
 describe("task-closure: approve eligibility", () => {
+  it("allows a reasoned Tasks skip in a full workflow without bypassing readiness, testing or review", () => {
+    const ctx = loadFramework();
+    const manifest = parseYaml(ctx.readText("templates/task-manifest.yaml"));
+    manifest.lifecycle.current_phase = "human-review";
+    for (const phase of manifest.lifecycle.workflow_selection.selected) if (phase !== "human_review") manifest.phases[phase] = "passed";
+    manifest.phases.readiness_validation = "passed";
+    manifest.phases.tasks = "skipped";
+    manifest.lifecycle.workflow_selection.status.tasks = "skipped";
+    const eligible = () => checkApproveEligibility(manifest, { verdict: "PASS" }).eligible;
+    expect(eligible()).toBe(false);
+    manifest.lifecycle.tasks_skip_reason = "One explicit edit in the approved plan";
+    new SchemaValidator(ctx).assertValid("task-manifest.schema.json", manifest, "task manifest");
+    expect(eligible()).toBe(true);
+    expect(checkApproveEligibility(manifest, { verdict: "BLOCKED" }).eligible).toBe(false);
+    for (const phase of ["plan", "readiness_validation", "testing", "ai_review"]) {
+      manifest.phases[phase] = "failed";
+      expect(eligible()).toBe(false);
+      manifest.phases[phase] = "passed";
+    }
+  });
+
   it("is eligible when every condition holds", () => {
     const result = checkApproveEligibility(baseManifest());
     expect(result.eligible).toBe(true);
@@ -288,6 +310,12 @@ describe("approve command: manifest permissions", () => {
       if (discovery.status !== "configured") throw new Error("fixture namespace is not configured");
       const manifestFile = path.join(root, discovery.ns.tasksDir, "T-1", "manifest.yaml");
       fs.mkdirSync(path.dirname(manifestFile), { recursive: true });
+      const mismatch = stringifyYaml(baseManifest({ task: { id: "T-99" } }));
+      fs.writeFileSync(manifestFile, mismatch);
+      for (const disposition of ["approve", "abandon"] as const) {
+        await expect(runApproveCommand(root, { taskId: "T-1", disposition, decidedBy: "a.human", sourceReference: "ref-1", json: true }, makeDeps().deps)).rejects.toThrow(/identity mismatch/);
+        expect(fs.readFileSync(manifestFile, "utf8")).toBe(mismatch);
+      }
       fs.writeFileSync(manifestFile, stringifyYaml(baseManifest()), { mode: 0o600 });
       fs.chmodSync(manifestFile, 0o600);
       fs.writeFileSync(path.join(path.dirname(manifestFile), "review.md"), "## Verdict (M)\nSTATUS: BLOCKED\n");

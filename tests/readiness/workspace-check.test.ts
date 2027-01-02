@@ -1,3 +1,4 @@
+import { validateKnowledgeRoot } from "../../src/knowledge/validator.js";
 import { afterEach, describe, expect, it } from "../test-api.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -28,18 +29,22 @@ function task(root: string, id = "TASK-1", mode: "manual" | "auto" = "manual") {
   fs.writeFileSync(path.join(dir, "manifest.yaml"), stringifyYaml(manifest));
   return { manifest, file: path.join(dir, "manifest.yaml") };
 }
-function approvedKnowledge(root: string, repoId: string): void {
+function approvedKnowledge(root: string, project: any): void {
+  const repoId = project.repo.id;
   const base = path.join(root, ".poimen-project", "knowledge"); const categories = ["architecture", "business", "contracts", "data", "testing", "operations"];
   fs.mkdirSync(base, { recursive: true });
   fs.writeFileSync(path.join(base, "index.md"), `---\nlayout: repo-feature-oriented\nrepo_id: ${repoId}\nscan_mode: full\ncoverage: complete\nstatus: approved\ntrust: approved\ncategory_coverage:\n${categories.map((category) => `  - category: ${category}\n    status: covered`).join("\n")}\n---\n# Knowledge\n${categories.map((category) => `- [${category}](${category}/feature.md)`).join("\n")}\n`);
   for (const category of categories) { fs.mkdirSync(path.join(base, category), { recursive: true }); fs.writeFileSync(path.join(base, category, "feature.md"), `---\nfeature: feature\ncategory: ${category}\nstatus: approved\ntrust: approved\nowner: test\ntopic_triggers: [feature]\npath_triggers: [src/**]\nlast_validated: null\nevidence: [README.md]\n---\n# Feature\nEvidence-backed content.\n`); }
+  const { content_revision, artifact_hashes } = validateKnowledgeRoot(base, project.repo.id, true);
+  project.onboarding.knowledge_approval = { repo_id: project.repo.id, approved_at: "2026-11-29T00:00:00Z", actor_type: "human", content_revision, artifact_hashes, approved_coverage: "complete" };
+  fs.writeFileSync(path.join(root, ".poimen-project/project.yaml"), stringifyYaml(project));
 }
 
 describe("workspace operational readiness", () => {
   it("reports a clean single repository as ready", async () => {
     const root = await configured();
     const project: any = parseYaml(fs.readFileSync(path.join(root, ".poimen-project", "project.yaml"), "utf8"));
-    approvedKnowledge(root, project.repo.id);
+    approvedKnowledge(root, project);
     git(root, "config", "user.email", "test@example.invalid"); git(root, "config", "user.name", "Test");
     git(root, "add", "."); git(root, "commit", "-qm", "configured");
     const result = checkWorkspace(root);
@@ -82,7 +87,7 @@ describe("workspace operational readiness", () => {
   it("reports stale knowledge as a warning without approving or refreshing it", async () => {
     const root = await configured();
     const project: any = parseYaml(fs.readFileSync(path.join(root, ".poimen-project", "project.yaml"), "utf8"));
-    approvedKnowledge(root, project.repo.id);
+    approvedKnowledge(root, project);
     const index = path.join(root, ".poimen-project", "knowledge", "index.md");
     fs.writeFileSync(index, fs.readFileSync(index, "utf8").replace("status: approved", "status: stale").replace("trust: approved", "trust: stale"));
     for (const category of ["architecture", "business", "contracts", "data", "testing", "operations"]) {

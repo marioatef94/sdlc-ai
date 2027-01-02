@@ -17,6 +17,7 @@ import { backfillLegacyIntegrationConnections, serializeProjectConfig } from "..
 import { serializeLocalConfig } from "../config/local-config.js";
 import { SchemaValidator } from "../validation/schema-validator.js";
 import { validateProjectMembership } from "../validation/semantic-validator.js";
+import { planProfileSnapshot } from "../materialization/runtime-snapshot.js";
 import { applyPlanWithValidation } from "../materialization/executor.js";
 import { validateLocalMembership } from "../validation/semantic-validator.js";
 import { loadAdapterDescriptor } from "../config/framework-loader.js";
@@ -328,7 +329,7 @@ function validateDocuments(ctx: FrameworkContext, ns: any, project: any, local: 
   validateProjectMembership(ctx, project); validateLocalMembership(ctx, local);
 }
 
-async function applyResourceMutation(cwd: string, label: string, nextProject: any, nextLocal: any, opts: { dryRun: boolean; yes: boolean }, deps: Pick<Deps, "out" | "confirm">): Promise<number> {
+async function applyResourceMutation(cwd: string, label: string, nextProject: any, nextLocal: any, opts: { dryRun: boolean; yes: boolean }, deps: Pick<Deps, "out" | "confirm">, enableProfile?: string): Promise<number> {
   const root = path.resolve(cwd); const { ctx, project, local, ns } = readState(root);
   validateDocuments(ctx, ns, nextProject, nextLocal);
   const projectRel = projectPath(ns, "project.yaml"); const localRel = localPath(ns, "config.yaml");
@@ -336,6 +337,10 @@ async function applyResourceMutation(cwd: string, label: string, nextProject: an
   const entries: any[] = [];
   if (serializeProjectConfig(project) !== projectContent) entries.push({ path: projectRel, action: "UPDATE", owner: "core", reason: label, desiredContent: projectContent });
   if (serializeLocalConfig(local) !== localContent) entries.push({ path: localRel, action: "UPDATE", owner: "core", reason: label, desiredContent: localContent });
+  if (enableProfile) {
+    // Install missing files even when the profile was already enabled. Leave local edits for upgrade.
+    entries.push(...planProfileSnapshot(ctx, { root }, ns, enableProfile).filter(entry => entry.action === "CREATE"));
+  }
   if (!entries.length) { deps.out(`${label}: already in the requested state.`); return 0; }
   deps.out(`${label}`); for (const entry of entries) deps.out(`  ${entry.path} (${entry.owner})`);
   if (opts.dryRun) { deps.out("Dry run: no files were changed."); return 0; }
@@ -476,4 +481,4 @@ export async function runModelRemoveCommand(cwd: string, agent: string, capabili
 
 export function runProfileListCommand(cwd: string, deps: Pick<Deps, "out">): number { const { ctx, project } = readState(cwd); const enabled = new Set(project.profiles?.enabled ?? []); emitDataTable(Object.entries<any>(ctx.profileCatalog).map(([id, profile]) => ({ id, source: profile.custom ? "custom" : "built-in", enabled: enabled.has(id) ? "Yes" : "No", status: profile.status ?? "unknown" })), [{ header: "PROFILE", value: r => r.id }, { header: "SOURCE", value: r => r.source }, { header: "ENABLED", value: r => r.enabled }, { header: "CATALOG STATUS", value: r => r.status }], deps.out); deps.out("Profile guidance is advisory; catalog presence does not imply mechanical enforcement."); return 0; }
 export function runProfileRecommendCommand(cwd: string, deps: Pick<Deps, "out">): number { const root = path.resolve(cwd); const { ctx } = readState(root); let packageJson: any; try { packageJson = JSON.parse(readTextIfExists(path.join(root, "package.json")) ?? "null"); } catch { packageJson = undefined; } const depsMap = { ...(packageJson?.dependencies ?? {}), ...(packageJson?.devDependencies ?? {}) }; const recs = recommendProfiles(ctx, { facts: [], packageJson, hasTsconfig: fs.existsSync(path.join(root, "tsconfig.json")), hasCdkJson: fs.existsSync(path.join(root, "cdk.json")), hasAwsCdkDependency: Object.keys(depsMap).some(id => id === "aws-cdk-lib" || id.startsWith("@aws-cdk/")), sourceDirs: [], testSignals: [], infraSignals: [], docsSignals: [], ciSignals: [], hasGit: fs.existsSync(path.join(root, ".git")), entryPoints: [] }); if (!recs.length) deps.out("No technology profile recommendation is supported by the inspected root metadata."); else for (const rec of recs) deps.out(`${rec.profileId}: ${rec.matchedHints.join("; ")}`); deps.out("Recommendations are read-only and never enable a profile."); return 0; }
-export async function runProfileStateCommand(cwd: string, id: string, enabled: boolean, opts: { dryRun: boolean; yes: boolean }, deps: Pick<Deps, "out" | "confirm">): Promise<number> { const { ctx, project, local } = readState(cwd); if (!ctx.profileCatalog[id]) throw new CliError(`Unknown technology profile "${id}".`); const next = structuredClone(project); const values = new Set<string>(next.profiles?.enabled ?? []); enabled ? values.add(id) : values.delete(id); next.profiles = { enabled: [...values].sort() }; return applyResourceMutation(cwd, `${enabled ? "Enable" : "Disable"} technology profile: ${id}`, next, local, opts, deps); }
+export async function runProfileStateCommand(cwd: string, id: string, enabled: boolean, opts: { dryRun: boolean; yes: boolean }, deps: Pick<Deps, "out" | "confirm">): Promise<number> { const { ctx, project, local } = readState(cwd); if (!ctx.profileCatalog[id]) throw new CliError(`Unknown technology profile "${id}".`); const next = structuredClone(project); const values = new Set<string>(next.profiles?.enabled ?? []); enabled ? values.add(id) : values.delete(id); next.profiles = { enabled: [...values].sort() }; return applyResourceMutation(cwd, `${enabled ? "Enable" : "Disable"} technology profile: ${id}`, next, local, opts, deps, enabled ? id : undefined); }
