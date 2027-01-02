@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { modelTurn } from "../../src/guarded/launch.js";
 import { providerBody } from "../../src/guarded/relay.js";
 
 const responses = "/v1/responses";
@@ -90,4 +91,64 @@ test("Claude per-message configuration admits only a bounded effort setting", ()
   for (const value of [{ effort: { url } }, { effort: "other" }, { effort: "medium", format: { url } }]) {
     assert.throws(() => check(value));
   }
+});
+
+const routingRoute = "/v1beta/models/gemini-3.5-flash-lite:generateContent";
+const routingSchema = {
+  type: "OBJECT",
+  properties: {
+    complexity_reasoning: { type: "STRING", description: "Brief explanation for the score." },
+    complexity_score: { type: "INTEGER", description: "Complexity score from 1-100." },
+  },
+  required: ["complexity_reasoning", "complexity_score"],
+};
+const routingPayload = {
+  contents: [{ role: "user", parts: [{ text: "Classify the request" }] }],
+  generationConfig: {
+    temperature: 0, topP: 1, topK: 10, responseMimeType: "application/json",
+    responseJsonSchema: routingSchema, thinkingConfig: { thinkingBudget: 0 },
+  },
+};
+
+test("Gemini permits only the pinned inline classifier and preserves model binding", () => {
+  const check = (config: object) => providerBody("gemini-cli", routingRoute, {
+    ...routingPayload, generationConfig: { ...routingPayload.generationConfig, ...config },
+  });
+  assert.deepEqual(check({}), routingPayload);
+  assert.throws(() => providerBody("gemini-cli", routingRoute, routingPayload, "other"));
+  assert.throws(() => providerBody("gemini-cli", generate, routingPayload));
+  assert.throws(() => check({ responseMimeType: "text/plain" }));
+  const score = routingSchema.properties.complexity_score;
+  for (const responseJsonSchema of [
+    null, {}, { ...routingSchema, $ref: url }, { ...routingSchema, required: [] },
+    ...[{ $ref: "#/other" }, { $dynamicRef: url }, { description: "other" }, { type: "STRING" }].map(extra => ({
+      ...routingSchema, properties: { ...routingSchema.properties, complexity_score: { ...score, ...extra } },
+    })),
+  ]) assert.throws(() => check({ responseJsonSchema }));
+});
+
+test("Gemini routing cannot complete a turn, hide a failure or negate a successful answer", () => {
+  const turn = modelTurn();
+  const success = { status: 200, data: Buffer.from(JSON.stringify({ candidates: [{ finishReason: "STOP" }] })).toString("base64"), end: true };
+  const routing = () => turn.request(routingRoute, routingPayload);
+  routing().emit(success);
+  turn.appendOutput("classifier output");
+  assert.throws(() => turn.checkedOutput(0));
+  turn.request(generate).emit({ status: 403, end: true });
+  routing().emit(success);
+  turn.appendOutput("client error");
+  assert.throws(() => turn.checkedOutput(0), /403/);
+  turn.request(routingRoute, { contents: routingPayload.contents }).emit(success);
+  routing().reject("network");
+  routing();
+  turn.appendOutput("answer");
+  assert.equal(turn.checkedOutput(0), "answer");
+});
+
+test("Gemini allows only a single requested candidate", () => {
+  const check = (candidateCount: unknown) => providerBody("gemini-cli", generate, {
+    contents: routingPayload.contents, generationConfig: { candidateCount },
+  });
+  assert.doesNotThrow(() => check(1));
+  for (const count of [null, 0, 2, "1", true]) assert.throws(() => check(count));
 });
