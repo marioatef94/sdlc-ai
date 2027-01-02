@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { request } from "node:https";
 import type { Client } from "./local.js";
 
@@ -155,12 +156,31 @@ function anthropic(payload: Fields) {
   return body;
 }
 
-function gemini(payload: Fields) {
+// The pinned Gemini CLI uses this classifier before selecting a model.
+// Match the entire inline schema so arbitrary references cannot be added.
+const complexitySchema = {
+  type: "OBJECT",
+  properties: {
+    complexity_reasoning: { type: "STRING", description: "Brief explanation for the score." },
+    complexity_score: { type: "INTEGER", description: "Complexity score from 1-100." },
+  },
+  required: ["complexity_reasoning", "complexity_score"],
+};
+
+export function isGeminiRouting(route: string, payload: Fields) {
+  const config = payload.generationConfig as Fields | undefined;
+  return route === "/v1beta/models/gemini-3.5-flash-lite:generateContent" &&
+    config?.responseMimeType === "application/json" && isDeepStrictEqual(config.responseJsonSchema, complexitySchema);
+}
+
+function gemini(route: string, payload: Fields) {
   const body = fields(payload, "contents systemInstruction tools generationConfig toolConfig");
   if (body.generationConfig !== undefined) {
-    const { thinkingConfig, ...settings } = fields(body.generationConfig,
-      "temperature topP topK maxOutputTokens thinkingConfig responseMimeType candidateCount");
+    const { thinkingConfig, responseJsonSchema, ...settings } = fields(body.generationConfig,
+      "temperature topP topK maxOutputTokens thinkingConfig responseMimeType responseJsonSchema candidateCount");
+    if (responseJsonSchema !== undefined && !isGeminiRouting(route, body)) refuse();
     scalarOptions(thinkingConfig, "includeThoughts thinkingBudget thinkingLevel");
+    if (settings.candidateCount !== undefined && settings.candidateCount !== 1) refuse();
     scalarOptions(settings, "temperature topP topK maxOutputTokens responseMimeType candidateCount");
   }
   if (body.toolConfig !== undefined) {
@@ -191,7 +211,7 @@ export function providerBody(client: Client, route: string, payload: Fields, sel
   const model = client === "gemini-cli" ? route.split("/models/")[1]?.split(":")[0] : payload.model;
   if (typeof model !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(model) ||
       (selectedModel !== undefined && model !== selectedModel)) refuse();
-  return client === "codex" ? openai(payload) : client === "claude-code" ? anthropic(payload) : gemini(payload);
+  return client === "codex" ? openai(payload) : client === "claude-code" ? anthropic(payload) : gemini(route, payload);
 }
 
 type Response = { status?: number; mime?: string; data?: string; end?: true };

@@ -114,6 +114,29 @@ CLI behavior is covered under `tests/cli.test.ts` and the command-specific suite
 `tests/config/`, `tests/setup/`, `tests/knowledge/`, etc. Run `npm test` for the full
 suite, or target one or more files with `npm test -- <path>`.
 
+### Optional Iterate checks
+
+Build the CLI and a trusted worker image as described in [Iterate on small changes](README.md#iterate-on-small-changes).
+Run from this checkout with a local Docker daemon and Git.
+
+```sh
+npm run build
+node scripts/iterate-live.mjs "$IMAGE_ID" --preflight
+node scripts/iterate-live.mjs "$IMAGE_ID" --live
+```
+
+Preflight drives the broker directly, checks missing-key refusals and runs offline
+verification in Docker. The live command makes **billable provider requests** with
+the corresponding host API keys. List individual clients to narrow the run.
+Omitting the client list selects all three. Each client gets a disposable repository
+with randomized knowledge, a project rule and a conflicting developer edit.
+The live check uses MCP for discussion and a first proposal, then the CLI route
+for a follow-up after pause and resume. Both modes check draft recovery, private
+preview, verification, rejection of noninteractive approvals and local publication.
+The fixture simulates host acceptance and publication through the session API.
+Interactive human confirmation needs a separate manual check.
+Missing credentials make the live command exit unsuccessfully.
+
 ## Dependency Policy
 
 Runtime dependencies require a clear justification. Prefer stable Node.js built-ins

@@ -130,7 +130,6 @@ function finish(failed: boolean) {
   finished = true;
   if (failed) {
     if (client?.pid && client.exitCode === null && client.signalCode === null) client.kill();
-    send({ text: "Isolated agent failed. Check the client installation and relay settings.\n" });
     process.exitCode = 1;
   }
   server.close();
@@ -151,6 +150,8 @@ lines.on("line", line => {
     }
     const response = waiting.get(frame.id);
     if (!response) return;
+    // A failed upstream stream cannot be replaced with a second HTTP response.
+    if (frame.status !== undefined && response.headersSent) { response.destroy(); return; }
     if (frame.status !== undefined) response.writeHead(frame.status, { "content-type": frame.mime ?? "application/json" });
     if (frame.data !== undefined) response.write(Buffer.from(frame.data, "base64"));
     if (frame.end) response.end();
