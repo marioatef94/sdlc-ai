@@ -1,3 +1,6 @@
+import { assertRepoId } from "../config/scope.js";
+import { resolveManagedPath } from "../utils/filesystem.js";
+import { readBoundedYaml } from "../utils/yaml-files.js";
 import { loadFrameworkAssets } from "../framework/asset-context.js";
 import { loadGuardrailCatalog } from "../guardrails/catalog.js";
 import { iterateContext } from "../iterate/context.js";
@@ -12,8 +15,22 @@ import type { SessionChange } from "./session-types.js";
 export type Installation = ReturnType<typeof installation>;
 export const writeWorkflows = ["iterate", "implementation", "testing", "standalone-test", "goal"] as const;
 
+export function configuredProject(location: Installation) {
+  const project = readBoundedYaml(resolveManagedPath(location.root, location.ns.projectDir + "/project.yaml"));
+  const runtime = readBoundedYaml(resolveManagedPath(location.root, location.ns.runtimeDir + "/manifest.yaml"));
+  const repo = runtime.identity?.repo?.id;
+  if (typeof repo !== "string" || project.repo?.id !== repo || runtime.namespace?.id !== location.ns.id) {
+    throw new CliError("Project repository identity does not match the runtime manifest.");
+  }
+  assertRepoId(repo);
+  return { project, repo };
+}
+
 export function guardContext(location: Installation, paths: string[], topics: string[]) {
-  if (location.configured) return iterateContext(location.root, location.ns, paths, topics, true);
+  if (location.configured) {
+    configuredProject(location);
+    return iterateContext(location.root, location.ns, paths, topics, true);
+  }
   const catalog = loadGuardrailCatalog(loadFrameworkAssets());
   return {
     revision: catalog.catalogHash, knowledge: [], profiles: [], project: "",

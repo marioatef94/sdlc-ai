@@ -1,6 +1,6 @@
 // Executed in the offline renderer container. Treat every byte leaving this process as untrusted.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as wait } from "node:timers/promises";
@@ -10,7 +10,13 @@ const { chromium } = await import(library);
 mkdirSync("/tmp/home");
 mkdirSync("/tmp/project");
 process.chdir("/tmp/project");
-if (existsSync("/opt/node_modules")) symlinkSync("/opt/node_modules", "node_modules", "dir");
+// Keep the dependency tree read-only while allowing per-run caches (e.g. Vite).
+mkdirSync("node_modules");
+if (existsSync("/opt/node_modules")) {
+  for (const name of readdirSync("/opt/node_modules")) {
+    if (!name.startsWith(".") || name === ".bin") symlinkSync("/opt/node_modules/" + name, "node_modules/" + name);
+  }
+}
 const browser = await chromium.launch({ executablePath: "/usr/bin/chromium", args: ["--disable-dev-shm-usage"] });
 const page = await browser.newPage({ viewport: { width: 1200, height: 800 }, acceptDownloads: false });
 let prior = new Map<string, string>();

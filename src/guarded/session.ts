@@ -19,6 +19,10 @@ function current(s: RecordState) {
   return s.history.at(-1)!;
 }
 
+function policyRevision(s: RecordState) {
+  return s.policyRevision ?? current(s).policyRevision;
+}
+
 function mapFiles(files: SessionChange[]) {
   return new Map(files.map(file => [file.path, file]));
 }
@@ -37,7 +41,7 @@ function status(s: RecordState): SessionStatus {
     session: s.session, generation: s.generation, revision: s.revision, owner: s.owner,
     intent: s.intent, phase: s.phase, scope: s.scope, base: s.base,
     branch: s.ref.replace(/^refs\/(heads|remotes\/origin)\//, ""), baseRef: s.ref,
-    checkpoint: current(s).id, policyRevision: current(s).policyRevision,
+    checkpoint: current(s).id, policyRevision: policyRevision(s),
     checkpoints: s.history.map(({ id, label, files }) => ({ id, label, paths: files.map(c => c.path) })),
     pending: pending(s).map(c => c.path), accepted: [...accepted(s).keys()],
     milestones: s.milestones.map(m => ({
@@ -96,7 +100,7 @@ function start(root: string, options: SessionOptions): RecordState {
 
 function authorize(s: RecordState, options: SessionOptions, mutation: boolean) {
   if (options.role !== "host" && options.role !== "agent") throw new Error("Missing session authority.");
-  if (options.role === "agent" && options.policyRevision !== current(s).policyRevision) {
+  if (options.role === "agent" && options.policyRevision !== policyRevision(s)) {
     throw new Error("Policy changed. Resume under the current rules.");
   }
   if ((options.role === "agent" || mutation) && options.generation !== s.generation) {
@@ -184,7 +188,7 @@ function publication(root: string, storage: string, s: RecordState, store: Store
   if (s.phase === "paused" || s.phase === "discarded") {
     throw new Error("Publication is unavailable for a " + s.phase + " session.");
   }
-  if (options.policyRevision !== current(s).policyRevision) throw new Error("Policy changed. Resume before publication.");
+  if (options.policyRevision !== policyRevision(s)) throw new Error("Policy changed. Resume before publication.");
   const base = tip(root, s.ref);
   const branch = "poimen/review-" + s.session + "-" + milestone.id;
   if (publishedTip(root, branch)) throw new Error("Review branch already exists.");
@@ -256,7 +260,7 @@ export function runSession(root: string, storage: string, action: SessionAction,
     if (existing) {
       return { status: status(s), digest: existing.digest, milestone: existing.id };
     }
-    const drift = options.policyRevision !== current(s).policyRevision;
+    const drift = options.policyRevision !== policyRevision(s);
     // An ended session can revalidate accepted work for publication without
     // granting any writer new access to an archived draft.
     if (s.phase === "discarded" || (s.phase === "ended" && !(action === "resume" && drift))) {
@@ -274,7 +278,10 @@ export function runSession(root: string, storage: string, action: SessionAction,
         if (action === "transfer") s.owner = required(options.to, "new owner");
         else if (options.owner && options.owner !== s.owner) throw new Error("Use transfer to change the owner.");
         if (drift) {
-          checkpoint(s, options, "Revalidated policy", current(s).files);
+          // Generation and revision already invalidate outstanding approvals.
+          // Policy changes must not consume the recovery reserve with copies.
+          validate(s, options, current(s).files);
+          s.policyRevision = options.policyRevision;
         }
         if (s.phase !== "ended") s.phase = "active";
         s.generation++;
@@ -287,7 +294,7 @@ export function runSession(root: string, storage: string, action: SessionAction,
       case "discard":
         if (action === "end" && pending(s).length) throw new Error("Accept or discard pending work before ending.");
         if (action === "discard") {
-          s.history.push({ id: randomUUID(), label: "Discard pending work", files: [...accepted(s).values()], policyRevision: current(s).policyRevision });
+          s.history.push({ id: randomUUID(), label: "Discard pending work", files: [...accepted(s).values()], policyRevision: policyRevision(s) });
         }
         // Discard removes only pending work. Archive accepted milestones as
         // an ended session so the human can still review and publish them.

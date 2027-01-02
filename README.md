@@ -179,7 +179,11 @@ Legacy hooks can redirect or support recovery. They cannot authorize writes.
 
 Implementation requires `--workflow implementation --task <id>` and current
 approvals, readiness and writable areas. Goal requires `--workflow goal --goal <id>`
-with an eligible in-progress Goal. Testing and standalone testing are read-only
+with an eligible in-progress Goal. In a configured project, preview a new Goal
+with `poimen goal start --request "Fix empty field parsing" --scope src --criterion "The parser returns an empty list for an empty field" --validation "Run the empty-field regression test" --dry-run`.
+Remove `--dry-run` and confirm in a separate terminal to record it. Use
+`poimen goal resume --goal <id>` for an existing eligible Goal.
+Testing and standalone testing are read-only
 for source. A launch cannot approve, transition or finish a task.
 
 ### Check, accept and publish

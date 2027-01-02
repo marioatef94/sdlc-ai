@@ -361,3 +361,33 @@ it("bounds cumulative overlay and history before saving and leaves room for reco
   assert.deepEqual(run("undo").status!.pending, []);
   assert.equal(run("end").status!.phase, "ended");
 });
+
+it("revalidates a nearly full session without growing history and can recover a legacy full session", () => {
+  const { run, options, accept, root, storage } = fixture();
+  const changes = Array.from({ length: 7 }, (_, i) => ({ path: "src/part" + i, content: "A".repeat(256 * 1024) }));
+  run("write", { changes });
+  accept();
+  run("write", { changes: [{ path: "src/part0", content: "B".repeat(256 * 1024) }] });
+  for (let i = 0; i < 5; i++) run("checkpoint");
+  const before = run("status").status!;
+  for (let i = 0; i < 4; i++) {
+    options.policyRevision = "new-policy-" + i;
+    const resumed = run("resume").status!;
+    options.generation = resumed.generation;
+    assert.equal(resumed.policyRevision, options.policyRevision);
+    assert.deepEqual(resumed.checkpoints, before.checkpoints);
+  }
+  transaction(root, storage, store => {
+    const s = store.get(options.session!);
+    for (let i = 0; i < 4; i++) {
+      s.history.push({ ...s.history.at(-1)!, id: "legacy-" + i, label: "Revalidated policy" });
+    }
+    store.save(s, true);
+  });
+  assert.deepEqual(run("undo").status!.pending, []);
+  assert.equal(run("discard").status!.phase, "ended");
+  const archived = run("status").status!;
+  assert.equal(archived.checkpoints.length, before.checkpoints.length + 6);
+  assert.deepEqual(archived.accepted, changes.map(c => c.path));
+  assert.deepEqual(archived.pending, []);
+});

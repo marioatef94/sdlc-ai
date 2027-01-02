@@ -30,6 +30,7 @@ export interface RecordState {
   scope: string[];
   ref: string;
   base: string;
+  policyRevision?: string;
   history: Snapshot[];
   milestones: Milestone[];
 }
@@ -82,7 +83,13 @@ export function transaction<T>(root: string, storage: string, operation: (store:
   try {
     db.exec("PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL; PRAGMA trusted_schema=OFF; BEGIN IMMEDIATE");
     db.exec("CREATE TABLE IF NOT EXISTS sessions(repo TEXT, id TEXT, data TEXT NOT NULL, PRIMARY KEY(repo,id))");
-    const parse = (row: { data?: unknown }): RecordState => JSON.parse(String(row.data));
+    const parse = (row: { data?: unknown }): RecordState => {
+      const state: RecordState = JSON.parse(String(row.data));
+      for (const [index, snapshot] of state.history.entries()) {
+        if (snapshot.files === null) snapshot.files = state.history[index - 1]!.files;
+      }
+      return state;
+    };
     const result = operation({
       all: () => db.prepare("SELECT data FROM sessions WHERE repo=? ORDER BY rowid DESC").all(key).map(parse),
       get: id => {
@@ -93,7 +100,20 @@ export function transaction<T>(root: string, storage: string, operation: (store:
       save: (state, recovery = false) => {
         // Keep headroom for undo, archive, policy recovery and publication
         // after the normal draft budget is full. Never truncate old evidence.
-        const serialized = JSON.stringify(state);
+        let serialized = JSON.stringify(state);
+        // Older sessions copied the entire overlay on each policy change.
+        // At the recovery cap, encode identical consecutive overlays as a
+        // reference to the preceding one, retaining every checkpoint and ID.
+        if (recovery && Buffer.byteLength(serialized) > 24 * 1024 * 1024) {
+          let previous: string | undefined;
+          const history = state.history.map(snapshot => {
+            const hash = digest(snapshot.files);
+            const duplicate = previous === hash;
+            previous = hash;
+            return duplicate ? { ...snapshot, files: null } : snapshot;
+          });
+          serialized = JSON.stringify({ ...state, history });
+        }
         if (Buffer.byteLength(serialized) > (recovery ? 24 : 16) * 1024 * 1024) {
           throw new Error("Session history size limit reached. Undo pending changes or archive this session.");
         }

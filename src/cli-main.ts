@@ -1,3 +1,4 @@
+import { registerGoal } from "./commands/goal-command.js";
 import { registerGuarded } from "./commands/guarded-command.js";
 import { registerLaunch } from "./commands/launch-command.js";
 import { registerIterate } from "./commands/iterate-command.js";
@@ -163,6 +164,7 @@ program
 registerIterate(program);
 registerGuarded(program, deps);
 registerLaunch(program);
+registerGoal(program, deps);
 
 program.command("uninstall")
   .description("Remove Poimen's framework files from this repository; project data is kept unless you select it")

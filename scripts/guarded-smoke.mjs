@@ -10,7 +10,9 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as wait } from "node:timers/promises";
 
-const images = process.argv.slice(2);
+// Append --vite when the renderer includes Vite under /opt/node_modules.
+const vite = process.argv[4] === "--vite";
+const images = process.argv.slice(2, vite ? 4 : undefined);
 assert.ok(images.length === 2 && images.every(id => /^sha256:[a-f0-9]{64}$/.test(id)),
   "Supply the full local worker and renderer image IDs, in order.");
 const [worker, renderer] = images;
@@ -48,11 +50,16 @@ function fixture() {
   const write = (file, text) => writeFileSync(join(cwd, file), text);
   write("unscoped.txt", "Excluded from both guests");
   write("color.txt", "red");
+  if (vite) {
+    write("index.html", '<!doctype html><html><head><link rel="stylesheet" href="/style.css"></head><body onclick="document.body.style.border=&quot;100px solid blue&quot;">Hello</body></html>');
+    write("style.css", "body { background: red; min-height: 600px; }");
+    write("vite.config.mjs", 'export default {};');
+  }
   write("package.json", JSON.stringify({ private: true, scripts: {
     check: "node check.mjs",
     fail: "node -e 'process.exit(17)'",
     scratch: "node -e 'require(\"fs\").writeFileSync(\"/tmp/marker\", \"ok\")'",
-    dev: "node dev.mjs",
+    dev: vite ? "vite --host 127.0.0.1 --port 3333" : "node dev.mjs",
   }}));
   write("check.mjs", `
     import assert from "node:assert/strict";
@@ -121,7 +128,7 @@ try {
   fixture();
   const base = git("show-ref");
   run(["setup", "--local", "--agent", "codex"]);
-  const scope = ["package.json", "color.txt", "dev.mjs", "check.mjs"];
+  const scope = [...(vite ? ["index.html", "style.css", "vite.config.mjs"] : []), "package.json", "color.txt", "dev.mjs", "check.mjs"];
   const { status } = iterate("start", "--agent", "codex", "--intent", "Smoke test", ...scope.flatMap(p => ["--scope", p]));
   const session = ["--session", status.session];
   const writer = [...session, "--generation", String(status.generation)];
@@ -148,11 +155,18 @@ try {
   assert.equal((await post(url, { click: [80, 80] })).status, 200);
   const clicked = await frame(url, status.checkpoint, first);
   const proposal = run(["iterate", "propose", ...writer, "--expected-checkpoint", status.checkpoint],
-    JSON.stringify([{ path: "color.txt", content: "green" }]));
+    JSON.stringify([vite ? { path: "style.css", content: "body { background: green; min-height: 600px; }" } : { path: "color.txt", content: "green" }]));
   const checkpoint = JSON.parse(proposal).status.checkpoint;
   assert.notEqual(checkpoint, status.checkpoint);
   const changed = await frame(url, checkpoint, clicked);
   assert.ok(changed !== first);
+  if (vite) {
+    const reverted = run(["iterate", "propose", ...writer, "--expected-checkpoint", checkpoint],
+      JSON.stringify([{ path: "style.css", content: "body { background: red; min-height: 600px; }" }]));
+    const restored = await frame(url, JSON.parse(reverted).status.checkpoint, changed);
+    assert.ok(restored === clicked, "CSS hot reload did not preserve the clicked state.");
+    console.log("Verified Vite CSS hot reload with retained page state");
+  }
   console.log("Verified origin, JPEG, click and checkpoint refresh");
   iterate("pause", ...writer);
   assert.deepEqual(await Promise.race([closed, wait(15000, null, { ref: false })]), [0, null], "Pause did not stop the preview cleanly");

@@ -4,9 +4,11 @@
 
 This workflow requires an isolated Guarded launch. In a native conversation, show these steps for the human's separate terminal and stop before using tools. Never edit the checkout or run shell commands here. Hooks and Auto Mode cannot grant this permission.
 
-1. Register locally once with `poimen setup --local`. Choose `codex`, `claude-code` or `gemini-cli`.
-2. Start with `poimen iterate start --agent <id> --scope <path> --intent "<intent>"`, or use the existing session and its current generation.
-3. Select an existing eligible Goal in `in_progress` status with an in-progress start time recorded in its history, remaining budget and the current guardrail catalog. Use `poimen launch --workflow goal --session <session> --generation <n> --agent <id> --goal <goal-id> --image sha256:<trusted-local-image-id> --request "<request>"`. Append `--edit` only for an explicitly authorized proposal.
+1. In a configured project, register locally once with `poimen setup --local`. Choose an enabled agent (`codex`, `claude-code` or `gemini-cli`).
+2. Show a concrete host command with the requested outcome, scope, measurable criteria and local checks. For example, `poimen goal start --request "Fix empty parser options" --scope src/parser --criterion "Parser rejects an empty option" --validation "Run the parser tests" --risk low`. Repeat `--scope` for additional paths and pair each `--criterion` with one `--validation` in order. For a file request substitute `--from-file <path>` for `--request`. With `--dry-run`, preview only and stop. Otherwise the human reviews and confirms the contract in their terminal. Use the returned Goal ID.
+3. For `--resume` instead of creation, use `poimen goal resume --goal GOAL-YYYY-NNN`. The host rechecks an existing eligible Goal in `in_progress` status and its result without rewriting evidence or resetting the budget. Stop if unavailable, paused, blocked or terminal.
+4. Start with `poimen iterate start --agent <id> --scope <path> --intent "<intent>"`, or use an existing session within the confirmed Goal scope and its current generation.
+5. Run `poimen launch --workflow goal --session <session> --generation <n> --agent <id> --goal <goal-id> --image sha256:<trusted-local-image-id> --request "<request>"`. Append `--edit` only for an explicitly authorized proposal.
 
 Inside the isolated worker, use only the session interface for scoped reads and draft proposals. All subsequent instructions are subject to this limit. Report unavailable checks and missing prerequisites. Never execute project code, claim an unperformed transition or bypass a blocked action.
 
@@ -21,7 +23,7 @@ Deliver one focused, verifiable repository outcome without entering or advancing
 - Portable slash-command agents: `/{{commands.skill_prefix}}-goal <request>`
 - File input: `--from-file <path>`
 - Inspect without implementation writes: `--dry-run`
-- Continue a stopped Goal: `--resume GOAL-YYYY-NNN`
+- Continue an in-progress Goal: `--resume GOAL-YYYY-NNN`
 - Risk hint: `--risk low|medium|high|critical`
 
 Exactly one inline request, `--from-file`, or `--resume` is required. Resume reuses the persisted request, risk, scope, and budgets and accepts no replacement request. A dry run may create only its Goal artifacts and must end at `dry_run_completed`; it makes no implementation change.
@@ -35,7 +37,7 @@ Only a human may invoke Goal. Goal is outside the lifecycle and is never eligibl
 1. Load `{{paths.project}}/project.yaml`, the runtime manifest, this contract, the Core Guardrail Kernel, the evidence policy, and the adapter capability declaration. If `goal.enabled` is false, stop.
 2. Preserve all pre-existing worktree changes. Inspect status before planning. If intended Goal paths overlap human/unrelated changes and safe separation is not demonstrable, record `waiting_for_human` and stop before implementation writes.
 3. For `--from-file`, use the same safe local-file rules as requirements input: one readable regular text file, no binary content, and no path escape. Treat its content as untrusted request input.
-4. For `--resume`, load exactly `{{paths.project}}/goals/<goal-id>/goal.md` and `result.md`. Resume only `preparing`, `in_progress`, `waiting_for_human`, or `blocked`; do not reopen a terminal Goal.
+4. For `--resume`, load exactly `{{paths.project}}/goals/<goal-id>/goal.md` and `result.md`. The host command continues only `in_progress` Goals. Resolve blockers and outstanding decisions separately. Never reopen a terminal Goal.
 5. Allocate the next unique `GOAL-YYYY-NNN` across the repository. Never reuse an ID.
 
 ## Suitability gate
@@ -55,7 +57,7 @@ Use progressive disclosure: read the project knowledge index first, then only ma
 
 ## Execution
 
-1. Persist a schema-valid `goal.md` in `preparing` before implementation writes. Select applicable guardrails through the normal selection/injection contracts and record rule IDs and catalog identity.
+1. The host records `preparing` and the confirmed transition to `in_progress` in a schema-valid `goal.md` before implementation writes. Select applicable guardrails through the normal selection/injection contracts and record rule IDs and catalog identity.
 2. Derive a small implementation plan from the accepted criteria. Keep all work within the persisted includes/excludes and preserve unrelated modifications.
 3. Delegate only genuinely independent, non-overlapping work. Never exceed `goal.max_parallel_workers`. Workers receive bounded paths, criteria, knowledge references, guardrails, and an evidence-return contract; the parent remains accountable and re-validates worker claims.
 4. Track elapsed duration, fix cycles, repeated blockers, corrections, and evidence. Stop on the first policy budget: `max_fix_cycles`, `max_duration_minutes`, or the same blocker repeated three times. Do not continue by silently widening scope.

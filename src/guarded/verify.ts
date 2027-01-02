@@ -22,7 +22,12 @@ async function runScript() {
     fs.mkdirSync(dirname(name), { recursive: true });
     fs.writeFileSync(name, content, { flag: "wx" });
   }
-  if (fs.existsSync("/opt/node_modules")) fs.symlinkSync("/opt/node_modules", "node_modules", "dir");
+  fs.mkdirSync("node_modules");
+  if (fs.existsSync("/opt/node_modules")) {
+    for (const name of fs.readdirSync("/opt/node_modules")) {
+      if (!name.startsWith(".") || name === ".bin") fs.symlinkSync("/opt/node_modules/" + name, "node_modules/" + name);
+    }
+  }
   const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
   if (!Object.hasOwn(pkg.scripts ?? {}, script)) throw new Error("Script missing from the snapshot.");
   const result = spawnSync("npm", ["--offline", "--ignore-scripts", "run", script], {

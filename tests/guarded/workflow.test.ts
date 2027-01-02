@@ -6,8 +6,9 @@ import { test, type TestContext } from "node:test";
 import { parse, stringify } from "yaml";
 import { loadFramework } from "../../src/config/framework-loader.js";
 import { buildNamespaceContext } from "../../src/framework/namespace.js";
+import { parseGoalArtifact } from "../../src/goal/execution.js";
 import { workflowContext } from "../../src/guarded/workflow.js";
-import type { Installation } from "../../src/guarded/policy.js";
+import { guardContext, type Installation } from "../../src/guarded/policy.js";
 
 const framework = loadFramework();
 const agent = "codex";
@@ -32,6 +33,11 @@ function fixture(t: TestContext) {
     mkdirSync(dirname(destination), { recursive: true });
     writeFileSync(destination, content);
   }
+  write(ns.runtimeDir + "/manifest.yaml", stringify({
+    schema_version: 1, engine: { id: "poimen" }, namespace: { id: ns.id },
+    paths: { runtime: ns.runtimeDir, project: ns.projectDir, local: ns.localDir, tasks: ns.tasksDir },
+    identity: { mode: "standalone", repo: { id: "api" } },
+  }));
   write(ns.projectDir + "/project.yaml", stringify({
     ai_agents: { codex: { enabled: true } }, repo: { id: "api" },
     goal: { enabled: true, max_fix_cycles: 3, max_duration_minutes: 45 },
@@ -61,6 +67,17 @@ function fixture(t: TestContext) {
   };
   return { write, manifest, status, implementation, location, dir };
 }
+
+test("a project and task cannot substitute a different repository for the runtime identity", t => {
+  const { manifest, implementation, write, location } = fixture(t);
+  write(location.ns.projectDir + "/project.yaml", stringify({
+    ai_agents: { codex: { enabled: true } }, repo: { id: "web" },
+  }));
+  manifest.repos.primary = manifest.repos.affected[0].name = "web";
+  assert.throws(() => implementation(), /identity/);
+  assert.throws(() => guardContext(location, [], []), /identity/);
+  assert.throws(() => workflowContext(location, "iterate", { agent, edit: true }, ["src"]), /identity/);
+});
 
 test("requires an explicit writable affected repository and approved path prefixes, even for the primary", t => {
   const { manifest, implementation } = fixture(t);
@@ -154,14 +171,28 @@ test("Goal launch checks budget, current catalog and complete session scope", t 
     budget: { max_fix_cycles: 3, max_parallel_workers: 1, max_duration_minutes: 45, fix_cycles_used: 1 },
     external_actions_excluded: ["deploy"], history: [{ status: "in_progress", at: start, reason: "Started" }], dry_run: false,
   };
-  function launch(scope = ["src/parser/args"]) {
+  const result = { ...parseGoalArtifact(framework.readText("templates/goal-result.md")), goal_id: goal, final_status: "in_progress" };
+  function launch(scope = ["src/parser/args"], overrides: Record<string, unknown> = {}) {
+    write(location.ns.projectDir + "/goals/" + goal + "/result.md", "```yaml\n" + stringify({ ...result, ...overrides }) + "```\n");
     write(location.ns.projectDir + "/goals/" + goal + "/goal.md", "```yaml\n" + stringify(contract) + "```\n");
     return workflowContext(location, "goal", { agent, goal, edit: true }, scope);
   }
-  assert.ok(launch().includes(goal));
+  const evidence = launch();
+  assert.ok(evidence.includes(goal));
+  assert.notEqual(launch(undefined, { unfinished_scope: ["src/parser/args"] }), evidence);
+  for (const change of [
+    { goal_id: "GOAL-2026-003" }, { final_status: "cancelled" }, { budget_stop_reason: "budget exhausted" },
+    { stop_reason: "halt" }, { scope_expanded: true }, { external_actions_performed: ["deploy"] },
+    { unsatisfied_guardrails: ["PG-001"] },
+  ]) assert.throws(() => launch(undefined, change), /Goal result/);
   for (const scope of [["src/parser"], ["src/parser/private/test"], ["src/parser-new"], ["src/parser/args", "src/other"]]) {
     assert.throws(() => launch(scope), /eligibility/);
   }
+  contract.history.push({ status: "cancelled", at: new Date(Date.now() - 30_000).toISOString(), reason: "Cancelled" });
+  assert.throws(() => launch(), /history/);
+  contract.history.push({ status: "in_progress", at: new Date().toISOString(), reason: "Stale resume" });
+  assert.throws(() => launch(), /transition/);
+  contract.history.splice(1);
   contract.selected_guardrails.catalog_hash = "stale";
   assert.throws(() => launch(), /eligibility/);
   contract.selected_guardrails.catalog_hash = framework.guardrailCatalog.catalogHash;
