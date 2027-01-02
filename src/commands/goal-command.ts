@@ -1,17 +1,17 @@
+import { guardedGitEnvironment } from "../guarded/publication.js";
 import * as fs from "node:fs";
 import { execFileSync } from "node:child_process";
-import { devNull } from "node:os";
 import { dirname } from "node:path";
 import { stringify } from "yaml";
 import type { PoimenCommand } from "../cli-routing.js";
 import { loadFramework } from "../config/framework-loader.js";
 import {
-  assessGoalSuitability, assertGoalStatusTransition, evaluateGoalBudget, nextGoalId,
-  parseGoalArtifact, parseGoalInvocation, validateGoalSemantics, type GoalContract,
+  assertGoalStatusTransition, evaluateGoalBudget, nextGoalId,
+  parseGoalArtifact, parseGoalInvocation, validateGoalSemantics, type GoalContract, type GoalResult,
 } from "../goal/execution.js";
 import { installation } from "../guarded/local.js";
 import { authority, guardPath } from "../guarded/policy.js";
-import { workflowContext } from "../guarded/workflow.js";
+import { assessGoalContract, assertRunningGoal, workflowContext } from "../guarded/workflow.js";
 import { CliError, type Deps } from "../types/index.js";
 import { assertNoSymlinkTargets, readBoundedText, resolveManagedPath } from "../utils/filesystem.js";
 import { readBoundedYaml } from "../utils/yaml-files.js";
@@ -75,7 +75,7 @@ function prepare(cwd: string, action: "start" | "resume", flags: Flags, at: stri
   if (policy.committed_artifacts === false) {
     for (const file of [goalPath, resultPath]) {
       try { execFileSync("git", ["-c", "core.fsmonitor=false", "check-ignore", "-q", "--", file], {
-        cwd: root, timeout: 5000, stdio: "ignore", env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: "1" },
+        cwd: root, timeout: 5000, stdio: "ignore", env: guardedGitEnvironment(),
       }); } catch { throw new CliError("Project policy requires ignored Goal artifacts. Check ignore rules for " + base + "/."); }
     }
   }
@@ -89,11 +89,7 @@ function prepare(cwd: string, action: "start" | "resume", flags: Flags, at: stri
   let goal: GoalContract;
   if (saved) {
     schemas.assertValid("goal-result.schema.json", result, "Goal result");
-    if (result.goal_id !== id || result.final_status !== "in_progress" || result.stop_reason || result.budget_stop_reason ||
-        (result.unsatisfied_guardrails as string[]).length || result.scope_expanded || (result.external_actions_performed as string[]).length) {
-      throw new CliError("Reconcile the Goal result before resuming.");
-    }
-    workflowContext(location, "goal", { goal: id, agent, edit: true }, scope);
+    assertRunningGoal(id, saved, result as unknown as GoalResult, framework.guardrailCatalog.catalogHash, policy);
     goal = saved;
   } else {
     const invocation = parseGoalInvocation([
@@ -135,16 +131,9 @@ function prepare(cwd: string, action: "start" | "resume", flags: Flags, at: stri
     (result.independent_review as { required: boolean }).required = policy.require_independent_review;
     result.unfinished_scope = scope;
   }
-  const request = goal.original_request;
-  const evidence = [request, ...scope, ...goal.completion_criteria.flatMap(c => [c.criterion, c.validation])].join(" ");
+  const { evidence, assessment } = assessGoalContract(goal);
   validate(scope[0]!, evidence);
   if (evidence.includes("```") || evidence.includes("\ufffd")) throw new CliError("Use plain UTF-8 Goal input.");
-  const assessment = assessGoalSuitability({
-    request, deployment: /\b(deploy|push|publish|release|merge)\b/i.test(goal.completion_criteria.map(c => c.validation).join(" ")),
-    credentialsChange: /\b(change|rotate|replace|reset)\b.*\b(credentials?|secrets?|passwords?|api keys?)\b/i.test(evidence),
-    authRedesign: /\b(redesign|rewrite)\b.*\b(auth|authentication|authorization)\b/i.test(evidence),
-    materialArchitectureChange: /\b(architectural overhaul|redesign architecture|breaking change|database migration|production infrastructure)\b/i.test(evidence),
-  }, goal.risk);
   if (assessment.suitability !== "eligible") throw new CliError(assessment.reasons.join(" "));
   if (!saved) Object.assign(goal, { suitability: assessment.suitability, profile: assessment.profile, risk: assessment.risk });
   const contract = markdown("Goal " + id, goal);
@@ -165,12 +154,19 @@ export async function runGoalCommand(cwd: string, action: "start" | "resume", fl
     question: `Confirm ${action} for ${plan.id} with the displayed scope and criteria? [y/N]`, terminalOnly: true }, deps, env);
   if (JSON.stringify(prepare(cwd, action, flags, at)) !== JSON.stringify(plan)) throw new CliError("Goal inputs changed during confirmation. Review again.");
   if (action === "start") {
+    // Time spent reviewing the preview is outside the execution budget.
+    const confirmedAt = deps.now();
+    if (Date.parse(confirmedAt) < Date.parse(at)) throw new CliError("Clock changed during confirmation. Review again.");
+    const goal = parseGoalArtifact(plan.contract);
+    (goal.history as { at: string }[])[1]!.at = confirmedAt;
+    const contract = markdown("Goal " + plan.id, goal);
+    new SchemaValidator(loadFramework()).assertValid("goal.schema.json", parseGoalArtifact(contract), "Confirmed Goal");
     const dir = resolveManagedPath(plan.root, plan.dir);
     fs.mkdirSync(dirname(dir), { recursive: true });
     // Reserve a fresh directory. Write the launchable contract last and never overwrite an existing artifact.
     fs.mkdirSync(dir);
     fs.writeFileSync(dir + "/result.md", plan.report, { flag: "wx", mode: 0o600 });
-    fs.writeFileSync(dir + "/goal.md", plan.contract, { flag: "wx", mode: 0o600 });
+    fs.writeFileSync(dir + "/goal.md", contract, { flag: "wx", mode: 0o600 });
   }
   deps.out(`${plan.id} is in progress. Use a scoped Iterate session with ${plan.agent} and pass --workflow goal --goal ${plan.id} to poimen launch.`);
 }

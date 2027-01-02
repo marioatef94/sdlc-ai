@@ -179,6 +179,15 @@ test("Goal launch checks budget, current catalog and complete session scope", t 
   }
   const evidence = launch();
   assert.ok(evidence.includes(goal));
+  const original = contract.original_request;
+  for (const request of ["Deploy the fix to production", "Redesign authentication", "Rotate the API keys"]) {
+    contract.original_request = request;
+    assert.throws(() => launch(), /eligibility/);
+  }
+  contract.original_request = original;
+  contract.validation_expectations.push("Drop the database");
+  assert.throws(() => launch(), /eligibility/);
+  contract.validation_expectations.pop();
   assert.notEqual(launch(undefined, { unfinished_scope: ["src/parser/args"] }), evidence);
   for (const change of [
     { goal_id: "GOAL-2026-003" }, { final_status: "cancelled" }, { budget_stop_reason: "budget exhausted" },

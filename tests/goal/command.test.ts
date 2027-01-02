@@ -30,7 +30,8 @@ test("confirmed Goals are immediately eligible for a bounded launch and resume w
     if (prior === undefined) delete process.env.POIMEN_HOME; else process.env.POIMEN_HOME = prior;
   });
   const at = new Date().toISOString();
-  const id = "GOAL-" + at.slice(0, 4) + "-001";
+  const delayed = new Date(Date.parse(at) - 60 * 60_000).toISOString();
+  const id = "GOAL-" + delayed.slice(0, 4) + "-001";
   const { deps } = makeDeps({ now: () => at });
   localSetup(root, {});
   await assert.rejects(runGoalCommand(root, "start", flags, deps, {}), /configured/);
@@ -57,13 +58,21 @@ test("confirmed Goals are immediately eligible for a bounded launch and resume w
     { criterion: ["works correctly"], validation: ["inspect"] }]) {
     await assert.rejects(runGoalCommand(root, "start", { ...flags, ...bad }, deps, {}));
   }
+  for (const unsafe of [
+    { criterion: ["Deploy to production when tests pass"], validation: ["Run parser tests"] },
+    { criterion: ["Parser rejects empty values"], validation: ["Drop the database"] },
+  ]) {
+    await assert.rejects(runGoalCommand(root, "start", { ...flags, ...unsafe, dryRun: true }, deps, {}), /Goal cannot perform/);
+  }
   assert.equal(fs.existsSync(goalDir), false);
-  await runGoalCommand(root, "start", flags, deps, {});
+  let time = delayed;
+  await runGoalCommand(root, "start", flags, { ...deps, now: () => time, confirm: async () => { time = at; return true; } }, {});
   const contract = () => fs.readFileSync(join(goalDir, "goal.md"), "utf8");
   const first = contract();
   const goal = parseGoalArtifact(first);
   assert.equal(goal.id, id);
   assert.equal(goal.status, "in_progress");
+  assert.deepEqual((goal.history as { at: string }[]).map(entry => entry.at), [delayed, at]);
   assert.equal(goal.completion_criteria[1]?.validation, flags.validation[1]);
   assert.equal((goal.budget as { max_fix_cycles: number }).max_fix_cycles, 2);
   const resultFile = join(goalDir, "result.md");
@@ -79,10 +88,20 @@ test("confirmed Goals are immediately eligible for a bounded launch and resume w
   } }, {}), /changed during confirmation/);
   await runGoalCommand(root, "start", fromFile, deps, {});
   assert.equal(contract(), first);
-  assert.ok(fs.existsSync(join(base, "goals", id.replace(/001$/, "002"), "goal.md")));
+  const nextId = at.slice(0, 4) === delayed.slice(0, 4) ? id.replace(/001$/, "002") : "GOAL-" + at.slice(0, 4) + "-001";
+  assert.ok(fs.existsSync(join(base, "goals", nextId, "goal.md")));
+  const excluded = first.replace("excludes: []", "excludes: [src/parser/private]");
+  fs.writeFileSync(join(goalDir, "goal.md"), excluded);
+  await runGoalCommand(root, "resume", { goal: id }, deps, {});
+  assert.equal(contract(), excluded);
+  const launch = (scope: string[]) => workflowContext(installation(root), "goal", { agent: "codex", goal: id, edit: true }, scope);
+  assert.ok(launch(["src/parser/public"]).includes(excluded));
+  for (const scope of [[], ["src/parser"], ["src/parser/private"], ["src/parser/private/file"]]) {
+    assert.throws(() => launch(scope), /scope/);
+  }
   fs.writeFileSync(resultFile, priorResult.replace('stop_reason: ""', 'stop_reason: "Review required"'));
   await assert.rejects(runGoalCommand(root, "resume", { goal: id }, deps, {}), /Reconcile/);
-  assert.equal(contract(), first);
+  assert.equal(contract(), excluded);
   project.goal.enabled = false;
   fs.writeFileSync(projectPath, stringify(project));
   await assert.rejects(runGoalCommand(root, "start", flags, deps, {}), /disabled/);

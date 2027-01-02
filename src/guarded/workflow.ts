@@ -1,5 +1,5 @@
 import { loadFramework } from "../config/framework-loader.js";
-import { assertGoalStatusTransition, parseGoalArtifact, validateGoalSemantics, type GoalResult, type GoalStatus } from "../goal/execution.js";
+import { assessGoalSuitability, assertGoalStatusTransition, type GoalContract, parseGoalArtifact, validateGoalSemantics, type GoalResult, type GoalStatus } from "../goal/execution.js";
 import { DELIVERY_PHASES, validateSelection } from "../lifecycle/selection.js";
 import { hasReasonedTasksSkip, isAiIdentity, isTaskTerminal } from "../lifecycle/task-closure.js";
 import { readBoundedText, resolveManagedPath } from "../utils/filesystem.js";
@@ -58,6 +58,41 @@ function assertGoalBudget(budget: Budget, history: HistoryEntry[], policy: Parti
       [...blockers.values()].some(count => count >= 3)) {
     throw new Error("Goal budget exhausted or missing an in-progress start time.");
   }
+}
+
+export function assessGoalContract(goal: GoalContract) {
+  const checks = [goal.original_request, ...goal.completion_criteria.flatMap(c => [c.criterion, c.validation]),
+    ...(goal.validation_expectations as string[])];
+  const scope = goal.scope as { includes: string[] };
+  const evidence = [...checks, ...scope.includes].join(" ").replace(/\s+/g, " ");
+  const assessment = assessGoalSuitability({
+    request: goal.original_request,
+    externalWrite: checks.some(request => assessGoalSuitability({ request: request.replace(/\s+/g, " ") }).suitability === "prohibited"),
+    credentialsChange: /\b(change|rotate|replace|reset)\b.*\b(credentials?|secrets?|passwords?|api keys?)\b/i.test(evidence),
+    authRedesign: /\b(redesign|rewrite)\b.*\b(auth|authentication|authorization)\b/i.test(evidence),
+    materialArchitectureChange: /\b(architectural overhaul|redesign architecture|breaking change|database migration|production infrastructure)\b/i.test(evidence),
+  }, goal.risk);
+  return { assessment, evidence };
+}
+
+/** Validate the persisted contract independently of any proposed session grant. */
+export function assertRunningGoal(id: string, goal: GoalContract, result: GoalResult, catalogHash: string, policy: Partial<Budget>) {
+  validateGoalSemantics(goal);
+  const paths = goal.scope as { includes: string[]; excludes: string[] };
+  for (const path of [...paths.includes, ...paths.excludes]) prefix(path);
+  const rules = goal.selected_guardrails as { catalog_hash: string; unsatisfied: string[] };
+  if (goal.id !== id || goal.dry_run || goal.status !== "in_progress" || goal.suitability !== "eligible" ||
+    !["low", "medium"].includes(goal.risk) ||
+    (goal.human_clarifications as {status:string}[]).some(q => q.status === "open") ||
+    rules.unsatisfied.length || rules.catalog_hash !== catalogHash || assessGoalContract(goal).assessment.suitability !== "eligible") {
+    throw new Error("Goal eligibility, state or path scope does not permit this session.");
+  }
+  assertGoalBudget(goal.budget as Budget, goal.history as HistoryEntry[], policy);
+  if (result.goal_id !== id || result.final_status !== "in_progress" || result.budget_stop_reason ||
+      result.stop_reason || result.unsatisfied_guardrails.length || result.scope_expanded || result.external_actions_performed.length) {
+    throw new Error("Reconcile the Goal result before continuing.");
+  }
+  return paths;
 }
 
 /** Bind the two records to the template's current sections. Headings in
@@ -128,24 +163,11 @@ export function workflowContext(location: Installation, workflow: Workflow, args
     const markdown = text(projectDir + "/goals/" + args.goal + "/goal.md");
     const goal = parseGoalArtifact(markdown);
     schemas.assertValid("goal.schema.json", goal, "Guarded Goal");
-    validateGoalSemantics(goal);
-    const paths = goal.scope as { includes: string[]; excludes: string[] };
-    const rules = goal.selected_guardrails as { catalog_hash: string; unsatisfied: string[] };
-    if (goal.id !== args.goal || goal.dry_run || goal.status !== "in_progress" || goal.suitability !== "eligible" ||
-      !["low", "medium"].includes(goal.risk) ||
-      (goal.human_clarifications as {status:string}[]).some(q => q.status === "open") ||
-      rules.unsatisfied.length || rules.catalog_hash !== framework.guardrailCatalog.catalogHash ||
-      !covered(scope, paths.includes, paths.excludes)) {
-      throw new Error("Goal eligibility, state or path scope does not permit this session.");
-    }
-    assertGoalBudget(goal.budget as Budget, goal.history as HistoryEntry[], project.goal ?? {});
     const report = text(projectDir + "/goals/" + args.goal + "/result.md");
     const result = parseGoalArtifact(report) as unknown as GoalResult;
     schemas.assertValid("goal-result.schema.json", result, "Guarded Goal result");
-    if (result.goal_id !== args.goal || result.final_status !== "in_progress" || result.budget_stop_reason ||
-        result.stop_reason || result.unsatisfied_guardrails.length || result.scope_expanded || result.external_actions_performed.length) {
-      throw new Error("Reconcile the Goal result before launching.");
-    }
+    const paths = assertRunningGoal(args.goal!, goal, result, framework.guardrailCatalog.catalogHash, project.goal ?? {});
+    if (!covered(scope, paths.includes, paths.excludes)) throw new Error("Goal eligibility does not cover this session scope.");
     return [markdown, sha256(report)].join("\n");
   }
   if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(args.task!)) throw new Error("Invalid task ID.");
