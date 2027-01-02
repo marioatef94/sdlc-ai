@@ -54,3 +54,40 @@ test("Gemini relay binds the model in the route and rejects resource lookups and
     { systemInstruction: { parts: [{ file_data: { file_uri: url } }] } },
   ]) assert.throws(() => check(invalid));
 });
+
+test("Codex inline tools allow the guest exec grammar and text-only results", () => {
+  const format = { type: "grammar", syntax: "lark", definition: 'start: "hello"' };
+  const exec = { type: "custom", name: "exec", description: "Guest tools", format };
+  const group = { type: "namespace", name: "functions", tools: [exec, { type: "function", name: "wait" }] };
+  const tools = { type: "additional_tools", role: "developer", tools: [group] };
+  const call = { type: "custom_tool_call", call_id: "call_1", namespace: "functions", name: "exec", input: "hello" };
+  const output = { type: "custom_tool_call_output", call_id: "call_1", output: [{ type: "input_text", text: "ok" }] };
+  const reasoning = { effort: "low", context: "all_turns" };
+  const check = (input: unknown[], extras = {}) => providerBody("codex", responses, { model: "gpt-6.2-sol", reasoning, input, ...extras });
+  assert.deepEqual(check([{ ...tools, id: "at_1" }, call, output]).input, [tools, call, output]);
+  for (const invalid of [
+    { ...tools, role: "user" },
+    { ...tools, tools: [{ ...group, name: "other" }] },
+    { ...call, name: "remote" }, { ...call, namespace: "hosted" }, { ...call, input: { url } },
+    { ...output, output: [{ type: "input_file", file_id: "file_1" }] },
+  ]) assert.throws(() => check([invalid]));
+  for (const tool of [
+    { type: "web_search" }, { type: "mcp", server_url: url },
+    { type: "function", name: "lookup", parameters: { $ref: url } },
+    { ...exec, name: "other" }, { ...exec, format: { ...format, url } },
+    { ...exec, format: { ...format, syntax: "regex" } },
+  ]) assert.throws(() => check([{ ...tools, tools: [{ ...group, tools: [tool] }] }]));
+  assert.throws(() => check([], { reasoning: { context: "other" } }));
+  assert.throws(() => check([], { tools: [group] }));
+});
+
+test("Claude per-message configuration admits only a bounded effort setting", () => {
+  const message = { role: "user", content: "Inspect sample" };
+  const check = (output_config: unknown) => providerBody("claude-code", messages, {
+    model: "claude-opus-5-5", messages: [{ ...message, output_config }],
+  });
+  assert.deepEqual(check({ effort: "medium" }).messages, [{ ...message, output_config: { effort: "medium" } }]);
+  for (const value of [{ effort: { url } }, { effort: "other" }, { effort: "medium", format: { url } }]) {
+    assert.throws(() => check(value));
+  }
+});

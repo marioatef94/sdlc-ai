@@ -97,6 +97,8 @@ export async function launch(cwd: string, args: Launch) {
   const controller = new AbortController();
   let count = 0;
   let replies = 0;
+  let visibleOutput = false;
+  let modelCompleted = false;
   let pending = "";
   let stopped = false;
   let failure = "";
@@ -119,7 +121,9 @@ export async function launch(cwd: string, args: Launch) {
     const msg = JSON.parse(line);
     if (typeof msg.text === "string") {
       if ((replies += msg.text.length) > 524288) throw new Error("Excess worker output.");
-      process.stdout.write(stripVTControlCharacters(msg.text).replace(/[\x00-\x08\x0b-\x1f\x7f]/g, ""));
+      const clean = stripVTControlCharacters(msg.text).replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "");
+      if (clean.trim()) visibleOutput = true;
+      process.stdout.write(clean);
       return;
     }
     const { id, route, body } = msg;
@@ -134,7 +138,18 @@ export async function launch(cwd: string, args: Launch) {
     } else {
       revalidate();
       if (stopped) return;
-      const emit = (response: object) => send({ id, ...response });
+      // Optional requests (e.g. token counts) can fail independently. A turn
+      // requires a completed model response as well as visible client output.
+      let accepted = false;
+      let hasBody = false;
+      const emit = (response: { status?: number; mime?: string; data?: string; end?: boolean }) => {
+        if (response.status !== undefined) accepted = response.status === 200;
+        if (response.data) hasBody = true;
+        if (response.end && accepted && hasBody && !route.endsWith("count_tokens") && !route.endsWith("countTokens")) {
+          modelCompleted = true;
+        }
+        send({ id, ...response });
+      };
       const reject = () => emit({ status: 502, mime: "application/json", data: encode({ error: "Provider request denied or unavailable." }), end: true });
       try { void relay(agent, route, body, credential!, controller.signal, emit, args.model).catch(reject); }
       catch { reject(); }
@@ -162,7 +177,7 @@ export async function launch(cwd: string, args: Launch) {
     });
     send(setup);
     const code = await finished;
-    if (failure || stopped || code !== 0 || !count || !replies || pending) {
+    if (failure || stopped || code !== 0 || !modelCompleted || !visibleOutput || pending) {
       throw new Error(failure || "Guarded turn incomplete. Check the local Docker daemon, worker image, agent and provider. Inspect session status before retrying.");
     }
   } finally {

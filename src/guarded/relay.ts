@@ -56,6 +56,20 @@ function codexFunction(tool: unknown) {
   if (declaration.type !== "function" || typeof declaration.name !== "string") refuse();
   schema(declaration.parameters);
 }
+// Recent Codex clients declare their guest-side tools inline. The only custom
+// grammar is the local functions.exec tool. Hosted tools remain disallowed.
+function codexNamespace(tool: unknown, inline: boolean) {
+  const namespace = fields(tool, "type name description tools");
+  if (namespace.type !== "namespace" || typeof namespace.name !== "string") refuse();
+  for (const child of list(namespace.tools)) {
+    if (inline && namespace.name === "functions" && (child as Fields)?.type === "custom") {
+      const declaration = fields(child, "type name description format");
+      const format = fields(declaration.format, "type syntax definition");
+      if (declaration.name !== "exec" || typeof declaration.description !== "string" ||
+          format.type !== "grammar" || format.syntax !== "lark" || typeof format.definition !== "string") refuse();
+    } else codexFunction(child);
+  }
+}
 function codexItem(item: unknown) {
   const kind = (item as Fields)?.type;
   let value: Fields;
@@ -63,6 +77,16 @@ function codexItem(item: unknown) {
     value = fields(item, "type id status role content phase");
     if (!["user", "developer", "system", "assistant"].includes(String(value.role))) refuse();
     textParts(value.content, ["input_text", "output_text"]);
+  } else if (kind === "additional_tools") {
+    value = fields(item, "type id role tools");
+    if (value.role !== "developer") refuse();
+    for (const tool of list(value.tools)) codexNamespace(tool, true);
+  } else if (kind === "custom_tool_call") {
+    value = fields(item, "type id status name namespace input call_id");
+    if (value.namespace !== "functions" || value.name !== "exec" || typeof value.input !== "string") refuse();
+  } else if (kind === "custom_tool_call_output") {
+    value = fields(item, "type id status call_id output");
+    textParts(value.output, ["input_text"]);
   } else if (kind === "function_call") {
     value = fields(item, "type id status name namespace arguments call_id");
     if (typeof value.arguments !== "string") refuse();
@@ -84,12 +108,13 @@ function openai(payload: Fields) {
   if (body.instructions !== undefined && typeof body.instructions !== "string") refuse();
   if (body.include !== undefined && list(body.include).some(item => item !== "reasoning.encrypted_content")) refuse();
   if (body.tool_choice !== undefined && body.tool_choice !== "auto" && body.tool_choice !== "none") refuse();
-  scalarOptions(body.reasoning, "effort summary");
+  scalarOptions(body.reasoning, "effort summary context");
+  const context = (body.reasoning as Fields | undefined)?.context;
+  if (context !== undefined && context !== "all_turns") refuse();
   scalarOptions(body.text, "verbosity");
   for (const tool of list(body.tools ?? [])) {
     if ((tool as Fields)?.type === "namespace") {
-      const namespace = fields(tool, "type name description tools");
-      list(namespace.tools).forEach(codexFunction);
+      codexNamespace(tool, false);
     } else codexFunction(tool);
   }
   return { ...body, store: false, input: typeof body.input === "string" ? body.input : list(body.input).map(codexItem) };
@@ -109,7 +134,11 @@ function anthropic(payload: Fields) {
     schema(declaration.input_schema);
   }
   for (const message of list(body.messages)) {
-    const { content } = fields(message, "role content");
+    const { content, output_config } = fields(message, "role content output_config");
+    if (output_config !== undefined) {
+      const { effort } = fields(output_config, "effort");
+      if (typeof effort !== "string" || !["low", "medium", "high", "max"].includes(effort)) refuse();
+    }
     if (typeof content === "string") continue;
     for (const block of list(content)) {
       const type = (block as Fields)?.type;
