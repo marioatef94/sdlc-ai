@@ -28,7 +28,7 @@ interface LocalInstall {
 }
 
 export function projectIdentity(cwd: string) {
-  let root = fs.realpathSync(cwd);
+  let root = fs.realpathSync.native(cwd);
   while (!fs.existsSync(path.join(root, ".git"))) {
     if (path.dirname(root) === root) throw new CliError("Run inside the intended Git repository.");
     root = path.dirname(root);
@@ -41,7 +41,7 @@ export function projectIdentity(cwd: string) {
   // Resolve existing ancestors before creating anything, including an overridden POIMEN_HOME.
   let ancestor = storage;
   while (!fs.existsSync(ancestor)) ancestor = path.dirname(ancestor);
-  const destination = path.resolve(fs.realpathSync(ancestor), path.relative(ancestor, storage));
+  const destination = path.resolve(fs.realpathSync.native(ancestor), path.relative(ancestor, storage));
   const relative = path.relative(root, destination);
   if (!relative || (!path.isAbsolute(relative) && relative !== ".." && !relative.startsWith(".." + path.sep))) {
     throw new CliError("POIMEN_HOME must be outside the project.");

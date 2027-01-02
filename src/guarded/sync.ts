@@ -6,7 +6,7 @@ import type { SessionStatus } from "./session-types.js";
 
 /** A read-only inspection. Never start Git checkout, stash, merge, fetch or a developer process. */
 export function syncPlan(root: string, status: SessionStatus, milestone: string) {
-  root = fs.realpathSync(root);
+  root = fs.realpathSync.native(root);
   const item = status.milestones.find(m => m.id === milestone);
   if (!item?.branch || !item.commit) throw new CliError("Publish this milestone to a local review branch first.");
   const git = repositoryDirectory(root);

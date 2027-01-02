@@ -115,7 +115,7 @@ function authorize(s: RecordState, options: SessionOptions, mutation: boolean) {
 }
 
 export function readSessionChanges(root: string, storage: string, options: SessionOptions): SessionChange[] {
-  return transaction(realpathSync(root), storage, store => {
+  return transaction(realpathSync.native(root), storage, store => {
     const s = store.get(required(options.session, "session"));
     authorize(s, options, false);
     const files = current(s).files;
@@ -228,7 +228,7 @@ function publication(root: string, storage: string, s: RecordState, store: Store
 }
 
 export function runSession(root: string, storage: string, action: SessionAction, options: SessionOptions): SessionResult {
-  root = realpathSync(root);
+  root = realpathSync.native(root);
   required(options.policyRevision, "policy revision");
   if (Buffer.byteLength(options.label ?? "") > 512) throw new Error("Checkpoint label exceeds 512 bytes.");
   if (options.role !== "host" && !(options.role === "agent" &&

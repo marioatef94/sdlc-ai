@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterEach, describe, it } from "../test-api.js";
 import { readSessionChanges, runSession, type SessionAction, type SessionOptions } from "../../src/guarded/session.js";
+import { guardedGitEnvironment, repositoryDirectory } from "../../src/guarded/publication.js";
 import { syncPlan } from "../../src/guarded/sync.js";
 import { transaction } from "../../src/guarded/session-store.js";
 
@@ -25,6 +26,7 @@ function fixture() {
   git("config", "user.name", "Fixture");
   git("config", "user.email", "fixture@example.com");
   git("config", "commit.gpgSign", "false");
+  git("config", "core.autocrlf", "false");
   writeFileSync(join(root, "src/base"), "base");
   git("add", ".");
   git("commit", "-qm", "Base");
@@ -246,6 +248,7 @@ it("reports staged-only and executable changes through a canonical root without 
   const { run, git, root, accept } = fixture();
   const alias = root + "-alias";
   symlinkSync(root, alias, "junction");
+  assert.equal(repositoryDirectory(alias), repositoryDirectory(root));
   const file = join(root, "src/base");
   run("write", { changes: [{ path: "src/base", content: "published" }] });
   const milestone = accept();
@@ -390,4 +393,16 @@ it("revalidates a nearly full session without growing history and can recover a 
   assert.equal(archived.checkpoints.length, before.checkpoints.length + 6);
   assert.deepEqual(archived.accepted, changes.map(c => c.path));
   assert.deepEqual(archived.pending, []);
+});
+
+it("uses Git's portable null device and reports bounded diagnostics without repository paths", () => {
+  assert.equal(guardedGitEnvironment().GIT_CONFIG_GLOBAL, "/dev/null");
+  const { root } = fixture();
+  const config = join(root, ".git/config");
+  writeFileSync(config, "[private-repository-name\n");
+  assert.throws(() => repositoryDirectory(root), (error: Error) => {
+    assert.match(error.message, /^Guarded Git rev-parse failed \(config:\d+\)/);
+    assert.ok(!error.message.includes(root) && !error.message.includes("private-repository-name"));
+    return true;
+  });
 });

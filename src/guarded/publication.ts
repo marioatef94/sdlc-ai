@@ -1,37 +1,64 @@
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { devNull } from "node:os";
 import type { SessionChange } from "./session-types.js";
+
+// Git for Windows recognizes /dev/null itself. Node's Windows device
+// path is not a portable Git configuration path.
+export function guardedGitEnvironment() {
+  const { PATH, SystemRoot, PATHEXT, USERPROFILE, HOME, TEMP, TMP, WINDIR } = process.env;
+  return {
+    PATH, SystemRoot,
+    ...(process.platform === "win32" && { PATHEXT, USERPROFILE, HOME: HOME || USERPROFILE, TEMP, TMP, WINDIR }),
+    GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_ATTR_NOSYSTEM: "1",
+    GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "", GIT_OPTIONAL_LOCKS: "0",
+    LC_ALL: "C",
+  };
+}
+
+function failureReason(error: Error | undefined, status: number | null, stderr: Buffer | null) {
+  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+  if (code && /^[A-Z0-9_]{1,24}$/.test(code)) return code;
+  const message = stderr?.subarray(0, 2048).toString() ?? "";
+  const reason = /dubious ownership/i.test(message) ? "ownership"
+    : /not a git repository/i.test(message) ? "not-repository"
+    : /config file|bad config|configuration file/i.test(message) ? "config"
+    : /permission denied|access is denied/i.test(message) ? "permission"
+    : /cannot lock ref/i.test(message) ? "ref-lock"
+    : /unknown revision|bad object|not a valid object/i.test(message) ? "object"
+    : "git";
+  return reason + ":" + (status ?? "interrupted");
+}
 
 // Never run a checkout, a content filter, a signing tool, a hook or a lazy fetch.
 // Do not inherit Git's directory, index, configuration or transport overrides.
 function git(root: string, args: string[], input?: string, index?: string, missing = false): string {
   const result = spawnSync("git", [
     "--no-pager", "--literal-pathspecs", "--no-replace-objects",
-    "-c", "core.hooksPath=" + devNull, "-c", "core.fsmonitor=false",
+    "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
     "-c", "core.splitIndex=false", "-c", "core.sparseCheckout=false",
     "-c", "commit.gpgSign=false", "-c", "maintenance.auto=false",
     "-c", "user.name=Poimen", "-c", "user.email=poimen@localhost", ...args,
   ], {
     cwd: root, input, timeout: 15000, maxBuffer: 8 * 1024 * 1024,
     env: {
-      PATH: process.env.PATH, SystemRoot: process.env.SystemRoot,
-      GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: devNull, GIT_ATTR_NOSYSTEM: "1",
-      GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "", GIT_OPTIONAL_LOCKS: "0",
+      ...guardedGitEnvironment(),
       ...(index ? { GIT_INDEX_FILE: index } : {}),
     },
   });
   if (missing && result.status === 1) return "";
-  if (result.status !== 0) throw new Error("Guarded Git " + args[0] + " failed. Check the repository, branch and available local objects.");
+  if (result.status !== 0) {
+    const reason = failureReason(result.error, result.status, result.stderr);
+    throw new Error("Guarded Git " + args[0] + " failed (" + reason + "). Check the repository, branch and available local objects.");
+  }
   return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(result.stdout);
 }
 
 export function repositoryDirectory(root: string): string {
-  if (realpathSync(git(root, ["rev-parse", "--show-toplevel"]).trimEnd()) !== realpathSync(root)) {
+  if (realpathSync.native(git(root, ["rev-parse", "--show-toplevel"]).trimEnd()) !== realpathSync.native(root)) {
     throw new Error("Guarded sessions require the repository root.");
   }
-  return realpathSync(git(root, ["rev-parse", "--absolute-git-dir"]).trimEnd());
+  return realpathSync.native(git(root, ["rev-parse", "--absolute-git-dir"]).trimEnd());
 }
 
 export function defaultRef(root: string, branch?: string): string {

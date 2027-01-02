@@ -54,11 +54,11 @@ function inside(root: string, location: string): boolean {
 function privateStorage(root: string, storage: string): string {
   let ancestor = resolve(storage);
   while (!existsSync(ancestor) && dirname(ancestor) !== ancestor) ancestor = dirname(ancestor);
-  if (inside(root, storage) || inside(root, resolve(realpathSync(ancestor), relative(ancestor, storage)))) {
+  if (inside(root, storage) || inside(root, resolve(realpathSync.native(ancestor), relative(ancestor, storage)))) {
     throw new Error("Session storage must be outside the repository.");
   }
   mkdirSync(storage, { recursive: true, mode: 0o700 });
-  const directory = realpathSync(storage);
+  const directory = realpathSync.native(storage);
   if (inside(root, directory) || lstatSync(storage).isSymbolicLink()) throw new Error("Unsafe session directory.");
   const file = join(directory, "sessions.sqlite");
   for (const location of [directory, file, file + "-journal", file + "-wal", file + "-shm"]) {
@@ -73,7 +73,7 @@ function privateStorage(root: string, storage: string): string {
 }
 
 export function transaction<T>(root: string, storage: string, operation: (store: Store) => T): T {
-  root = realpathSync(root);
+  root = realpathSync.native(root);
   const gitDir = repositoryDirectory(root);
   const { dev, ino } = statSync(gitDir, { bigint: true });
   const key = digest([root, gitDir, dev.toString(), ino.toString()]);

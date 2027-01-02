@@ -31,12 +31,27 @@ const concurrency = windowsCi ? 2 : 4;
 // timeout is per compiled test file, not per assertion; keep local feedback fast
 // while avoiding false failures when a large integration file narrowly exceeds 60s.
 const timeout = windowsCi ? 180000 : ci ? 120000 : 60000;
-const result = spawnSync(process.execPath, ["--test", ...(process.env.POIMEN_COVERAGE ? ["--experimental-test-coverage", "--test-coverage-include=.test-dist/src/**"] : []), `--test-concurrency=${concurrency}`, `--test-timeout=${timeout}`, ...files], {
-  cwd: packageRoot,
-  encoding: "utf8",
-  shell: false,
-  stdio: "inherit",
-  env: { ...process.env, POIMEN_HOME: path.join(isolated, "poimen-home"), POIMEN_USER_HOME: path.join(isolated, "user-home") },
-});
-fs.rmSync(isolated, { recursive: true, force: true });
-process.exitCode = result.status ?? 1;
+// Check native Git, SQLite and filesystem assumptions before the longer
+// Windows integration suite. Keep each test in exactly one batch.
+const native = windowsCi && !requested.length
+  ? files.filter(file => file.startsWith(path.join(testRoot, "guarded") + path.sep) || file === path.join(testRoot, "goal", "command.test.js"))
+  : [];
+const batches = native.length ? [native, files.filter(file => !native.includes(file))] : [files];
+try {
+  for (const batch of batches) {
+    if (!batch.length) continue;
+    const result = spawnSync(process.execPath, ["--test", ...(process.env.POIMEN_COVERAGE ? ["--experimental-test-coverage", "--test-coverage-include=.test-dist/src/**"] : []), `--test-concurrency=${concurrency}`, `--test-timeout=${timeout}`, ...batch], {
+      cwd: packageRoot,
+      encoding: "utf8",
+      shell: false,
+      stdio: "inherit",
+      env: { ...process.env, POIMEN_HOME: path.join(isolated, "poimen-home"), POIMEN_USER_HOME: path.join(isolated, "user-home") },
+    });
+    if (result.status !== 0) {
+      process.exitCode = result.status ?? 1;
+      break;
+    }
+  }
+} finally {
+  fs.rmSync(isolated, { recursive: true, force: true });
+}
